@@ -115,6 +115,44 @@ All three gates run **before** any Arm 1–10 training and **never** touch `fres
 - **2026-11-28 (Pre-Run Anchor-Placement Amendment for Arms 6–9 & Any Later Hidden-Target + Anchor Arm — Zero Gates or Arms Trained Yet):**
   - **KL anchor placement:** For Arms `6–9` (if Gates A & B pass) and any later arm combining a hidden-state target with a KL anchor, the KL anchor is computed **strictly on untaught rows only (keep + replay on disjoint general prose/code rows outside the taught batch, NEVER on the taught rows)**, with anchor weight **`λ = 0.3`** (matching the proven zero-forgetting sweet spot in `copy-correct-rewrite`).
   - **No anchor-only adapters:** Every trainable adapter layer MUST sit at or below the highest hidden-target layer (or receive an explicit task/output objective); **no adapter layer may receive KL-anchor-only gradient.**
+- **2026-11-28T15:30-08:00 (Pre-Run Telepathy & Arm 5c Amendment — Zero Gates or Arms Run; `fresh_exec_pass1_vault_1000` Strictly Unopened; Rule 4 Remains Primary Question):**
+  - **Interaction with existing registered rules (explicitly flagged, zero silent conflict resolution):**
+    - Existing **Hard Gate Stop-Rule** (Section 2: skip hidden-side Arms `6, 7, 8, 9` if EITHER Gate A OR Gate B fails) stands unchanged. New **Gate D** gates only the new telepathy Arms `11, 13, 14` and requires Gate A (not Gate B, since Gate B uses an affine late-layer probe rather than a nonlinear `35%→100%` corrector). If Gate B fails and Arm `9` is skipped, Rule `7` reports `"not estimable"`.
+    - Existing **Addition 5** (untaught-row KL anchor at `λ = 0.3`, zero anchor-only adapters) governs hidden-target + anchor arms (`6–9`, `14`), while new output-only **Arm `5c`** follows `copy-correct-rewrite` eq. 1 (`L = CE + 0.3 * KL(original || trained)` on the reply) and telepathy **Arms `11–14`** follow `copy-correct-rewrite` keep + replay (`λ = 0.3` on untaught rows).
+  - **New Output Arm `5c` (`failed_problem_sft_shortest_kl03`):**
+    - Uses Arm `5` rows, keeping for each problem the **shortest verified solution** (sampling `K = 4` candidate solutions per problem at `T = 0.7`, exact `K` and acceptance rate logged in the build manifest), trained with `L = CE + 0.3 * KL(original student || trained student)`.
+    - Arms `5` (`5a`) and `5b` are unchanged. `"Best of Arms 2–5"` (selected strictly on `fresh_exec_dev_200`, seed `101`, `1k` budget) now includes **`5b` and `5c`**.
+    - *Scope note:* This recipe was established on `Gemma 4 E2B` and `Qwen3-1.7B` in `copy-correct-rewrite`, not on `Qwen3-0.6B`.
+  - **New Gate `D` (Corrector Live Edge — Runs ONLY If Gate A Passes; Independent STOP Gate):**
+    - Fits three output-trained state correctors with `Qwen3-0.6B` frozen, using the `copy-correct-rewrite` gated-MLP form (reading `50%` and `65%` depth plus the student's `35%` write-layer state, writing a gated correction at `35%` and every layer above) and eq. 3 loss (`CE_corrected` on verified training solutions + size penalty `0.03 * ||Δ||` + do-no-harm term `0.5 * H`), across `5` paired seeds (`101..105`), with **identical parameter count** (exact count logged before running):
+      - `C_J`: side input = `r_shared` (3-teacher shared leftover) at the latest AST checkpoint `<= t`, carried forward.
+      - `C_S`: side input = student's own hidden states at the same depths, dimension-matched.
+      - `C_shuf`: side input = within-position shuffled `r_shared` (same permutation control as Arm `7`).
+    - **Pass bar:** `C_J` beats **BOTH** `C_S` and `C_shuf` by `<= -0.02` nats on `fresh_code_val_500` (corrector attached), with BOTH 5-seed `df = 4` 95% `t`-CI AND 10k item-bootstrap 95% CI excluding `0`.
+    - **Hard stop-rule:** If Gate D fails, skip Arms `11, 13, and 14` and publish the negative. Commit `missing_part_gate_d_report.json` and **STOP for review** before training any telepathy arm.
+  - **New Telepathy & Compute-Matched Arms (`11–15`; same LoRA config, steps, data order, `1k` primary budget, and seeds `101..105` as Arm `9`; LoRA ONLY at evaluation — no teacher and no corrector):**
+    - **Arm `11` (`telepathy_shared_leftover`):** dev-selected best output objective (`2–5c`) + KL toward the `C_J`-corrected student.
+    - **Arm `12` (`telepathy_self`):** identical with `C_S` *(mandatory self-corrector control)*.
+    - **Arm `13` (`telepathy_within_pos_shuf`):** identical with `C_shuf`.
+    - **Arm `14` (`telepathy_plus_hidden`):** Arm `11` + a hidden loss pulling the LoRA student's states at the write layers toward the `C_J`-corrected states (hidden-loss weight selected from a 3-value grid strictly on `fresh_exec_dev_200`, seed `101`).
+    - **Arm `15` (`best_output_compute_matched`):** dev-selected best of `2–5c` with extra training steps matching corrector fit + teaching overhead.
+  - **Parity Rules:**
+    - Corrector fit rows are strictly a **subset of the `1,000`-example budget** (zero extra supervised text).
+    - Teacher states are extracted once.
+    - **Declared teaching-sample policy (identical across Arms `11–14`):** Teaching uses reference verified solutions PLUS one frozen base-student sample per row generated before training (logged in the parity manifest).
+  - **Decision Rules (`6–10`, tested ONLY if Gates A and D pass; Rule `4` stays Primary; same metric, `1k` budget, 5 seeds, and dual-CI bars as Rule `4`):**
+    - **Rule `6` (Second Question, `α = 0.05`):** Claim JPL adds something through the corrector ONLY IF **Arm `11` beats BOTH Arm `12` (`telepathy_self`) AND Arm `13` (`telepathy_within_pos_shuf`)** with dual 95% CIs excluding `0`.
+    - **Secondary (Holm-Bonferroni corrected):**
+      - **Rule `7` (Delivery):** Arm `11` vs. Arm `9`. *(If Gate B failed and Arm `9` was skipped, report `"not estimable"`.)*
+      - **Rule `8` (Interaction):** `(Arm 11 − Arm 12) − (Arm 9 − best_output) > 0` (10k paired item bootstrap + 5-seed CI).
+      - **Rule `9` (Corrector form alone):** Arm `12` vs. `best_output`, and Arm `12` vs. Arm `15` (`best_output_compute_matched`).
+      - **Rule `10` (Hidden + output together):** Arm `14` vs. Arm `11`.
+  - **Diagnostics (logged, no decision):** Cosine between hidden-loss and output-loss gradients every 50 steps in Arm `9` and Arm `14`; live edge and kept share (`LoRA-only edge / live edge`) for `C_J` and `C_S`.
+  - **Mandatory 4-Way Rule `4` × Rule `6` Outcome Classification:**
+    - `Rule 4 fails, Rule 6 passes` → *"the corrector supplied the missing part"*
+    - `Rule 4 passes, Rule 6 passes` → *"the JPL helps either way"* (report Rule `7`)
+    - `Both fail, Rule 9 passes` → *"the corrector's form helps; the JPL adds nothing by either route"*
+    - `All fail` → *"neither helps"*
 - **2026-11-28 (Exploratory Zero-Gradient Direct Weight Edits & Base Failure Census Logged Pre-Run — `fresh_exec_dev_200` Screen Only, `fresh_exec_pass1_vault_1000` Strictly Untouched):**
   - Added `scripts/run_exploratory_weight_edits_e1_e2_e3_cuda.py`:
     - **E1 (Closed-form ROME/MEMIT JPL edit):** `dW = dH K^T (K K^T + lam * C)^-1` on `down_proj` of block 8, block 14, then both (sequential L8→L14), with `K` at Exp 257's 1,200 fit passages, `dH = (z_star - z_cur) @ V_q.T`, `C` on `>= 100k` general-text tokens (WikiText-2 train + KodCode train), `lam` chosen from 5 log-spaced values via 2-fold fit-set OOF `r²` only; arms `true` (deterministic), `shuffle_within_domain` (5 seeds), `random_dw_matched` (5 seeds, exact per-matrix Frobenius norm); no KL anchor, no PCGrad, no `l_perp`; screened on `fresh_exec_dev_200` + blind `r²` + FP32 NLLs/KL.
