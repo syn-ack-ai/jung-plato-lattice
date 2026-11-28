@@ -41,9 +41,9 @@ for p in (str(ROOT), str(EXP258_DIR), str(EXP257_DIR)):
     if p not in sys.path:
         sys.path.insert(0, p)
 
-import pillar2_grpo_with_31b_delta as p2  # noqa: E402
+import pillar2_grpo_transition_mlp as p2  # noqa: E402
 import run_dev_code_cuda as base258  # noqa: E402
-import run_p2_dual_myth_code_5seed as dual  # noqa: E402
+import run_p2_myth_code_dual_5seed as dual  # noqa: E402
 import run_p2_jpl_5fam_4depth_showdown as s4d  # noqa: E402
 import verify_vault_p2_5seed as vp2  # noqa: E402
 
