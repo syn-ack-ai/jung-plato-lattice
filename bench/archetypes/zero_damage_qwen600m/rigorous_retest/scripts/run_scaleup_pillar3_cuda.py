@@ -222,8 +222,11 @@ def train_single_run(
     model = FreshTinyLM(vocab_size=len(tok), d_emb=128, d=384, n_layers=6, n_heads=6, max_len=1024).to(dev)
     n_params = sum(p.numel() for p in model.parameters())
 
-    use_scaf = arm in ("true_consensus_3fam", "matched_shuf_within_position", "matched_shuf_global", "llama_only_teacher")
-    use_kd = (arm == "qwen8b_logit_kd")
+    use_scaf = arm in (
+        "true_consensus_3fam", "matched_shuf_within_position", "matched_shuf_global",
+        "llama_only_teacher", "kd_plus_consensus", "kd_plus_within_pos_shuffled",
+    )
+    use_kd = arm in ("qwen8b_logit_kd", "kd_plus_consensus", "kd_plus_within_pos_shuffled")
     scaf_mlps, tgts = {}, {}
     params = list(model.parameters())
 
@@ -236,7 +239,7 @@ def train_single_run(
         for dep in DEPTHS:
             arr = pack[f"{pref}_{dep}_tr"].astype(np.float32)
             arr = (arr - arr.mean(0, keepdims=True)) / (arr.std(0, keepdims=True) + 1e-6)
-            if arm == "matched_shuf_within_position":
+            if arm in ("matched_shuf_within_position", "kd_plus_within_pos_shuffled"):
                 arr = permute_within_position(arr, pts_o, np.random.default_rng(seed * 100 + dep))
             elif arm == "matched_shuf_global":
                 rng_s = np.random.default_rng(seed * 100 + dep)
@@ -297,23 +300,7 @@ def train_single_run(
         tok_ce = F.cross_entropy(lg_f.reshape(-1, lg_f.shape[-1]), inp[:, 1:].reshape(-1), reduction="none").reshape(B, ml - 1)
         ce_loss = (tok_ce * valid).sum() / valid.sum().clamp_min(1.0)
 
-        if use_scaf:
-            scaf_loss = ce_loss.new_tensor(0.0)
-            for dep in DEPTHS:
-                li = SCRATCH_LAYERS[dep]
-                hs, zs = [], []
-                for bi, (_, _, pts, ts_d) in enumerate(batch):
-                    h_s = caps[li][bi, pts, :].float()
-                    z_s = torch.from_numpy(ts_d[dep]).to(dev)
-                    hs.append(h_s[1:] - h_s[:-1])
-                    zs.append(z_s[1:] - z_s[:-1])
-                H_cat, Z_cat = torch.cat(hs, dim=0), torch.cat(zs, dim=0)
-                pred = scaf_mlps[dep](H_cat)
-                c_l = 1.0 - F.cosine_similarity(pred, Z_cat, dim=-1).mean()
-                m_l = F.mse_loss(F.normalize(pred, dim=-1), F.normalize(Z_cat, dim=-1))
-                scaf_loss = scaf_loss + (c_l + m_l) / float(len(DEPTHS))
-            loss = ce_loss + (scaffold_w * scaf_mul) * scaf_loss
-        elif use_kd:
+        if use_kd:
             top_idx_np = np.zeros((B, ml - 1, K_KD), dtype=np.int64)
             top_lgt_np = np.zeros((B, ml - 1, K_KD), dtype=np.float32)
             lse_np = np.zeros((B, ml - 1), dtype=np.float32)
@@ -332,9 +319,28 @@ def train_single_run(
                 valid,
                 kd_temp,
             )
-            loss = (1.0 - kd_alpha) * ce_loss + kd_alpha * kd_loss
+            base_loss = (1.0 - kd_alpha) * ce_loss + kd_alpha * kd_loss
         else:
-            loss = ce_loss
+            base_loss = ce_loss
+
+        if use_scaf:
+            scaf_loss = ce_loss.new_tensor(0.0)
+            for dep in DEPTHS:
+                li = SCRATCH_LAYERS[dep]
+                hs, zs = [], []
+                for bi, (_, _, pts, ts_d) in enumerate(batch):
+                    h_s = caps[li][bi, pts, :].float()
+                    z_s = torch.from_numpy(ts_d[dep]).to(dev)
+                    hs.append(h_s[1:] - h_s[:-1])
+                    zs.append(z_s[1:] - z_s[:-1])
+                H_cat, Z_cat = torch.cat(hs, dim=0), torch.cat(zs, dim=0)
+                pred = scaf_mlps[dep](H_cat)
+                c_l = 1.0 - F.cosine_similarity(pred, Z_cat, dim=-1).mean()
+                m_l = F.mse_loss(F.normalize(pred, dim=-1), F.normalize(Z_cat, dim=-1))
+                scaf_loss = scaf_loss + (c_l + m_l) / float(len(DEPTHS))
+            loss = base_loss + (scaffold_w * scaf_mul) * scaf_loss
+        else:
+            loss = base_loss
 
         loss.backward()
         torch.nn.utils.clip_grad_norm_(params, 1.0)
@@ -450,6 +456,26 @@ def main():
             "lr": best_kd["lr"], "alpha": best_kd["alpha"], "temp": best_kd["temp"], "val500_best_nll": best_kd["val500_best_nll"]
         }
 
+        # Experiment B addition: tune lr in {0.75e-3, 1.5e-3, 3.0e-3} for kd_plus_consensus & kd_plus_within_pos_shuffled
+        for arm in ("kd_plus_consensus", "kd_plus_within_pos_shuffled"):
+            trials = []
+            for lr in lrs:
+                r = train_single_run(
+                    arm, 101, 1000, lr, pack, val_seqs, tok, dev,
+                    kd_store=kd_store, kd_alpha=float(best_kd["alpha"]), kd_temp=float(best_kd["temp"]),
+                )
+                trials.append({
+                    "lr": lr, "alpha": best_kd["alpha"], "temp": best_kd["temp"],
+                    "val500_best_nll": r["val500_best_nll"], "val500_final_nll": r["val500_final_nll"],
+                    "median_ms_per_step": r["median_ms_per_step"],
+                })
+                print(f"[TUNE:{arm}] lr={lr:.4g} | val500_best={r['val500_best_nll']:.5f}", flush=True)
+            best_c = min(trials, key=lambda x: x["val500_best_nll"])
+            tuning["trials"][arm] = trials
+            tuning["frozen_best"][arm] = {
+                "lr": best_c["lr"], "alpha": best_kd["alpha"], "temp": best_kd["temp"], "val500_best_nll": best_c["val500_best_nll"]
+            }
+
         # Overhead ratio r = ms/step(true_consensus) / ms/step(ce_only) at frozen LRs
         ms_true = [t["median_ms_per_step"] for t in tuning["trials"]["true_consensus_3fam"] if t["lr"] == tuning["frozen_best"]["true_consensus_3fam"]["lr"]][0]
         ms_ce = [t["median_ms_per_step"] for t in tuning["trials"]["ce_only"] if t["lr"] == tuning["frozen_best"]["ce_only"]["lr"]][0]
@@ -473,7 +499,8 @@ def main():
 
     all_arms = [
         "ce_only", "true_consensus_3fam", "matched_shuf_within_position",
-        "matched_shuf_global", "llama_only_teacher", "qwen8b_logit_kd", "ce_cm_train",
+        "matched_shuf_global", "llama_only_teacher", "qwen8b_logit_kd",
+        "kd_plus_consensus", "kd_plus_within_pos_shuffled", "ce_cm_train",
     ]
     run_arms = [a.strip() for a in args.arms.split(",") if a.strip()] if args.arms else all_arms
     budgets = [int(x) for x in args.steps_list.split(",") if x.strip()] if args.steps_list else STEP_BUDGETS

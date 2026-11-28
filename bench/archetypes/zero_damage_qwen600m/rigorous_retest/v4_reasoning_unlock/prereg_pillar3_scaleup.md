@@ -67,6 +67,10 @@ Let all deltas be **True Consensus minus comparator** on `fresh_code_vault_1000`
    - Report **"`true_consensus_3fam` beats `qwen8b_logit_kd`"** ONLY IF $\Delta_{\text{KD}}(20\text{k}) \le -0.02$ nats with dual 95% CIs excluding `0`.
    - Report **"`qwen8b_logit_kd` beats `true_consensus_3fam`"** ONLY IF $\Delta_{\text{KD}}(20\text{k}) \ge +0.02$ nats with dual 95% CIs excluding `0`.
    - **Otherwise** report **"indistinguishable at the `0.02`-nat threshold"** (noting exact point estimate, both CIs, and that logit KD requires a matched tokenizer whereas `Δh` alignment does not).
+3. **Experiment B Addition — Does Alignment Add on Top of Logit Distillation? (`kd_plus_consensus` vs. `qwen8b_logit_kd` & `kd_plus_within_pos_shuffled`):**
+   - Let $\Delta_{\text{KD+C vs KD}}(20\text{k}) = \text{NLL}(\text{kd\_plus\_consensus}) - \text{NLL}(\text{qwen8b\_logit\_kd})$ and $\Delta_{\text{KD+C vs KD+S}}(20\text{k}) = \text{NLL}(\text{kd\_plus\_consensus}) - \text{NLL}(\text{kd\_plus\_within\_pos\_shuffled})$.
+   - Report **"alignment adds on top of logit distillation"** **ONLY IF** $\Delta_{\text{KD+C vs KD}}(20\text{k}) \le -0.02$ nats **AND** $\Delta_{\text{KD+C vs KD+S}}(20\text{k}) \le -0.02$ nats, with **dual 95% CIs excluding `0`** on both contrasts.
+   - **Otherwise** report **"alignment does not add beyond logit distillation (at the `0.02`-nat threshold)"** (recording exact deltas and CIs in whichever direction they fall).
 
 ---
 
@@ -92,12 +96,15 @@ Student architecture (`FreshTinyLM 30.53M`: 6 layers, `d=384`, 6 heads, `d_ff=10
 | **4** | `matched_shuf_global` *(Secondary Placebo)* | Global row-permuted consensus per `(seed, depth)` | Continuity check against original `1k`-step matched placebo |
 | **5** | `llama_only_teacher` | Single-teacher hidden-state `Δh` ablation (`L1/L3/L4`, exact same 256D MLP & `w0=1.20` decay) | `Meta-Llama-3.1-8B-Instruct` alone (exact 256D PCA, zero consensus) |
 | **6** | `qwen8b_logit_kd` | Standard same-tokenizer logit distillation | **`Qwen/Qwen3-8B`** (verified byte-identical `tokenizer.json` ETag `6aec3963…`, `151,669` vocab, exact 8B scale match to `Llama 3.1`). Precomputed Top-64 probabilities + exact residual-tail mass (`65`-bin exact forward KL). |
-| **7** | `ce_compute_matched` | Compute-matched `CE-only` | `ce_cm_train` (training wall-clock matched at every $S \in \{1\text{k}..20\text{k}\}$ using `ce_only`'s tuned LR) + `ce_cm_total` (unamortized end-to-end total compute at `20k`, 5 seeds). |
+| **7** | **`kd_plus_consensus`** *(Experiment B addition)* | Combined logit KD + 3-family `GPA Δh` scaffold | `Qwen/Qwen3-8B` Top-64 KL (`alpha, T` frozen from `val_500`) **plus** `GPA_3F Δh` scaffold (`w0=1.20` linear decay to `0.2*w0`, same MLP discarded before eval). |
+| **8** | **`kd_plus_within_pos_shuffled`** *(Experiment B placebo)* | Combined logit KD + within-position shuffled scaffold | Identical `Qwen3-8B` KD **plus** exact within-position shuffled `GPA_3F Δh` placebo (exact same loss weight & architecture, broken content match). |
+| **9** | `ce_compute_matched` | Compute-matched `CE-only` | `ce_cm_train` (training wall-clock matched at every $S \in \{1\text{k}..20\text{k}\}$ using `ce_only`'s tuned LR) + `ce_cm_total` (unamortized end-to-end total compute at `20k`, 5 seeds). |
 
 ### Equalized Hyperparameter Tuning Protocol (`fresh_code_val_500`, `1k` Steps, Seed `101` ONLY — *Amendment 4*)
 Before touching `fresh_code_vault_1000` or launching the 5-seed `1k–20k` grid, every arm receives identical tuning on `fresh_code_val_500` at `1,000` steps, seed `101`:
-- **Learning rate grid for EVERY arm (`Arms 1–6`):** `lr ∈ {0.75e-3, 1.5e-3, 3.0e-3}`.
+- **Learning rate grid for EVERY arm (`Arms 1–8`):** `lr ∈ {0.75e-3, 1.5e-3, 3.0e-3}`.
 - **Additional KD grid for `qwen8b_logit_kd`:** `alpha ∈ {0.25, 0.50}` × `T ∈ {1.0, 2.0}` × `lr ∈ {0.75e-3, 1.5e-3, 3.0e-3}` (`12` runs on `val_500`).
+- `kd_plus_consensus` and `kd_plus_within_pos_shuffled` use `qwen8b_logit_kd`'s winning `(alpha, T)` and sweep `lr ∈ {0.75e-3, 1.5e-3, 3.0e-3}` on `val_500` (with `kd_plus_within_pos_shuffled` taking the better of `kd_plus_consensus`'s LR or its own best LR on `val_500`).
 - `matched_shuf_within_position` and `matched_shuf_global` use the winning `lr` selected for `true_consensus_3fam` (exact hyperparameter match) AND are also checked across the 3 LRs on `val_500` (if a different LR beats `true_consensus_3fam`'s LR on `val_500` for the placebo, we log it and use the stronger placebo!).
 - All tuning results and frozen per-arm hyperparameters are committed to `v4_reasoning_unlock/scaleup_val500_tuning.json` **before** running the 5-seed `1k–20k` grid or ever calling `score_scaleup_vault.py` on `fresh_code_vault_1000`.
 

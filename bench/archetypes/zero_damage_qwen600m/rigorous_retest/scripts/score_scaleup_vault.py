@@ -164,8 +164,16 @@ def paired_contrast_dual_ci(arm_a_runs: list, arm_b_runs: list, n_boot: int = 10
     }
 
 
-def classify_20k_verdict(c_ce: dict, c_pos_shuf: dict, c_cm: dict, c_llama: dict, c_kd: dict) -> dict:
-    """Exact mutually exclusive & exhaustive Tier 1-3 + Secondary verdicts (Amendments 1 & 2)."""
+def classify_20k_verdict(
+    c_ce: dict,
+    c_pos_shuf: dict,
+    c_cm: dict,
+    c_llama: dict,
+    c_kd: dict,
+    c_kdc_vs_kd: dict = None,
+    c_kdc_vs_kds: dict = None,
+) -> dict:
+    """Exact mutually exclusive & exhaustive Tier 1-3 + Secondary & Exp-B verdicts."""
     if (
         c_ce["diff_mean"] <= -0.05 and c_ce["dual_ci95_strictly_negative"]
         and c_pos_shuf["diff_mean"] <= -0.05 and c_pos_shuf["dual_ci95_strictly_negative"]
@@ -195,6 +203,16 @@ def classify_20k_verdict(c_ce: dict, c_pos_shuf: dict, c_cm: dict, c_llama: dict
     else:
         vs_kd = "indistinguishable at 0.02-nat threshold"
 
+    exp_b_kd_plus = None
+    if c_kdc_vs_kd is not None and c_kdc_vs_kds is not None:
+        if (
+            c_kdc_vs_kd["diff_mean"] <= -0.02 and c_kdc_vs_kd["dual_ci95_strictly_negative"]
+            and c_kdc_vs_kds["diff_mean"] <= -0.02 and c_kdc_vs_kds["dual_ci95_strictly_negative"]
+        ):
+            exp_b_kd_plus = "alignment adds on top of logit distillation"
+        else:
+            exp_b_kd_plus = "alignment does not add beyond logit distillation (at 0.02-nat threshold)"
+
     return {
         "scope": (
             "30.53M parameters only; train (scaleup_train_48000) and primary test (fresh_code_vault_1000) "
@@ -204,4 +222,5 @@ def classify_20k_verdict(c_ce: dict, c_pos_shuf: dict, c_cm: dict, c_llama: dict
         "primary_tier_20k": tier,
         "secondary_consensus_vs_llama_20k": vs_llama,
         "secondary_consensus_vs_qwen8b_kd_20k": vs_kd,
+        "secondary_expB_kd_plus_consensus_20k": exp_b_kd_plus,
     }
