@@ -50,6 +50,7 @@ import run_exp257_cancellation_diagnostic_cuda as diag257  # noqa: E402
 SEEDS = [101, 102, 103, 104, 105]
 ARMS = ("true_stratified_r3", "shuffle_within_domain")
 CONDS = ("a_all_on", "b_zero_L15_20", "c_zero_L2_14")
+DOSE_ALPHAS = (0.25, 0.5, 0.75, 1.0)
 T_GRID = [round(0.80 + 0.02 * i, 2) for i in range(31)]  # 0.80 .. 1.40
 T1_IDX = T_GRID.index(1.0)
 OUT_DIR = ROOT / "results_cancellation_diag"
@@ -184,6 +185,110 @@ def eval_set_temp_and_entropy_fp32(model, seqs, groups, pad_id, dev, batch_size=
     }
 
 
+@torch.no_grad()
+def eval_set_cond_b_dose_curve_fp32(model, wrappers, base_scales, seqs, groups, pad_id, dev, alphas=DOSE_ALPHAS, batch_size=4):
+    """Exact FP32 dose curve for condition (b) (blocks 2-14 scaled by alpha, blocks 15-20 OFF).
+       Computes base logits ONCE per batch so exact token KL(p_base || p_mod) requires zero extra RAM!"""
+    model.eval()
+    uniq_g = sorted(set(groups))
+    g_to_idx = {g: i for i, g in enumerate(uniq_g)}
+    n_items = len(uniq_g)
+    nT = len(T_GRID)
+    nA = len(alphas)
+
+    item_nll = np.zeros((nA, n_items, nT), dtype=np.float64)
+    item_kl = np.zeros((nA, n_items), dtype=np.float64)
+    item_tok = np.zeros(n_items, dtype=np.int64)
+
+    for s in range(0, len(seqs), batch_size):
+        batch = seqs[s : s + batch_size]
+        b_grps = groups[s : s + batch_size]
+        ml = max(len(x) for x in batch)
+        inp = torch.full((len(batch), ml), pad_id, dtype=torch.long, device=dev)
+        attn = torch.zeros((len(batch), ml), dtype=torch.long, device=dev)
+        for bi, ids in enumerate(batch):
+            inp[bi, : len(ids)] = torch.tensor(ids, dtype=torch.long, device=dev)
+            attn[bi, : len(ids)] = 1
+
+        # Base forward pass once per batch
+        for _, _, _, _, w in wrappers:
+            w.active = False
+        lg_base = model(input_ids=inp, attention_mask=attn, use_cache=False).logits
+        lp_base_list, p_base_list = [], []
+        for bi, (ids, grp) in enumerate(zip(batch, b_grps)):
+            L = len(ids) - 1
+            item_tok[g_to_idx[grp]] += L
+            lp_b = F.log_softmax(lg_base[bi, :L].float(), dim=-1)
+            lp_base_list.append(lp_b)
+            p_base_list.append(lp_b.exp())
+        del lg_base
+
+        for ai, alpha in enumerate(alphas):
+            for tag, li, _, _, w in wrappers:
+                if li <= 14:
+                    w.active = True
+                    w.scale = base_scales[tag] * float(alpha)
+                else:
+                    w.active = False
+            lg_mod = model(input_ids=inp, attention_mask=attn, use_cache=False).logits
+            for bi, (ids, grp) in enumerate(zip(batch, b_grps)):
+                L = len(ids) - 1
+                gi = g_to_idx[grp]
+                lg = lg_mod[bi, :L].float()
+                tgt = inp[bi, 1 : L + 1]
+                lp_m = F.log_softmax(lg, dim=-1)
+                kl_sum = float((p_base_list[bi] * (lp_base_list[bi] - lp_m)).sum(dim=-1).sum().item())
+                item_kl[ai, gi] += kl_sum
+                tgt_lg = lg.gather(1, tgt.unsqueeze(1)).squeeze(1)
+                for ti, T in enumerate(T_GRID):
+                    invT = 1.0 / T
+                    item_nll[ai, gi, ti] += float((torch.logsumexp(lg * invT, dim=-1) - tgt_lg * invT).sum().item())
+            del lg_mod
+        del lp_base_list, p_base_list, inp, attn
+    torch.cuda.empty_cache()
+
+    # Restore exact base scales
+    for tag, _, _, _, w in wrappers:
+        w.scale = base_scales[tag]
+
+    folds = np.array([i % 2 for i in range(n_items)], dtype=np.int32)
+    tot_tok = int(item_tok.sum())
+    out_by_alpha = {}
+    for ai, alpha in enumerate(alphas):
+        tot_by_T = item_nll[ai].sum(axis=0) / max(1, tot_tok)
+        cv2_T, item_cv2 = [], np.zeros(n_items, dtype=np.float64)
+        for f in (0, 1):
+            tr_m, te_m = folds != f, folds == f
+            ti = int(np.argmin(item_nll[ai][tr_m].sum(axis=0) / max(1, int(item_tok[tr_m].sum()))))
+            cv2_T.append(T_GRID[ti])
+            item_cv2[te_m] = item_nll[ai][te_m, ti]
+        out_by_alpha[str(alpha)] = {
+            "alpha": float(alpha),
+            "nll_T1": round(float(tot_by_T[T1_IDX]), 6),
+            "cv2_nll": round(float(item_cv2.sum() / max(1, tot_tok)), 6),
+            "cv2_T": cv2_T,
+            "token_kl_from_base": round(float(item_kl[ai].sum() / max(1, tot_tok)), 6),
+            "item_raw_sum": [round(float(x), 6) for x in item_nll[ai, :, T1_IDX]],
+            "item_cv2_sum": [round(float(x), 6) for x in item_cv2],
+            "item_tok": [int(x) for x in item_tok],
+        }
+    return out_by_alpha
+
+
+def interp_curve_at_x(xs, ys, x_tgt):
+    """Piecewise-linear interpolation on monotonic curve (x_0=0, y_0=base) .. (x_k, y_k)."""
+    pts = sorted(zip(xs, ys), key=lambda p: p[0])
+    if x_tgt <= pts[0][0]:
+        return float(pts[0][1])
+    for (x0, y0), (x1, y1) in zip(pts[:-1], pts[1:]):
+        if x0 <= x_tgt <= x1:
+            if x1 <= x0 + 1e-12:
+                return float(y1)
+            t = (x_tgt - x0) / (x1 - x0)
+            return float(y0 + t * (y1 - y0))
+    return float(pts[-1][1])
+
+
 def make_paired_contrast(a_list, b_list, scalar_k, sum_k, tok_k):
     """Compute BOTH 5-seed paired t-CI (df=4) AND 10k item-level paired bootstrap 95% CI for (A - B)."""
     if isinstance(b_list, dict):
@@ -241,8 +346,9 @@ def main():
             setattr(parent, attr, w)
             wrappers.append((f"L{li}.{mod_name}", li, parent, attr, w))
 
-    # 2. Evaluate all saved adapters across both arms x 5 seeds x 3 conditions
+    # 2. Evaluate all saved adapters across both arms x 5 seeds x 3 conditions + cond-(b) dose curve!
     all_runs = {arm: {cn: {sn: [] for sn in sets} for cn in CONDS} for arm in ARMS}
+    dose_runs = {arm: {sn: [] for sn in sets} for arm in ARMS}
     cond_masks = {
         "a_all_on": lambda li: True,
         "b_zero_L15_20": lambda li: li <= 14,
@@ -255,15 +361,18 @@ def main():
                 ap = ADAPTER_DIR / f"{arm}_s{sd}.pt"
                 assert ap.exists(), f"Missing saved adapter {ap}!"
                 state = torch.load(ap, map_location="cpu", weights_only=True)
+                base_scales = {}
                 with torch.no_grad():
                     for tag, li, _, _, w in wrappers:
                         st = state[tag]
                         w.lora_A.copy_(st["lora_A"].to(dev))
                         w.lora_B.copy_(st["lora_B"].to(dev))
                         w.scale = float(st["scale"])
+                        base_scales[tag] = float(st["scale"])
                 for cn in CONDS:
                     keep_fn = cond_masks[cn]
-                    for _, li, _, _, w in wrappers:
+                    for tag, li, _, _, w in wrappers:
+                        w.scale = base_scales[tag]
                         w.active = bool(keep_fn(li))
                     parts = []
                     for sname, (seqs, grps) in sets.items():
@@ -271,6 +380,14 @@ def main():
                         all_runs[arm][cn][sname].append({"seed": sd, **res})
                         parts.append(f"{sname}:T1={res['nll_T1']:.5f}/cv2={res['cv2_nll']:.5f}/T={res['cv2_T'][0]:.2f}/H={res['mean_entropy']:.4f}")
                     print(f"[ADD:{arm} s={sd} {cn:13s}] " + " | ".join(parts), flush=True)
+
+                # Condition (b) dose curve: alpha in {0.25, 0.5, 0.75, 1.0} with exact token KL from base
+                dparts = []
+                for sname, (seqs, grps) in sets.items():
+                    dc = eval_set_cond_b_dose_curve_fp32(model, wrappers, base_scales, seqs, grps, pad_id, dev, alphas=DOSE_ALPHAS, batch_size=4)
+                    dose_runs[arm][sname].append({"seed": sd, "by_alpha": dc})
+                    dparts.append(f"{sname}:a0.5={dc['0.5']['nll_T1']:.5f}(kl={dc['0.5']['token_kl_from_base']:.4f})/a1.0={dc['1.0']['nll_T1']:.5f}(kl={dc['1.0']['token_kl_from_base']:.4f})")
+                print(f"[DOSE_B:{arm} s={sd}] " + " | ".join(dparts), flush=True)
     finally:
         for _, _, parent, attr, w in wrappers:
             setattr(parent, attr, w.base)
@@ -375,14 +492,93 @@ def main():
         }
         print(f"[CALL:{sname:9s}] {call} | excl_raw={b_eq_a_eq_base_excluded_raw} excl_cv2={b_eq_a_eq_base_excluded_cv2} | Rule4={r4_survives_temp}", flush=True)
 
+    # 4. Aggregate Condition (b) dose curves (alpha in {0.25, 0.5, 0.75, 1.0}) & matched-token-KL interpolation!
+    dose_summary = {}
+    for sname in sets:
+        bs_raw = base_eval[sname]["nll_T1"]
+        bs_cv2 = base_eval[sname]["cv2_nll"]
+        by_arm = {}
+        for arm in ARMS:
+            by_a = {}
+            for alpha in DOSE_ALPHAS:
+                ak = str(alpha)
+                rs = [r["by_alpha"][ak] for r in dose_runs[arm][sname]]
+                by_a[ak] = {
+                    "nll_T1": diag257.sample_stats([x["nll_T1"] for x in rs]),
+                    "cv2_nll": diag257.sample_stats([x["cv2_nll"] for x in rs]),
+                    "token_kl_from_base": diag257.sample_stats([x["token_kl_from_base"] for x in rs]),
+                    "mean_fitted_T": round(float(np.mean([0.5 * (x["cv2_T"][0] + x["cv2_T"][1]) for x in rs])), 4),
+                }
+            by_arm[arm] = by_a
+
+        # Per-seed matched-token-KL comparison (strict interpolation inside [0, min(kl_true(1), kl_shuf(1))])
+        kl_match_vals, diff_raw_at_klmax, diff_cv2_at_klmax = [], [], []
+        diff_raw_at_klhalf, diff_cv2_at_klhalf = [], []
+        true_at_klmax_raw, shuf_at_klmax_raw = [], []
+        true_at_klmax_cv2, shuf_at_klmax_cv2 = [], []
+        for si in range(len(SEEDS)):
+            tr_a = dose_runs["true_stratified_r3"][sname][si]["by_alpha"]
+            sh_a = dose_runs["shuffle_within_domain"][sname][si]["by_alpha"]
+            xs_t = [0.0] + [tr_a[str(a)]["token_kl_from_base"] for a in DOSE_ALPHAS]
+            yr_t = [bs_raw] + [tr_a[str(a)]["nll_T1"] for a in DOSE_ALPHAS]
+            yc_t = [bs_cv2] + [tr_a[str(a)]["cv2_nll"] for a in DOSE_ALPHAS]
+            xs_s = [0.0] + [sh_a[str(a)]["token_kl_from_base"] for a in DOSE_ALPHAS]
+            yr_s = [bs_raw] + [sh_a[str(a)]["nll_T1"] for a in DOSE_ALPHAS]
+            yc_s = [bs_cv2] + [sh_a[str(a)]["cv2_nll"] for a in DOSE_ALPHAS]
+            kl_m = min(max(xs_t), max(xs_s))
+            kl_match_vals.append(kl_m)
+            for tgt_kl, d_raw_l, d_cv2_l, keep_vals in (
+                (kl_m, diff_raw_at_klmax, diff_cv2_at_klmax, True),
+                (0.5 * kl_m, diff_raw_at_klhalf, diff_cv2_at_klhalf, False),
+            ):
+                tr_r = interp_curve_at_x(xs_t, yr_t, tgt_kl)
+                sh_r = interp_curve_at_x(xs_s, yr_s, tgt_kl)
+                tr_c = interp_curve_at_x(xs_t, yc_t, tgt_kl)
+                sh_c = interp_curve_at_x(xs_s, yc_s, tgt_kl)
+                d_raw_l.append(tr_r - sh_r)
+                d_cv2_l.append(tr_c - sh_c)
+                if keep_vals:
+                    true_at_klmax_raw.append(tr_r); shuf_at_klmax_raw.append(sh_r)
+                    true_at_klmax_cv2.append(tr_c); shuf_at_klmax_cv2.append(sh_c)
+        dose_summary[sname] = {
+            "by_arm_alpha": by_arm,
+            "matched_token_kl_interp": {
+                "kl_match_per_seed": [round(x, 6) for x in kl_match_vals],
+                "mean_kl_match": round(float(np.mean(kl_match_vals)), 6),
+                "at_100pct_shared_kl": {
+                    "true_raw_mean": round(float(np.mean(true_at_klmax_raw)), 6),
+                    "shuf_raw_mean": round(float(np.mean(shuf_at_klmax_raw)), 6),
+                    "true_minus_shuf_raw": diag257.sample_stats(diff_raw_at_klmax),
+                    "true_cv2_mean": round(float(np.mean(true_at_klmax_cv2)), 6),
+                    "shuf_cv2_mean": round(float(np.mean(shuf_at_klmax_cv2)), 6),
+                    "true_minus_shuf_cv2": diag257.sample_stats(diff_cv2_at_klmax),
+                },
+                "at_50pct_shared_kl": {
+                    "true_minus_shuf_raw": diag257.sample_stats(diff_raw_at_klhalf),
+                    "true_minus_shuf_cv2": diag257.sample_stats(diff_cv2_at_klhalf),
+                },
+            },
+        }
+        mk = dose_summary[sname]["matched_token_kl_interp"]
+        print(
+            f"[MATCHED_KL:{sname:9s}] kl={mk['mean_kl_match']:.5f} | "
+            f"raw(true-shuf)={mk['at_100pct_shared_kl']['true_minus_shuf_raw']['mean']:+.5f} "
+            f"[{mk['at_100pct_shared_kl']['true_minus_shuf_raw']['ci95_lo']:+.5f},{mk['at_100pct_shared_kl']['true_minus_shuf_raw']['ci95_hi']:+.5f}] | "
+            f"cv2(true-shuf)={mk['at_100pct_shared_kl']['true_minus_shuf_cv2']['mean']:+.5f} "
+            f"[{mk['at_100pct_shared_kl']['true_minus_shuf_cv2']['ci95_lo']:+.5f},{mk['at_100pct_shared_kl']['true_minus_shuf_cv2']['ci95_hi']:+.5f}]",
+            flush=True,
+        )
+
     add_report = {
         "eval_only_same_saved_adapters": True,
         "evaluator_sha256": ev.evaluator_sha256(),
         "T_grid": [T_GRID[0], T_GRID[-1], len(T_GRID)],
+        "dose_alphas_cond_b": list(DOSE_ALPHAS),
         "base": {sn: {k: v for k, v in base_eval[sn].items() if not k.startswith("item_")} for sn in sets},
         "by_arm_condition": per_arm_cond,
         "paired_contrasts": contrasts_by_set,
         "pre_stated_calls_and_rule4": calls_by_set,
+        "cond_b_dose_curves_and_matched_kl": dose_summary,
         "elapsed_sec": round(time.time() - t0, 1),
     }
     add_p = OUT_DIR / "exp257_cancellation_temp_entropy_report.json"
