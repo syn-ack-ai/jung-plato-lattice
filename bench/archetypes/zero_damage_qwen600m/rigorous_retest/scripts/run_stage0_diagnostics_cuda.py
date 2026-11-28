@@ -57,7 +57,7 @@ for p in (str(ROOT), str(EXP263), str(EXP258)):
     if p not in sys.path:
         sys.path.insert(0, p)
 
-import pillar2_grpo_with_31b_delta as p2  # noqa: E402
+import pillar2_grpo_transition_mlp as p2  # noqa: E402
 import run_p2_jpl_5fam_4depth_showdown as s4d  # noqa: E402
 import run_scaleup_pillar3_cuda as sc  # noqa: E402
 import score_scaleup_vault as sv  # noqa: E402

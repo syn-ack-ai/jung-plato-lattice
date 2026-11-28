@@ -57,7 +57,7 @@ All scripts scrubbed of local host/user paths and committed under `bench/archety
 - **Exp 262 / 262b:** `build_myth_corpus.py`, `extract_and_analyze_myth_shape.py`, `run_antimem_control.py`
 - **Exp 263 (Pillar 1–3 & `Proc 41–80`):** `verify_proc_compass_5seed.py`, `prep_proc_compass_teachers_mlx.py`, `prep_pillar1_teachers_mlx.py`, `sample_k8_and_extract_06b_cuda.py`, `build_pillar2_rl_tasks.py`, `make_v4_summary_figure.py`, `v4_reasoning_unlock/research.md`, `v4_reasoning_unlock/research_log.md`
 - **Exp 264 / 265 / 266:** `build_world_myth_jung_corpus.py`, `extract_world_myth_5fam_mlx.py`, `build_torah_bible_corpus.py`, `extract_torah_bible_5fam_mlx.py`, `build_formal_logic_corpus.py`, `extract_logic_and_jung_5fam_mlx.py`
-- **New Referee Audit Scripts:** `run_f7_lexical_baselines.py` (results committed in `v4_reasoning_unlock/referee_f7_baselines_report.json`), `run_f5_f6_referee_checks.py` (staged to run immediately after active CUDA job completes).
+- **New Referee Audit Scripts:** `run_f7_lexical_baselines.py` (results committed in `v4_reasoning_unlock/referee_f7_baselines_report.json`), `run_f5_f6_referee_checks.py`, `run_f6_canonical_and_dose_matched.py` (Items 7–8), and `run_exp257_cancellation_diagnostic_cuda.py` (post-hoc Exp 257 downstream-cancellation diagnostic logged under Deviations in `prereg_missing_part.md`).
 
 ---
 
