@@ -582,10 +582,11 @@ def run_e3_projection_screen(model, tok, paths, d_c, dev_tasks, base_res, e2_rep
     prac_tasks = [json.loads(l) for l in open(prac_path) if l.strip()][:300]
     prac_prompts = []
     for t in prac_tasks:
+        sigs = t.get("sigs") or f"Function name: `{t.get('entry_point', 'solution')}`"
         prompt = (
             "Write a clean, self-contained Python function solving the problem below. "
             "Output ONLY the Python code in a ```python``` block.\n\n"
-            f"Problem: {t['prompt']}\n\nFunction name: `{t.get('entry_point', 'solution')}`\n"
+            f"Problem: {t['prompt']}\n\nUse this exact signature:\n```python\n{sigs}\n```\n"
         )
         prac_prompts.append(tok.apply_chat_template([{"role": "user", "content": prompt}], tokenize=False, add_generation_prompt=True, enable_thinking=False))
 
@@ -595,7 +596,7 @@ def run_e3_projection_screen(model, tok, paths, d_c, dev_tasks, base_res, e2_rep
         t, raw = pair
         blocks = re.findall(r"```(?:python|py)?\s*\n(.*?)```", raw, flags=re.DOTALL | re.IGNORECASE)
         code = blocks[0].strip() if blocks else ev.extract_python_code(raw)
-        test_str = t.get("test") or "\n".join(t.get("test_list", []))
+        test_str = t.get("test_script") or t.get("test") or "\n".join(t.get("test_list", []))
         return bool(bev.verify_canonical_passes_bwrap(code, test_str))
 
     with ThreadPoolExecutor(max_workers=12) as ex:
