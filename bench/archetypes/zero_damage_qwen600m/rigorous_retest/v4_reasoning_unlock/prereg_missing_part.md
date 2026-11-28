@@ -1,13 +1,13 @@
 # Pre-Registration Protocol: "Missing-Part" Distillation & Residual-Alignment Study (`Qwen3-0.6B` + Gated `Gemma 4 E4B` Transfer)
 
-> **Status:** **PRE-REGISTERED BEFORE GATES OR TRAINING RUNS.**
-> No Gate A/B/C measurement, no Arm 1–10 training, and no evaluation on `fresh_exec_pass1_vault_250` has been executed yet. All gates, pass bars, arms, controls, primary metrics, and stop rules are fixed below.
+> **Status:** **PRE-REGISTERED & AMENDED (ALL 8 REFEREE AMENDMENTS INTEGRATED BEFORE ANY GATE OR ARM RUNS).**
+> No Gate A/B/C measurement, no Arm 1–10 training, and no evaluation on `fresh_exec_pass1_vault_1000` has been executed yet. All gates, pass bars, near-duplicate thresholds, pinned dataset revisions, Holm secondary corrections, arms, controls, primary metrics, and stop rules are fixed below.
 
 ---
 
 ## 1. Scientific Question & Four Definitions of the "Missing Part"
 
-Previous experiments established that aligning a pretrained `Qwen3-0.6B` model to a cross-family **consensus** transfers the shared macro-structure `0.6B` largely already possesses (base `0.6B` scores `0.57–0.61` blind `r²_frob` on code; frozen-student MLP reaches `0.96` cosine) and yields null greedy `pass@1` gains across 27+ contrasts (`Exp 257–263`, Phase A, Phase B).
+Previous experiments established that aligning a pretrained `Qwen3-0.6B` model to a cross-family **consensus** transfers the shared macro-structure `0.6B` largely already possesses (base `0.6B` scores `0.57–0.61` blind `r²_frob` on code; frozen-student MLP reaches `0.96` cosine) and yields null greedy `pass@1` gains across 27+ contrasts (`Exp 257–263`, Phase A, Phase B primary `Pooled 591 = +5.8 tasks, seed CI [-6.9, +18.5], item CI [-0.07, +2.00] pp, p = 0.070`).
 
 This study tests whether supervising a pretrained student on **the missing part** — what strong teachers know that the frozen student cannot already predict or output — improves sample-efficient distillation and greedy problem solving (`pass@1`):
 
@@ -15,41 +15,51 @@ This study tests whether supervising a pretrained student on **the missing part*
 |---|---|---|---|---|
 | 1 | **Shared hidden leftover** | Cross-teacher agreement of $r_k = z_k - f_{\text{frozen}}(h_S)$ across `Gemma 4 31B`, `Llama 3.1 8B`, `Mistral 7B` | **Yes** | **Only row giving multi-family `JPL` consensus a distinct job** |
 | 2 | **Output-relevant leftover (final layer only)** | Teacher final-layer residual projected through teacher's output head | **Yes** | Single-teacher final-layer output-filtered residual |
-| 3 | **Hard tokens** | Tokens where $\log p_T(y_t) - \log p_S(y_t) > \tau$ (teacher confident, student not) | No | Output-level token-selective KD |
-| 4 | **Failed problems** | Whole teacher-verified solutions on problems student fails and teacher passes | **Yes** | Output-level trajectory/problem selection |
+| 3 | **Hard tokens** | Tokens where $\log p_T(y_t) - \log p_S(y_t) > \tau^*$ (teacher confident, student not) | No | Output-level token-selective KD |
+| 4 | **Failed problems** | Whole teacher-verified solutions written by **`Gemma 4 31B`** (`mlx-community/gemma-4-31b-it-4bit`, cross-family teacher) and verified inside the `bwrap` sandbox on problems `Base Qwen3-0.6B` fails | **Yes** | Cross-tokenizer output-level solution distillation |
 
 ---
 
 ## 2. Gates A, B, C (Zero Model Training — Hard Stop-Rule for Hidden-Side Arms)
 
-All three gates run **before** any Arm 1–10 training and **never** touch `fresh_exec_pass1_vault_250` (evaluated strictly on `fresh_code_val_500` and `fresh_exec_dev_100`).
+All three gates run **before** any Arm 1–10 training and **never** touch `fresh_exec_pass1_vault_1000` (evaluated strictly on disjoint `scaleup_train_48000` slices, `fresh_code_val_500`, and `fresh_exec_dev_200`).
 
 ### Gate A — Cross-Teacher Agreement of Hidden Leftovers (By Depth `30 / 50 / 70 / 85%`)
-- Fit frozen 2-fold OOF Ridge map $f_{\text{frozen}}(h_S) \to z_k$ from unmodified `Qwen3-0.6B` to each rival teacher $k \in \{\text{Gemma 4 31B}, \text{Llama 3.1 8B}, \text{Mistral 7B}\}$ on `scaleup_train_48000` (subset `4,000` fns) and compute OOF leftovers $r_k = z_k - f_{\text{frozen}}(h_S)$ on `fresh_code_val_500`.
+- Fit frozen 2-fold OOF Ridge map $f_{\text{frozen}}(h_S) \to z_k$ from unmodified `Qwen3-0.6B` (`L8/L14/L19/L23`) to each rival teacher $k \in \{\text{Gemma 4 31B}, \text{Llama 3.1 8B}, \text{Mistral 7B}\}$ on `scaleup_train_48000[0:3000]` and compute OOF leftovers $r_k = z_k - f_{\text{frozen}}(h_S)$ on disjoint `scaleup_train_48000[3000:4000]`.
 - Evaluate pairwise 2-fold OOF cross-teacher `r²_frob` and top-32 canonical correlation between rival teachers' leftovers (`r_31B`, `r_Llama`, `r_Mistral`) vs. **within-position shuffled leftovers**.
-- **Pre-stated Gate A pass bar:** Mean cross-teacher leftover OOF `r²_frob >= 0.05`, with 10k item-bootstrap 95% CI excluding `0` AND strictly above within-position shuffled, at $\ge 1$ depth.
+- **Pre-stated Gate A pass bar:** Mean cross-teacher leftover OOF `r²_frob >= 0.05`, with 95% item-bootstrap CI excluding `0` AND strictly above within-position shuffled, at $\ge 1$ depth.
 
-### Gate B — Oracle Ceiling With Dimension-Matched Control (`fresh_code_val_500`, `5` Paired Seeds)
-- Train identical affine next-token readout probes (through frozen `lm_head`, 5 seeds, same training subset) from:
-  1. `h_S` alone (`L19` and `L23`),
+### Gate B — Oracle Ceiling With Dimension-Matched Control (`L19` 70% & `L23` 85%, `5` Paired Seeds)
+- Train identical affine next-token readout probes (through frozen `lm_head`, 5 seeds, same training subset) at both `L19` (`70%`) and `L23` (`85%`) from:
+  1. `h_S` alone,
   2. `[h_S, r_shared]` (student state + 3-teacher GPA shared leftover),
   3. **`[h_S, r_within_pos_shuf]`** (dimension-matched control: exact same extra input dims, permuted across functions at the same checkpoint position).
-- **Pre-stated Gate B pass bar:** `[h_S, r_shared]` beats **BOTH** `h_S` alone AND `[h_S, r_within_pos_shuf]` by **`<= -0.02` nats** with **dual 95% CIs** (5-seed `df=4` `t`-CI AND 10k 500-fn item-bootstrap CI) excluding `0`.
+- **Pre-stated Gate B pass bar:** `[h_S, r_shared]` beats **BOTH** `h_S` alone AND `[h_S, r_within_pos_shuf]` by **`<= -0.02` nats** with **dual 95% CIs** (5-seed `df=4` `t`-CI AND 10k item-bootstrap CI) excluding `0` at $\ge 1$ tested layer (`L19` or `L23`).
 
-### Gate C — Hard-Token & Executable Headroom Audit
+### Gate C — Hard-Token Audit, `tau*` Selection & Dev-200 Pass@1 Headroom *(Amendment 4)*
 - On `fresh_code_val_500`: report exact fraction of tokens where $\log p_{\text{Qwen8B}}(y_t) - \log p_{\text{Qwen0.6B}}(y_t) > \tau$ for $\tau \in \{0.5, 1.0, 2.0\}$ and the exact share of the total `Qwen3-8B`–`Qwen3-0.6B` NLL gap those tokens carry.
-- On `fresh_exec_dev_100` (`100` executable pytest tasks, disjoint from vault): report `Qwen3-0.6B` vs. `Qwen3-8B` greedy `pass@1` to measure exact solvable headroom before running Arms 1–10.
+- **Pre-stated `tau*` freeze rule *(Amendment 4)*:** Fix $\tau^* \in \{0.5, 1.0, 2.0\}$ from Gate C on `fresh_code_val_500` as the largest $\tau$ that still retains `>= 40%` of the total `Qwen3-8B`–`Qwen3-0.6B` NLL gap (if none retains `>= 40%`, use $\tau^* = 0.5$), and commit $\tau^*$ alongside `missing_part_gates_abc_report.json` **before** any Arm 3/4 run!
+- On `fresh_exec_dev_200` (`200` executable pytest tasks, disjoint from vault): report `Qwen3-0.6B` vs. `Qwen3-8B` greedy `pass@1` inside the `bwrap` sandbox to establish exact solvable headroom before running Arms 1–10.
 
 > **Hard Gate Stop-Rule:** **Skip hidden-side Arms 6, 7, 8, and 9 completely if EITHER Gate A OR Gate B fails its pass bar**, and publish the negative Gate A/B finding directly.
 
 ---
 
-## 3. Never-Scored Executable Primary Benchmark & Scope
+## 3. Never-Scored Executable Primary Benchmark, Power, Near-Duplicate Audit & Archival *(Amendments 1, 6, 7, 8)*
 
-- **Primary Vault (`fresh_exec_pass1_vault_250`):** `250` executable Python algorithmic tasks with verified `pytest` suites drawn from `KodCode/KodCode-V1`, **strictly disjoint** (by `question_id`, non-generic `def` name, and 13-grams) from `scaleup_train_48000`, `fresh_code_val_500`, `fresh_code_vault_1000`, `HumanEval (164)`, `MBPP Sanitized (427)`, `Exp 258 (2,400)`, and `Pillar 2 RL (500)`. Every task's canonical solution is verified to pass its `pytest` suite inside a clean sandbox before locking.
-- **Dev Set (`fresh_exec_dev_100`):** `100` disjoint executable tasks used strictly for Gate C headroom measurement and equalized per-arm LR tuning (`seed 101`, `1k` budget).
-- **Freeze Before First Contact:** Exact SHA-256 hashes of `fresh_exec_pass1_vault_250.jsonl` and `fresh_exec_dev_100.jsonl` committed in `v4_reasoning_unlock/exec_vault_hashes.json` **before** any Arm 1–10 model ever scores the vault.
-- **Mandatory Scope Line:** `Qwen3-0.6B` student (with `Qwen3-1.7B` size control in Arm 10c); training data and executable test vault drawn from disjoint splits of `KodCode/KodCode-V1`; secondary cross-source sanity check on `HumanEval (164)` & `MBPP Test (257)` reported strictly as repeatedly evaluated sets.
+- **Pinned Upstream Source Revision *(Amendment 7)*:** `KodCode/KodCode-V1` pinned to exact HuggingFace git commit SHA **`97d81f0695ddd7c5c02bfe16436db9a17a4a21e5`** in both `build_scaleup_code_corpus.py` and `build_exec_pass1_vault.py`, and recorded in `scaleup_split_hashes.json` and `exec_vault_hashes.json`.
+- **Primary Vault (`fresh_exec_pass1_vault_1000` — *Amendment 1*):** **`1,000`** executable Python algorithmic tasks (retaining the initial `250`-task subset explicitly tagged via `in_initial_250: true` for audit traceability!) with verified `pytest` suites, **strictly disjoint** (by `question_id`, non-generic `def` name, and 13-grams) from `scaleup_train_48000`, `fresh_code_val_500`, `fresh_code_vault_1000`, `HumanEval (164)`, `MBPP Sanitized (427)`, `Exp 258 (2,400)`, and `Pillar 2 RL (500)`.
+- **Dev Split (`fresh_exec_dev_200` — *Amendment 1*):** **`200`** disjoint executable tasks used strictly for Gate C headroom measurement, equalized per-arm LR tuning, and **"Best of Arms 2–5" selection** *(Amendment 2)*.
+- **Statistical Power Line *(Amendment 1)*:** With per-item SD `0.125–0.20` and `5` paired seeds, `n = 250` detects `2.2–3.5 pp`; enlarging to **`n = 1,000` detects `1.1–1.8 pp`** (80% power, two-sided `α = 0.05`).
+- **Real OS Sandbox Verification *(Amendment 8)*:** Every single task's canonical solution in `fresh_exec_pass1_vault_1000` (`1,000/1,000`) and `fresh_exec_dev_200` (`200/200`) is verified to pass its unit-test suite inside the **`bwrap --unshare-all` + `prlimit`** OS sandbox (unshared network/mount/pid/ipc, read-only system dirs, tmpfs workspace, memory/CPU caps, cryptographic pass sentinel) prior to inclusion.
+- **Near-Duplicate Audit Against `scaleup_train_48000` *(Amendment 6)*:**
+  - For **every** candidate task in `fresh_exec_pass1_vault_1000` and `fresh_exec_dev_200`, compute:
+    1. Highest **token-Jaccard similarity** (over normalized word tokens of prompt + code) to any item in `scaleup_train_48000`, AND
+    2. Highest **normalized edit similarity** (`SequenceMatcher.ratio()`, evaluated over the top-20 Jaccard neighbors in `scaleup_train_48000`).
+  - **Pre-stated drop threshold:** Any candidate with **`max_token_jaccard >= 0.50` OR `max_norm_edit_sim >= 0.60`** is dropped prior to finalizing the `1,000` vault and `200` dev tasks.
+  - The full audit distribution (`max`, `p99`, `p95`, `median`, `mean`, and per-task maxima) is committed in `v4_reasoning_unlock/exec_vault_neardup_audit.json` alongside `exec_vault_hashes.json` **before** scoring.
+- **Archival Location *(Amendment 7)*:** Benchmark JSONL files are stored locally under the private experiment workspace (`exp268_pillar3_scaleup/data/`) during active runs (not pushed raw into Git to keep the repo lightweight and `< 2 MB`), and will be archived as an immutable dataset bundle (Zenodo / HuggingFace release linked in the v4 paper README) upon v4 publication; exact bit-level reproduction is guaranteed immediately from the committed `KodCode/KodCode-V1` commit SHA `97d81f0695ddd7c5c02bfe16436db9a17a4a21e5`, deterministic `build_exec_pass1_vault.py`, and committed SHA-256 hashes in `v4_reasoning_unlock/exec_vault_hashes.json`.
+- **Mandatory Scope Line:** `Qwen3-0.6B` student (with `Qwen3-1.7B` size control in Arm 10c); training data and executable test vault drawn from disjoint, near-duplicate-filtered splits of `KodCode/KodCode-V1` (`97d81f06…`); secondary cross-source sanity check on `HumanEval (164)` & `MBPP Test (257)` reported strictly as repeatedly evaluated sets.
 
 ---
 
@@ -61,33 +71,38 @@ All three gates run **before** any Arm 1–10 training and **never** touch `fres
 |---|---|---|---|
 | **1** | Output | `base` (no training) | Untouched reference |
 | **2** | Output | `uniform_distill` (standard uniform `Qwen3-8B` Top-64 forward KL + CE) | **Primary distillation comparator** |
-| **3** | Output | `hard_token_distill` (supervise/upweight tokens with $\log p_T - \log p_S > \tau^*$) | Must beat Arm `4` |
+| **3** | Output | `hard_token_distill` (supervise tokens with $\log p_T - \log p_S > \tau^*$, $\tau^*$ frozen from Gate C on `val_500`) | Must beat Arm `4` |
 | **4** | Output | `random_token_distill` (exact same token selection rate $p(\tau^*)$ chosen uniformly at random) | Control for Arm `3` |
-| **5** | Output | `failed_problem_sft` (whole teacher-verified solutions on problems student fails & teacher passes) | Cross-tokenizer output method |
+| **5** | Output | **`failed_problem_sft`** *(Amendment 5)*: whole solutions written by **`Gemma 4 31B`** (`mlx-community/gemma-4-31b-it-4bit`, cross-family teacher) and verified passing inside `bwrap` on training problems `Base Qwen3-0.6B` fails | Cross-tokenizer verified-solution distillation |
 | **6** | Hidden *(gated by A & B)* | `shared_hidden_leftover` (align to 3-teacher GPA of $r_k = z_k - f_{\text{frozen}}(h_S)$) | Must beat Arm `7` |
 | **7** | Hidden *(gated by A & B)* | `within_pos_shuf_leftover` (exact same update norm, leftover permuted within checkpoint position) | Control for Arm `6` |
 | **8** | Hidden *(gated by A & B)* | `output_relevant_leftover_final` (final-layer teacher residual filtered through teacher's output head) | Final-layer output-projected residual |
-| **9** | Combination *(gated by A & B)* | **`best_output_plus_arm6`** (best of Arms `2–5` + Arm `6` shared hidden leftover) | **Decisive `JPL` helper test** |
-| **10a** | Capacity | `zero_init_side_branch` trained with best of Arms `2–5` | Added capacity |
+| **9** | Combination *(gated by A & B)* | **`best_output_plus_arm6`** (dev-200-selected best of Arms `2–5` + Arm `6` shared hidden leftover) | **Primary `JPL` helper test (Rule 4)** |
+| **10a** | Capacity | `zero_init_side_branch` trained with dev-200-selected best of Arms `2–5` | Added capacity |
 | **10b** | Capacity | `param_matched_lora` (exact same trainable parameter count as `10a`, trained with best of `2–5`) | Parameter-matched control for `10a` |
 | **10c** | Capacity | `qwen3_1_7b_next_size_up` (untouched & same best-of-`2–5` objective on `Qwen/Qwen3-1.7B`) | Next model size reference |
 
----
-
-## 5. Pre-Registered Statistical Bar & Decision Rules
-
-- **Primary Test:** Greedy `pass@1` on `fresh_exec_pass1_vault_250` (`bwrap` sandbox) at the **`1,000`-example** budget across **5 paired seeds (`101..105`)**.
-- **Single Statistical Bar:** Both the **5-seed paired 95% `t`-CI (`df = 4`)** AND the **10,000-resample 250-task paired item-bootstrap 95% CI** must exclude `0`.
-- **Equalized Tuning:** Every arm receives the same 3-LR sweep on `fresh_exec_dev_100` (`seed 101`, `1k` budget), frozen and committed before touching `fresh_exec_pass1_vault_250`.
-- **Decision Rules:**
-  1. Every method is compared directly against **Arm `2` (`uniform_distill`)**.
-  2. **Arm `3` (`hard_token_distill`)** earns a win ONLY if it beats **both Arm `2` and Arm `4` (`random_token_distill`)** with dual 95% CIs excluding `0`.
-  3. **Arm `6` (`shared_hidden_leftover`)** earns a win ONLY if it beats **Arm `7` (`within_pos_shuf_leftover`)** with dual 95% CIs excluding `0`.
-  4. **`JPL` "adds something"** ONLY IF **Arm `9` (`best_output_plus_arm6`) beats the best output arm (`2–5`) alone** (and a matched `best_output_plus_arm7` control if Arm 9 beats best output alone) with dual 95% CIs excluding `0`. Otherwise explicitly record that hidden-leftover alignment does not improve over output distillation.
-  5. **Arm `10a` (side branch)** earns a capacity win ONLY if it beats **Arm `10b` (parameter-matched LoRA)** with dual 95% CIs excluding `0`.
+### Dev-Only Selection & Tuning Protocol *(Amendment 2)*
+- Equalized 3-LR tuning for every arm (`seed 101`, `1k` budget) runs **exclusively on `fresh_exec_dev_200`**.
+- **"Best of Arms 2–5"** (used to configure Arms `9`, `10a`, `10b`, and `10c`) is selected **strictly on `fresh_exec_dev_200` (`seed 101`, `1k` budget)** and committed to `v4_reasoning_unlock/missing_part_dev200_selection.json` **before** any model ever scores `fresh_exec_pass1_vault_1000`.
 
 ---
 
-## 6. Deviations *(Frozen After First `fresh_exec_pass1_vault_250` Score)*
+## 5. Pre-Registered Primary Question, Holm-Corrected Secondary Tests & Decision Rules *(Amendment 3)*
 
-*None yet (design only; no gates or training executed yet).*
+- **Primary Benchmark & Budget:** Greedy `pass@1` on `fresh_exec_pass1_vault_1000` (`bwrap` sandbox) at the **`1,000`-example** budget across **5 paired seeds (`101..105`)**.
+- **Single Statistical Bar:** Both the **5-seed paired 95% `t`-CI (`df = 4`)** AND the **10,000-resample 1,000-task paired item-bootstrap 95% CI** must exclude `0`.
+- **PRIMARY QUESTION = Rule 4 (Unadjusted `α = 0.05`, Dual 95% CIs):**
+  - **Rule 4 (`JPL` adds something):** Claim that `JPL` shared-leftover alignment adds value over output distillation **ONLY IF Arm `9` (`best_output_plus_arm6`) beats the dev-selected best output arm (`2–5`) alone** (and, if that passes, beats a matched `best_output_plus_arm7` within-position-shuffled control) with dual 95% CIs excluding `0`. Otherwise explicitly record that hidden-leftover alignment does not improve over output distillation.
+- **SECONDARY TESTS = Rules 1, 2, 3, and 5 (Holm-Bonferroni Family-Wise Correction Across All Secondary Contrasts — *Amendment 3*):**
+  - Compute two-sided item-bootstrap `p`-values across the family of secondary tests (Rules `1, 2, 3, 5`) and apply **Holm-Bonferroni step-down correction** (`FWER <= 0.05`) in addition to requiring the 5-seed paired 95% CI to exclude `0`:
+    - **Rule 1:** Each active arm compared against **Arm `2` (`uniform_distill`)**.
+    - **Rule 2:** **Arm `3` (`hard_token_distill`)** beats **Arm `4` (`random_token_distill`)** (and Arm `2`).
+    - **Rule 3:** **Arm `6` (`shared_hidden_leftover`)** beats **Arm `7` (`within_pos_shuf_leftover`)**.
+    - **Rule 5:** **Arm `10a` (`zero_init_side_branch`)** beats **Arm `10b` (`param_matched_lora`)**.
+
+---
+
+## 6. Deviations *(Frozen After First `fresh_exec_pass1_vault_1000` Score)*
+
+*None yet (pre-registration amended prior to any Gate A–C or Arm 1–10 run).*

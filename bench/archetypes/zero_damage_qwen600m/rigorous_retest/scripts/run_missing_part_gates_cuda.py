@@ -57,8 +57,8 @@ import extract_and_align_code_lattice as cl  # noqa: E402
 import run_scaleup_pillar3_cuda as sc  # noqa: E402
 import run_stage0_diagnostics_cuda as st0  # noqa: E402
 
-DEPTHS = (30, 50, 70)
-LAYER_MAP = {30: 8, 50: 14, 70: 19}
+DEPTHS = (30, 50, 70, 85)
+LAYER_MAP = {30: 8, 50: 14, 70: 19, 85: 23}
 TEACHERS = ("llama31_8b", "mistral7b", "gemma4_31b")
 SEEDS = [101, 102, 103, 104, 105]
 
@@ -191,8 +191,10 @@ def fit_gate_b_probe(X_tr, y_tr, X_ev, y_ev, fn_ev, lm_weight_f32, dev, seed: in
     }
 
 
-def eval_exec_pass1_dev100(model_id: str, dev_tasks: list, dev):
-    """Measure greedy pass@1 on fresh_exec_dev_100 inside isolated subprocesses."""
+def eval_exec_pass1_dev200(model_id: str, dev_tasks: list, dev):
+    """Measure greedy pass@1 on fresh_exec_dev_200 inside the real `bwrap` OS sandbox."""
+    import build_exec_pass1_vault as bev
+    import re
     tok = AutoTokenizer.from_pretrained(model_id)
     m = AutoModelForCausalLM.from_pretrained(model_id, dtype=torch.bfloat16).to(dev)
     m.eval()
@@ -209,25 +211,9 @@ def eval_exec_pass1_dev100(model_id: str, dev_tasks: list, dev):
         with torch.no_grad():
             gen = m.generate(**inp, max_new_tokens=512, do_sample=False, pad_token_id=tok.eos_token_id)
         out_txt = tok.decode(gen[0, inp["input_ids"].shape[1]:], skip_special_tokens=True)
-        # Extract python block
-        import re
         blocks = re.findall(r"```(?:python|py)?\s*\n(.*?)```", out_txt, flags=re.DOTALL | re.IGNORECASE)
         code = blocks[0].strip() if blocks else out_txt.strip()
-        ok = False
-        with tempfile.TemporaryDirectory(prefix="gc_") as td:
-            tdp = Path(td)
-            (tdp / "solution.py").write_text(code, encoding="utf-8")
-            runner = (
-                f"import sys\nsys.path.insert(0, {str(tdp)!r})\n" + t["test"]
-                + "\nfor _k, _v in list(globals().items()):\n    if _k.startswith('test_') and callable(_v): _v()\nprint('__OK__')\n"
-            )
-            (tdp / "run_test.py").write_text(runner, encoding="utf-8")
-            try:
-                cp = subprocess.run([sys.executable, "-I", str(tdp / "run_test.py")], capture_output=True, text=True, timeout=4, cwd=td)
-                ok = (cp.returncode == 0 and "__OK__" in cp.stdout)
-            except Exception:
-                ok = False
-        hits.append(int(ok))
+        hits.append(int(bev.verify_canonical_passes_bwrap(code, t["test"])))
     del m; gc.collect(); torch.cuda.empty_cache()
     return {"model": model_id, "hits": int(sum(hits)), "total": len(hits), "pass1": round(float(np.mean(hits)), 4), "bools": hits}
 
@@ -244,12 +230,19 @@ def main():
     pts_f, pts_o = pack["tr_pts_flat"], pack["tr_pts_off"]
     keep_mask = pack["tr_keep_mask"]
 
-    # Load individual 256D teacher projections (aligned to keep_mask!)
+    # Load individual 256D teacher projections (aligned to keep_mask; 85% from gate4k cache!)
+    active_depths = [30, 50, 70]
+    has_85 = all((CACHE / f"gate4k_pca256_d85_{k}.npz").exists() for k in TEACHERS)
+    if has_85:
+        active_depths.append(85)
     t_z = {k: {} for k in TEACHERS}
     for k in TEACHERS:
         raw = dict(np.load(CACHE / f"pca256_{k}.npz", allow_pickle=True))
-        for d in DEPTHS:
+        for d in (30, 50, 70):
             t_z[k][d] = cl._slice_keep(raw[f"z256_{d}"], raw["row_cnt"], raw["row_ok"], keep_mask).astype(np.float64)
+        if has_85:
+            raw85 = dict(np.load(CACHE / f"gate4k_pca256_d85_{k}.npz", allow_pickle=True))
+            t_z[k][85] = raw85["z256_85"].astype(np.float64)
 
     # Disjoint train (0..2999) and OOF eval (3000..3999) subsets of scaleup_train_48000 (NEVER touches vault!)
     tr_idx = list(range(0, 3000))
@@ -261,11 +254,11 @@ def main():
         return np.concatenate([arr[int(pts_o[i]):int(pts_o[i + 1])] for i in idxs], axis=0)
 
     # ================= GATE A: CROSS-TEACHER AGREEMENT OF HIDDEN LEFTOVERS =================
-    print("\n================ GATE A: CROSS-TEACHER AGREEMENT OF HIDDEN LEFTOVERS ================", flush=True)
+    print(f"\n================ GATE A: CROSS-TEACHER AGREEMENT OF HIDDEN LEFTOVERS (depths={active_depths}) ================", flush=True)
     gate_a = {}
     gate_a_pass = False
-    r_shared_tr_70, r_shared_ev_70 = None, None
-    for d in DEPTHS:
+    r_shared_tr, r_shared_ev = {}, {}
+    for d in active_depths:
         R_tr, R_ev = {}, {}
         for k in TEACHERS:
             Z_tr_k = slice_pts(t_z[k][d], tr_idx)
@@ -302,14 +295,12 @@ def main():
             "pairs": pairs,
         }
         print(f"[GATE A] D={d}% | mean leftover r2={mean_r2:+.5f} (shuf={mean_shuf:+.5f}) | PASS={dep_pass}", flush=True)
-        if d == 70:
-            # Shared 3-teacher GPA of leftovers for Gate B!
+        if d in (70, 85):
             gpa_r_tr, gpa_r_ev = cl.gpa_consensus([R_tr[k].astype(np.float32) for k in TEACHERS], [R_ev[k].astype(np.float32) for k in TEACHERS], n_iters=10)
-            r_shared_tr_70, r_shared_ev_70 = gpa_r_tr, gpa_r_ev
+            r_shared_tr[d], r_shared_ev[d] = gpa_r_tr, gpa_r_ev
 
-    # ================= GATE B: ORACLE CEILING WITH DIMENSION-MATCHED CONTROL =================
-    print("\n================ GATE B: ORACLE CEILING (L19, 5 SEEDS) ================", flush=True)
-    # Within-position shuffle of r_shared for exact dimension-matched control!
+    # ================= GATE B: ORACLE CEILING WITH DIMENSION-MATCHED CONTROL (L19 70% & L23 85%) =================
+    print("\n================ GATE B: ORACLE CEILING (L19 70% & L23 85%, 5 SEEDS) ================", flush=True)
     def shuf_within_pos_arr(arr, pos_vec, seed):
         out = arr.copy(); rng = np.random.default_rng(seed)
         for pv in set(pos_vec.tolist()):
@@ -317,23 +308,32 @@ def main():
             out[idx] = arr[idx[rng.permutation(len(idx))]]
         return out
 
-    gb_base, gb_shared, gb_shuf = [], [], []
-    X_cat_tr = np.concatenate([H_tr[70], r_shared_tr_70], axis=1)
-    X_cat_ev = np.concatenate([H_ev[70], r_shared_ev_70], axis=1)
-    for sd in SEEDS:
-        gb_base.append(fit_gate_b_probe(H_tr[70], y_tr, H_ev[70], y_ev, fn_ev, lm_w, dev, sd))
-        gb_shared.append(fit_gate_b_probe(X_cat_tr, y_tr, X_cat_ev, y_ev, fn_ev, lm_w, dev, sd))
-        X_sh_tr = np.concatenate([H_tr[70], shuf_within_pos_arr(r_shared_tr_70, pos_tr, sd + 500)], axis=1)
-        X_sh_ev = np.concatenate([H_ev[70], shuf_within_pos_arr(r_shared_ev_70, pos_ev, sd + 600)], axis=1)
-        gb_shuf.append(fit_gate_b_probe(X_sh_tr, y_tr, X_sh_ev, y_ev, fn_ev, lm_w, dev, sd))
+    gate_b = {}
+    gate_b_pass = False
+    for d in [x for x in (70, 85) if x in r_shared_tr]:
+        gb_base, gb_shared, gb_shuf = [], [], []
+        X_cat_tr = np.concatenate([H_tr[d], r_shared_tr[d]], axis=1)
+        X_cat_ev = np.concatenate([H_ev[d], r_shared_ev[d]], axis=1)
+        for sd in SEEDS:
+            gb_base.append(fit_gate_b_probe(H_tr[d], y_tr, H_ev[d], y_ev, fn_ev, lm_w, dev, sd))
+            gb_shared.append(fit_gate_b_probe(X_cat_tr, y_tr, X_cat_ev, y_ev, fn_ev, lm_w, dev, sd))
+            X_sh_tr = np.concatenate([H_tr[d], shuf_within_pos_arr(r_shared_tr[d], pos_tr, sd + 500 + d)], axis=1)
+            X_sh_ev = np.concatenate([H_ev[d], shuf_within_pos_arr(r_shared_ev[d], pos_ev, sd + 600 + d)], axis=1)
+            gb_shuf.append(fit_gate_b_probe(X_sh_tr, y_tr, X_sh_ev, y_ev, fn_ev, lm_w, dev, sd))
 
-    c_vs_base = st0.dual_ci_summary(gb_shared, gb_base)
-    c_vs_shuf = st0.dual_ci_summary(gb_shared, gb_shuf)
-    gate_b_pass = bool(
-        c_vs_base["diff"] <= -0.02 and c_vs_base["dual_ci95_strictly_negative"]
-        and c_vs_shuf["diff"] <= -0.02 and c_vs_shuf["dual_ci95_strictly_negative"]
-    )
-    print(f"[GATE B] [h_S, r_shared] vs h_S={c_vs_base['diff']:+.5f} (boot_p={c_vs_base['item_boot_p']}) | vs [h_S, r_shuf]={c_vs_shuf['diff']:+.5f} (boot_p={c_vs_shuf['item_boot_p']}) | PASS={gate_b_pass}", flush=True)
+        c_vs_base = st0.dual_ci_summary(gb_shared, gb_base)
+        c_vs_shuf = st0.dual_ci_summary(gb_shared, gb_shuf)
+        d_pass = bool(
+            c_vs_base["diff"] <= -0.02 and c_vs_base["dual_ci95_strictly_negative"]
+            and c_vs_shuf["diff"] <= -0.02 and c_vs_shuf["dual_ci95_strictly_negative"]
+        )
+        gate_b_pass = gate_b_pass or d_pass
+        gate_b[f"depth_{d}_L{LAYER_MAP[d]}"] = {
+            "shared_minus_student_only": c_vs_base,
+            "shared_minus_within_pos_shuf": c_vs_shuf,
+            "passes_gate_b": d_pass,
+        }
+        print(f"[GATE B] D={d}% (L{LAYER_MAP[d]}) | vs h_S={c_vs_base['diff']:+.5f} (p={c_vs_base['item_boot_p']}) | vs shuf={c_vs_shuf['diff']:+.5f} (p={c_vs_shuf['item_boot_p']}) | PASS={d_pass}", flush=True)
 
     # ================= GATE C: HARD-TOKEN AUDIT & DEV-100 PASS@1 HEADROOM =================
     print("\n================ GATE C: HARD-TOKEN AUDIT (val_500) & PASS@1 HEADROOM (dev_100) ================", flush=True)
@@ -377,21 +377,29 @@ def main():
             "token_share": round(float(mask.mean()), 4),
             "share_of_total_nll_gap": round(float(adv[mask].sum() / max(1e-12, total_gap)), 4),
         }
+    # Amendment 4 pre-stated tau* freeze rule: largest tau retaining >= 40% of total NLL gap (else 0.5)
+    tau_star = 0.5
+    for tau in (2.0, 1.0, 0.5):
+        if hard_audit["by_tau"][f"tau_{tau}"]["share_of_total_nll_gap"] >= 0.40:
+            tau_star = tau
+            break
+    hard_audit["frozen_tau_star"] = tau_star
+    hard_audit["frozen_token_share"] = hard_audit["by_tau"][f"tau_{tau_star}"]["token_share"]
     print("[GATE C:TOKENS]", json.dumps(hard_audit), flush=True)
 
-    dev_tasks = [json.loads(l) for l in open(DATA / "fresh_exec_dev_100.jsonl") if l.strip()]
-    p1_06 = eval_exec_pass1_dev100("Qwen/Qwen3-0.6B", dev_tasks, dev)
-    p1_8b = eval_exec_pass1_dev100("Qwen/Qwen3-8B", dev_tasks, dev)
-    print(f"[GATE C:EXEC_DEV_100] Qwen3-0.6B={p1_06['hits']}/100 ({100*p1_06['pass1']:.1f}%) vs Qwen3-8B={p1_8b['hits']}/100 ({100*p1_8b['pass1']:.1f}%) | headroom={p1_8b['hits']-p1_06['hits']:+d} tasks", flush=True)
+    dev_tasks = [json.loads(l) for l in open(DATA / "fresh_exec_dev_200.jsonl") if l.strip()]
+    p1_06 = eval_exec_pass1_dev200("Qwen/Qwen3-0.6B", dev_tasks, dev)
+    p1_8b = eval_exec_pass1_dev200("Qwen/Qwen3-8B", dev_tasks, dev)
+    print(f"[GATE C:EXEC_DEV_200] Qwen3-0.6B={p1_06['hits']}/200 ({100*p1_06['pass1']:.1f}%) vs Qwen3-8B={p1_8b['hits']}/200 ({100*p1_8b['pass1']:.1f}%) | headroom={p1_8b['hits']-p1_06['hits']:+d} tasks", flush=True)
 
     run_hidden = bool(gate_a_pass and gate_b_pass)
     rep = {
         "elapsed_sec": round(time.time() - t0, 1),
         "gate_a_cross_teacher_leftover_agreement": gate_a,
         "gate_a_pass": gate_a_pass,
-        "gate_b_oracle_ceiling_L19": {"shared_minus_student_only": c_vs_base, "shared_minus_within_pos_shuf": c_vs_shuf, "gate_b_pass": gate_b_pass},
+        "gate_b_oracle_ceiling": {**gate_b, "gate_b_pass": gate_b_pass},
         "gate_c_hard_token_audit_val500": hard_audit,
-        "gate_c_exec_dev100_headroom": {"qwen3_06b": {k: v for k, v in p1_06.items() if k != "bools"}, "qwen3_8b": {k: v for k, v in p1_8b.items() if k != "bools"}, "headroom_tasks": p1_8b["hits"] - p1_06["hits"]},
+        "gate_c_exec_dev200_headroom": {"qwen3_06b": {k: v for k, v in p1_06.items() if k != "bools"}, "qwen3_8b": {k: v for k, v in p1_8b.items() if k != "bools"}, "headroom_tasks": p1_8b["hits"] - p1_06["hits"]},
         "hidden_arms_6_to_9_decision": "PROCEED_HIDDEN_ARMS" if run_hidden else "SKIP_HIDDEN_ARMS_6_TO_9",
     }
     out_p = RESULTS / "missing_part_gates_abc_report.json"

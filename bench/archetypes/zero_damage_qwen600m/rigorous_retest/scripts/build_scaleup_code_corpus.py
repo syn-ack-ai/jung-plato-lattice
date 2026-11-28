@@ -51,6 +51,7 @@ N_VAULT = 1000
 N_VAL = 500
 N_TRAIN = 48000
 SEED = 2680
+KODCODE_REVISION = "97d81f0695ddd7c5c02bfe16436db9a17a4a21e5"
 
 
 def _words(s: str):
@@ -273,7 +274,7 @@ def main():
 
     for sh in shards:
         print(f"[SHARD] Downloading/reading {sh} (kept so far: {len(kept)})...", flush=True)
-        pq_path = hf_hub_download(repo_id="KodCode/KodCode-V1", filename=sh, repo_type="dataset")
+        pq_path = hf_hub_download(repo_id="KodCode/KodCode-V1", filename=sh, repo_type="dataset", revision=KODCODE_REVISION)
         tbl = pq.read_table(pq_path, columns=cols)
         qids = tbl["question_id"].to_pylist()
         subsets = tbl["subset"].to_pylist()
@@ -436,6 +437,7 @@ def main():
     manifest = {
         "created_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "source_dataset": "KodCode/KodCode-V1",
+        "source_revision": KODCODE_REVISION,
         "seed": SEED,
         "decontamination": {
             "upstream_kodcode_filter_reason_empty": True,
