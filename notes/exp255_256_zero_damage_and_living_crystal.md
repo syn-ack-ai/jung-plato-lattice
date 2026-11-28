@@ -144,17 +144,21 @@ The original 17-iteration Exp 256 autoresearch trace (`bench/archetypes/zero_dam
 
 ---
 
-## 7. Universal Geometry Across Scale, Depth, and Non-Memorized Myths (`Exp 259, 259b, 261, 262, 262b`)
+## 7. Exploratory Representation Analysis Across Scale, Depth, and Non-Memorized Myths (`Exp 259, 259b, 261, 262, 262b`) *(Status: Exploratory — generating scripts now committed under `rigorous_retest/scripts/`)*
 
 1. **4-Scale Gemma 4 Control (`E2B → E4B → 26B-A4B → blind 31B dense`) & `GPA` vs. `Whitened GCCA` Duality (`exp259_gemma4_scale_velocity_report.json`, `exp259b_gemma4_4scale_31b_control_report.json`):**
    - **Linear scale-velocity extrapolation falsified:** Disjoint-interval `cos(G_E4B − G_E2B, G_31B − G_26B) = +0.028 / -0.062 / -0.033 ≈ 0.0`; Gram, SLERP, velocity-rotation, and forward polar stretch all fail on `26B → 31B`.
-   - **Cross-family consensus predicts blind `31B dense` better than same-family `26B-A4B`:** `GPA(26B + Llama 3.1 + Mistral)` outperforms `26B-A4B` alone by **`+3.21 / +10.37 / +11.97 pts`** on strictly blind `Gemma 4 31B dense` (`0.5376 / 0.5262 / 0.5859` vs. `0.5055 / 0.4225 / 0.4662`).
-   - **`GPA` vs. `Whitened Multi-View GCCA` (`31B + Llama + Mistral` → blind `Phi-4 / OLMo 3 / Qwen3.8-27B`):** Standard `GPA` wins variance-weighted `r2_frob` (`0.6917 / 0.6493 / 0.5739`), whereas **Whitened Multi-View GCCA wins blind Top-1 retrieval dramatically: `90.7% / 90.2% / 83.8%`** (`Qwen3.8-27B`: `91.5% / 89.4% / 83.4%`, beating Llama alone `50.2%` by `+33.2 pp` at 70%).
+   - **Cross-family consensus predicts blind `31B dense` better than same-family `26B-A4B`:** `GPA(26B + Llama 3.1 + Mistral)` outperforms `26B-A4B` alone by `+3.21 / +10.37 / +11.97 pts` on blind `Gemma 4 31B dense` (`0.5376 / 0.5262 / 0.5859` vs. `0.5055 / 0.4225 / 0.4662`).
+   - **`GPA` vs. `Whitened Multi-View GCCA` (`31B + Llama + Mistral` → blind `Phi-4 / OLMo 3 / Qwen3.8-27B`):** Standard `GPA` wins variance-weighted `r2_frob` (`0.6917 / 0.6493 / 0.5739`), whereas Whitened Multi-View GCCA wins blind Top-1 retrieval (`90.7% / 90.2% / 83.8%`; `Qwen3.8-27B`: `91.5% / 89.4% / 83.4%`).
 2. **Whole-Model 6-Depth (`15%–90%`) AST-Dense Lattice (`exp261_ast_dense_6depth_report.json`):**
-   - Across `21,331` train / `4,279` eval AST line boundaries, Standard `GPA` 3-blind `r2_frob` holds across the full depth (`0.6585 / 0.6745 / 0.6430 / 0.6178 / 0.5716 / 0.5304`), and Whitened GCCA 3-blind Top-1 (~2,140 unseen lines/fold) hits **`78.8% / 89.1% / 89.2% / 86.9% / 81.8% / 77.9%`** (`Qwen3.8-27B`: `90.0%` at 30%, `79.5%` even at 90% depth).
-3. **Public-Domain Cross-Myth Lattice & Anti-Memorization Control (`exp262_myth_epic_blind_oof_report.json`, `exp262b_antimem_cross_myth_report.json`):**
-   - Zero-shot cross-book (fit exclusively on 6 U.S. public-domain epics: *Beowulf, Volsunga, Kalevala, Morte d'Arthur, Iliad, Well at the World's End*; zero *Odyssey* or *Phantastes* passages touched): `GPA_R3` beats every individual teacher on `r2_frob` at all 3 depths (`0.5598 / 0.5266 / 0.5017`), and Whitened GCCA achieves **`99.2% / 98.4% / 94.0%`** within-*Odyssey* (`1,604` pts) and **`99.2% / 99.1% / 97.8%`** within-*Phantastes* (`1,172` pts).
-   - **Anti-memorization control (`Exp 262b`, 3 matched 40-passage pools):** `Llama 3.1 8B` perplexity rises from `10.44` (`original_odyssey`) → `17.93` (`scrubbed_odyssey`, all proper names replaced with nonce names) → `33.69` (`brand_new_myths`, 40 freshly authored stories with 0% pretraining overlap). **Scrubbing names *improved* 70% zero-shot alignment by `+7.4 pts r2` (`0.389 → 0.464`) and `97.5% → 98.8%` Top-1**, proving pretraining memorization *dilutes* rather than causes the cross-family geometry. Fresh `brand_new_myths` still reach **`98.9% / 96.0% / 89.2%` blind Top-1** zero-shot.
+   - Across `21,331` train / `4,279` eval AST line boundaries, Standard `GPA` 3-blind `r2_frob` is `0.6585 / 0.6745 / 0.6430 / 0.6178 / 0.5716 / 0.5304`, and Whitened GCCA 3-blind Top-1 (~2,140 unseen lines/fold) is `78.8% / 89.1% / 89.2% / 86.9% / 81.8% / 77.9%`.
+3. **Public-Domain Cross-Myth Consensus & Anti-Memorization Control (`exp262_myth_epic_blind_oof_report.json`, `exp262b_antimem_cross_myth_report.json`):**
+   - Cross-book consensus fit on 6 U.S. public-domain epics (*Beowulf, Volsunga, Kalevala, Morte d'Arthur, Iliad, Well at the World's End*; evaluated on *Odyssey* + *Phantastes*): `GPA_R3` `r2_frob` = `0.5598 / 0.5266 / 0.5017`; Whitened GCCA Top-1 = `99.2% / 98.4% / 94.0%` (*Odyssey*, `1,604` pts) and `99.2% / 99.1% / 97.8%` (*Phantastes*, `1,172` pts).
+   - **Anti-memorization control (`Exp 262b`, full `r²_frob` AND `Top-1` across all 3 pools at `30 / 50 / 70%`):**
+     - `original_odyssey` (`Llama 3.1 PPL 10.44`): `GPA r² = 0.568 / 0.487 / 0.389` | `GCCA Top-1 = 99.7% / 99.2% / 97.5%`
+     - `scrubbed_odyssey` (`PPL 17.93`, proper names replaced with nonce tokens): `GPA r² = 0.570 / 0.517 / 0.464` | `GCCA Top-1 = 99.8% / 99.6% / 98.8%`
+     - `brand_new_myths` (`PPL 33.69`, 40 newly authored stories): **`GPA r² = +0.042 / -0.203 / -0.715`** | `GCCA Top-1 = 98.9% / 96.0% / 89.2%`
+     - *Honest interpretation (`F7`):* While whitened `Top-1` retrieval stays high on `brand_new_myths`, unwhitened `GPA r²` collapses to negative values (`-0.203`, `-0.715`). Earlier language claiming this "proved memorization dilutes geometry" is retracted.
 
 ---
 
@@ -168,154 +172,106 @@ To test whether the null coding synthesis results of `Exp 257/258` were caused b
 
 ---
 
-## 9. Exp 263 (v4): Bridging Static Map → Reasoning & Generalization Across Three Pillars (24-Iteration Autoresearch + Locked-Vault 5-Seed Verification)
+## 9. Exploratory v4 Evaluation (`Exp 263`): Reranking, Transition Alignment & From-Scratch Pretraining *(Status: Exploratory — Post-Referee Audit `F1–F10` Applied; see `v4_reasoning_unlock/referee_response_e8994bf.md`)*
 
-To bridge static geometry (`Map`) to generative reasoning and generalization (`Engine`), we ran a **24-iteration autonomous research loop** strictly on disjoint dev benchmarks (`dev_mbpp_170`, `WikiText-2` hard guard `<= +0.010`, zero peeking at `HumanEval 164` or `MBPP Test 257`), followed by a single locked-vault 5-seed verification (`v4_reasoning_unlock/`).
+> **Methodological Audit Notice (`F1–F6`):**
+> - **Repeatedly evaluated test sets (`F3`):** `HumanEval (164)` and `MBPP Test (257)` were scored across `Exp 257`, `Pillar 1`, `Pillar 2`, `Myth+Code`, `Myth-Only`, `Phase A`, and `Phase B` (with new arms designed between evaluations). `WikiText-2`, `code_eval`, and `Proc 41–80` were scored during the 24-iteration autoresearch loop. None of these are "locked" or "strictly unseen" sets.
+> - **Coding pass@1 null under multiple comparisons (`F2`):** Across all `27` true-vs-shuffled coding contrasts (`9` arms × `3` coding sets, Section 9.4 / 11.1), `17` are positive and `10` negative (`3` seed-significant up, `3` down); no arm wins on two coding benchmarks, and neither of the two `p < 0.05` item bootstraps (`0.0192`, `0.0048`) survives Bonferroni correction (`0.05/27 = 0.0019`). Prior claims of "double-significant coding wins," "non-additive synergy," and a "balance law" are retracted.
+> - **Pending falsifications (`F5`, `F6`):** Scalar temperature recalibration (`T * logits`), plain next-token CE on identical passages, and the exact matched `GPA/delta/w=1.20/decay` Pillar 3 shuffled placebo are staged in `scripts/run_f5_f6_referee_checks.py`.
 
-![Exp 263 v4 Reasoning Unlock Summary](../bench/archetypes/zero_damage_qwen600m/rigorous_retest/exp263_v4_reasoning_unlock_summary.png)
+![Exp 263 v4 Summary](../bench/archetypes/zero_damage_qwen600m/rigorous_retest/exp263_v4_reasoning_unlock_summary.png)
 
-### 9.1 Pillar 1 — Test-Time 31B Platonic Trajectory Compass (Zero Weight Friction, Zero `0.6B` Labels, Zero `31B` Test-Time Inference; 5-Seed Locked-Vault Verification)
-- **Mechanism:** Fit an unsupervised Regularized Ridge map (`d_out=128`) from `Qwen3-0.6B` (`L8/L14/L19/L23`) into the 3-family `Gemma 4 31B + Llama 3.1 8B + Mistral 7B` universal space, and train a pairwise trajectory verifier **exclusively on the rival teachers** (zero `0.6B` correctness labels, zero `31B` test-time calls, `WikiText-2` drift = `0.00000`).
-- **Strictly Unseen Relational Reasoning (`Proc 41–80`, `200` items, `v4_reasoning_unlock/vault_stageA_proc41_80_detailed.json`):**
-  - Full late-layer `GPA (50/70/85%)` lifted `Qwen3-0.6B` from **`41.5% (83/200)`** to **`61.0% (122/200)`** (**`+19.5 pp [+11.5, +27.5]`, `p < 0.0001`, 59W/20L** vs. Base LP; **`+38.0 pp`, `p < 0.0001`** vs. Shuffled `46/200`; `40/40 = 100%` counterfactuals; `+3.5 pp, p = 0.267` vs. `Own-0.6B` supervised probe `115/200`).
-  - Full `Whitened GCCA (30/50/70/85%)` reached **`116/200 (58.0%)`**, statistically outperforming `Own-0.6B` supervised probe (`101/200`) by **`+7.5 pp [+1.5, +13.5]`, `p = 0.0202`**. Across 5 independent `80%` train-question subsamples, Platonic 31B beat `Own-0.6B` on **`5/5` seeds** (`57.7%` vs. `54.6%` vs. `22.7%` Shuffled).
-- **Canonical 5-Seed Coding Reranking (`Seeds 201–205`, `Greedy + K=8`, `N = 591` tasks × 5 seeds = `2,955` task-seed evals, exact `eval_rigorous.py` prompts, `v4_reasoning_unlock/vault_stageA_pillar1_5seed_summary.json`):**
+### 9.1 Pillar 1 — Test-Time 31B Consensus Reranker (`9×` Generation Cost; Exploratory)
+- **Mechanism:** Unsupervised Regularized Ridge map (`d_out=128`) from `Qwen3-0.6B` (`L8/L14/L19/L23`) into the 3-family `Gemma 4 31B + Llama 3.1 8B + Mistral 7B` consensus space, with a pairwise trajectory verifier trained on rival teachers (`WikiText-2` drift = `0.00000`; **`9×` inference generation cost** via `Greedy + K=8`).
+- **`Proc 41–80` (`200` items — Dev-Selected in Iters 1, 2, 6, 7, NOT unseen!; `v4_reasoning_unlock/vault_stageA_proc41_80_detailed.json`, scripts `scripts/verify_proc_compass_5seed.py` & `scripts/prep_proc_compass_teachers_mlx.py`):**
+  - **Training split documented (`F1`):** Verifier trained on `proc_held.jsonl` items `0..39` per kind (`5 × 40 = 200` labelled questions).
+  - **Primary contrast (`vs Own-0.6B` native probe):** Dev-selected `GPA (50/70/85%)` = `122/200 (61.0%)` vs. `Own-0.6B` native probe `115/200 (57.5%)`: **`+3.5 pp, CI [-2.0, +9.0], p = 0.267` (not significant)**. The `p = 0.0202` contrast (`116/200` GCCA vs `101/200`) used a weaker `Own-0.6B` probe.
+  - **Secondary contrast (`vs Base LP`):** `122/200` vs `83/200` (`+19.5 pp`; driven by counterfactuals `23 → 40/40`, while two-hop moved `14 → 15/40`). *(Base is `83/200` here vs `80/200` in Exp 257b because `prep_proc_compass_teachers_mlx.py` tokenizes `Answer: <opt>` in a single pass rather than splitting `"Answer:"` and `" <opt>"` as in `eval_rigorous.py`.)* Confirmation on newly generated, never-scored items is required.
+- **Canonical 5-Seed Coding Reranking (`Seeds 201–205`, `G+8` = `9×` generation cost, `v4_reasoning_unlock/vault_stageA_pillar1_5seed_summary.json`):**
 
-| Method (`G+8`, `seeds 201–205`, exact FP32, `bwrap`) | Locked `HumanEval (164)` | Locked `MBPP Test (257)` | `dev_mbpp_170` | Pooled `591` Tasks |
+| Benchmark (`Seeds 201–205`, exact FP32, `bwrap`) | `Greedy` (`1×`) | `31B GCCA Reranker` (`9×`) | vs. `Greedy` *(item `p`)* | vs. `Own-0.6B Probe` *(item `p`)* |
 |---|---:|---:|---:|---:|
-| `Greedy pass@1` (canonical prompt) | `37.20%` (`61/164`) | `42.80%` (`110/257`) | `41.76%` (`71/170`) | `40.95%` (`242/591`) |
-| `shuffled_compass_ctrl` | `36.34 ± 1.26%` | `40.39 ± 1.39%` | `36.59 ± 2.18%` | `38.17 ± 1.25%` |
-| `self_logprob_sum_ast` | `36.59 ± 1.36%` | `40.86 ± 1.23%` | `38.00 ± 2.41%` | `38.85 ± 1.09%` |
-| `self_audit_yes_no_ast` (`0.6B` logit) | `38.54 ± 1.17%` | `40.62 ± 0.90%` | `37.53 ± 1.05%` | `39.15 ± 0.49%` |
-| `own_06b_native_probe` *(supervised on `0.6B`)* | `40.37 ± 1.90%` | `41.40 ± 0.71%` | `38.24 ± 2.73%` | `40.20 ± 1.11%` |
-| `self_logprob_mean_ast` | `38.66 ± 1.02%` | `42.26 ± 0.81%` | `38.82 ± 1.61%` | `40.27 ± 0.48%` |
-| `self_consistency_ast` | `38.41 ± 0.61%` | `43.27 ± 1.27%` | `40.71 ± 1.52%` | `41.18 ± 0.54%` |
-| **`platonic_31b_gcca_compass` *(zero `0.6B` labels)*** | **`42.56 ± 1.64%`** (`69.8/164`) | `42.57 ± 0.98%` (`109.4/257`) | `38.71 ± 1.34%` (`65.8/170`) | **`41.46 ± 0.73%`** |
+| `HumanEval (164)` *(repeatedly evaluated)* | `37.20%` (`61.0`) | `42.56 ± 1.64%` (`69.8`) | `+5.37 pp` (`p = 0.0148`) | `+2.20 pp` (`p = 0.116`) |
+| `MBPP Test (257)` *(repeatedly evaluated)* | `42.80%` (`110.0`) | `42.57 ± 0.98%` (`109.4`) | `-0.23 pp` (`p = 0.89`) | `+1.17 pp` (`p = 0.17`) |
+| `dev_mbpp_170` *(dev set)* | `41.76%` (`71.0`) | `38.71 ± 1.34%` (`65.8`) | `-3.06 pp` (seed CI `[-4.72, -1.39]`) | `+0.47 pp` (`p = 0.73`) |
+| **Pooled `591` Tasks** | `40.95%` (`242.0`) | `41.46 ± 0.73%` (`245.0`) | `+0.51 pp` (`p = 0.701`, ns) | `+1.25 pp` (`p = 0.0408`) |
 
-- **Double-Significant Multi-Step Win on Locked `HumanEval (164)` (`5/5` Clean Sweep):** Frozen zero-label `platonic_31b_gcca_compass (G+8)` beat **every** baseline on `5/5` seeds, clearing **both** paired `df=4` seed `t`-CIs and 10,000-resample item bootstraps against `Greedy` (**`+5.37 pp`, seed `t=+7.33`, item boot `p=0.0148`**), `Self-Consistency` (**`+4.15 pp`, `t=+7.01`, `p=0.0278`**), `Self-LogProb Mean` (**`+3.90 pp`, `t=+6.22`, `p=0.0450`**), `0.6B Self-Audit` (**`+4.02 pp`, `t=+4.39`, `p=0.0196`**), and `Shuffled` (**`+6.22 pp`, `t=+10.00`, `p=0.0002`**), while beating supervised `Own-0.6B` on `5/5` seeds (`+2.20 pp`, seed `t=+2.88`, item boot `p=0.116`).
-- **Pooled `591` Tasks & Honest Regime Boundary:** Pooled across all `591` coding tasks, zero-label `platonic_31b_gcca_compass (G+8)` achieved the highest overall rate (`41.46%`), beating supervised `Own-0.6B` with **both** seed `t=+4.54` and 591-item bootstrap **`p=0.0408`** (`+1.25 pp [+0.07, +2.50]`) and `Shuffled` (**`+3.28 pp`, `t=+5.59`, `p=0.0004`**; `K8: +3.76 pp, p<0.0001`), while tying `Greedy` (`+0.51 pp, p=0.701`) and `Self-Consistency` (`+0.27 pp, p=0.765`). Crucially, the 5-seed re-test revealed a clean regime boundary that single-seed dev tuning (`seed 2631: 72/170`) had obscured: on short single-function **MBPP** prompts (`427/591` tasks), `temp=0.7` sampling degrades pool quality below Greedy, so all rerankers sit flat-to-below Greedy (`MBPP Test 42.57% vs 42.80%`, `dev_mbpp 38.71% vs 41.76%`), whereas on harder multi-step specifications (`HumanEval +5.37 pp`) and relational reasoning (`Proc 41–80 +19.5 pp`), the frozen 31B trajectory compass delivers large, repeatable gains.
+- **Honest verdict (`F4`):** Helps on `1` of `3` coding benchmarks (`HumanEval`) while hurting `dev_mbpp` (`-3.06 pp`) and tying `MBPP Test` (`-0.23 pp`) and `Pooled 591` (`+0.51 pp, p=0.70`) at **`9×` generation cost**. Stale single-seed `+1.69 pp` (`249 vs 239`) in `final_report.md` has been retracted.
 
-### 9.2 Pillar 2 — On-Policy Verifiable GRPO + Pre-Warmed Discardable 2-Layer MLP Transition Alignment (`Δh → 31B Whitened GCCA Δz`, 5 Paired Seeds `101–105`)
-Using `500` strictly decontaminated KodCode unit-tested Python RL tasks (`0` function-name or 6-gram overlap with HumanEval or MBPP), unfrozen `L2..L27` LoRA (`r=16, steps=60, B=4, G=6, lr=1.5e-4, kl_w=0.02`), and a **250-step pre-warmed discardable 2-layer GELU MLP** aligning step-to-step transitions `Δh_k = h_{k+1} − h_k` to `31B + Llama + Mistral` Whitened GCCA `Δz_k` (MLP discarded completely at test time; `v4_reasoning_unlock/vault_stageC_pillar2_5seed_summary.json`):
+### 9.2 Pillar 2 — On-Policy Verifiable GRPO + Discardable Transition-MLP (`Δh`, 5 Paired Seeds `101–105`; Exploratory)
+Using `500` decontaminated KodCode Python RL tasks, `L2..L27` LoRA (`r=16, steps=60, B=4, G=6, lr=1.5e-4, kl_w=0.02`), and a pre-warmed discardable 2-layer GELU MLP aligning `Δh_k = h_{k+1} − h_k` to `31B + Llama + Mistral` Whitened GCCA `Δz_k` (`v4_reasoning_unlock/vault_stageC_pillar2_5seed_summary.json`):
 
-| Arm (`seeds 101–105`, exact FP32, `bwrap`) | Locked `HumanEval (164)` | Locked `MBPP Test (257)` | `dev_mbpp_170` | `code_eval` NLL (`399`) | `WikiText-2` NLL (`62`) | Unseen `Proc 41–80` | Blind `30/50/70%` Δ |
+| Arm (`seeds 101–105`, exact FP32, `bwrap`) | `HumanEval (164)` | `MBPP Test (257)` | `dev_mbpp_170` | `code_eval` NLL (`399`) | `WikiText-2` NLL (`62`) | `Proc 41–80` | Blind `30/50/70%` Δ |
 |---|---:|---:|---:|---:|---:|---:|---:|
 | `Base Qwen3-0.6B` | `37.20%` (`61/164`) | `42.80%` (`110/257`) | `41.76%` (`71/170`) | `1.23532` | `3.29107` | `40.00%` | `0.00` |
 | `plain_grpo` (zero geometry) | `38.29 ± 0.90%` | `43.89 ± 2.47%` | `39.53 ± 3.15%` | `1.23588` | `3.28876` | `40.30%` | `+0.03/+0.07/+0.11` |
 | `grpo_shuf_delta_mlp` (`--shuffle_geo`) | `37.44 ± 1.59%` | `44.05 ± 2.80%` | `41.41 ± 3.26%` | `1.23470` | `3.28688` | `39.80%` | `+0.02/+0.00/+0.01` |
-| **`grpo_31b_delta_mlp` (TRUE 31B `Δh`)** | **`38.41 ± 2.55%`** | **`43.81 ± 1.15%`** | **`41.41 ± 1.89%`** | **`1.22395`** | **`3.28302`** | **`41.30%`** | **`+0.53/+0.96/+0.99`** |
+| `grpo_31b_delta_mlp` (`Code-Only 0.40`) | `38.41 ± 2.55%` | `43.81 ± 1.15%` | `41.41 ± 1.89%` | `1.22395` | `3.28302` | `41.30%` | `+0.53/+0.96/+0.99` |
 
-- **Verified 5-Seed Gains (ALL THREE Generalization / Language Axes Simultaneously!):**
-  - **Unseen `code_eval` NLL:** **`-0.01192`** vs. `Plain GRPO` (`CI [-0.01468, -0.00917], t = -12.04`, 399-fn boot **`p < 0.0001`**) and **`-0.01075`** vs. `Shuffled` (`t = -10.83`, **`p < 0.0001`**) — `5/5` seeds!
-  - **OOD `WikiText-2` Language Proficiency:** **`-0.00805`** improved vs. Base (`CI [-0.01232, -0.00377], t = -5.23`, 62-article boot **`p < 0.0001`**), beating `Plain GRPO` (`-0.00574`, `t = -2.66`, article boot **`p < 0.0001`**) and `Shuffled` (`-0.00386`, `t = -2.45`, article boot **`p < 0.0001`**) — reversing the WikiText-2 degradation of all static `Exp 257/258` runs!
-  - **Unseen `Proc 41–80`:** **`+1.30 pp`** vs. Base (`t = +10.61`, `5/5` seeds, item boot `p = 0.19`), **`+1.00 pp`** vs. `Plain GRPO` (`t = +4.47`, item boot `p = 0.25`), and **`+1.50 pp`** vs. `Shuffled` (`t = +9.49`, item boot `p = 0.0566`).
-  - **Lower RL Variance:** Seed-to-seed SD fell by **`53%`** on locked `MBPP Test 257` (`1.15%` vs. `2.47%` Plain / `2.80%` Shuffled) and **`40%`** on `dev_mbpp_170` (`1.89%` vs. `3.15%`).
-- **Honest Null:** While on-policy GRPO lifted both locked `HumanEval` (`+1.22 pp`) and `MBPP Test` (`+1.01 pp`) above Base, `grpo_31b_delta_mlp` did **not** separate from `Plain GRPO` on greedy coding `pass@1` across 5 seeds (`HumanEval +0.12 pp, t=+0.10`; `MBPP-T -0.08 pp, t=-0.07`; the single-seed Iter 14 `dev_mbpp` spike of `76/170` averaged to `41.41%` across 5 seeds).
+- **Summary:** Greedy coding `pass@1` is null vs. `Plain GRPO` and `Shuffled` (`HE +1.6`, `MBPP-T -0.6`, `dev 0.0` tasks vs `Shuffled`). `Proc 41–80` item bootstrap vs `Shuffled` is non-significant (`p = 0.0566`). NLL decreases by `0.3–1.0%` (`code_eval -0.01075`, `WT2 -0.00386` vs `Shuffled`, `p < 0.0001`); scalar temperature recalibration (`F6.1`) is pending.
 
-### 9.3 Pillar 3 — Pretraining From Random Init (`FreshTinyLM 30.53M`, 5 Paired Seeds `101–105`, 20 Runs)
-Growing a freshly initialized `30.53M`-param causal transformer from step 0 on `code_train` (`1,997` functions, `1,000` steps) with a discardable 2-layer MLP intermediate scaffold (`v4_reasoning_unlock/vault_stageB_pillar3_5seed_summary.json`):
+### 9.3 Pillar 3 — Pretraining From Random Init (`FreshTinyLM 30.53M`, 5 Paired Seeds `101–105`; Exploratory Pending `F5` Matched Control)
+Growing a freshly initialized `30.53M`-param causal transformer from step 0 on `code_train` (`1,997` functions, `1,000` steps; `v4_reasoning_unlock/vault_stageB_pillar3_5seed_summary.json`):
 
-| From-Scratch Arm (`30.53M`, `seeds 101–105`) | Held-Out `code_eval` NLL (`mean ± sd`) | Paired Δ vs. `Scratch CE` (`df=4` 95% CI, `t`) | OOD `WikiText-2` NLL | Blind `Phi-4 + OLMo 3` `30/50/70%` |
+| From-Scratch Arm (`30.53M`, `seeds 101–105`) | `code_eval` NLL (`mean ± sd`) *(scored during tuning)* | Paired Δ vs. `Scratch CE` (`df=4` 95% CI, `t`) | OOD `WikiText-2` NLL | Blind `Phi-4 + OLMo 3` `30/50/70%` |
 |---|---:|---|---:|---:|
 | `p3_scratch_ce_only` | `4.27159 ± 0.05038` | — | `10.177 ± 0.203` | `-0.066 / +0.075 / +0.192` |
-| `p3_scratch_shuf_ctrl` (`--shuffle_geo`) | `4.24027 ± 0.05217` | `-0.0313 [-0.1206, +0.0580], t=-0.97` (ns) | `10.208 ± 0.284` | `-0.070 / +0.074 / +0.218` |
-| `p3_scratch_31b_gcca_both` (`w=0.60, h+Δh`) | `4.14468 ± 0.07117` | `-0.1269 [-0.2668, +0.0130], t=-2.52` | `10.158 ± 0.180` | `+0.058 / +0.181 / +0.284` |
-| **`p3_scratch_31b_gpa_delta_decay` (`w=1.20, Δh`)** | **`4.06968 ± 0.02149`** | **`-0.2019 [-0.2435, -0.1603], t=-13.47` (`5/5` seeds!)** | `10.237 ± 0.104` | **`+0.121 / +0.218 / +0.312`** |
+| `p3_scratch_shuf_ctrl` *(`GCCA / both / w=0.60`, shuf)* | `4.24027 ± 0.05217` | `-0.0313 [-0.1206, +0.0580], t=-0.97` (ns) | `10.208 ± 0.284` | `-0.070 / +0.074 / +0.218` |
+| `p3_scratch_31b_gcca_both` *(`GCCA / both / w=0.60`)* | `4.14468 ± 0.07117` | `-0.1269 [-0.2668, +0.0130], t=-2.52` | `10.158 ± 0.180` | `+0.058 / +0.181 / +0.284` |
+| `p3_scratch_31b_gpa_delta_decay` *(`GPA / delta / w=1.20 / decay`)* | `4.06968 ± 0.02149` | `-0.2019 [-0.2435, -0.1603], t=-13.47` | `10.237 ± 0.104` | `+0.121 / +0.218 / +0.312` |
 
-- **Ironclad 5-Seed Win:** Annealed **`31B Standard GPA` pure step-transition scaffolding (`Δh`) from random init** reduced unseen `code_eval` NLL by **`-0.20191` nats (`~18.3%` perplexity reduction, `t = -13.47`, `p = 0.00018`, `5/5` seeds)** vs. `Scratch CE` and **`-0.17059` nats (`[-0.2416, -0.0996]`, `t = -6.67`, `p = 0.0026`, `5/5` seeds)** vs. matched `Shuffled`, halved seed-to-seed variance (`±0.021` vs. `±0.050`), and crystallized `+18.7 / +14.3 / +12.0 pts` blind `Phi-4 + OLMo 3` geometry with zero inference overhead (MLP discarded). On pure-Python pretraining without English prose, OOD `WikiText-2` remained neutral across 5 seeds (`t = +0.52`).
+- **Audit caveats (`F3`, `F5`):** `p3_scratch_31b_gpa_delta_decay` beats `Scratch CE` cleanly (`-0.2019`, CI `[-0.2435, -0.1603]`), **but** (1) `code_eval` was selected on during Iters 19–24 (`F3`), and (2) the committed shuffled control used `GCCA / both / w=0.60` (where the matched pair `gcca_both - shuf` is `-0.0956`, CI `[-0.2360, +0.0448], t = -1.89`, non-significant). An exact matched `GPA / delta / w=1.20 / decay` shuffled 5-seed control is queued in `scripts/run_f5_f6_referee_checks.py`.
 
-### 9.4 Dual-Domain Myth + Code Transition Alignment (`0.20 Code + 0.20 Myth = 0.40`, 5 Paired Seeds `101–105`)
-To test whether combining **formal Python transitions** with **long-horizon narrative/causal transitions from public-domain mythic epics** (*Beowulf, Volsunga Saga, Kalevala, Le Morte d'Arthur, Iliad, The Well at the World's End*, zero next-token CE loss) improves generalization and bug-fixing over Code-Only at the **exact same total geometric weight (`0.40`)**, we ran `run_p2_myth_code_dual_5seed.py` on the exact same 5 paired seeds (`101–105`; `v4_reasoning_unlock/vault_stageC_myth_code_dual_5seed_summary.json`):
+### 9.4 Full 27-Contrast Coding Summary Across Pillar 2, Dual-Domain Myth+Code, Myth-Only & Phase A (`F2`)
+True arm minus its own shuffled placebo (tasks solved, mean of 5 seeds; `*` = seed-level CI excludes zero; exact committed JSON item-level bootstrap `p`; Bonferroni threshold for 27 contrasts = `0.0019`):
 
-| Arm (`seeds 101–105`, exact FP32, `bwrap`) | Locked `HumanEval (164)` | Locked `MBPP Test (257)` | `dev_mbpp_170` | Pooled `591` Coding | `WikiText-2` NLL (`62`) | `code_eval` NLL (`399`) | Zero-Shot Myth *(Odyssey+Phant.)* | `Proc 41–80` |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|
-| `Base Qwen3-0.6B` | `37.20%` (`61/164`) | `42.80%` (`110/257`) | `41.76%` (`71/170`) | `40.95%` (`242.0`) | `3.29107` | `1.23532` | `3.76546` | `40.00%` |
-| `plain_grpo` | `38.29 ± 0.90%` | `43.89 ± 2.47%` | `39.53 ± 3.15%` | `41.08%` (`242.8`) | `3.28876` | `1.23588` | — | `40.30%` |
-| `grpo_shuf_delta_mlp` *(Code shuf)* | `37.44 ± 1.59%` | `44.05 ± 2.80%` | `41.41 ± 3.26%` | `41.46%` (`245.0`) | `3.28688` | `1.23470` | — | `39.80%` |
-| `grpo_31b_delta_mlp` *(Code-Only `0.40`)* | `38.41 ± 2.55%` | `43.81 ± 1.15%` | `41.41 ± 1.89%` | `41.62%` (`246.0`) | `3.28302` | **`1.22395`** | — | **`41.30%`** |
-| **`grpo_31b_myth_code_delta_mlp`** *(`0.20+0.20`)* | **`39.76 ± 1.32%`** | **`43.89 ± 1.11%`** | **`42.82 ± 2.18%`** | **`42.44 ± 0.35%`** (`250.8`) | **`3.27362`** | `1.22602` | **`3.73946`** | `41.20%` |
-
-- **Pareto-Dominating 5-Seed Gains (Zero Inference Overhead — Both MLPs Discarded at Eval):**
-  - **First arm in the study to statistically beat Base on Locked `HumanEval (164)` across 5 seeds:** **`+2.56 pp [+0.92, +4.20], t = +4.33`** (`5/5` seeds above Base: `66, 68, 63, 63, 66`), going 3 wins / 2 ties / 0 losses vs. `Plain GRPO` (`+1.46 pp, t = +2.33`) while cutting HumanEval seed SD nearly in half vs. `Code-Only` (`1.32%` vs. `2.55%`).
-  - **Highest pooled coding consistency (`42.44 ± 0.35%` = `250.8/591`, every seed `249–254`):** Beat `Plain GRPO` on `dev_mbpp_170` on `5/5` seeds (`+3.29 pp, t = +2.29`) and achieved the lowest variance on locked `MBPP Test` (`±1.11%`, `55%` lower SD than `Plain GRPO`).
-  - **More than doubled OOD `WikiText-2` gain vs. `Code-Only` (`5/5` seeds, double-significant):** **`-0.01745` nats** vs. Base (`t = -7.28, boot p < 0.0001`), **`-0.01514`** vs. `Plain GRPO` (`t = -5.88, p < 0.0001`), and **`-0.00940`** vs. `Code-Only` (`[-0.01439, -0.00442], t = -5.23, p < 0.0001`), while retaining **`-0.00986` nats** on `code_eval` (`t = -7.24, p < 0.0001`), improving strictly zero-shot held-out epics (*Odyssey* + *Phantastes*) by **`-0.02600` nats (`t = -10.08`)**, and beating `Plain GRPO` on `Proc 41–80` on `5/5` seeds (`+0.90 pp, t = +3.67`).
-  - **Causal verification (ALL `5/5` matched `Shuffled Myth + Code` dual-MLP placebo seeds complete, `vault_stageC_myth_code_dual_5seed_summary.json`):** `Shuffled Myth + Code` (`37.44 ± 1.26%` HE, `43.74 ± 1.96%` MBPP-T, `40.94%` dev, `3.28858` WT2, `1.23460` code_eval, `3.76390` Myth, `40.20%` Proc) collapsed right back to Base — making **`TRUE JPL-Myth+Code` double-significant on strictly locked `HumanEval (164)` (`+2.32 pp [+1.33, +3.30], t = +6.52`, 164-item bootstrap `p = 0.0192`, `5/5` seeds: `+3, +5, +2, +5, +4`)**, `WikiText-2` (`-0.01496, t = -4.89, p < 0.0001`), `code_eval` (`-0.00859, t = -6.96, p < 0.0001`), and zero-shot *Odyssey* + *Phantastes* (`-0.02444, t = -7.79`), plus `+1.00 pp` on `Proc 41–80` (`t = +2.83`, item boot `p = 0.51`).
-- **2×2 Factorial & Pure Zero-Code `JPL-Myth` Transfer (`run_p2_myth_only_5seed.py`, ALL `20/20` seeds complete, `vault_stageC_myth_only_5seed_summary.json`):**
-  - **`GRPO + JPL-Myth-Only` (`0.40 Myth`, zero code in the lattice) vs. exact matched `GRPO + Shuffled Myth-Only`:** Reached **`45.53 ± 2.48%` (`117.0/257`)** on locked `MBPP Test` — **double-significant vs. matched `Shuffled` (`43.42 ± 1.96%`: `+2.10 pp [+0.51, +3.69], t = +3.67`, 257-item bootstrap `p = 0.0056`, `5/5` seeds)** — while lowering unseen Python `code_eval` NLL (`1.22967` vs. Shuf `1.23393`, **`-0.00426, t = -3.60, boot p < 0.0001`**), `WikiText-2` (`3.27324` vs. `3.28742`, **`-0.01418, t = -6.55, p < 0.0001`**), and zero-shot *Odyssey*+*Phantastes* (`3.73568` vs. `3.76192`, **`-0.02624, t = -8.45`**). Locked `HumanEval` stayed flat (`37.44%` vs. Shuf `37.56%`, `t = -0.12`), proving **non-additive synergy** on `HumanEval` (neither `Code-Only 38.41%` nor `Myth-Only 37.44%` moved `HumanEval` alone, while `50/50 JPL-Myth+Code` reached `39.76%`).
-  - **`Pure JPL-Myth ZERO-Code` (ZERO Python code, ZERO GRPO, ZERO SFT — 22 seconds/seed!) vs. exact matched `Pure Shuffled Myth ZERO-Code`:** Without seeing a single line of Python during training, aligning `Δh` purely to 6 ancient epics beat exact matched `Pure Shuffled` (`36.46 ± 0.79%` HE, `1.23567` code_eval, `3.29059` WT2, `3.76520` Myth, `39.90%` Proc) with **double-significance** on unseen Python `code_eval` NLL (**`1.23077`, `-0.00490, t = -11.80, 399-fn boot p < 0.0001`**, `5/5` seeds also below Base `1.23532`), `WikiText-2` (**`3.27879`, `-0.01180, t = -24.30, boot p < 0.0001`**), and zero-shot *Odyssey*+*Phantastes* (**`3.74156`, `-0.02364, t = -16.28`**). On locked `HumanEval (164)`, `Pure JPL-Myth ZERO-Code` scored **`38.05 ± 0.55%`** (`62, 62, 62, 64, 62`), beating Base on `5/5` seeds (`+0.85 pp, t = +3.50`) and beating `Pure Shuffled` (`58, 60, 59, 61, 61`) on `5/5` seeds (`+1.59 pp [+0.72, +2.45], t = +5.10`; 164-item bootstrap `p = 0.309`, honest consistent seed-level shift while `JPL-Myth+Code` clears item bootstrap `p = 0.0192`).
-
----
-
-## 10. 5-Family `JPL` Scaling, Looped-MoE Convergence (`Inkling-2-Mini`), and Cross-Script Biblical Hebrew ↔ English Convergence (`Exp 264–265`)
-
-### 10.1 Exp 264 — 25-Work, 20-Tradition World-Myth `JPL` Across 5 Frontier Model Families (`v4_reasoning_unlock/world_myth_5fam_blind_oof_report.json`)
-Expanding the `JPL-Myth` corpus from 6 epics to **25 strictly pre-1923 public-domain world mythologies & epics across 20 cultural traditions** (`2,483` train passages / `18,317` aligned checkpoints → `380` locked zero-shot *Odyssey* + *Phantastes* passages) and expanding the teacher consensus from 3 → **5 diverse model families** (`Gemma 4 31B Dense`, `Qwen3.8-27B Dense`, `Inkling-2-Mini` 26.4B / 3.4B-active **48-logical-layer Looped MoE**, `Llama 3.1 8B`, `Mistral 7B` → strictly blind `Phi-4` + `OLMo 3`) across **6 whole-model depths (`15–90%`)**:
-
-| Depth | `Gemma 4 31B` *(r² / Top-1)* | `Qwen3.8-27B` *(r² / Top-1)* | **`Inkling-2-Mini`** *(48-visit Looped MoE)* | `GPA 3-Orig` | **`GPA 5-Family`** | **`GCCA 5-Family`** *(Blind Top-1)* |
-|---|---:|---:|---:|---:|---:|---:|
-| `15%` | `0.465 / 79.7%` | `0.483 / 96.7%` | `0.138 / 85.9%` *(Loop Pass 1)* | `0.6548` | `0.6436` | **`98.53%`** |
-| `30%` | `0.348 / 94.1%` | `0.379 / 97.6%` | `0.092 / 88.8%` *(Loop Pass 1)* | `0.5761` | **`0.5775`** | **`99.06%`** |
-| `50%` | `-0.002 / 81.1%` | `0.366 / 95.1%` | `-0.040 / 78.4%` *(Loop Pass 2)* | `0.5378` | **`0.5435`** | **`98.86%`** |
-| `70%` | `-0.150 / 58.0%` | `0.372 / 76.4%` | `-0.005 / 78.1%` *(Loop Pass 3)* | `0.5466` | **`0.5581`** | **`97.14%`** |
-| **`85%`** | `-0.386 / 22.7%` | `0.250 / 70.3%` | **`0.446 / 87.8%`** *(Exits Loop!)* | `0.5170` | **`0.5977` (`+8.07 pts`!)** | **`95.78%`** |
-| **`90%`** | `-0.470 / 18.6%` | `0.416 / 74.2%` | **`0.381 / 77.6%`** *(Post-Loop)* | `0.5042` | **`0.6045` (`+10.03 pts`!)** | **`94.97%`** |
-
-- **Looped-Transformer Convergence Into `JPL`:** Inside its 3× recurrent core (`50–70%`), `Inkling-2-Mini` resets its residual stream to `prelude` with cross-loop memory messages (`r² ≈ 0`, while preserving `78–89%` whitened Top-1); **the exact moment it exits Loop Pass 3 (`85%`, visit `40`), it snaps straight onto the universal `JPL` manifold (`r² = +0.446, Top-1 = 87.8%`)**, outperforming both `Gemma 4 31B` (`22.7%`) and `Qwen3.8-27B` (`70.3%`) and catapulting 5-family `GPA` by **`+8.07` to `+10.03 pts`** at `85–90%` depth.
-
-### 10.2 Exp 265 — Cross-Script Biblical Hebrew Torah (`JPL-Torah (HE)`), English Bible (`JPL-Bible (EN)`), and `JPL-Combined` (`v4_reasoning_unlock/torah_bible_myth_platonic_shape_report.json`)
-Extracting the exact same 7 models across **Biblical Hebrew Torah** (`Genesis–Numbers` train `520` passages → strictly unseen Hebrew *Deuteronomy* `129` passages / `639` verses, unvocalized right-to-left public-domain `Tanach_with_Text_Only`), **English KJV Bible** (`63` books train `1,124` passages → strictly unseen *Deuteronomy + Job + Luke* `269` passages, with `635` exact 1-to-1 parallel Hebrew↔English *Deuteronomy* verse checkpoints), and **`JPL-Combined` (`4,127` train passages / `26,469` checkpoints)**:
-
-| Depth | `JPL-Torah (HE)` Blind Top-1 | `JPL-Bible (EN)` Blind Top-1 | **Zero-Shot `HE ↔ EN` Direct Top-1** *(635 verses, chance `0.16%`)* | **Zero-Shot `HE ↔ EN` Direct Top-5** | `SubspaceCos(Myth, Torah HE)` *(Top-1 / Top-8)* |
+| Arm (`5` seeds each) | `HumanEval (164)` Δ *(item `p`)* | `MBPP Test (257)` Δ *(item `p`)* | `dev MBPP (170)` Δ *(item `p`)* | `WT2` Δ *(vs shuf)* | `code_eval` Δ *(vs shuf)* |
 |---|---:|---:|---:|---:|---:|
-| `15%` | `79.8%` | `99.0%` | `19.1%` | `42.8%` | `0.663 / 0.429` |
-| `30%` | **`88.2%`** | `99.0%` | `37.5%` | `60.2%` | `0.724 / 0.615` |
-| `50%` | `85.7%` | `96.5%` | `44.3%` | `70.6%` | `0.854 /` **`0.721`** |
-| **`70%`** | `83.4%` | `91.8%` | **`64.9%` (`412×` chance!)** | **`84.1%`** | `0.795 / 0.680` |
-| **`85%`** | `78.4%` | `86.3%` | `53.7%` | `75.8%` | **`0.928`** `/ 0.658` |
-| `90%` | `74.8%` | `82.6%` | `49.6%` | `74.0%` | `0.816 / 0.551` |
+| `GRPO + Code (3D)` | `+1.6` (`0.43`) | `-0.6` (`0.81`) | `0.0` (`1.00`) | `-0.00386` | `-0.01075` |
+| `GRPO + Myth+Code (3D)` | `+3.8*` (`0.0192`) | `+0.4` (`0.89`) | `+3.2` (`0.12`) | `-0.01496` | `-0.00859` |
+| `GRPO + Myth-Only (3D)` | `-0.2` (`0.8676`) | `+5.4*` (`0.0048`) | `+0.2` (`0.8738`) | `-0.01418` | `-0.00426` |
+| `Pure Myth ZERO-Code (3D)` | `+2.6*` (`0.3022`) | `+0.6` (`0.7304`) | `-0.2` (`0.9530`) | `-0.01180` | `-0.00490` |
+| `Pure Bible 4D` *(norm `0.42` vs shuf `0.37`)* | `+1.8` (`0.5030`) | `-1.6` (`0.3678`) | `+1.0` (`0.5628`) | `-0.01149` | `-0.00576` |
+| `Pure Logic 4D` *(norm `0.41` vs shuf `0.37`)* | `+0.6` (`0.7786`) | `-0.6` (`0.7022`) | `+1.4` (`0.3628`) | `-0.00923` | `-0.00456` |
+| `Pure Torah 4D` *(norm `0.37` vs shuf `0.37`)* | `+0.6` (`0.7432`) | `-1.2*` (`0.2830`) | `+0.6` (`0.6568`) | `-0.00375` | `-0.00222` |
+| `Pure Myth-25 4D` *(norm `0.51` vs shuf `0.37`)* | `-1.6*` (`0.5758`) | `+0.2` (`0.9438`) | `-0.8` (`0.7780`) | `-0.02183` | `-0.01110` |
+| `Pure All-4 4D` *(norm `0.54` vs shuf `0.37`)* | `-1.8*` (`0.5720`) | `+0.2` (`0.9444`) | `+0.2` (`0.9254`) | `-0.02243` | `-0.01236` |
 
-- **Language- & Script-Independent Convergence:** With **zero translation supervision**, **zero parallel pairs in training**, and **zero rotation matrix**, raw cosine similarity inside the 5-family `JPL` space matches unseen right-to-left Biblical Hebrew *Deuteronomy* verses directly to their exact 1611 English *Deuteronomy* counterparts at **`64.9%` Top-1 / `84.1%` Top-5 (`412×` random chance)** at `70%` depth!
-- **Cross-Script Zero-Shot Transfer (`Hebrew → English Odyssey`):** A 5-family `JPL` fit **exclusively on Biblical Hebrew *Genesis–Numbers*** (zero English, zero Greek epics) predicts strictly blind `Phi-4 + OLMo 3` reading **English *The Odyssey* + *Phantastes*** at **`r² = 0.4863`** at `70%` (**86%** of the full 25-epic in-language World-Myth alignment `0.5661`).
-- **Constructive Multi-Canon Reinforcement:** Combining World Myth + English Bible + Hebrew Torah (`JPL-Combined`) strictly improved **every** individual canon on blind `Phi-4 + OLMo 3` (`Hebrew +3.19 pts`, `English Bible +1.62 pts`, `World Myth +1.04 pts`), and at `85%` depth the top principal axis of all three canons aligns to **`0.928–0.968` cosine**.
-
-### 10.3 Exp 266 — Formal & Symbolic Logic (`JPL-Logic`), 180-Story Jungian & Causal Archetypes, `4×4` Cross-Canon Transfer & `JPL-All4-Mega` (`v4_reasoning_unlock/formal_logic_and_jung_5fam_report.json`)
-To test whether formal deductive logic shares the exact same `JPL` geometry as ancient myth & scripture—and whether the 5-family `JPL` directly discriminates **Jungian mythic archetypes** and **systems/causal laws** zero-shot—we extracted all 7 models across:
-- **Public-domain Formal Logic (`JPL-Logic`, `780` aligned train passages / `5,638` checkpoints → `295` strictly unseen eval passages):** Train = Mill *System of Logic*, Russell *Mysticism & Logic* + *Problems of Philosophy*, Carroll *Game of Logic*, Aristotle *Categories*, Descartes *Discourse on Method*, plus the 1919 Italian edition of Jevons *Logic* (`126/780` passages, making `JPL-Logic` naturally bilingual EN+IT); Locked Eval = Carroll *Symbolic Logic* + Spinoza *Ethics*.
-- **180-Story Archetype Benchmark (`bench/archetypes/items.py`):** `30` Set-A Mythic Archetypes (*Orpheus, Jonah, Icarus, Prometheus*, etc.) + `30` Set-B Causal/Systems Archetypes (*cascading failure, load balancing, sunk cost, observer effect, arbitrage, half-life*, etc.), each with an anchor, a structurally isomorphic modern story (zero lexical overlap), and a surface-word decoy trap.
-- **`JPL-All4-Mega` (`4,907` passages / `32,107` aligned checkpoints):** Unified 5-family 6-depth consensus across all four canons (`World Myth + English Bible + Hebrew Torah + Formal Logic`).
-
-**Key Exp 266 Findings:**
-- **Zero-Shot Cosine Archetype Discrimination inside Frozen 5-Family `JPL` (ZERO classifier, ZERO task training!):**
-  - **Set B (30 Causal/Systems Mechanisms):** **`30/30 (100.0% PERFECT SCORE)`** at `50%` depth (`margin = +0.2254`), `29/30 (96.7%)` at `70%`, `28/30 (93.3%)` at `30%` & `85%`!
-  - **Set A (30 Jungian/Mythic Archetypes):** **`27/30 (90.0%)`** at `30%` and `85%` depth (`26/30 = 86.7%` at `50%` & `70%`)!
-- **`4×4` Cross-Canon Twins at `85%` Depth (`World Myth ↔ Formal Logic`):**
-  - Fit `JPL` **strictly on 25-Epic World Myth** → predict strictly blind `Phi-4 + OLMo 3` reading *Carroll Symbolic Logic + Spinoza Ethics*: **`r² = 0.5301`** (**`98.9%`** of full in-domain `JPL-Logic` `0.5361`!).
-  - Fit `JPL` **strictly on Formal Logic** → predict strictly blind `Phi-4 + OLMo 3` reading *The Odyssey + Phantastes*: **`r² = 0.5778`** (**`96.1%`** of full in-domain `JPL-Myth` `0.6014`!).
-- **Causal-Subspace Concentration:** Across all 4 canons, **`JPL-Logic` packs the highest fraction of variance (`19.74%` at `85%`, `Set-B / Set-A ratio = 1.25–1.43`) into the 16 Set-B causal-mechanism axes**.
+- **Honest verdict (`F2`, `F6`, `F8`, `F10`):** Across 27 coding contrasts, `17` are positive and `10` negative (`3` seed-significant up, `3` down); **0/27 pass Bonferroni (`p < 0.0019`)**, and coding pass@1 differences are not separable from noise. Exact committed JSON `p`-values are `0.0048` (`GRPO + Myth-Only` MBPP-T) and `0.3022` (`Pure Myth` HE). All 9 arms reduce `WikiText-2` (`0.1–0.7%`) and `code_eval` NLL (`0.2–1.0%`) vs. shuffled, but in Phase A those NLL gains rise monotonically with update norm (`0.37 → 0.54`, where only Torah is norm-matched) and still require scalar temperature (`F6.1`) and plain-CE (`F6.2`) controls.
 
 ---
 
-## 11. 4-Depth (`30/50/70/85%` → `L8, L14, L19, L23`) 5-Family `JPL` Transfer on `Qwen3-0.6B` (`run_p2_jpl_5fam_4depth_showdown.py`)
+## 10. Exploratory 5-Family Multi-Canon Representation Analysis (`Exp 264–266`) *(Status: Exploratory — Neutral Naming & `F7` Baselines Added)*
 
-Unlocking the newly healed **`85%` pre-decision layer (`L23`)** made possible by `Inkling-2-Mini` + `Qwen3.8-27B` (`Exp 264`), we evaluated all five 5-family crystals (`Torah HE`, `Logic`, `Bible EN`, `Myth-5Fam`, `All4-Mega`) vs. exact matched 4-depth `Shuffled All-4` across 5 paired seeds (`101–105`).
+### 10.1 Exp 264 — 5-Family Consensus Fit on 25 Public-Domain World Mythologies (`v4_reasoning_unlock/world_myth_5fam_blind_oof_report.json`)
+Fitting 5-family consensus (`Gemma 4 31B`, `Qwen3.8-27B`, `Inkling-2-Mini` 48-visit Looped MoE, `Llama 3.1 8B`, `Mistral 7B` → blind `Phi-4` + `OLMo 3`) across 6 depths (`15–90%`, `2,483` train passages / `18,317` checkpoints → `380` *Odyssey* + *Phantastes*):
 
-### 11.1 Phase A — Pure ZERO-Code / ZERO-GRPO 4-Depth Causal Showdown (`30/30` Seeds Complete; 6–9 Seconds/Seed, ZERO Python Shown!)
-Archived in `v4_reasoning_unlock/vault_jpl4d_pure_*_summary.json`:
+| Depth | `Gemma 4 31B` *(r² / Top-1)* | `Qwen3.8-27B` *(r² / Top-1)* | `Inkling-2-Mini` *(48-visit Looped MoE)* | `GPA 3-Orig` | `GPA 5-Family` | `GCCA 5-Family` *(Blind Top-1)* |
+|---|---:|---:|---:|---:|---:|---:|
+| `15%` | `0.465 / 79.7%` | `0.483 / 96.7%` | `0.138 / 85.9%` *(Loop Pass 1)* | `0.6548` | `0.6436` | `98.53%` |
+| `30%` | `0.348 / 94.1%` | `0.379 / 97.6%` | `0.092 / 88.8%` *(Loop Pass 1)* | `0.5761` | `0.5775` | `99.06%` |
+| `50%` | `-0.002 / 81.1%` | `0.366 / 95.1%` | `-0.040 / 78.4%` *(Loop Pass 2)* | `0.5378` | `0.5435` | `98.86%` |
+| `70%` | `-0.150 / 58.0%` | `0.372 / 76.4%` | `-0.005 / 78.1%` *(Loop Pass 3)* | `0.5466` | `0.5581` | `97.14%` |
+| `85%` | `-0.386 / 22.7%` | `0.250 / 70.3%` | `0.446 / 87.8%` *(Exits Loop)* | `0.5170` | `0.5977` (`+8.07 pts`) | `95.78%` |
+| `90%` | `-0.470 / 18.6%` | `0.416 / 74.2%` | `0.381 / 77.6%` *(Post-Loop)* | `0.5042` | `0.6045` (`+10.03 pts`) | `94.97%` |
 
-| Arm (`seeds 101–105`, `30/50/70/85%`, ZERO Python, ZERO RL) | Train / `fro` | `HumanEval (164)` | `MBPP-T (257)` | `dev_mbpp (170)` | `Proc 41–80` | `WikiText-2` (vs 4D Shuf) | Unseen Python `code_eval` (vs 4D Shuf) | Unseen *Odyssey* (vs 4D Shuf) |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|
-| `Base Qwen3-0.6B` | — / `0.00` | `37.20%` | `42.80%` | `41.76%` | `40.00%` | `3.29107` | `1.23532` | `3.76546` |
-| `pure_shuf_all4_mega_4d` *(4D Placebo)* | `8.7s` / `0.37` | `37.07 ± 0.51%` | `43.11 ± 0.33%` | `41.29%` | `40.10%` | `3.29087` | `1.23560` | `3.76629` |
-| **`pure_jpl_torah_he_4d`** *(100% RTL Hebrew!)* | `5.7s` / `0.37` | `37.44 ± 0.70%` | `42.65 ± 0.44%` | `41.65%` | `39.90%` | **`3.28712`** (`t=-6.41, p<0.0001`) | **`1.23338`** (`t=-5.93, p<0.0001`) | **`3.75807`** (`t=-7.13`) |
-| **`pure_jpl_logic_4d`** *(Formal Logic)* | `9.3s` / `0.41` | `37.44 ± 0.55%` | `42.88 ± 0.33%` | **`42.12%`** | `40.70%` | **`3.28164`** (`t=-10.15, p<0.0001`) | **`1.23104`** (`t=-13.51, p<0.0001`) | **`3.74652`** (`t=-11.08`) |
-| **`pure_jpl_bible_en_4d`** *(KJV Bible)* | `6.4s` / `0.42` | **`38.17 ± 0.92%`** | `42.49 ± 0.75%` | `41.88%` | **`41.80%`** (`t=+6.67`) | **`3.27938`** (`t=-7.62, p<0.0001`) | **`1.22984`** (`t=-14.23, p<0.0001`) | **`3.73802`** (`t=-18.54`) |
-| **`pure_jpl_myth5_4d`** *(25 Epics)* | `8.9s` / `0.51` | `36.10 ± 0.67%` | **`43.19 ± 0.91%`** | `40.82%` | `39.50%` | **`3.26904`** (`t=-10.67, p<0.0001`) | **`1.22450`** (`t=-16.01, p<0.0001`) | **`3.71014`** (`t=-39.45`) |
-| **`pure_jpl_all4_mega_4d`** *(All 4 Canons)* | `8.7s` / `0.54` | `35.98 ± 1.06%` | **`43.19 ± 0.55%`** | `41.41%` | `39.00%` | **`3.26844`** (`t=-8.77, p<0.0001`) | **`1.22324`** (**`t=-20.18, p<0.0001`**) | **`3.70504`** (`t=-26.27`) |
+### 10.2 Exp 265 — 5-Family Consensus Fit on Biblical Hebrew Torah & English Bible (`v4_reasoning_unlock/torah_bible_myth_platonic_shape_report.json`, `referee_f7_baselines_report.json`)
+- **Full Hebrew `r²` vs. Retrieval (`F7`):** On Hebrew *Deuteronomy* (`Phi-4 + OLMo 3`), `GPA_5F r²` across `15–90%` is `0.372 / 0.300 / 0.144 / 0.137 / 0.045 / 0.012` (`GCCA_5F r²`: `+0.111 / +0.061 / -0.036 / -0.070 / -0.146 / -0.193`), while whitened `GCCA_5F` Top-1 is `79.8% / 88.2% / 85.7% / 83.4% / 78.4% / 74.8%`. Thus high alignment at `70–90%` is strictly a whitened retrieval / cosine property, not unwhitened `r²`.
+- **Direct Hebrew↔English *Deuteronomy* Retrieval (`N = 640` parallel verses, zero shared non-space chars `[]`, chance `0.156%`) vs. `F7` Baselines:**
+  - `char_len` NN (`r = 0.838`): `0.94%` Top-1 / `3.59%` Top-5; `word_count` NN (`r = 0.809`): `0.47%` / `2.81%`; 2D `(char_len, word_count)` NN: `0.78%` / `3.12%`; 3D `(char_len, word_count, within_passage_pos 0..4)` NN: `3.59%` Top-1 / `15.47%` Top-5.
+  - 5-family consensus direct cosine (`70%` depth, zero translation pairs, zero rotation matrix): **`64.88%` Top-1 / `84.09%` Top-5** (`18×` above the combined 3D length+word+position baseline).
 
-- **5/5 Canons Pass Double-Significant Causal Verification (`boot p < 0.0001`):** Every true 4-depth `JPL` canon — including **5.7 seconds of 100% right-to-left unvocalized Biblical Hebrew (`pure_jpl_torah_he_4d`, ZERO English, ZERO Python)** — beat the exact matched 4-depth `Shuffled` placebo with `boot p < 0.0001` on unseen English `WikiText-2`, unseen English Python `code_eval`, and unseen English *Odyssey* + *Phantastes*!
-- **Cross-Domain NLL Records Without a Single Line of Python:** In **8.7 seconds**, `pure_jpl_all4_mega_4d` achieved **`code_eval = 1.22324`** (`-0.01236, t = -20.18, boot p < 0.0001`) — strictly beating full Python `Code-Only GRPO` (`1.22395`) with **zero Python tokens ever shown** — plus all-time best `WikiText-2` (`3.26844`, `-0.02243`) and *Odyssey* (`3.70504`, `-0.06125`). Meanwhile `pure_jpl_bible_en_4d` (`6.4s`) achieved **`38.17%` `HumanEval`** and **`41.80%` `Proc 41–80`** (`+1.70 pp, t = +6.67` vs. Shuffled, `boot p = 0.16`, highest unseen reasoning score of any arm), and `pure_jpl_logic_4d` (`9.3s`) beat Base on all three coding sets (`243.2/591`).
-- **Honest `L23 (85%)` Dose-Response / Balance Law:** Because `L23` sits directly before the output readout, pushing full weight (`w = 0.40`, `fro > 0.50`) purely on high-SNR non-code corpora (`Myth-5Fam`, `All4-Mega`) without GRPO maximizes cross-domain NLL while slightly over-pulling greedy `HumanEval` (`36.0%`, seed `t = -3.09`, item boot `p = 0.57`), whereas moderate norm (`fro = 0.40–0.42`: `Logic`, `Bible`) lifts greedy `HumanEval` directly.
+### 10.3 Exp 266 — 5-Family Consensus Fit on Formal Logic + 180-Story Archetype Benchmark (`v4_reasoning_unlock/formal_logic_and_jung_5fam_report.json`, `referee_f7_baselines_report.json`)
+- **Corpus:** `780` aligned formal-logic passages (Mill, Russell, Carroll, Aristotle, Descartes, plus `126/780` passages from the 1919 Italian edition of Jevons's *Logic* -> EN+IT) evaluated on Carroll *Symbolic Logic* + Spinoza *Ethics* (`295` passages).
+- **`cross_canon_4x4` neutrality (`F7`):** Fit canon barely changes blind `r²` (at `85%`, myth → logic is `0.530` vs `0.536` in-domain; logic → myth is `0.578` vs `0.601`), so we use neutral naming ("5-family consensus fit on X") rather than implying canon-specific structure.
+- **180-Story Archetypes (`Set A` Mythic vs `Set B` Causal Control, 30 items each — full 12 cells + `F7` TF-IDF baselines):**
+  - **Lexical baselines fail adversarially:** Word 1–2 gram TF-IDF = `5/30 (16.7%)` Set A, `6/30 (20.0%)` Set B; Char 3–5 gram TF-IDF = `3/30 (10.0%)` Set A, `4/30 (13.3%)` Set B.
+  - **Full 12-cell consensus table (`GPA_5F / GCCA_5F`, out of 30):** `15%`: A `22/25`, B `24/22`; `30%`: A `27/27`, B `28/28`; `50%`: A `24/25`, B `30/30`; `70%`: A `25/26`, B `28/29`; `85%`: A `27/25`, B `27/27`; `90%`: A `24/22`, B `27/24`.
+  - **Honest summary (`F7`):** Mean across 12 cells is `24.9/30 (83.1%)` for `Set A` and `27.0/30 (90.0%)` for `Set B`; the non-mythic causal control set beats the mythic set in `10/12` cells.
 
-### 11.2 Phase B (In Progress) & Post-v4 Long-Horizon Agentic Direction
-- **Phase B (running now on RTX 4090):** Halving `jpl_w` (`0.40 → 0.20`) and balancing `50/50` with `JPL-Code (0.20)` + verifiable `GRPO` across all 5 canons (`All4-Mega`, `Bible EN`, `Logic`, `Myth-5Fam`, `Torah HE`) plus exact matched 4-depth `Shuffled All-4 + Shuffled Code` (`5` paired seeds each).
-- **Future Long-Horizon Agentic Extension (Post-v4):** Moving from single-turn coding to 15–75 turn software-engineering agents by pairing **4-Depth 5-Family `JPL`** with **`CoT-Proxy`** (`arXiv:2611.33148`, empty `<think></think>` + short reasoning summary + clean parsed actions + out-of-domain KL replay) and same-tokenizer on-policy distillation (`GKD`) inside a single zero-overhead PEFT LoRA.
+---
+
+## 11. Exploratory Phase A & Phase B 4-Depth (`30/50/70/85%`) Evaluation (`run_p2_jpl_5fam_4depth_showdown.py`)
+
+- **Phase A (`30/30` seeds, `v4_reasoning_unlock/vault_jpl4d_pure_*_summary.json`):** See Section 9.4 full contrast table. All 5 true canons lowered `WikiText-2` (`-0.00375` to `-0.02243`) and `code_eval` (`-0.00222` to `-0.01236`) vs. the `All-4` shuffled placebo (norm `0.37`), scaling monotonically with update norm (`0.37 → 0.54`, confounding corpus and dose; `F5`, `F8`). Coding pass@1 is null under multiple-comparison correction (`F2`); `Pure Bible` `Proc 41–80` (`41.80%`) is comparable to random LoRA (`41.2%`) and below plain next-token training (`43.8%` in Exp 257b; `F8`).
+- **Phase B (`Rule 2` Pre-Registered Primary Metric = Pooled `591` Tasks, True minus Exact Matched 4-Depth Shuffled Placebo, Item-Level Bootstrap):** `grpo_jpl_all4_mega_4d_plus_code` (`5/5` seeds complete: `HE = 38.29 ± 1.32%` [`62.8/164`], `MBPP-T = 43.35 ± 1.39%` [`111.4/257`], `dev = 43.65%` [`74.2/170`], `Pooled = 248.4/591`, `WT2 = 3.26149`, `code_eval = 1.22334`, `Proc = 41.80%`) is awaiting its matched 4-depth shuffled placebo (`grpo_shuf_all4_mega_4d_plus_code`, currently in the active CUDA queue), followed immediately by `scripts/run_f5_f6_referee_checks.py` (`F6.1` temperature check, `F5` Pillar 3 exact matched shuffled control, `F6.2` plain-CE-on-All4 control).
