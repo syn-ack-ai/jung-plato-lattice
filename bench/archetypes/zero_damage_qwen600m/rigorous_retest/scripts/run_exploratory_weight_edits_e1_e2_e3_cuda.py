@@ -593,11 +593,17 @@ def run_e3_projection_screen(model, tok, paths, d_c, dev_tasks, base_res, e2_rep
     prac_gens = ev._generate_batched_fp32(model, tok, prac_prompts, max_new_tokens=320, batch_size=24)
 
     def _grade_prac(pair):
+        import secrets as _sec
         t, raw = pair
         blocks = re.findall(r"```(?:python|py)?\s*\n(.*?)```", raw, flags=re.DOTALL | re.IGNORECASE)
         code = blocks[0].strip() if blocks else ev.extract_python_code(raw)
         test_str = t.get("test_script") or t.get("test") or "\n".join(t.get("test_list", []))
-        return bool(bev.verify_canonical_passes_bwrap(code, test_str))
+        if "from solution import" in test_str or "import solution" in test_str:
+            return bool(bev.verify_canonical_passes_bwrap(code, test_str))
+        sentinel = f"__PRAC_OK_{_sec.token_hex(8)}__"
+        script = f"{code}\n\n{test_str}\nprint({sentinel!r})\n"
+        rc, out_s, _ = ev.run_in_sandbox(script, timeout_s=4.0)
+        return bool(rc == 0 and sentinel in out_s.splitlines())
 
     with ThreadPoolExecutor(max_workers=12) as ex:
         prac_ok = list(ex.map(_grade_prac, zip(prac_tasks, prac_gens)))
