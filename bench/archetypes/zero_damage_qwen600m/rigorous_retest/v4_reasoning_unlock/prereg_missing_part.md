@@ -105,4 +105,7 @@ All three gates run **before** any Arm 1–10 training and **never** touch `fres
 
 ## 6. Deviations *(Frozen After First `fresh_exec_pass1_vault_1000` Score)*
 
-*None yet (pre-registration amended prior to any Gate A–C or Arm 1–10 run).*
+- **2026-11-28 (Pre-Gate, Pre-Scoring Amendment — Zero Gates or Arms Run):**
+  1. Added **Arm `5b` (`failed_problem_sft_qwen8b`)**: whole solutions written by **`Qwen/Qwen3-8B`** (same teacher as Arm `2`, verified passing inside `bwrap`) on training problems `Base Qwen3-0.6B` fails, separating teacher scale (`Gemma 4 31B` in Arm `5a` vs. `Qwen3-8B` in Arm `5b`) from method (`failed-problem SFT` vs. `uniform logit KD` in Arm `2`).
+  2. Confirmed strict two-phase execution gate: run **Gates A, B, and C ONLY**, commit `missing_part_gates_abc_report.json` (and frozen `tau*`), and **STOP** for review before training any Arm `1–10`.
+  3. Confirmed benchmark release commitment: `fresh_exec_pass1_vault_1000.jsonl` (`~550 KB` gzipped) and `fresh_exec_dev_200.jsonl` (`~110 KB` gzipped) will be released alongside the results so the committed SHA-256 hashes (`c1a9a2c7…`, `bf903f72…`) can be independently verified.
