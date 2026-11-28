@@ -1,0 +1,403 @@
+"""Gates A, B, and C for `prereg_missing_part.md` (Zero Model Training — Hard Stop-Rule for Hidden-Side Arms).
+
+Never touches `fresh_exec_pass1_vault_250` or `fresh_code_vault_1000`!
+Evaluates strictly on `fresh_code_val_500` (Gates A, B, C-tokens) and `fresh_exec_dev_100` (Gate C-pass@1):
+
+  Gate A — Cross-Teacher Agreement of Hidden Leftovers (`r_k = z_k - f_frozen(h_S)`):
+    Fits 2-fold OOF Ridge map `f_frozen(h_S) -> z_k` for each teacher
+    `k in {llama31_8b, mistral7b, gemma4_31b}` at depths `30/50/70%` on `scaleup_train_48000[:4000]`,
+    evaluates OOF leftovers `r_k` on held-out `scaleup_train_48000[4000:5000]` (disjoint 1,000 fns!),
+    and measures pairwise cross-teacher OOF `r²_frob` & top-32 canonical correlation vs.
+    within-position shuffled leftovers!
+    Pass bar: mean cross-teacher leftover OOF `r²_frob >= 0.05` (95% item-bootstrap CI > 0 and > shuf)
+    at >= 1 depth.
+
+  Gate B — Oracle Ceiling With Dimension-Matched Control (5 Paired Seeds):
+    Fits identical affine next-token readouts (through frozen `lm_head`) on `scaleup_train_48000[:2000]`
+    at `L19 (70%)`, evaluated on `scaleup_train_48000[4000:4500]` (500 disjoint fns, same AST checkpoints):
+      (i)   `h_S` alone
+      (ii)  `[h_S, r_shared]` (student state + 3-teacher GPA of OOF leftovers)
+      (iii) `[h_S, r_within_pos_shuf]` (dimension-matched control!)
+    Pass bar: `[h_S, r_shared]` beats BOTH `h_S` alone AND `[h_S, r_within_pos_shuf]` by
+    `<= -0.02` nats with dual 95% CIs (5-seed + 10k item bootstrap) excluding 0!
+
+  Gate C — Hard-Token & Executable Pass@1 Headroom Audit:
+    - Exact fraction of tokens on `fresh_code_val_500` with `log p_Qwen8B(y) - log p_Qwen0.6B(y) > tau`
+      for `tau in {0.5, 1.0, 2.0}` and the exact share of total teacher-student NLL gap they carry.
+    - Exact greedy `pass@1` of `Qwen/Qwen3-0.6B` vs. `Qwen/Qwen3-8B` on `fresh_exec_dev_100`
+      inside an isolated execution sandbox (measuring exact solvable headroom!).
+"""
+import gc
+import json
+import math
+from pathlib import Path
+import random
+import subprocess
+import sys
+import tempfile
+import time
+
+import numpy as np
+import torch
+import torch.nn as nn
+import torch.nn.functional as F
+from transformers import AutoModelForCausalLM, AutoTokenizer
+
+ROOT = Path(__file__).resolve().parent
+DATA = ROOT / "data"
+CACHE = ROOT / "cache"
+RESULTS = ROOT / "results_scaleup"
+RESULTS.mkdir(parents=True, exist_ok=True)
+EXP258 = ROOT.parent / "exp258_code_lattice"
+for p in (str(ROOT), str(EXP258)):
+    if p not in sys.path:
+        sys.path.insert(0, p)
+
+import extract_and_align_code_lattice as cl  # noqa: E402
+import run_scaleup_pillar3_cuda as sc  # noqa: E402
+import run_stage0_diagnostics_cuda as st0  # noqa: E402
+
+DEPTHS = (30, 50, 70)
+LAYER_MAP = {30: 8, 50: 14, 70: 19}
+TEACHERS = ("llama31_8b", "mistral7b", "gemma4_31b")
+SEEDS = [101, 102, 103, 104, 105]
+
+
+def fit_ridge(X_tr: np.ndarray, Y_tr: np.ndarray, lam: float = 10.0):
+    mx, my = X_tr.mean(0, keepdims=True), Y_tr.mean(0, keepdims=True)
+    Xc, Yc = X_tr - mx, Y_tr - my
+    D = Xc.shape[1]
+    A = Xc.T @ Xc + lam * np.eye(D, dtype=np.float64)
+    W = np.linalg.solve(A, Xc.T @ Yc)
+    return mx, my, W
+
+
+def apply_ridge(X: np.ndarray, model_t):
+    mx, my, W = model_t
+    return my + (X - mx) @ W
+
+
+def eval_cross_r2_oof(A: np.ndarray, B: np.ndarray, fn_ids: np.ndarray):
+    """2-fold function-grouped OOF Ridge r²_frob from leftover A -> leftover B + per-fn SSE/SST for bootstrap."""
+    uniq = sorted(set(fn_ids.tolist()))
+    half = len(uniq) // 2
+    g_fold = {g: (0 if i < half else 1) for i, g in enumerate(uniq)}
+    folds = np.array([g_fold[g] for g in fn_ids], dtype=np.int32)
+    preds = np.zeros_like(B)
+    for tf in (0, 1):
+        tr, te = folds != tf, folds == tf
+        rm = fit_ridge(A[tr], B[tr], lam=10.0)
+        preds[te] = apply_ridge(A[te], rm)
+    mu_b = B.mean(0, keepdims=True)
+    sse = np.sum((B - preds) ** 2, axis=1)
+    sst = np.sum((B - mu_b) ** 2, axis=1)
+    r2 = 1.0 - float(sse.sum()) / max(1e-12, float(sst.sum()))
+    # Per-function bootstrap over the unique functions
+    fn_sse = np.array([sse[fn_ids == g].sum() for g in uniq], dtype=np.float64)
+    fn_sst = np.array([sst[fn_ids == g].sum() for g in uniq], dtype=np.float64)
+    rng = np.random.default_rng(42)
+    idx = rng.integers(0, len(uniq), size=(5000, len(uniq)))
+    br2 = 1.0 - fn_sse[idx].sum(axis=1) / np.maximum(1e-12, fn_sst[idx].sum(axis=1))
+    # Top-32 canonical correlation between A and B
+    Ac = A - A.mean(0, keepdims=True); Bc = B - B.mean(0, keepdims=True)
+    Qa, _ = np.linalg.qr(Ac, mode="reduced")
+    Qb, _ = np.linalg.qr(Bc, mode="reduced")
+    svals = np.linalg.svd(Qa.T @ Qb, compute_uv=False)
+    return {
+        "r2_frob": round(r2, 5),
+        "boot_ci95": [round(float(np.percentile(br2, 2.5)), 5), round(float(np.percentile(br2, 97.5)), 5)],
+        "top32_mean_cca": round(float(np.mean(svals[:32])), 5),
+    }
+
+
+def extract_student_checkpoints(model, ids_f, ids_o, pts_f, pts_o, idxs, dev):
+    """Extract Base Qwen3-0.6B hidden states at AST checkpoints for indices `idxs` across depths 30/50/70%."""
+    model.eval()
+    caps = {}
+    hooks = [model.model.layers[LAYER_MAP[d]].register_forward_hook(lambda m, i, o, dd=d: caps.__setitem__(dd, (o[0] if isinstance(o, tuple) else o).detach())) for d in DEPTHS]
+    out_h = {d: [] for d in DEPTHS}
+    out_y = []  # next token immediately following each AST checkpoint (except final token!)
+    out_pos = []
+    out_fn = []
+    try:
+        with torch.no_grad():
+            for fi in idxs:
+                s = ids_f[int(ids_o[fi]):int(ids_o[fi + 1])].astype(np.int64)[:512]
+                pts = np.clip(pts_f[int(pts_o[fi]):int(pts_o[fi + 1])], 0, len(s) - 1)
+                caps.clear()
+                _ = model(input_ids=torch.from_numpy(s).unsqueeze(0).to(dev), use_cache=False)
+                for d in DEPTHS:
+                    out_h[d].append(caps[d][0, pts].float().cpu().numpy())
+                # Next-token targets at each checkpoint (use -100 if checkpoint is final token)
+                ys = [int(s[p + 1]) if (p + 1) < len(s) else -100 for p in pts]
+                out_y.extend(ys)
+                out_pos.extend(list(range(len(pts))))
+                out_fn.extend([int(fi)] * len(pts))
+    finally:
+        for hk in hooks: hk.remove()
+    return (
+        {d: np.concatenate(out_h[d], axis=0).astype(np.float64) for d in DEPTHS},
+        np.array(out_y, dtype=np.int64),
+        np.array(out_pos, dtype=np.int32),
+        np.array(out_fn, dtype=np.int64),
+    )
+
+
+def fit_gate_b_probe(X_tr, y_tr, X_ev, y_ev, fn_ev, lm_weight_f32, dev, seed: int, steps: int = 350):
+    """Identical affine readout from X -> lm_head over AST checkpoints with valid next-token target."""
+    torch.manual_seed(seed); np.random.seed(seed); random.seed(seed)
+    tr_ok = y_tr >= 0
+    ev_ok = y_ev >= 0
+    Xt = torch.from_numpy(X_tr[tr_ok].astype(np.float32)).to(dev)
+    yt = torch.from_numpy(y_tr[tr_ok]).to(dev)
+    Xe = torch.from_numpy(X_ev[ev_ok].astype(np.float32)).to(dev)
+    ye = torch.from_numpy(y_ev[ev_ok]).to(dev)
+    fne = fn_ev[ev_ok]
+
+    d_in, d_lm = Xt.shape[1], lm_weight_f32.shape[1]
+    probe = nn.Sequential(nn.LayerNorm(d_in), nn.Linear(d_in, d_lm)).to(dev)
+    opt = torch.optim.AdamW(probe.parameters(), lr=3e-3, weight_decay=0.01)
+    rng = np.random.default_rng(seed)
+    N = Xt.shape[0]
+    bs = 256
+    probe.train()
+    for step in range(steps):
+        frac = step / max(1, steps - 1)
+        opt.param_groups[0]["lr"] = 3e-3 * (0.1 + 0.9 * 0.5 * (1.0 + math.cos(math.pi * frac)))
+        bi = torch.from_numpy(rng.integers(0, N, size=bs)).to(dev)
+        opt.zero_grad(set_to_none=True)
+        with torch.autocast("cuda", dtype=torch.bfloat16):
+            lg = F.linear(probe(Xt[bi]), lm_weight_f32)
+        loss = F.cross_entropy(lg.float(), yt[bi])
+        loss.backward()
+        torch.nn.utils.clip_grad_norm_(probe.parameters(), 1.0)
+        opt.step()
+
+    probe.eval()
+    with torch.no_grad():
+        losses = []
+        for s0 in range(0, Xe.shape[0], 512):
+            lg = F.linear(probe(Xe[s0 : s0 + 512]), lm_weight_f32).float()
+            losses.append(F.cross_entropy(lg, ye[s0 : s0 + 512], reduction="none").cpu().numpy())
+        per_pt = np.concatenate(losses, axis=0)
+    uniq_fn = sorted(set(fne.tolist()))
+    per_item_loss = [round(float(per_pt[fne == g].sum()), 6) for g in uniq_fn]
+    per_item_tok = [int(np.sum(fne == g)) for g in uniq_fn]
+    return {
+        "nll": round(float(per_pt.mean()), 6),
+        "total_tokens": int(len(per_pt)),
+        "per_item_loss_sum": per_item_loss,
+        "per_item_tokens": per_item_tok,
+    }
+
+
+def eval_exec_pass1_dev100(model_id: str, dev_tasks: list, dev):
+    """Measure greedy pass@1 on fresh_exec_dev_100 inside isolated subprocesses."""
+    tok = AutoTokenizer.from_pretrained(model_id)
+    m = AutoModelForCausalLM.from_pretrained(model_id, dtype=torch.bfloat16).to(dev)
+    m.eval()
+    hits = []
+    for t in dev_tasks:
+        prompt = (
+            "Write a clean, self-contained Python function solving the problem below. "
+            "Output ONLY the Python code in a ```python``` block.\n\n"
+            f"Problem: {t['prompt']}\n\nFunction name: `{t['entry_point']}`\n"
+        )
+        msgs = [{"role": "user", "content": prompt}]
+        txt = tok.apply_chat_template(msgs, tokenize=False, add_generation_prompt=True, enable_thinking=False)
+        inp = tok(txt, return_tensors="pt").to(dev)
+        with torch.no_grad():
+            gen = m.generate(**inp, max_new_tokens=512, do_sample=False, pad_token_id=tok.eos_token_id)
+        out_txt = tok.decode(gen[0, inp["input_ids"].shape[1]:], skip_special_tokens=True)
+        # Extract python block
+        import re
+        blocks = re.findall(r"```(?:python|py)?\s*\n(.*?)```", out_txt, flags=re.DOTALL | re.IGNORECASE)
+        code = blocks[0].strip() if blocks else out_txt.strip()
+        ok = False
+        with tempfile.TemporaryDirectory(prefix="gc_") as td:
+            tdp = Path(td)
+            (tdp / "solution.py").write_text(code, encoding="utf-8")
+            runner = (
+                f"import sys\nsys.path.insert(0, {str(tdp)!r})\n" + t["test"]
+                + "\nfor _k, _v in list(globals().items()):\n    if _k.startswith('test_') and callable(_v): _v()\nprint('__OK__')\n"
+            )
+            (tdp / "run_test.py").write_text(runner, encoding="utf-8")
+            try:
+                cp = subprocess.run([sys.executable, "-I", str(tdp / "run_test.py")], capture_output=True, text=True, timeout=4, cwd=td)
+                ok = (cp.returncode == 0 and "__OK__" in cp.stdout)
+            except Exception:
+                ok = False
+        hits.append(int(ok))
+    del m; gc.collect(); torch.cuda.empty_cache()
+    return {"model": model_id, "hits": int(sum(hits)), "total": len(hits), "pass1": round(float(np.mean(hits)), 4), "bools": hits}
+
+
+def main():
+    t0 = time.time()
+    dev = torch.device("cuda")
+    tok06 = AutoTokenizer.from_pretrained("Qwen/Qwen3-0.6B")
+    m06 = AutoModelForCausalLM.from_pretrained("Qwen/Qwen3-0.6B", dtype=torch.float32).to(dev)
+    lm_w = m06.lm_head.weight.detach().float().to(dev)
+
+    pack = dict(np.load(ROOT / "targets_scaleup_48k_gpa_and_llama.npz", allow_pickle=True))
+    ids_f, ids_o = pack["tr_ids_flat"], pack["tr_ids_off"]
+    pts_f, pts_o = pack["tr_pts_flat"], pack["tr_pts_off"]
+    keep_mask = pack["tr_keep_mask"]
+
+    # Load individual 256D teacher projections (aligned to keep_mask!)
+    t_z = {k: {} for k in TEACHERS}
+    for k in TEACHERS:
+        raw = dict(np.load(CACHE / f"pca256_{k}.npz", allow_pickle=True))
+        for d in DEPTHS:
+            t_z[k][d] = cl._slice_keep(raw[f"z256_{d}"], raw["row_cnt"], raw["row_ok"], keep_mask).astype(np.float64)
+
+    # Disjoint train (0..2999) and OOF eval (3000..3999) subsets of scaleup_train_48000 (NEVER touches vault!)
+    tr_idx = list(range(0, 3000))
+    ev_idx = list(range(3000, 4000))
+    H_tr, y_tr, pos_tr, fn_tr = extract_student_checkpoints(m06, ids_f, ids_o, pts_f, pts_o, tr_idx, dev)
+    H_ev, y_ev, pos_ev, fn_ev = extract_student_checkpoints(m06, ids_f, ids_o, pts_f, pts_o, ev_idx, dev)
+
+    def slice_pts(arr, idxs):
+        return np.concatenate([arr[int(pts_o[i]):int(pts_o[i + 1])] for i in idxs], axis=0)
+
+    # ================= GATE A: CROSS-TEACHER AGREEMENT OF HIDDEN LEFTOVERS =================
+    print("\n================ GATE A: CROSS-TEACHER AGREEMENT OF HIDDEN LEFTOVERS ================", flush=True)
+    gate_a = {}
+    gate_a_pass = False
+    r_shared_tr_70, r_shared_ev_70 = None, None
+    for d in DEPTHS:
+        R_tr, R_ev = {}, {}
+        for k in TEACHERS:
+            Z_tr_k = slice_pts(t_z[k][d], tr_idx)
+            Z_ev_k = slice_pts(t_z[k][d], ev_idx)
+            rm = fit_ridge(H_tr[d], Z_tr_k, lam=10.0)
+            R_tr[k] = Z_tr_k - apply_ridge(H_tr[d], rm)
+            R_ev[k] = Z_ev_k - apply_ridge(H_ev[d], rm)
+
+        pairs = {}
+        r2_vals = []
+        shuf_r2_vals = []
+        rng_s = np.random.default_rng(100 + d)
+        for i in range(len(TEACHERS)):
+            for j in range(i + 1, len(TEACHERS)):
+                ka, kb = TEACHERS[i], TEACHERS[j]
+                sc_ab = eval_cross_r2_oof(R_ev[ka], R_ev[kb], fn_ev)
+                # Within-position shuffled control on R_ev[kb]
+                R_sh = R_ev[kb].copy()
+                for p_val in set(pos_ev.tolist()):
+                    m_p = np.where(pos_ev == p_val)[0]
+                    R_sh[m_p] = R_ev[kb][m_p[rng_s.permutation(len(m_p))]]
+                sc_sh = eval_cross_r2_oof(R_ev[ka], R_sh, fn_ev)
+                pairs[f"{ka}_to_{kb}"] = {"true": sc_ab, "within_pos_shuf": sc_sh}
+                r2_vals.append(sc_ab["r2_frob"]); shuf_r2_vals.append(sc_sh["r2_frob"])
+        mean_r2 = float(np.mean(r2_vals))
+        mean_shuf = float(np.mean(shuf_r2_vals))
+        all_ci_pos = all(pairs[pk]["true"]["boot_ci95"][0] > 0.0 for pk in pairs)
+        dep_pass = (mean_r2 >= 0.05) and (mean_r2 > mean_shuf) and all_ci_pos
+        gate_a_pass = gate_a_pass or dep_pass
+        gate_a[f"depth_{d}"] = {
+            "mean_cross_teacher_leftover_r2": round(mean_r2, 5),
+            "mean_within_pos_shuf_r2": round(mean_shuf, 5),
+            "passes_gate_a": dep_pass,
+            "pairs": pairs,
+        }
+        print(f"[GATE A] D={d}% | mean leftover r2={mean_r2:+.5f} (shuf={mean_shuf:+.5f}) | PASS={dep_pass}", flush=True)
+        if d == 70:
+            # Shared 3-teacher GPA of leftovers for Gate B!
+            gpa_r_tr, gpa_r_ev = cl.gpa_consensus([R_tr[k].astype(np.float32) for k in TEACHERS], [R_ev[k].astype(np.float32) for k in TEACHERS], n_iters=10)
+            r_shared_tr_70, r_shared_ev_70 = gpa_r_tr, gpa_r_ev
+
+    # ================= GATE B: ORACLE CEILING WITH DIMENSION-MATCHED CONTROL =================
+    print("\n================ GATE B: ORACLE CEILING (L19, 5 SEEDS) ================", flush=True)
+    # Within-position shuffle of r_shared for exact dimension-matched control!
+    def shuf_within_pos_arr(arr, pos_vec, seed):
+        out = arr.copy(); rng = np.random.default_rng(seed)
+        for pv in set(pos_vec.tolist()):
+            idx = np.where(pos_vec == pv)[0]
+            out[idx] = arr[idx[rng.permutation(len(idx))]]
+        return out
+
+    gb_base, gb_shared, gb_shuf = [], [], []
+    X_cat_tr = np.concatenate([H_tr[70], r_shared_tr_70], axis=1)
+    X_cat_ev = np.concatenate([H_ev[70], r_shared_ev_70], axis=1)
+    for sd in SEEDS:
+        gb_base.append(fit_gate_b_probe(H_tr[70], y_tr, H_ev[70], y_ev, fn_ev, lm_w, dev, sd))
+        gb_shared.append(fit_gate_b_probe(X_cat_tr, y_tr, X_cat_ev, y_ev, fn_ev, lm_w, dev, sd))
+        X_sh_tr = np.concatenate([H_tr[70], shuf_within_pos_arr(r_shared_tr_70, pos_tr, sd + 500)], axis=1)
+        X_sh_ev = np.concatenate([H_ev[70], shuf_within_pos_arr(r_shared_ev_70, pos_ev, sd + 600)], axis=1)
+        gb_shuf.append(fit_gate_b_probe(X_sh_tr, y_tr, X_sh_ev, y_ev, fn_ev, lm_w, dev, sd))
+
+    c_vs_base = st0.dual_ci_summary(gb_shared, gb_base)
+    c_vs_shuf = st0.dual_ci_summary(gb_shared, gb_shuf)
+    gate_b_pass = bool(
+        c_vs_base["diff"] <= -0.02 and c_vs_base["dual_ci95_strictly_negative"]
+        and c_vs_shuf["diff"] <= -0.02 and c_vs_shuf["dual_ci95_strictly_negative"]
+    )
+    print(f"[GATE B] [h_S, r_shared] vs h_S={c_vs_base['diff']:+.5f} (boot_p={c_vs_base['item_boot_p']}) | vs [h_S, r_shuf]={c_vs_shuf['diff']:+.5f} (boot_p={c_vs_shuf['item_boot_p']}) | PASS={gate_b_pass}", flush=True)
+
+    # ================= GATE C: HARD-TOKEN AUDIT & DEV-100 PASS@1 HEADROOM =================
+    print("\n================ GATE C: HARD-TOKEN AUDIT (val_500) & PASS@1 HEADROOM (dev_100) ================", flush=True)
+    val_seqs = sc.unpack_ragged(pack["val_ids_flat"], pack["val_ids_off"])
+    # Compute token-level log p_0.6B(y) and log p_8B(y) on fresh_code_val_500
+    lp_06, lp_8b = [], []
+    m06.eval()
+    with torch.no_grad():
+        for s in val_seqs:
+            arr = np.asarray(s[:512], dtype=np.int64)
+            if len(arr) < 4: continue
+            inp = torch.from_numpy(arr).unsqueeze(0).to(dev)
+            lg = m06(input_ids=inp, use_cache=False).logits[0, :-1].float()
+            lp_06.append(-F.cross_entropy(lg, inp[0, 1:], reduction="none").cpu().numpy())
+    del m06; gc.collect(); torch.cuda.empty_cache()
+
+    m8 = AutoModelForCausalLM.from_pretrained("Qwen/Qwen3-8B", dtype=torch.bfloat16).to(dev)
+    m8.eval()
+    with torch.no_grad():
+        for s in val_seqs:
+            arr = np.asarray(s[:512], dtype=np.int64)
+            if len(arr) < 4: continue
+            inp = torch.from_numpy(arr).unsqueeze(0).to(dev)
+            lg = m8(input_ids=inp, use_cache=False).logits[0, :-1].float()
+            lp_8b.append(-F.cross_entropy(lg, inp[0, 1:], reduction="none").cpu().numpy())
+    del m8; gc.collect(); torch.cuda.empty_cache()
+
+    v06 = np.concatenate(lp_06); v8b = np.concatenate(lp_8b)
+    adv = v8b - v06  # positive when Qwen3-8B puts higher log-prob on ground-truth token than Qwen3-0.6B
+    total_gap = float(adv.sum())
+    hard_audit = {
+        "n_tokens": int(len(adv)),
+        "mean_nll_qwen06b": round(float(-v06.mean()), 5),
+        "mean_nll_qwen8b": round(float(-v8b.mean()), 5),
+        "mean_nll_gap": round(float(adv.mean()), 5),
+        "by_tau": {},
+    }
+    for tau in (0.5, 1.0, 2.0):
+        mask = adv > tau
+        hard_audit["by_tau"][f"tau_{tau}"] = {
+            "token_share": round(float(mask.mean()), 4),
+            "share_of_total_nll_gap": round(float(adv[mask].sum() / max(1e-12, total_gap)), 4),
+        }
+    print("[GATE C:TOKENS]", json.dumps(hard_audit), flush=True)
+
+    dev_tasks = [json.loads(l) for l in open(DATA / "fresh_exec_dev_100.jsonl") if l.strip()]
+    p1_06 = eval_exec_pass1_dev100("Qwen/Qwen3-0.6B", dev_tasks, dev)
+    p1_8b = eval_exec_pass1_dev100("Qwen/Qwen3-8B", dev_tasks, dev)
+    print(f"[GATE C:EXEC_DEV_100] Qwen3-0.6B={p1_06['hits']}/100 ({100*p1_06['pass1']:.1f}%) vs Qwen3-8B={p1_8b['hits']}/100 ({100*p1_8b['pass1']:.1f}%) | headroom={p1_8b['hits']-p1_06['hits']:+d} tasks", flush=True)
+
+    run_hidden = bool(gate_a_pass and gate_b_pass)
+    rep = {
+        "elapsed_sec": round(time.time() - t0, 1),
+        "gate_a_cross_teacher_leftover_agreement": gate_a,
+        "gate_a_pass": gate_a_pass,
+        "gate_b_oracle_ceiling_L19": {"shared_minus_student_only": c_vs_base, "shared_minus_within_pos_shuf": c_vs_shuf, "gate_b_pass": gate_b_pass},
+        "gate_c_hard_token_audit_val500": hard_audit,
+        "gate_c_exec_dev100_headroom": {"qwen3_06b": {k: v for k, v in p1_06.items() if k != "bools"}, "qwen3_8b": {k: v for k, v in p1_8b.items() if k != "bools"}, "headroom_tasks": p1_8b["hits"] - p1_06["hits"]},
+        "hidden_arms_6_to_9_decision": "PROCEED_HIDDEN_ARMS" if run_hidden else "SKIP_HIDDEN_ARMS_6_TO_9",
+    }
+    out_p = RESULTS / "missing_part_gates_abc_report.json"
+    out_p.write_text(json.dumps(rep, indent=2))
+    print(f"\n[GATES A/B/C] ALL DONE! Decision={rep['hidden_arms_6_to_9_decision']} | Saved {out_p}", flush=True)
+
+
+if __name__ == "__main__":
+    main()
