@@ -19,7 +19,7 @@ Guarantees:
        - `top64_idx.bin`    (int32, ~8.5M x 64 x 4B = ~2.18 GB)
        - `top64_logits.bin` (fp16,  ~8.5M x 64 x 2B = ~1.09 GB)
        - `lse_t1_t2.bin`    (fp16,  ~8.5M x 2 x 2B  = ~34 MB)
-       Total = ~3.3 GB on dreamer (193 GB free!).
+       Total = ~3.3 GB on the CUDA host.
   4. Logs exact wall-clock extraction seconds, tokens/sec, and estimated FLOPs to
      `extract_timing_qwen8b.json` for Pre-Registration Item 5 compute accounting!
 """
