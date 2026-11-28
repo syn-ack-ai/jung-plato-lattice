@@ -19,6 +19,7 @@ import json
 import math
 from pathlib import Path
 import random
+import subprocess
 import sys
 import time
 
@@ -52,7 +53,8 @@ SEEDS = [101, 102, 103, 104, 105]
 def eval_nll_with_temps(model, tok, d_c, d_m_eval, dev, temps):
     """Evaluate exact per-item NLL across a grid of scalar logit temperatures T (logits / T)."""
     model.eval()
-    wt2_texts = ev257.load_wikitext2_texts(base258.EXP257_DATA)
+    raw_wt2 = json.loads((EXP257_DIR / "data" / "wikitext2_raw_test.json").read_text())
+    wt2_texts = [x["text"] if isinstance(x, dict) else x for x in (raw_wt2["articles"] if isinstance(raw_wt2, dict) else raw_wt2)]
     # Collect sequences for all 3 domains
     wt2_seqs = []
     for txt in wt2_texts:
@@ -148,33 +150,31 @@ def run_f6_temperature_check(dev):
 
 def run_f5_pillar3_matched_shuf(dev):
     print("\n================ F5: PILLAR 3 EXACT MATCHED SHUFFLED PLACEBO (GPA/delta/w=1.20/decay, 5 seeds) ================", flush=True)
-    tok = AutoTokenizer.from_pretrained(MODEL_ID)
-    d_c = dict(np.load(EXP258_DIR / "targets_qwen600m_code_lattice_30_50_70.npz", allow_pickle=True))
-    d_31b = dict(np.load(EXP258_DIR / "targets_qwen600m_31b_gpa_gcca.npz", allow_pickle=True))
-    wt2_texts = ev257.load_wikitext2_texts(base258.EXP257_DATA)
-    gut_texts = ev257.load_gutenberg_eval(base258.EXP257_DATA)
-
+    arm = "p3_scratch_shuf_gpa_delta_decay"
     runs = []
     for sd in SEEDS:
-        r = p3.train_scratch(
-            tok, d_c, d_31b, wt2_texts, gut_texts, dev,
-            geo_w=1.20, mode="delta", target_kind="gpa", decay_geo=True,
-            shuffle_geo=True, steps=1000, seed=sd, tag=f"f5_matched_shuf_gpa_delta_decay_s{sd}",
-        )
+        res_p = ROOT / "results" / f"p3_{arm}_s{sd}.json"
+        if not res_p.exists():
+            cmd = [
+                sys.executable, "-u", str(ROOT / "pillar3_pretrain_scratch.py"),
+                "--arm", arm, "--seed", str(sd), "--steps", "1000", "--batch_size", "12", "--lr", "1.5e-3",
+                "--scaffold_w", "1.20", "--geo_type", "gpa", "--align_mode", "delta", "--decay_scaffold", "--shuffle_geo",
+            ]
+            subprocess.run(cmd, check=True)
+        r = json.loads(res_p.read_text())
         runs.append(r)
         print(f"[F5:P3_MATCHED_SHUF] s={sd} | code_eval={r['code_eval_nll']:.5f} WT2={r['wikitext2_nll']:.5f} blind70={r['blind_70_r2']:+.4f}", flush=True)
 
-    # Compare directly against existing vault_stageB_pillar3_5seed_summary.json!
     p3_old = json.loads((VAULT_OUT / "vault_stageB_pillar3_5seed_summary.json").read_text())
-    true_vals = np.array([r["code_eval_nll"] for r in p3_old["arms"]["p3_scratch_31b_gpa_delta_decay"]["runs"]])
-    shuf_vals = np.array([r["code_eval_nll"] for r in runs])
+    true_vals = np.array(p3_old["arms"]["p3_scratch_31b_gpa_delta_decay"]["code_eval_nll"]["values"], dtype=np.float64)
+    shuf_vals = np.array([r["code_eval_nll"] for r in runs], dtype=np.float64)
     diff = true_vals - shuf_vals
     t_crit = 2.7764451051977987
     mean = float(diff.mean()); sd_d = float(diff.std(ddof=1)); se = sd_d / math.sqrt(5)
     t_stat = mean / se if se > 0 else 0.0
     out = {
-        "arm": "p3_scratch_shuf_gpa_delta_decay",
-        "config": {"geo_w": 1.20, "mode": "delta", "target_kind": "gpa", "decay_geo": True, "shuffle_geo": True, "steps": 1000},
+        "arm": arm,
+        "config": {"scaffold_w": 1.20, "align_mode": "delta", "geo_type": "gpa", "decay_scaffold": True, "shuffle_geo": True, "steps": 1000, "batch_size": 12, "lr": 1.5e-3},
         "seeds": SEEDS,
         "runs": runs,
         "code_eval_stats": vp2.sample_stats(shuf_vals.tolist()),
@@ -182,7 +182,7 @@ def run_f5_pillar3_matched_shuf(dev):
         "contrast_true_gpa_delta_decay_minus_exact_matched_shuf": {
             "true_vals": true_vals.tolist(),
             "shuf_vals": shuf_vals.tolist(),
-            "diffs": diff.tolist(),
+            "diffs": [round(float(x), 6) for x in diff],
             "mean": round(mean, 6), "sd": round(sd_d, 6),
             "ci95_lo": round(mean - t_crit * se, 6), "ci95_hi": round(mean + t_crit * se, 6),
             "t": round(t_stat, 3),

@@ -8,8 +8,8 @@ Every finding (`F1–F10`) in the referee review was audited directly against co
 
 | # | Claim | Primary File(s) | Test Used | Status | Rationale / Action Taken |
 |---|---|---|---|---|---|
-| C1 | `Exp 257–258`: Proc 41–80 weight-transfer replication failed (`-1.20 pp`) | `exp257b_proc_only_5seed.json` | 5-seed paired `df=4` `t`-CI (`[-2.03, -0.37]`) | **Verified (Retracted Prior Win)** | Accurate; unchanged. |
-| C2 | `Exp 257–258`: Plain CE beats alignment on NLL (`16×` Gutenberg, `43×` code); same-family matches cross-family | `exp257_rigorous_summary.json`, `exp258_code_5seed_summary.json` | 5-seed paired `t`-CI | **Verified** | Accurate; unchanged. |
+| C1 | `Exp 257–258`: Proc 41–80 weight-transfer replication failed (`-1.20 pp`) | `proc_unseen_and_ablations_summary.json` | 5-seed paired `df=4` `t`-CI (`[-2.03, -0.37]`) | **Verified (Retracted Prior Win)** | Accurate; unchanged. |
+| C2 | `Exp 257–258`: Plain CE beats alignment on NLL (`16×` Gutenberg, `43×` code); same-family matches cross-family | `causal_ladder_summary.json`, `exp258_5seed_summary.json` | 5-seed paired `t`-CI | **Verified** | Accurate; unchanged. |
 | C3 | `Exp 260`: Rigid linear `h` MSE underperforms `Plain CE` even with unfrozen readout & `kl_w=0` | `exp260_ce_plus_gpa_gcca_summary.json` | 5-seed paired `t`-CI (`t=+67.96` code NLL) | **Verified** | Accurate; unchanged. |
 | C4 | `Pillar 1` (`Proc 41–80`): "`+19.5 pp` unlock on strictly unseen `Proc 41–80`" | `vault_stageA_proc41_80_detailed.json`, `autoresearch-results.tsv` | Dev-selected across Iters 1,2,6,7; vs `Own-0.6B` (`115/200`): `+3.5 pp, p=0.267` | **Retracted ("strictly unseen") → Exploratory (Dev-Selected)** | `F1`: Script `verify_proc_compass_5seed.py` & `prep_proc_compass_teachers_mlx.py` now committed; training split (`proc_held.jsonl` items `0..39` per kind = `200` Qs) documented; Base `83/200` vs `80/200` explained (joint vs split BPE boundary at `"Answer:"`); primary contrast changed to `vs Own-0.6B` (`p=0.267`, ns); fresh never-scored items required. |
 | C5 | `Pillar 1` (Coding reranker): "`+1.69 pp` pooled over greedy" (`final_report.md`) | `vault_stageA_pillar1_5seed_summary.json` | 5-seed canonical (`Seeds 201–205`), `9×` gen cost | **Retracted (`+1.69 pp` stale 1-seed) → Exploratory (1 of 3 benchmarks)** | `F4`: `final_report.md` fixed. 5-seed canonical: `HumanEval +5.37 pp (p=0.015)`, `MBPP-T -0.23 pp (p=0.89)`, `dev_mbpp -3.06 pp (CI [-4.72, -1.39])`, pooled `591`: `+0.51 pp (p=0.70)` vs Greedy, `+1.25 pp (p=0.041)` vs `Own-0.6B` at `9×` generation cost. |
@@ -30,16 +30,18 @@ True arm minus its own shuffled placebo (tasks solved, mean of 5 paired seeds; `
 
 | Arm | Update Norm (`fro`) | `HumanEval (164)` Δ *(item `p`)* | `MBPP Test (257)` Δ *(item `p`)* | `dev MBPP (170)` Δ *(item `p`)* | Pooled `591` Δ *(Rule 2 Primary)* |
 |---|---:|---:|---:|---:|---:|
-| `GRPO + Code (3D)` | `~0.42` | `+1.6` (`0.43`) | `-0.6` (`0.81`) | `0.0` (`1.00`) | `+1.0` |
-| `GRPO + Myth+Code (3D)` | `~0.43` | `+3.8*` (`0.0192`) | `+0.4` (`0.89`) | `+3.2` (`0.12`) | `+7.4` |
+| `GRPO + Code (3D)` | `~0.42` | `+1.6` (`n/a`*, seed `t=+0.69`) | `-0.6` (`0.7230`) | `0.0` (`n/a`*, seed `t=0.00`) | `+1.0` |
+| `GRPO + Myth+Code (3D)` | `~0.43` | `+3.8*` (`0.0192`) | `+0.4` (`0.8568`) | `+3.2` (`0.0840`) | `+7.4` |
 | `GRPO + Myth-Only (3D)` | `0.43` | `-0.2` (`0.8676`) | `+5.4*` (`0.0048`) | `+0.2` (`0.8738`) | `+5.4` |
 | `Pure Myth ZERO-Code (3D)` | `0.49` | `+2.6*` (`0.3022`) | `+0.6` (`0.7304`) | `-0.2` (`0.9530`) | `+3.0` |
-| `Pure Bible 4D` *(vs All-4 shuf, norm `0.37`)* | `0.42` | `+1.8` (`0.5030`) | `-1.6` (`0.3678`) | `+1.0` (`0.5628`) | `+1.2` |
-| `Pure Logic 4D` *(vs All-4 shuf, norm `0.37`)* | `0.41` | `+0.6` (`0.7786`) | `-0.6` (`0.7022`) | `+1.4` (`0.3628`) | `+1.4` |
-| `Pure Torah 4D` *(norm-matched `0.37`)* | `0.37` | `+0.6` (`0.7432`) | `-1.2*` (`0.2830`) | `+0.6` (`0.6568`) | `0.0` |
-| `Pure Myth-25 4D` *(vs All-4 shuf, norm `0.37`)* | `0.51` | `-1.6*` (`0.5758`) | `+0.2` (`0.9438`) | `-0.8` (`0.7780`) | `-2.2` |
-| `Pure All-4 4D` *(vs All-4 shuf, norm `0.37`)* | `0.54` | `-1.8*` (`0.5720`) | `+0.2` (`0.9444`) | `+0.2` (`0.9254`) | `-1.4` |
-| **Phase B: `GRPO + All-4 (4D) + Code (3D)`** | `0.43` | `62.8 / 164` (`38.29%`) | `111.4 / 257` (`43.35%`) | `74.2 / 170` (`43.65%`) | `248.4 / 591` *(matched 4D shuf queued in active run!)* |
+| `Pure Bible 4D` *(vs All-4 shuf, norm `0.37`)* | `0.42` | `+1.8` (`0.5030`) | `-1.6` (`0.3678`) | `+1.0` (`0.5628`) | `+1.2` (`p=0.7458`) |
+| `Pure Logic 4D` *(vs All-4 shuf, norm `0.37`)* | `0.41` | `+0.6` (`0.7786`) | `-0.6` (`0.7022`) | `+1.4` (`0.3628`) | `+1.4` (`p=0.6332`) |
+| `Pure Torah 4D` *(norm-matched `0.37`)* | `0.37` | `+0.6` (`0.7432`) | `-1.2*` (`0.2830`) | `+0.6` (`0.6568`) | `0.0` (`p=0.9966`) |
+| `Pure Myth-25 4D` *(vs All-4 shuf, norm `0.37`)* | `0.51` | `-1.6*` (`0.5758`) | `+0.2` (`0.9438`) | `-0.8` (`0.7780`) | `-2.2` (`p=0.6444`) |
+| `Pure All-4 4D` *(vs All-4 shuf, norm `0.37`)* | `0.54` | `-1.8*` (`0.5720`) | `+0.2` (`0.9444`) | `+0.2` (`0.9254`) | `-1.4` (`p=0.7930`) |
+| **Phase B: `GRPO + All-4 (4D) + Code (3D)`** *(per-seed & summary committed!)* | `0.43` | `62.8 / 164` (`38.29%`) | `111.4 / 257` (`43.35%`) | `74.2 / 170` (`43.65%`) | `248.4 / 591` *(matched 4D shuf running in `task-9292`)* |
+
+*\*Note on Row 1 (`GRPO + Code`): In that earliest Pillar 2 vault dump (`vault_stageC_pillar2_5seed_summary.json`), only `mbpp_test_pass1` stored per-task booleans (`boot_p = 0.7230`); `humaneval_bool` and `dev_mbpp_bool` were not recorded cleanly (fixed in all subsequent arms). All 30 Phase A per-seed/per-task JSONs and all 5 Phase B `All-4 + Code` per-seed/per-task JSONs are now committed under `v4_reasoning_unlock/per_seed/` (35/35 verified with 0 boolean-vs-summary mismatches) alongside `vault_jpl4d_grpo_jpl_all4_mega_4d_plus_code_summary.json`.*
 
 - **27-contrast verdict (`F2`):** 17 up, 10 down; seed-significant 3 up, 3 down; **0/27 survive Bonferroni (`p < 0.0019`)**. No arm wins on two coding benchmarks.
 - **Note on Phase B noise prediction (`Immediate Action #2`):** `All-4 + Code` 5-seed means landed at `HumanEval = 62.8` (inside the referee's predicted `61–65` noise band) and `dev MBPP = 74.2` (just above `67–73`), `pooled = 248.4/591`. Exact Rule 2 primary contrast (`All-4 + Code` minus its matched 4-depth shuffled placebo, pooled 591 item bootstrap) will be reported verbatim as soon as the active Phase B job reaches `grpo_shuf_all4_mega_4d_plus_code`.
@@ -58,36 +60,57 @@ All scripts scrubbed of local host/user paths and committed under `bench/archety
 
 ---
 
-## 4. New `F7` Baselines & Full Condition Tables (`referee_f7_baselines_report.json`)
+## 4. `F7` Baselines, Exact-635 HE↔EN & All 7 Single-Model Rows (`referee_f7_baselines_report.json`, `scripts/run_f7_single_model_and_exact635.py`)
 
-1. **Hebrew↔English *Deuteronomy* (`N = 640` aligned verses, chance `0.156%`, zero shared non-space chars `[]`):**
-   - `char_len` NN (`r = 0.838`): `0.94%` Top-1 / `3.59%` Top-5
-   - `word_count` NN (`r = 0.809`): `0.47%` Top-1 / `2.81%` Top-5
-   - 2D `(char_len, word_count)` NN: `0.78%` Top-1 / `3.12%` Top-5
-   - 3D `(char_len, word_count, within_passage_pos 0..4)` NN: `3.59%` Top-1 / `15.47%` Top-5
-   - **5-family consensus direct cosine (`70%` depth):** `64.88%` Top-1 / `84.09%` Top-5 (`18×` above 3D length+word+position).
-   - **Honest unwhitened Hebrew `r²` (blind `Phi-4 + OLMo 3`, 15–90%):** `GPA_5F r² = 0.372 / 0.300 / 0.144 / 0.137 / 0.045 / 0.012` (`GCCA_5F r² = +0.111 / +0.061 / -0.036 / -0.070 / -0.146 / -0.193`). High alignment at 70–90% is strictly a whitened retrieval / cosine property, not unwhitened `r²`.
-2. **180-Story Archetypes (`Set A` Mythic vs `Set B` Causal Control, 30 items each):**
-   - Lexical baselines fail adversarially: **Word 1–2 gram TF-IDF** = `5/30 (16.7%)` Set A, `6/30 (20.0%)` Set B; **Char 3–5 gram TF-IDF** = `3/30 (10.0%)` Set A, `4/30 (13.3%)` Set B.
-   - **Full 12-cell consensus table (`GPA_5F` / `GCCA_5F`):**
-     - `15%`: Set A `22, 25` vs Set B `24, 22`
-     - `30%`: Set A `27, 27` vs Set B `28, 28`
-     - `50%`: Set A `24, 25` vs Set B `30, 30`
-     - `70%`: Set A `25, 26` vs Set B `28, 29`
-     - `85%`: Set A `27, 25` vs Set B `27, 27`
-     - `90%`: Set A `24, 22` vs Set B `27, 24`
-     - Mean across 12 cells: `Set A = 24.9/30 (83.1%)`, `Set B = 27.0/30 (90.0%)`; non-mythic causal control beats mythic set in 10/12 cells.
-3. **`Exp 262b` Anti-Memorization (Full `r²_frob` + `Top-1` at `30 / 50 / 70%`):**
-   - `original_odyssey` (`PPL 10.44`): `GPA r² = 0.568 / 0.487 / 0.389` | `GCCA Top-1 = 99.7% / 99.2% / 97.5%`
-   - `scrubbed_odyssey` (`PPL 17.93`): `GPA r² = 0.570 / 0.517 / 0.464` | `GCCA Top-1 = 99.8% / 99.6% / 98.8%`
-   - `brand_new_myths` (`PPL 33.69`): **`GPA r² = +0.042 / -0.203 / -0.715`** | `GCCA Top-1 = 98.9% / 96.0% / 89.2%`
+### 4.1 Exact `635`-Verse Hebrew↔English *Deuteronomy* (Baselines + All 7 Single Models vs. 5-Family Consensus)
+Recomputed on the **exact `635` parallel verses** evaluated in `Exp 265` (zero shared non-space characters `[]`, random chance `0.157%`):
+
+| Model / Baseline (`N = 635` exact verses, zero rotation, zero parallel pairs) | `15%` | `30%` | `50%` | `70%` | `85%` | `90%` |
+|---|---:|---:|---:|---:|---:|---:|
+| `char_len` NN (`r=0.836`) / `word_count` NN (`r=0.807`) / 2D | `1.10%` / `0.31%` / `0.71%` | — | — | — | — | — |
+| 3D `(char_len, word_count, within_passage_pos 0..4)` NN | `3.23%` *(Top-5: `15.75%`)* | — | — | — | — | — |
+| `gemma4_31b` *(single model, PCA-256D)* | `0.4%` | `4.0%` | `9.6%` | `6.3%` | `4.2%` | `4.9%` |
+| `qwen38_27b` *(single model, PCA-256D)* | `2.1%` | `16.3%` | `13.8%` | `30.9%` | `22.1%` | `16.5%` |
+| `inkling2_mini` *(single model, PCA-256D)* | `10.2%` | `12.3%` | `5.9%` | `22.4%` | `12.5%` | `22.6%` |
+| `llama31_8b` *(single model, PCA-256D)* | `2.3%` | `5.7%` | `16.5%` | `10.2%` | `5.3%` | `3.9%` |
+| `mistral7b` *(single model, PCA-256D)* | `1.3%` | `3.4%` | `6.7%` | `12.4%` | `3.9%` | `1.7%` |
+| `phi4_mini` *(single model, blind)* | `1.7%` | `2.5%` | `1.9%` | `1.6%` | `1.5%` | `0.9%` |
+| `olmo3_7b` *(single model, blind)* | `0.3%` | `2.1%` | `1.7%` | `2.0%` | `1.4%` | `0.9%` |
+| **5-Family Consensus (`GCCA_5F`)** | **`19.1%`** | **`37.5%`** | **`44.3%`** | **`64.9%`** | **`53.7%`** | **`49.6%`** |
+
+- **Result:** 5-family consensus beats **every single individual model by `1.9×–2.7×` at all 6 depths** (`64.9%` vs. best single model `Qwen3.8-27B 30.9%`, `Gemma 4 31B 6.3%`) and beats the exact-`635` 3D length+word+position baseline (`3.23%`) by `20×`. Unwhitened Hebrew `r²` at `70–90%` (`0.137 / 0.045 / 0.012` GPA; `-0.070 / -0.146 / -0.193` GCCA) remains near zero; this is strictly a whitened cosine retrieval property.
+
+### 4.2 180-Story Archetypes (Lexical Baselines + All 7 Single Models vs. 5-Family Consensus Across All 6 Depths)
+Hits out of `30` (`Set A` Mythic | `Set B` Causal Control) across `15 / 30 / 50 / 70 / 85 / 90%` depth:
+
+| Model / Baseline (no consensus unless noted) | `Set A` (`15/30/50/70/85/90%`) | `Set A` Mean | `Set B` (`15/30/50/70/85/90%`) | `Set B` Mean |
+|---|---|---:|---|---:|
+| Word 1–2g / Char 3–5g TF-IDF | `5` / `3` | `4.0` | `6` / `4` | `5.0` |
+| `gemma4_31b` *(single, PCA-256D)* | `19 / 23 / 19 / 26 / 27 / 24` | `23.0` | `16 / 24 / 23 / 27 / 24 / 25` | `23.2` |
+| `qwen38_27b` *(single, PCA-256D)* | `19 / 21 / 19 / 20 / 20 / 21` | `20.0` | `22 / 27 / 27 / 27 / 24 / 23` | `25.0` |
+| `inkling2_mini` *(single, PCA-256D)* | `20 / 24 / 20 / 19 / 26 / 14` | `20.5` | `23 / 27 / 22 / 26 / 23 / 22` | `23.8` |
+| `llama31_8b` *(single, PCA-256D)* | `24 / 23 / 24 / 22 / 19 / 19` | `21.8` | `23 / 27 / 27 / 23 / 19 / 19` | `23.0` |
+| `mistral7b` *(single, PCA-256D)* | `20 / 28 / 25 / 24 / 23 / 19` | `23.2` | `21 / 26 / 24 / 22 / 20 / 20` | `22.2` |
+| `phi4_mini` *(single, blind)* | `18 / 23 / 28 / 25 / 18 / 18` | `21.7` | `22 / 26 / 27 / 21 / 19 / 18` | `22.2` |
+| `olmo3_7b` *(single, blind)* | `16 / 23 / 26 / 20 / 20 / 17` | `20.3` | `20 / 23 / 24 / 22 / 18 / 13` | `20.0` |
+| **5-Family Consensus (`GPA_5F`)** | `22 / 27 / 24 / 25 / 27 / 24` | **`24.8`** | `24 / 28 / 30 / 28 / 27 / 27` | **`27.3`** |
+| **5-Family Consensus (`GCCA_5F`)** | `25 / 27 / 25 / 26 / 25 / 22` | **`25.0`** | `22 / 28 / 30 / 29 / 27 / 24` | **`26.7`** |
+
+- **Result:** 5-family consensus beats every single model on both `Set A` mean (`24.8–25.0` vs. best single `23.2`) and `Set B` mean (`26.7–27.3` vs. best single `25.0`; no single model exceeds `27/30` on `Set B` at any depth, while consensus hits `30/30`), and `Set B` (causal control) beats `Set A` (myth) in `10/12` consensus cells.
+
+### 4.3 `Exp 262b` Anti-Memorization (Full `r²_frob` + `Top-1` at `30 / 50 / 70%`)
+- `original_odyssey` (`PPL 10.44`): `GPA r² = 0.568 / 0.487 / 0.389` | `GCCA Top-1 = 99.7% / 99.2% / 97.5%`
+- `scrubbed_odyssey` (`PPL 17.93`): `GPA r² = 0.570 / 0.517 / 0.464` | `GCCA Top-1 = 99.8% / 99.6% / 98.8%`
+- `brand_new_myths` (`PPL 33.69`): **`GPA r² = +0.042 / -0.203 / -0.715`** | `GCCA Top-1 = 98.9% / 96.0% / 89.2%`
 
 ---
 
-## 5. Pending GPU Falsifications (Queued Immediately After In-Flight Run Completes — Zero Active Jobs Stopped)
-1. **Phase B Matched 4-Depth Shuffled Placebo (`grpo_shuf_all4_mega_4d_plus_code`, 5 seeds)** → completes Rule 2 primary contrast (`All-4 + Code` vs matched placebo, pooled 591 item bootstrap).
-2. **`run_f5_f6_referee_checks.py` (~8 min):**
-   - **F6.1 Scalar Temperature Recalibration Check (`T * logits` on Base AND on `Pure All-4` / `Pure Shuf`)** across `WikiText-2`, `code_eval`, and *Odyssey*+*Phantastes* (2-fold CV & oracle upper bound).
-   - **F5 Pillar 3 Exact Matched Shuffled Control (`p3_scratch_shuf_gpa_delta_decay`, `GPA / delta / w=1.20 / decay`, 5 seeds)**.
-   - **F6.2 Plain Next-Token CE on exact same `All4-Mega` passages (`5` seeds)**.
-3. **Never-Scored Out-of-Sample Confirmation (`F1`, `F3`):** Generate fresh never-scored reasoning & coding items, commit SHA-256 hash prior to scoring, and score once.
+## 5. Queued Falsification Checks (`Item 7` — Live Progress; Full Unified Table Coming on Completion)
+1. **`F5` Pillar 3 Exact Matched Shuffled Placebo (`p3_scratch_shuf_gpa_delta_decay`, `GPA/delta/w=1.20/decay`, 5 seeds) — COMPLETED!**
+   - `shuf_vals = [4.23786, 4.31452, 4.37122, 4.24303, 4.17843]` (mean `4.26901 ± 0.07510`) vs. `true_vals = [4.07474, 4.04331, 4.07290, 4.05689, 4.10054]` (`4.06968 ± 0.02149`):
+   - **Exact matched contrast (`5/5` seeds):** **`-0.19934` nats (`CI [-0.30899, -0.08968], t = -5.047`)**, cutting seed SD by `3.5×`.
+2. **`F6.1` Scalar Temperature Recalibration Check (`T * logits`, 2-fold CV) — COMPLETED FOR BASE & `Pure All-4` (`s=101`), `Pure Shuf` finishing:**
+   - `WikiText-2`: `Base 3.67028 → 3.62183 (T*=1.12)` vs. `Pure All-4 3.65597 → 3.62122 (T*=1.10)` → **`-0.00061` after optimal `T*` (96% was logit softening!)**.
+   - `code_eval` (`399` fns, zero Python): `Base 1.23532 → 1.22666 (T*=1.08)` vs. `Pure All-4 1.22335 → 1.21724 (T*=1.08)` → **`-0.00942` (`79%` survives at identical `T*=1.08`)**.
+   - `held_myth`: `Base 3.76546 → 3.69655 (T*=1.16)` vs. `Pure All-4 3.70170 → 3.65835 (T*=1.12)` → **`-0.03820` (`60%` survives)**.
+3. **In Flight (`task-9292`):** `F6.2` Plain Next-Token CE on `All-4` (`5` seeds, running now) → Phase B exact matched `grpo_shuf_all4_mega_4d_plus_code` (`5` seeds) → Symmetric 4D `All-4 + Code5F` & exact matched 4D placebo (`5` seeds each). Will report all three in one unified Item-7 table with the pre-stated primary test first upon completion.

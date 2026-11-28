@@ -1,4 +1,5 @@
-"""5-Seed + 10,000-Resample Item-Bootstrap + By-Kind Breakdown for Pillar 1 on Strictly Unseen `Proc 41-80`."""
+"""5-Seed + 10,000-Resample Item-Bootstrap + By-Kind Breakdown for Pillar 1 on Dev-Selected `Proc 41-80`
+(scored during autoresearch Iters 1, 2, 6, 7; verifier trained on `proc_held.jsonl` items `0..39` per kind = 200 Qs)."""
 import json
 from pathlib import Path
 import sys
@@ -20,8 +21,8 @@ def eval_proc_detail(depths=(50, 70, 85), space_mode="gpa", d_out=128, ridge_lam
     rows = [json.loads(l) for l in open(DATA / "proc_compass_rows.jsonl") if l.strip()]
 
     is_test = s_d["is_test"].astype(bool)
-    tr_idx_all = np.where(~is_test)[0]  # 800 rows = 200 questions x 4 options
-    te_idx = np.where(is_test)[0]       # 800 rows = 200 strictly unseen questions x 4 options
+    tr_idx_all = np.where(~is_test)[0]  # 800 rows = 200 train questions (items 0..39 per kind) x 4 options
+    te_idx = np.where(is_test)[0]       # 800 rows = 200 dev-selected eval questions (items 40..79 per kind) x 4 options
     te_kinds = [rows[i]["kind"] for i in te_idx[::4]]
 
     # Optional 80% question-level subsample across 5 seeds to test stability to train-set perturbation

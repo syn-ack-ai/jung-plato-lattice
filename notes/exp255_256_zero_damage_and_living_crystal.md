@@ -227,8 +227,8 @@ True arm minus its own shuffled placebo (tasks solved, mean of 5 seeds; `*` = se
 
 | Arm (`5` seeds each) | `HumanEval (164)` Δ *(item `p`)* | `MBPP Test (257)` Δ *(item `p`)* | `dev MBPP (170)` Δ *(item `p`)* | `WT2` Δ *(vs shuf)* | `code_eval` Δ *(vs shuf)* |
 |---|---:|---:|---:|---:|---:|
-| `GRPO + Code (3D)` | `+1.6` (`0.43`) | `-0.6` (`0.81`) | `0.0` (`1.00`) | `-0.00386` | `-0.01075` |
-| `GRPO + Myth+Code (3D)` | `+3.8*` (`0.0192`) | `+0.4` (`0.89`) | `+3.2` (`0.12`) | `-0.01496` | `-0.00859` |
+| `GRPO + Code (3D)` | `+1.6` (`n/a`, `t=+0.69`) | `-0.6` (`0.7230`) | `0.0` (`n/a`, `t=0.00`) | `-0.00386` | `-0.01075` |
+| `GRPO + Myth+Code (3D)` | `+3.8*` (`0.0192`) | `+0.4` (`0.8568`) | `+3.2` (`0.0840`) | `-0.01496` | `-0.00859` |
 | `GRPO + Myth-Only (3D)` | `-0.2` (`0.8676`) | `+5.4*` (`0.0048`) | `+0.2` (`0.8738`) | `-0.01418` | `-0.00426` |
 | `Pure Myth ZERO-Code (3D)` | `+2.6*` (`0.3022`) | `+0.6` (`0.7304`) | `-0.2` (`0.9530`) | `-0.01180` | `-0.00490` |
 | `Pure Bible 4D` *(norm `0.42` vs shuf `0.37`)* | `+1.8` (`0.5030`) | `-1.6` (`0.3678`) | `+1.0` (`0.5628`) | `-0.01149` | `-0.00576` |
@@ -257,9 +257,10 @@ Fitting 5-family consensus (`Gemma 4 31B`, `Qwen3.8-27B`, `Inkling-2-Mini` 48-vi
 
 ### 10.2 Exp 265 — 5-Family Consensus Fit on Biblical Hebrew Torah & English Bible (`v4_reasoning_unlock/torah_bible_myth_platonic_shape_report.json`, `referee_f7_baselines_report.json`)
 - **Full Hebrew `r²` vs. Retrieval (`F7`):** On Hebrew *Deuteronomy* (`Phi-4 + OLMo 3`), `GPA_5F r²` across `15–90%` is `0.372 / 0.300 / 0.144 / 0.137 / 0.045 / 0.012` (`GCCA_5F r²`: `+0.111 / +0.061 / -0.036 / -0.070 / -0.146 / -0.193`), while whitened `GCCA_5F` Top-1 is `79.8% / 88.2% / 85.7% / 83.4% / 78.4% / 74.8%`. Thus high alignment at `70–90%` is strictly a whitened retrieval / cosine property, not unwhitened `r²`.
-- **Direct Hebrew↔English *Deuteronomy* Retrieval (`N = 640` parallel verses, zero shared non-space chars `[]`, chance `0.156%`) vs. `F7` Baselines:**
-  - `char_len` NN (`r = 0.838`): `0.94%` Top-1 / `3.59%` Top-5; `word_count` NN (`r = 0.809`): `0.47%` / `2.81%`; 2D `(char_len, word_count)` NN: `0.78%` / `3.12%`; 3D `(char_len, word_count, within_passage_pos 0..4)` NN: `3.59%` Top-1 / `15.47%` Top-5.
-  - 5-family consensus direct cosine (`70%` depth, zero translation pairs, zero rotation matrix): **`64.88%` Top-1 / `84.09%` Top-5** (`18×` above the combined 3D length+word+position baseline).
+- **Direct Hebrew↔English *Deuteronomy* Retrieval (`N = 635` exact parallel verses, zero shared non-space chars `[]`, chance `0.157%`) vs. `F7` Baselines & Single Models (`referee_f7_baselines_report.json`):**
+  - `char_len` NN (`r = 0.836`): `1.10%` Top-1 / `4.09%` Top-5; `word_count` NN (`r = 0.807`): `0.31%` / `3.31%`; 2D `(char_len, word_count)` NN: `0.71%` / `3.54%`; 3D `(char_len, word_count, within_passage_pos 0..4)` NN: `3.23%` Top-1 / `15.75%` Top-5.
+  - **Single models (no consensus, PCA-256D Top-1 at `15/30/50/70/85/90%`):** `gemma4_31b`: `0.4/4.0/9.6/6.3/4.2/4.9%`; `qwen38_27b`: `2.1/16.3/13.8/30.9/22.1/16.5%`; `inkling2_mini`: `10.2/12.3/5.9/22.4/12.5/22.6%`; `llama31_8b`: `2.3/5.7/16.5/10.2/5.3/3.9%`; `mistral7b`: `1.3/3.4/6.7/12.4/3.9/1.7%`; blind `phi4_mini`: `1.7/2.5/1.9/1.6/1.5/0.9%`; blind `olmo3_7b`: `0.3/2.1/1.7/2.0/1.4/0.9%`.
+  - **5-family consensus direct cosine (`15–90%`):** `19.1% / 37.5% / 44.3% / 64.9% / 53.7% / 49.6%` (`1.9×–2.7×` higher than the best single model at every depth, and `20×` above the 3D length+word+position baseline at `70%`).
 
 ### 10.3 Exp 266 — 5-Family Consensus Fit on Formal Logic + 180-Story Archetype Benchmark (`v4_reasoning_unlock/formal_logic_and_jung_5fam_report.json`, `referee_f7_baselines_report.json`)
 - **Corpus:** `780` aligned formal-logic passages (Mill, Russell, Carroll, Aristotle, Descartes, plus `126/780` passages from the 1919 Italian edition of Jevons's *Logic* -> EN+IT) evaluated on Carroll *Symbolic Logic* + Spinoza *Ethics* (`295` passages).
@@ -267,7 +268,8 @@ Fitting 5-family consensus (`Gemma 4 31B`, `Qwen3.8-27B`, `Inkling-2-Mini` 48-vi
 - **180-Story Archetypes (`Set A` Mythic vs `Set B` Causal Control, 30 items each — full 12 cells + `F7` TF-IDF baselines):**
   - **Lexical baselines fail adversarially:** Word 1–2 gram TF-IDF = `5/30 (16.7%)` Set A, `6/30 (20.0%)` Set B; Char 3–5 gram TF-IDF = `3/30 (10.0%)` Set A, `4/30 (13.3%)` Set B.
   - **Full 12-cell consensus table (`GPA_5F / GCCA_5F`, out of 30):** `15%`: A `22/25`, B `24/22`; `30%`: A `27/27`, B `28/28`; `50%`: A `24/25`, B `30/30`; `70%`: A `25/26`, B `28/29`; `85%`: A `27/25`, B `27/27`; `90%`: A `24/22`, B `27/24`.
-  - **Honest summary (`F7`):** Mean across 12 cells is `24.9/30 (83.1%)` for `Set A` and `27.0/30 (90.0%)` for `Set B`; the non-mythic causal control set beats the mythic set in `10/12` cells.
+  - **Single-model means across all 6 depths (`Set A` / `Set B` out of 30; full per-depth table in `referee_f7_baselines_report.json`):** `gemma4_31b` `23.0 / 23.2`, `qwen38_27b` `20.0 / 25.0`, `inkling2_mini` `20.5 / 23.8`, `llama31_8b` `21.8 / 23.0`, `mistral7b` `23.2 / 22.2`, `phi4_mini` `21.7 / 22.2`, `olmo3_7b` `20.3 / 20.0` (no single model exceeds `27/30` on `Set B` at any depth).
+  - **Honest summary (`F7`):** 5-family consensus beats every individual model on both `Set A` mean (`24.8–25.0` vs. best single `23.2`) and `Set B` mean (`26.7–27.3` vs. best single `25.0`, peaking at `30/30`), and the non-mythic causal control set beats the mythic set in `10/12` consensus cells.
 
 ---
 
