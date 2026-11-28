@@ -1,0 +1,91 @@
+{
+  "created_utc": "2026-11-28T20:42:36Z",
+  "source_dataset": "KodCode/KodCode-V1",
+  "seed": 2680,
+  "decontamination": {
+    "upstream_kodcode_filter_reason_empty": true,
+    "upstream_benchmark_similarity_lt": 0.8,
+    "banned_benchmarks": [
+      "HumanEval (164)",
+      "MBPP Sanitized (427)",
+      "Exp 258 code_train (2000)",
+      "Exp 258 code_eval (400)",
+      "Pillar 2 RL tasks (500)"
+    ],
+    "cross_split_disjoint_fn_and_13gram": true,
+    "cross_split_rejected": 13375,
+    "filter_stats": {
+      "scanned": 484097,
+      "kodcode_filtered": 0,
+      "sim_high": 29571,
+      "len_fail": 66799,
+      "boiler": 13955,
+      "ast_fail": 0,
+      "no_def": 11826,
+      "decontam_fn": 89553,
+      "decontam_gram": 90723,
+      "dup": 75309,
+      "too_few_segs": 77,
+      "tok_len_fail": 34000
+    }
+  },
+  "splits": {
+    "scaleup_train_48000": {
+      "filename": "scaleup_train_48000.jsonl",
+      "n_functions": 48000,
+      "n_qwen_tokens": 14910277,
+      "mean_qwen_tokens": 310.63,
+      "n_ast_checkpoints": 366167,
+      "sha256": "bd9c8dd078677ac5325f965d5e6390759ec4b285bf58b348433052b422360807",
+      "size_bytes": 190950734,
+      "top_subsets": {
+        "Filter": 14514,
+        "Taco": 8229,
+        "Code_Contests": 4320,
+        "Leetcode": 4141,
+        "Prefill": 3447,
+        "Codeforces": 3089,
+        "Docs": 2594,
+        "Apps": 2337
+      }
+    },
+    "fresh_code_val_500": {
+      "filename": "fresh_code_val_500.jsonl",
+      "n_functions": 500,
+      "n_qwen_tokens": 157317,
+      "mean_qwen_tokens": 314.63,
+      "n_ast_checkpoints": 3800,
+      "sha256": "a91db4b993149f7aa25595d1f9cf59d5583d71f1bc39434358442332dc0bbbd9",
+      "size_bytes": 2023967,
+      "top_subsets": {
+        "Filter": 157,
+        "Taco": 69,
+        "Leetcode": 45,
+        "Code_Contests": 43,
+        "Codeforces": 33,
+        "Prefill": 31,
+        "Docs": 30,
+        "Data_Structure": 25
+      }
+    },
+    "fresh_code_vault_1000": {
+      "filename": "fresh_code_vault_1000.jsonl",
+      "n_functions": 1000,
+      "n_qwen_tokens": 313667,
+      "mean_qwen_tokens": 313.67,
+      "n_ast_checkpoints": 7639,
+      "sha256": "71be6abea70d2edcf908ddf81acfbf3d976394c7cfbe8b6e1652ad03a2543c80",
+      "size_bytes": 3994752,
+      "top_subsets": {
+        "Filter": 282,
+        "Taco": 172,
+        "Code_Contests": 103,
+        "Leetcode": 95,
+        "Codeforces": 74,
+        "Prefill": 69,
+        "Apps": 54,
+        "Docs": 42
+      }
+    }
+  }
+}
