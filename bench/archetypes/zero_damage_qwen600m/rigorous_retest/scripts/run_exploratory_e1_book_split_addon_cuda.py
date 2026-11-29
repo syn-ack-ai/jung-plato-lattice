@@ -387,38 +387,48 @@ def main():
             "held_gut_seen_books": seen_call,
         }
         # Item 2 manipulation check: ||v_bar||_2^2 + mean_vocab_only delta cv2 for unc_true vs con_true
+        # Reporting threshold (NOT part of the frozen 086dc91 Prediction A/B rule; set after the block_8
+        # one-seed preview and before any add-on execution): offset treated as removed only when BOTH
+        # con/unc ratios (v_bar_sq_norm and |mean_vocab_only delta cv2|) are <= 0.5 on held_gut_enlarged
+        # and on wikitext2.
         vb_unc = compute_vbar_sq_norms_for_dw(model_base, model, unc_dws, vbar_set_seqs, pad_id, dev)
         vb_con = compute_vbar_sq_norms_for_dw(model_base, model, con_dws, vbar_set_seqs, pad_id, dev)
         u_l3w = cfg_main["unconstrained"]["true_circuit_and_logit_diag"]["logit_path_3way"]
         c_l3w = cfg_main["constrained_no_mean_no_radial"]["true_circuit_and_logit_diag"]["logit_path_3way"]
         manip_by_set = {}
         for sk_m in ("held_gut_enlarged", "wikitext2", "dev_code", "held_gut_seen_books", "held_gut_unseen_books", "held_myth_unseen_books"):
+            u_sq = float(vb_unc[sk_m]["v_bar_sq_norm"])
+            c_sq = float(vb_con[sk_m]["v_bar_sq_norm"])
+            sq_ratio = (c_sq / u_sq) if u_sq > 1e-12 else None
             row_m = {
-                "unc_v_bar_sq_norm": vb_unc[sk_m]["v_bar_sq_norm"],
-                "con_v_bar_sq_norm": vb_con[sk_m]["v_bar_sq_norm"],
-                "v_bar_sq_norm_reduced": bool(vb_con[sk_m]["v_bar_sq_norm"] < vb_unc[sk_m]["v_bar_sq_norm"]),
+                "unc_v_bar_sq_norm": u_sq,
+                "con_v_bar_sq_norm": c_sq,
+                "v_bar_sq_norm_ratio_con_over_unc": round(sq_ratio, 4) if sq_ratio is not None else None,
+                "v_bar_sq_norm_le_0p5": bool(sq_ratio is not None and sq_ratio <= 0.5),
             }
             if sk_m in u_l3w and sk_m in c_l3w:
                 um = float(u_l3w[sk_m]["counterfactuals_oof"]["mean_vocab_only"]["delta_vs_base_cv2"]["obs_diff"])
                 cm = float(c_l3w[sk_m]["counterfactuals_oof"]["mean_vocab_only"]["delta_vs_base_cv2"]["obs_diff"])
+                mv_ratio = (abs(cm) / abs(um)) if abs(um) > 1e-12 else None
                 row_m["unc_mean_vocab_only_delta_cv2"] = round(um, 6)
                 row_m["con_mean_vocab_only_delta_cv2"] = round(cm, 6)
-                row_m["abs_mean_vocab_delta_reduced"] = bool(abs(cm) < abs(um))
+                row_m["abs_mean_vocab_delta_ratio_con_over_unc"] = round(mv_ratio, 4) if mv_ratio is not None else None
+                row_m["abs_mean_vocab_delta_le_0p5"] = bool(mv_ratio is not None and mv_ratio <= 0.5)
             manip_by_set[sk_m] = row_m
-        # Require output-level offset reduction on BOTH held_gut_enlarged and wikitext2 (both ||v_bar||^2 and |mean_vocab_only cv2|)
+        # Offset treated as removed ONLY when BOTH con/unc ratios are <= 0.5 on held_gut_enlarged AND wikitext2
         manip_ok = bool(
-            manip_by_set["held_gut_enlarged"]["v_bar_sq_norm_reduced"]
-            and manip_by_set["held_gut_enlarged"].get("abs_mean_vocab_delta_reduced", False)
-            and manip_by_set["wikitext2"]["v_bar_sq_norm_reduced"]
-            and manip_by_set["wikitext2"].get("abs_mean_vocab_delta_reduced", False)
+            manip_by_set["held_gut_enlarged"]["v_bar_sq_norm_le_0p5"]
+            and manip_by_set["held_gut_enlarged"].get("abs_mean_vocab_delta_le_0p5", False)
+            and manip_by_set["wikitext2"]["v_bar_sq_norm_le_0p5"]
+            and manip_by_set["wikitext2"].get("abs_mean_vocab_delta_le_0p5", False)
         )
         manip_note = None if manip_ok else "source projection did not remove the output-level offset"
         print(
             f"[ADDON:MANIP {cfg_name:9s}] ok={manip_ok} note={manip_note} | "
-            f"gut ||v||^2 {manip_by_set['held_gut_enlarged']['unc_v_bar_sq_norm']:.2f}->{manip_by_set['held_gut_enlarged']['con_v_bar_sq_norm']:.2f} "
-            f"mv {manip_by_set['held_gut_enlarged'].get('unc_mean_vocab_only_delta_cv2')}->{manip_by_set['held_gut_enlarged'].get('con_mean_vocab_only_delta_cv2')} | "
-            f"wt2 ||v||^2 {manip_by_set['wikitext2']['unc_v_bar_sq_norm']:.2f}->{manip_by_set['wikitext2']['con_v_bar_sq_norm']:.2f} "
-            f"mv {manip_by_set['wikitext2'].get('unc_mean_vocab_only_delta_cv2')}->{manip_by_set['wikitext2'].get('con_mean_vocab_only_delta_cv2')}",
+            f"gut ||v||^2_ratio={manip_by_set['held_gut_enlarged']['v_bar_sq_norm_ratio_con_over_unc']} "
+            f"mv_ratio={manip_by_set['held_gut_enlarged'].get('abs_mean_vocab_delta_ratio_con_over_unc')} | "
+            f"wt2 ||v||^2_ratio={manip_by_set['wikitext2']['v_bar_sq_norm_ratio_con_over_unc']} "
+            f"mv_ratio={manip_by_set['wikitext2'].get('abs_mean_vocab_delta_ratio_con_over_unc')}",
             flush=True,
         )
 
@@ -476,6 +486,13 @@ def main():
             "manipulation_check_output_offset": {
                 "passed": manip_ok,
                 "note": manip_note,
+                "reporting_threshold_note": (
+                    "Reporting threshold (not part of the frozen 086dc91 Prediction A/B rule): "
+                    "offset treated as removed only when con/unc <= 0.5 for BOTH v_bar_sq_norm and "
+                    "|mean_vocab_only delta cv2| on held_gut_enlarged and on wikitext2; set after the "
+                    "block_8 one-seed preview (held_gut mean_vocab_only -0.00181 -> -0.00159; "
+                    "wikitext2 +0.00265 -> +0.00518) and before any add-on execution."
+                ),
                 "by_set": manip_by_set,
             },
             "unc_true_2x2_held_gut_100_vs_enlarged": unc_2x2,
