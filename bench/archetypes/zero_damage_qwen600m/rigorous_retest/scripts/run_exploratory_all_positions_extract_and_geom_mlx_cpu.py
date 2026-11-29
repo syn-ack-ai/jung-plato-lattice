@@ -329,7 +329,8 @@ def build_item5_extra_sets(folktales_json: Path = None):
     # 6. 60 analogy items of bench/archetypes/items.py (anchor, true, surface = 180 passages)
     it_rows = []
     for set_lbl, lst in (("A", items_mod.A), ("B", items_mod.B)):
-        for idx, (anc, tru, sur) in enumerate(lst):
+        for idx, row in enumerate(lst):
+            anc, tru, sur = row[-3], row[-2], row[-1]
             for role, txt in (("anchor", anc), ("true", tru), ("surface", sur)):
                 t_clean = txt.strip()
                 it_rows.append({"id": f"items_{set_lbl}_{idx:02d}_{role}", "domain": f"items_{set_lbl}", "text": t_clean, "segs": PD.segment_passage(t_clean, n_pts=6)})
