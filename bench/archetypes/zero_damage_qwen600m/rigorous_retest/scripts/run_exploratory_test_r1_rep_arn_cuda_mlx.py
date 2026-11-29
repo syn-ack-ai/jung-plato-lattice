@@ -781,7 +781,10 @@ def run_student_gpu(
 
 
 def run_teachers_mlx(arn_csv: Path, all4_texts_jsonl: Path, out_json: Path, save_teacher_raw_npz: Path = None):
-    """Item 2f (Mac MLX, runs behind Spec 4): 5 teachers + GPA_5Fam in their own frozen 256-dim spaces at 30/50/70/85%."""
+    """Item 2f (Mac MLX) + Referee Note on b5f228b Item 1: 5 teachers + GPA_5Fam in frozen train-only 256-dim
+    World Myth spaces at 30/50/70/85%, reporting Inkling 2 Mini at BOTH old linear visits (v14/v24/v33/v40)
+    AND rule loop-exit visits (v5, v17, v29, v41, v47), beside the base student's committed L8/L14/L19/L23/L27
+    centered margins (Referee Note on 5553fed Item 3)."""
     import mlx.core as mx
     from mlx_lm import load as mlx_load
 
@@ -789,11 +792,16 @@ def run_teachers_mlx(arn_csv: Path, all4_texts_jsonl: Path, out_json: Path, save
     sys_root = Path(os.environ.get("SYSTEMONE_ROOT", str(SCRIPT_DIR.parents[4].parent)))
     e258_dir = sys_root / "exp258_code_lattice"
     e264_dir = sys_root / "exp264_world_myth_jung"
-    for p in (str(e258_dir), str(e264_dir)):
+    spec7d_cache_dir = sys_root / "exp_spec7d_inkling48_cache"
+    for p in (str(e258_dir), str(e264_dir), str(SCRIPT_DIR)):
         if p not in sys.path:
             sys.path.insert(0, p)
     import extract_and_align_code_lattice as cl  # noqa: E402
     import extract_world_myth_5fam_mlx as e264  # noqa: E402
+
+    INKLING_RULE_VISITS_ALL = (5, 17, 29, 41, 47)
+    INKLING_RULE_BY_DEPTH = {30: 17, 50: 29, 70: 41, 85: 47}
+    INKLING_OLD_BY_DEPTH = {30: 14, 50: 24, 70: 33, 85: 40}
 
     audit_summary, clean_by_cat, all_by_cat, name_dropped_by_cat = run_arn_leak_audit(
         arn_csv, all4_texts_jsonl, out_audit_json=None, return_all=True
@@ -806,8 +814,10 @@ def run_teachers_mlx(arn_csv: Path, all4_texts_jsonl: Path, out_json: Path, save
     })
     txt_to_idx = {t: i for i, t in enumerate(uniq_texts)}
 
-    # Extract raw last_token / mean_all_tokens states at 30/50/70/85% for all 5 teachers via exact layer-call hooks
+    # Extract raw last_token / mean_all_tokens states at 30/50/70/85% for all 5 teachers,
+    # PLUS Inkling 2 Mini at all five structural rule loop-exit visits (v5, v17, v29, v41, v47).
     raw_by_t = {tn: {d: {} for d in DEPTHS_TEACHER} for tn in TEACHERS_5}
+    ink_rule_raw = {v: {} for v in INKLING_RULE_VISITS_ALL}
     for tn in TEACHERS_5:
         mpath = e264.MODEL_SPECS[tn]
         print(f"[R1-REP:TEACHER] Loading {tn} ({mpath})...", flush=True)
@@ -816,9 +826,16 @@ def run_teachers_mlx(arn_csv: Path, all4_texts_jsonl: Path, out_json: Path, save
         layer_ids = {id(blk) for blk in layers}
         n_visits = 48 if tn == "inkling2_mini" else len(layers)
         d_to_v = {d: max(1, min(n_visits - 2, int(round((d / 100.0) * (n_visits - 1))))) for d in DEPTHS_TEACHER}
-        v_to_ds = {}
+        # Map visit index -> list of tag keys to capture (strings: "d30".."d85", plus "v5".."v47" for Inkling)
+        v_to_tags = {}
+        capture_tags = [f"d{d}" for d in DEPTHS_TEACHER]
         for d, v in d_to_v.items():
-            v_to_ds.setdefault(v, []).append(d)
+            v_to_tags.setdefault(v, []).append(f"d{d}")
+        if tn == "inkling2_mini":
+            for rv in INKLING_RULE_VISITS_ALL:
+                tag = f"v{rv}"
+                capture_tags.append(tag)
+                v_to_tags.setdefault(rv, []).append(tag)
 
         rec_buf = {}
         visit_ctr = [0]
@@ -835,18 +852,18 @@ def run_teachers_mlx(arn_csv: Path, all4_texts_jsonl: Path, out_json: Path, save
                         if id(self) in layer_ids:
                             vi = visit_ctr[0]
                             visit_ctr[0] = vi + 1
-                            ds_hit = v_to_ds.get(vi)
-                            if ds_hit:
+                            tags_hit = v_to_tags.get(vi)
+                            if tags_hit:
                                 h = out[0] if isinstance(out, tuple) else out
-                                for dh in ds_hit:
-                                    rec_buf[dh] = h[0]
+                                for tg in tags_hit:
+                                    rec_buf[tg] = h[0]
                         return out
                     return hooked
 
                 cls.__call__ = make_hook(orig)
 
-        last_vecs = {d: [] for d in DEPTHS_TEACHER}
-        mean_vecs = {d: [] for d in DEPTHS_TEACHER}
+        last_vecs = {tg: [] for tg in capture_tags}
+        mean_vecs = {tg: [] for tg in capture_tags}
         try:
             for idx_t, txt in enumerate(uniq_texts):
                 ids = tok.encode(txt)[:512]
@@ -857,12 +874,12 @@ def run_teachers_mlx(arn_csv: Path, all4_texts_jsonl: Path, out_json: Path, save
                 _ = model(mx.array([ids], dtype=mx.int32))
                 if idx_t == 0:
                     assert visit_ctr[0] == n_visits, f"Expected {n_visits} visits on {tn}, got {visit_ctr[0]}"
-                arrs = [rec_buf[d].astype(mx.float32) for d in DEPTHS_TEACHER]
+                arrs = [rec_buf[tg].astype(mx.float32) for tg in capture_tags]
                 mx.eval(*arrs)
-                for d, a_mx in zip(DEPTHS_TEACHER, arrs):
+                for tg, a_mx in zip(capture_tags, arrs):
                     arr = np.asarray(a_mx, dtype=np.float32)
-                    last_vecs[d].append(arr[-1])
-                    mean_vecs[d].append(arr.mean(axis=0))
+                    last_vecs[tg].append(arr[-1])
+                    mean_vecs[tg].append(arr.mean(axis=0))
                 rec_buf.clear()
                 if (idx_t + 1) % 300 == 0 or (idx_t + 1) == len(uniq_texts):
                     print(f"  [{tn}] {idx_t+1}/{len(uniq_texts)}", flush=True)
@@ -871,13 +888,19 @@ def run_teachers_mlx(arn_csv: Path, all4_texts_jsonl: Path, out_json: Path, save
                 cls.__call__ = orig
 
         for d in DEPTHS_TEACHER:
-            raw_by_t[tn][d]["last_token"] = np.stack(last_vecs[d], axis=0)
-            raw_by_t[tn][d]["mean_all_tokens"] = np.stack(mean_vecs[d], axis=0)
+            tg = f"d{d}"
+            raw_by_t[tn][d]["last_token"] = np.stack(last_vecs[tg], axis=0)
+            raw_by_t[tn][d]["mean_all_tokens"] = np.stack(mean_vecs[tg], axis=0)
+        if tn == "inkling2_mini":
+            for rv in INKLING_RULE_VISITS_ALL:
+                tg = f"v{rv}"
+                ink_rule_raw[rv]["last_token"] = np.stack(last_vecs[tg], axis=0)
+                ink_rule_raw[rv]["mean_all_tokens"] = np.stack(mean_vecs[tg], axis=0)
         del model, tok
         mx.clear_cache()
         gc.collect()
 
-    # Pre-run band-analysis teacher raw state dump (outside git, float16, BEFORE any projection!)
+    # Pre-run band-analysis + loop-exit teacher raw state dump (outside git, float16, BEFORE any projection!)
     if save_teacher_raw_npz is not None:
         fvn_all_items = all_by_cat["far_vs_near"]
         t_pack = {
@@ -885,19 +908,53 @@ def run_teachers_mlx(arn_csv: Path, all4_texts_jsonl: Path, out_json: Path, save
             "clean_mask": np.array([bool(it["is_clean"]) for it in fvn_all_items], dtype=bool),
             "name_dropped_mask": np.array([bool(it["hit_proper_name"] and not it["hit_13gram"]) for it in fvn_all_items], dtype=bool),
             "depths": np.array(list(DEPTHS_TEACHER), dtype=np.int32),
+            "inkling_rule_visits": np.array(list(INKLING_RULE_VISITS_ALL), dtype=np.int32),
         }
         for tn in TEACHERS_5:
             for d in DEPTHS_TEACHER:
                 t_pack[f"{tn}_d{d}"] = _gather_fvn_triple_states_fp16(raw_by_t[tn][d]["last_token"], fvn_all_items, txt_to_idx)
+        for rv in INKLING_RULE_VISITS_ALL:
+            t_pack[f"inkling2_mini_loop_exit_v{rv}"] = _gather_fvn_triple_states_fp16(
+                ink_rule_raw[rv]["last_token"], fvn_all_items, txt_to_idx
+            )
         save_teacher_raw_npz.parent.mkdir(parents=True, exist_ok=True)
         tmp_tp = save_teacher_raw_npz.with_suffix(".tmp.npz")
         np.savez(tmp_tp, **t_pack)
         tmp_tp.replace(save_teacher_raw_npz)
         print(f"[R1-REP:TEACHER RAW STATES SAVED] {save_teacher_raw_npz} ({save_teacher_raw_npz.stat().st_size / 1e6:.1f} MB)", flush=True)
 
-    # Project into frozen train-only 256-dim PCA & GPA_5Fam spaces fitted on World Myth (exp264) train passages!
+    def _fit_pca256(Xtr_64: np.ndarray):
+        mu = Xtr_64.mean(axis=0, keepdims=True)
+        Xc = Xtr_64 - mu
+        cov = (Xc.T @ Xc) / float(len(Xc))
+        vals, vecs = np.linalg.eigh(cov)
+        V = vecs[:, np.argsort(vals)[::-1][:256]]
+        Ztr = Xc @ V
+        rms = max(1e-12, float(np.sqrt(np.mean(Ztr ** 2))))
+        Ztr /= rms
+        return Ztr, (mu, V, rms)
+
+    def _score_src_mats(src_mats: dict, seed_base: int):
+        by_stratum_out = {}
+        for st_k, by_cat_s in strata_t.items():
+            by_cat_out = {}
+            for cat in ("far_vs_near", "far_vs_far", "near_vs_near", "near_vs_far"):
+                lst = by_cat_s[cat]
+                by_src = {}
+                for sname, mat in src_mats.items():
+                    sc = _score_triples_from_state_table(mat, lst, txt_to_idx)
+                    by_src[sname] = {
+                        "centered_margin": tr.paired_item_boot_ci(sc["centered_margin"], None, seed=seed_base + 1000),
+                        "centered_hits": tr.paired_item_boot_ci(sc["centered_hits"], None, seed=seed_base + 2000),
+                        "pc1_removed_margin": tr.paired_item_boot_ci(sc["pc1_removed_margin"], None, seed=seed_base + 3000),
+                        "pc1_removed_hits": tr.paired_item_boot_ci(sc["pc1_removed_hits"], None, seed=seed_base + 4000),
+                    }
+                by_cat_out[cat] = by_src
+            by_stratum_out[st_k] = by_cat_out
+        return by_stratum_out
+
+    # 1. Primary: frozen train-only 256-dim PCA & GPA_5Fam on ALL aligned World Myth (exp264) train passages
     wm_raw = {tn: np.load(e264_dir / "cache" / f"raw_world_myth_{tn}.npz") for tn in TEACHERS_5}
-    # Align all 5 teachers to the exact common valid training passages (matching exp264 build_keep)
     n_tr_pass = len(wm_raw[TEACHERS_5[0]]["tr_ok"])
     tr_k = np.array(
         [
@@ -914,20 +971,12 @@ def run_teachers_mlx(arn_csv: Path, all4_texts_jsonl: Path, out_json: Path, save
     strata_t = {"clean": clean_by_cat, "all_13gram_only": all_by_cat, "name_dropped_only": name_dropped_by_cat}
     by_depth = {}
     for d in DEPTHS_TEACHER:
-        # Fit frozen PCA-256 & 10-iter GPA_5Fam strictly on aligned World Myth train activations
         pca_params = {}
         Z_wm_tr = []
         for tn in TEACHERS_5:
             Xtr = cl._slice_keep(wm_raw[tn][f"tr_pts_{d}"], wm_raw[tn]["tr_cnt"], wm_raw[tn]["tr_ok"], tr_k).astype(np.float64)
-            mu = Xtr.mean(axis=0, keepdims=True)
-            Xc = Xtr - mu
-            cov = (Xc.T @ Xc) / float(len(Xc))
-            vals, vecs = np.linalg.eigh(cov)
-            V = vecs[:, np.argsort(vals)[::-1][:256]]
-            Ztr = Xc @ V
-            rms = max(1e-12, float(np.sqrt(np.mean(Ztr ** 2))))
-            Ztr /= rms
-            pca_params[tn] = (mu, V, rms)
+            Ztr, params = _fit_pca256(Xtr)
+            pca_params[tn] = params
             Z_wm_tr.append(Ztr)
         assert len({z.shape[0] for z in Z_wm_tr}) == 1, f"Teacher train rows misaligned at d={d}: {[z.shape for z in Z_wm_tr]}"
 
@@ -941,34 +990,135 @@ def run_teachers_mlx(arn_csv: Path, all4_texts_jsonl: Path, out_json: Path, save
             _, gpa_arn = cl.gpa_consensus(Z_wm_tr, Z_arn, n_iters=10)
             src_mats = {tn: Z_arn[i] for i, tn in enumerate(TEACHERS_5)}
             src_mats["GPA_5Fam"] = gpa_arn
-
-            by_stratum_out = {}
-            for st_k, by_cat_s in strata_t.items():
-                by_cat_out = {}
-                for cat in ("far_vs_near", "far_vs_far", "near_vs_near", "near_vs_far"):
-                    lst = by_cat_s[cat]
-                    by_src = {}
-                    for sname, mat in src_mats.items():
-                        sc = _score_triples_from_state_table(mat, lst, txt_to_idx)
-                        by_src[sname] = {
-                            "centered_margin": tr.paired_item_boot_ci(sc["centered_margin"], None, seed=81000 + d),
-                            "centered_hits": tr.paired_item_boot_ci(sc["centered_hits"], None, seed=82000 + d),
-                            "pc1_removed_margin": tr.paired_item_boot_ci(sc["pc1_removed_margin"], None, seed=83000 + d),
-                            "pc1_removed_hits": tr.paired_item_boot_ci(sc["pc1_removed_hits"], None, seed=84000 + d),
-                        }
-                    by_cat_out[cat] = by_src
-                by_stratum_out[st_k] = by_cat_out
-            by_pos_out[pk] = by_stratum_out
+            by_pos_out[pk] = _score_src_mats(src_mats, seed_base=80000 + d)
         by_depth[f"depth_{d}"] = by_pos_out
+
+    # 2. Inkling loop-exit vs. old-mapping comparison on the EXACT Spec 7d 600-passage WM train frame
+    #    (where all 48 Inkling visits exist on disk without new World Myth extraction) + raw-space own margins.
+    ink_loop_exit_section = {"available": False}
+    ink48_npz = spec7d_cache_dir / "inkling2_mini_48visits_wm600_ev380.npz"
+    if ink48_npz.exists():
+        import run_exploratory_spec7d_inkling_48visit_depth_map_mlx_cpu as s7d  # noqa: E402
+        tr_rows_s7d, _ev_rows_s7d, chosen_tr, _ev_aligned, s7d_meta = s7d.build_subset_manifest()
+        ink_d = np.load(ink48_npz)
+        tr_ok_sub = ink_d["tr_ok"].astype(bool)
+        tr_keep_600 = np.zeros(len(tr_rows_s7d), dtype=bool)
+        for ii, ridx in enumerate(chosen_tr):
+            if tr_ok_sub[ii]:
+                tr_keep_600[ridx] = True
+        ink_tr_48 = ink_d["tr_48"]  # (48, n_pts_600, 2304)
+
+        by_depth_sub600 = {}
+        for d in DEPTHS_TEACHER:
+            rv = INKLING_RULE_BY_DEPTH[d]
+            ov = INKLING_OLD_BY_DEPTH[d]
+            Z_wm_other = {}
+            pca_other = {}
+            for tn in TEACHERS_5:
+                if tn == "inkling2_mini":
+                    continue
+                Xtr = cl._slice_keep(wm_raw[tn][f"tr_pts_{d}"], wm_raw[tn]["tr_cnt"], wm_raw[tn]["tr_ok"], tr_keep_600).astype(np.float64)
+                Ztr, params = _fit_pca256(Xtr)
+                Z_wm_other[tn], pca_other[tn] = Ztr, params
+            Z_ink_old_tr, pca_ink_old = _fit_pca256(ink_tr_48[ov].astype(np.float64))
+            Z_ink_rule_tr, pca_ink_rule = _fit_pca256(ink_tr_48[rv].astype(np.float64))
+            assert Z_ink_old_tr.shape[0] == Z_wm_other["llama31_8b"].shape[0]
+
+            by_pos_sub = {}
+            for pk in ("last_token", "mean_all_tokens"):
+                Z_arn_old, Z_arn_rule = [], []
+                Z_tr_old_list, Z_tr_rule_list = [], []
+                for tn in TEACHERS_5:
+                    if tn == "inkling2_mini":
+                        mu_o, V_o, r_o = pca_ink_old
+                        mu_r, V_r, r_r = pca_ink_rule
+                        zo = ((raw_by_t["inkling2_mini"][d][pk].astype(np.float64) - mu_o) @ V_o) / r_o
+                        zr = ((ink_rule_raw[rv][pk].astype(np.float64) - mu_r) @ V_r) / r_r
+                        Z_arn_old.append(zo)
+                        Z_arn_rule.append(zr)
+                        Z_tr_old_list.append(Z_ink_old_tr)
+                        Z_tr_rule_list.append(Z_ink_rule_tr)
+                    else:
+                        mu, V, rms = pca_other[tn]
+                        za = ((raw_by_t[tn][d][pk].astype(np.float64) - mu) @ V) / rms
+                        Z_arn_old.append(za)
+                        Z_arn_rule.append(za)
+                        Z_tr_old_list.append(Z_wm_other[tn])
+                        Z_tr_rule_list.append(Z_wm_other[tn])
+                _, gpa_old_600 = cl.gpa_consensus(Z_tr_old_list, Z_arn_old, n_iters=10)
+                _, gpa_rule_600 = cl.gpa_consensus(Z_tr_rule_list, Z_arn_rule, n_iters=10)
+                idx_ink = TEACHERS_5.index("inkling2_mini")
+                src_sub = {
+                    "inkling2_mini_old_pca256": Z_arn_old[idx_ink],
+                    "inkling2_mini_loop_exit_pca256": Z_arn_rule[idx_ink],
+                    "GPA_5Fam_old_wm600": gpa_old_600,
+                    "GPA_5Fam_loop_exit_wm600": gpa_rule_600,
+                    "inkling2_mini_old_raw_fullD": raw_by_t["inkling2_mini"][d][pk].astype(np.float64),
+                    "inkling2_mini_loop_exit_raw_fullD": ink_rule_raw[rv][pk].astype(np.float64),
+                }
+                by_pos_sub[pk] = _score_src_mats(src_sub, seed_base=90000 + d)
+            by_depth_sub600[f"depth_{d}"] = {
+                "old_visit": ov,
+                "rule_visit": rv,
+                "by_position": by_pos_sub,
+            }
+
+        # Also score v5 (15% prelude exit) in its own PCA-256 and full-D raw spaces
+        _, pca_v5 = _fit_pca256(ink_tr_48[5].astype(np.float64))
+        v5_out = {}
+        for pk in ("last_token", "mean_all_tokens"):
+            mu5, V5, r5 = pca_v5
+            z5 = ((ink_rule_raw[5][pk].astype(np.float64) - mu5) @ V5) / r5
+            v5_out[pk] = _score_src_mats(
+                {"inkling2_mini_loop_exit_v5_pca256": z5, "inkling2_mini_loop_exit_v5_raw_fullD": ink_rule_raw[5][pk].astype(np.float64)},
+                seed_base=90015,
+            )
+        ink_loop_exit_section = {
+            "available": True,
+            "wm600_subset_meta": s7d_meta,
+            "rule_mapping": {"15": 5, "30": 17, "50": 29, "70": 41, "85": 47},
+            "old_mapping": {"30": 14, "50": 24, "70": 33, "85": 40},
+            "by_depth_wm600": by_depth_sub600,
+            "prelude_exit_v5_depth_15": v5_out,
+        }
+
+    # 3. Attach committed base Qwen3-0.6B student centered margins beside teachers (Referee Note on 5553fed Item 3)
+    base_student_ref = {}
+    stu_rep_path = JPL_V4 / "exploratory_test_r1_rep_arn_student_report.json"
+    if stu_rep_path.exists():
+        srep = json.loads(stu_rep_path.read_text())
+        for st_label, rkey in (
+            ("clean", "by_position_category_block"),
+            ("all_13gram_only", "by_position_category_block_all_13gram_only"),
+            ("name_dropped_only", "by_position_category_block_name_dropped_only"),
+        ):
+            base_student_ref[st_label] = {}
+            for pk in ("last_token", "mean_all_tokens"):
+                base_student_ref[st_label][pk] = {}
+                for cat in ("far_vs_near", "far_vs_far", "near_vs_near", "near_vs_far"):
+                    base_student_ref[st_label][pk][cat] = {
+                        blk: {
+                            "centered_margin": srep[rkey][pk][cat][blk]["centered_margin"]["base"],
+                            "centered_hits": srep[rkey][pk][cat][blk]["centered_hits"]["base"],
+                        }
+                        for blk in ("L8", "L14", "L19", "L23", "L27")
+                    }
 
     report = {
         "status": "EXPLORATORY_UNREGISTERED",
         "exploratory_only": True,
         "test": "TEST_R1_REP_ARN_TEACHERS_256D",
         "projection_frame": "frozen_train_only_world_myth_exp264_pca256_and_gpa5fam",
-        "pre_stated_question": "Is the teachers' margin above the base student's, and does pure_jpl move the student toward it?",
+        "pre_stated_question": (
+            "At 30 / 50 / 70 / 85%, is each teacher's own far_vs_near centered margin (and GPA_5Fam's) "
+            "negative, i.e. is the near-disanalogy closer than the far analogy in the teachers too? "
+            "(Reporting Inkling 2 Mini at both old linear visits and rule loop-exit visits v5/v17/v29/v41/v47, "
+            "beside the base student's committed margin.)"
+        ),
         "leak_audit_counts": {k: v for k, v in audit_summary.items() if k != "dropped_triples"},
+        "base_student_qwen06b_reference": base_student_ref,
         "by_depth": by_depth,
+        "inkling_loop_exit_comparison_wm600": ink_loop_exit_section,
         "elapsed_sec": round(time.time() - t0, 1),
     }
     out_json.parent.mkdir(parents=True, exist_ok=True)
