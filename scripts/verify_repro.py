@@ -1579,8 +1579,21 @@ def check_sec4_1_three_map_sync():
             assert fix_pts in doc, f"Sec 4.1 50% C3_50-mistral ({bk}) {fix_pts} missing from {label}!"
     for label, doc in [("paper.md", paper_md), ("main.tex", main_tex), ("notes", notes_md)]:
         assert "not a pure depth comparison" in doc, f"C5 vs C3_50 line-up caveat missing from {label}!"
-        assert "ahead of the best single teacher through" in doc, f"Updated prose depth qualifier missing from {label}!"
-    print("[PASS] Section 4.1 3-map (30% & 50% rotation-only, per-axis-scale, ridge) figures, CIs, 3-way shares, & line-up caveat verified across JSON, paper.md, main.tex, and notes.")
+        assert "ahead at 30/50/70/85" in doc or "ahead at `30/50/70/85%`" in doc, f"Fixed-lineup 30/50/70/85% prose qualifier missing from {label}!"
+        assert "text type, not line-up" in doc, f"Text-type vs line-up statement missing from {label}!"
+
+    # Verify fixed-line-up 30/50/70/85% JSON parity (C4 & C3_rival ridge range + C4 3-way depth shares)
+    fix_p = sec41_p.parent / "paper_sec4_1_fixed_lineup_depth_30_50_70_85_report.json"
+    assert fix_p.exists(), f"Missing fixed-line-up Section 4.1 JSON: {fix_p}"
+    fd = json.loads(fix_p.read_text(encoding="utf-8"))
+    all_best_r = [
+        fd["summary_two_selection_rules"][f"depth_{dep}"][cons]["ridge"][bk]["a_best_single_diff_r2_frob"]["diff"] * 100.0
+        for dep in (30, 50, 70, 85) for cons in ("C4", "C3_rival") for bk in ("phi4_mini", "olmo3_7b")
+    ]
+    lo_pts, hi_pts = f"+{min(all_best_r):.1f}", f"+{max(all_best_r):.1f}"
+    for label, doc in [("paper.md", paper_md), ("main.tex", main_tex), ("notes", notes_md)]:
+        assert lo_pts in doc and hi_pts in doc, f"Fixed-lineup ridge range {lo_pts}..{hi_pts} missing from {label}!"
+    print("[PASS] Section 4.1 3-map (30/50/70/85% fixed-lineup & C5/C3_50) figures, CIs, 3-way shares, & text-type statement verified across JSON, paper.md, main.tex, and notes.")
 
 
 if __name__ == "__main__":
