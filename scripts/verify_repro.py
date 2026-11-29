@@ -1565,7 +1565,22 @@ def check_sec4_1_three_map_sync():
             assert f"{sh}%" in paper_md, f"Sec 4.1 {bk} share {sh}% missing from paper.md!"
             assert f"{sh}\\%" in main_tex, f"Sec 4.1 {bk} share {sh}\\% missing from main.tex!"
             assert f"{sh}%" in notes_md, f"Sec 4.1 {bk} share {sh}% missing from notes!"
-    print("[PASS] Section 4.1 3-map (rotation-only, per-axis-scale, ridge) figures, CIs, & 3-way shares verified across JSON, paper.md, main.tex, and notes.")
+
+    # Verify 50%-depth C3_50 ridge contrast (vs both best single teacher & fixed Mistral 7B) + C5 vs C3_50 line-up caveat
+    d50 = d["depth_50_consensus_repeat"]
+    c50 = d50["paired_boot_10k_consensus_minus_single_teacher"]
+    b50 = d50["best_single_teacher_by_map_and_target"]["ridge"]
+    for bk in ("phi4_mini", "olmo3_7b"):
+        bt = b50[bk]["best_r2_frob_teacher"]
+        best_pts = f"+{c50[f'C3_50_minus_{bt}']['ridge'][bk]['r2_frob']['diff'] * 100:.1f}"
+        fix_pts = f"+{c50['C3_50_minus_mistral7b']['ridge'][bk]['r2_frob']['diff'] * 100:.1f}"
+        for label, doc in [("paper.md", paper_md), ("main.tex", main_tex), ("notes", notes_md)]:
+            assert best_pts in doc, f"Sec 4.1 50% C3_50-best ({bk}) {best_pts} missing from {label}!"
+            assert fix_pts in doc, f"Sec 4.1 50% C3_50-mistral ({bk}) {fix_pts} missing from {label}!"
+    for label, doc in [("paper.md", paper_md), ("main.tex", main_tex), ("notes", notes_md)]:
+        assert "not a pure depth comparison" in doc, f"C5 vs C3_50 line-up caveat missing from {label}!"
+        assert "ahead of the best single teacher through" in doc, f"Updated prose depth qualifier missing from {label}!"
+    print("[PASS] Section 4.1 3-map (30% & 50% rotation-only, per-axis-scale, ridge) figures, CIs, 3-way shares, & line-up caveat verified across JSON, paper.md, main.tex, and notes.")
 
 
 if __name__ == "__main__":
