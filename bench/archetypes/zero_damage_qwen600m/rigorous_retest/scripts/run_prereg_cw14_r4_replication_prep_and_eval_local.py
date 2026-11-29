@@ -770,9 +770,10 @@ def run_cw1_18_feasibility_count(cw_root_dir: Path, cw14_dir: Path, out_json: Pa
         "dedicated_cw14_notes_jsonl_sha256": hashlib.sha256(n_14.read_bytes()).hexdigest(),
     }
 
-    # 1. Load passages per volume (substituting dedicated CW 14 for vol '14') and compute coverage
-    passages_present = defaultdict(set)  # vol -> set(int passage)
-    body_rows = []
+    # 1. Load passages per volume (substituting dedicated CW 14 for vol '14'), filter spurious non-paragraph
+    #    back-matter/index sections (e.g., CW 06 trailing inferred short entries 990..2393 after paragraph 987),
+    #    and compute per-volume coverage + extraction-gap diagnostics (COUNTS & INTEGER IDS ONLY, ZERO TEXT!).
+    vol_raw_rows = defaultdict(list)
     for line in open(p_top, encoding="utf-8"):
         if not line.strip():
             continue
@@ -783,19 +784,81 @@ def run_cw1_18_feasibility_count(cw_root_dir: Path, cw14_dir: Path, out_json: Pa
         pn = r.get("passage")
         if isinstance(pn, str) and pn.isdigit():
             pn = int(pn)
-        if isinstance(pn, int) and pn > 0:
-            passages_present[v].add(pn)
-            body_rows.append((v, pn, r.get("text", ""), "body"))
+        pn_clean = pn if (isinstance(pn, int) and pn > 0) else None
+        txt = r.get("text", "") or ""
+        vol_raw_rows[v].append((
+            pn_clean,
+            bool(r.get("passage_inferred")),
+            bool(r.get("opens_passage")),
+            len(txt),
+            len(txt.split()),
+            tuple(r.get("sec") or ()),
+            txt,
+        ))
+
+    passages_present = defaultdict(set)  # vol -> set(int passage)
+    body_rows = []
+    max_valid_by_vol = {}
+    spurious_audit_by_vol = {}
+    clean_rows_by_vol = defaultdict(list)
+
+    for v in CW_VOL_ORDER:
+        if v == "14":
+            continue
+        rs = vol_raw_rows[v]
+        max_non_inf = max((r[0] for r in rs if r[0] is not None and not r[1]), default=0)
+        by_sec = defaultdict(list)
+        for idx, r in enumerate(rs):
+            by_sec[r[5]].append((idx, r))
+        bad_idxs = set()
+        bad_ids = set()
+        for sec_k, items in by_sec.items():
+            ps = [r[0] for _, r in items if r[0] is not None]
+            if not ps:
+                continue
+            above_ni = [p for p in ps if p > max_non_inf]
+            med_tlen = sorted(r[3] for _, r in items)[len(items) // 2]
+            # Principled volume-agnostic filter for non-paragraph back-matter/index tables mis-assigned as passage IDs:
+            # >=10 rows above max_non_inferred, jumping >50 above max_non_inferred, with short non-prose median length (<50 chars).
+            if len(above_ni) >= 10 and max(above_ni) > max_non_inf + 50 and med_tlen < 50:
+                for idx, r in items:
+                    if r[0] is not None and r[0] > max_non_inf:
+                        bad_idxs.add(idx)
+                        bad_ids.add(r[0])
+        spurious_audit_by_vol[v] = {
+            "max_non_inferred_passage": int(max_non_inf),
+            "spurious_non_paragraph_rows_dropped": len(bad_idxs),
+            "spurious_unique_ids_dropped": len(bad_ids),
+            "spurious_id_range_dropped": [int(min(bad_ids)), int(max(bad_ids))] if bad_ids else None,
+        }
+        for idx, r in enumerate(rs):
+            if idx in bad_idxs or r[0] is None:
+                continue
+            passages_present[v].add(r[0])
+            clean_rows_by_vol[v].append((r[0], r[4], r[2]))
+            body_rows.append((v, r[0], r[6], "body"))
+        max_valid_by_vol[v] = max(passages_present[v]) if passages_present[v] else 0
+
     for line in open(p_14, encoding="utf-8"):
         if not line.strip():
             continue
         r = json.loads(line)
         pn = r.get("passage")
+        txt = r.get("text", "") or ""
         if isinstance(pn, int) and pn > 0:
             passages_present["14"].add(pn)
-            body_rows.append(("14", pn, r.get("text", ""), "body"))
+            clean_rows_by_vol["14"].append((pn, len(txt.split()), True))
+            body_rows.append(("14", pn, txt, "body"))
+    max_valid_by_vol["14"] = max(passages_present["14"]) if passages_present["14"] else 0
+    spurious_audit_by_vol["14"] = {
+        "max_non_inferred_passage": int(max_valid_by_vol["14"]),
+        "spurious_non_paragraph_rows_dropped": 0,
+        "spurious_unique_ids_dropped": 0,
+        "spurious_id_range_dropped": None,
+    }
 
     note_rows = []
+    spurious_notes_dropped = Counter()
     for line in open(n_top, encoding="utf-8"):
         if not line.strip():
             continue
@@ -807,6 +870,9 @@ def run_cw1_18_feasibility_count(cw_root_dir: Path, cw14_dir: Path, out_json: Pa
         if isinstance(pn, str) and pn.isdigit():
             pn = int(pn)
         if isinstance(pn, int) and pn > 0:
+            if pn > max_valid_by_vol.get(v, 0):
+                spurious_notes_dropped[v] += 1
+                continue
             note_rows.append((v, pn, r.get("text", ""), "notes"))
     for line in open(n_14, encoding="utf-8"):
         if not line.strip():
@@ -816,16 +882,30 @@ def run_cw1_18_feasibility_count(cw_root_dir: Path, cw14_dir: Path, out_json: Pa
         if isinstance(pn, int) and pn > 0:
             note_rows.append(("14", pn, r.get("text", ""), "notes"))
 
-    vol_coverage = {}
+    # Per-volume paragraph-absorption signature: when p+1 is missing, passage p absorbs subsequent unnumbered paragraphs
+    # (substantially higher median word count and merged-row count than when p+1 is present).
+    absorption_by_vol = {}
     for v in CW_VOL_ORDER:
-        ps = passages_present.get(v, set())
-        mx = max(ps) if ps else 0
-        vol_coverage[v] = {
-            "n_unique_passages_found": len(ps),
-            "highest_passage_number": mx,
-            "missing_count_up_to_highest": max(0, mx - len(ps)),
-            "coverage_share": round(len(ps) / max(1, mx), 5),
-            "source": "dedicated_cw14_extraction" if v == "14" else "top_level_cw_extraction",
+        by_p = defaultdict(list)
+        for pn, wc, _op in clean_rows_by_vol[v]:
+            by_p[pn].append(wc)
+        pset = set(by_p.keys())
+        mx = max(pset) if pset else 0
+        w_ok, w_miss, r_ok, r_miss = [], [], [], []
+        for pn, wcs in by_p.items():
+            if pn == mx:
+                continue
+            tot_w = sum(wcs)
+            nr = len(wcs)
+            if (pn + 1) in pset:
+                w_ok.append(tot_w); r_ok.append(nr)
+            else:
+                w_miss.append(tot_w); r_miss.append(nr)
+        absorption_by_vol[v] = {
+            "median_words_when_next_present": round(float(np.median(w_ok)), 1) if w_ok else None,
+            "median_words_when_next_missing": round(float(np.median(w_miss)), 1) if w_miss else None,
+            "mean_rows_when_next_present": round(float(np.mean(r_ok)), 2) if r_ok else None,
+            "mean_rows_when_next_missing": round(float(np.mean(r_miss)), 2) if r_miss else None,
         }
 
     # 2. Parse every "par." / "pars." mention across notes and body -> (citing_vol, citing_p, cited_vol, cited_p)
@@ -843,6 +923,8 @@ def run_cw1_18_feasibility_count(cw_root_dir: Path, cw14_dir: Path, out_json: Pa
     pair_unresolved_missing_target = Counter()  # (v1, v2) -> count of cited passages absent from extraction
     pair_self_dropped = Counter()
     citing_vol_unresolved = defaultdict(Counter)
+    cited_missing_in_range = Counter()
+    cited_missing_above_max = Counter()
 
     for citing_v, citing_p, txt, src_lbl in body_rows + note_rows:
         for m in par_expr.finditer(txt):
@@ -934,10 +1016,46 @@ def run_cw1_18_feasibility_count(cw_root_dir: Path, cw14_dir: Path, out_json: Pa
                     unresolved_by_reason["cited_passage_missing_from_extraction"] += 1
                     pair_unresolved_missing_target[(citing_v, cited_v)] += 1
                     citing_vol_unresolved[citing_v]["cited_passage_missing_from_extraction"] += 1
+                    if cp <= max_valid_by_vol.get(cited_v, 0):
+                        cited_missing_in_range[cited_v] += 1
+                    else:
+                        cited_missing_above_max[cited_v] += 1
                     continue
                 pair_resolved_edges[(citing_v, cited_v)].add((citing_p, cp))
 
-    # Build clean per-volume-pair summary (ONLY counts & integer volume IDs; zero text!)
+    # Build per-volume coverage + extraction-gap diagnosis (Item 1a & 1b; counts & integer IDs ONLY, zero text!)
+    vol_coverage = {}
+    for v in CW_VOL_ORDER:
+        ps = passages_present.get(v, set())
+        mn = min(ps) if ps else 0
+        mx = max(ps) if ps else 0
+        sa = spurious_audit_by_vol[v]
+        ab = absorption_by_vol[v]
+        if v == "14":
+            diag = "complete_dedicated_extraction_zero_gaps"
+        elif sa["spurious_non_paragraph_rows_dropped"] > 0:
+            diag = "spurious_non_paragraph_tail_removed_plus_extraction_gaps_within_range"
+        else:
+            diag = "extraction_gaps_within_range"
+        vol_coverage[v] = {
+            "n_unique_passages_found": len(ps),
+            "min_passage_number": mn,
+            "highest_passage_number": mx,
+            "leading_missing_count": max(0, mn - 1),
+            "missing_count_up_to_highest": max(0, mx - len(ps)),
+            "coverage_share": round(len(ps) / max(1, mx), 5),
+            "spurious_non_paragraph_rows_dropped": int(sa["spurious_non_paragraph_rows_dropped"]),
+            "spurious_unique_ids_dropped": int(sa["spurious_unique_ids_dropped"]),
+            "spurious_id_range_dropped": sa["spurious_id_range_dropped"],
+            "spurious_notes_dropped": int(spurious_notes_dropped.get(v, 0)),
+            "paragraph_absorption_check": ab,
+            "cited_missing_in_range": int(cited_missing_in_range.get(v, 0)),
+            "cited_missing_above_max": int(cited_missing_above_max.get(v, 0)),
+            "missing_number_diagnosis": diag,
+            "source": "dedicated_cw14_extraction" if v == "14" else "top_level_cw_extraction",
+        }
+
+    # Build clean per-volume-pair summary + CW 14 independence slices (Item 1c; ONLY counts & integer IDs; zero text!)
     all_pairs_keys = sorted(set(pair_raw_mentions.keys()) | set(pair_resolved_edges.keys()))
     per_volume_pair = {}
     tot_directed_both_present = 0
@@ -946,6 +1064,13 @@ def run_cw1_18_feasibility_count(cw_root_dir: Path, cw14_dir: Path, out_json: Pa
     undir_all = set()
     undir_cross = set()
     undir_within = set()
+    undir_all_excl_cw14_origin = set()
+    undir_cross_excl_cw14_origin = set()
+    undir_all_excl_cw14_any = set()
+    undir_cross_excl_cw14_any = set()
+    cw14_cross_origin = 0
+    cw14_cross_target = 0
+    cw14_within = 0
 
     for (v1, v2) in all_pairs_keys:
         edges = pair_resolved_edges.get((v1, v2), set())
@@ -953,8 +1078,14 @@ def run_cw1_18_feasibility_count(cw_root_dir: Path, cw14_dir: Path, out_json: Pa
         tot_directed_both_present += n_dir
         if v1 == v2:
             tot_within_vol_directed += n_dir
+            if v1 == "14":
+                cw14_within += n_dir
         else:
             tot_cross_vol_directed += n_dir
+            if v1 == "14":
+                cw14_cross_origin += n_dir
+            if v2 == "14":
+                cw14_cross_target += n_dir
         for (p1, p2) in edges:
             u = tuple(sorted([(v1, p1), (v2, p2)]))
             undir_all.add(u)
@@ -962,6 +1093,14 @@ def run_cw1_18_feasibility_count(cw_root_dir: Path, cw14_dir: Path, out_json: Pa
                 undir_within.add(u)
             else:
                 undir_cross.add(u)
+            if v1 != "14":
+                undir_all_excl_cw14_origin.add(u)
+                if v1 != v2:
+                    undir_cross_excl_cw14_origin.add(u)
+            if v1 != "14" and v2 != "14":
+                undir_all_excl_cw14_any.add(u)
+                if v1 != v2:
+                    undir_cross_excl_cw14_any.add(u)
         per_volume_pair[f"{v1}->{v2}"] = {
             "raw_mentions_targeting_pair": int(pair_raw_mentions.get((v1, v2), 0)),
             "resolved_unique_directed_links_both_ends_present": n_dir,
@@ -970,17 +1109,38 @@ def run_cw1_18_feasibility_count(cw_root_dir: Path, cw14_dir: Path, out_json: Pa
         }
 
     # Conservative approx 80%-power AUC MDE at low tercile (for decision point after Test R4!)
-    mde_all = round(2.8 * 0.25 / math.sqrt(max(1, len(undir_all) // 3)), 4)
-    mde_cross = round(2.8 * 0.25 / math.sqrt(max(1, len(undir_cross) // 3)), 4)
+    def _approx_mde(n_pairs: int) -> float:
+        return round(2.8 * 0.25 / math.sqrt(max(1, n_pairs // 3)), 4)
+
+    mde_all = _approx_mde(len(undir_all))
+    mde_cross = _approx_mde(len(undir_cross))
+    mde_all_no14_orig = _approx_mde(len(undir_all_excl_cw14_origin))
+    mde_cross_no14_orig = _approx_mde(len(undir_cross_excl_cw14_origin))
+    mde_all_no14_any = _approx_mde(len(undir_all_excl_cw14_any))
+    mde_cross_no14_any = _approx_mde(len(undir_cross_excl_cw14_any))
+
+    non14_covs = [vol_coverage[v]["coverage_share"] for v in CW_VOL_ORDER if v != "14"]
 
     report = {
         "label": EDITION_LABEL,
         "status": "FEASIBILITY_COUNT_ONLY__NOTHING_FROZEN__NO_EVALUATION_BUILT",
         "privacy_audit": "ZERO_COPYRIGHTED_TEXT_INCLUDED__COUNTS_INTEGER_IDS_AND_SHA256_ONLY",
         "source_read_only_hashes": source_hashes,
+        "parser_audit_note": (
+            "Volume-agnostic non-paragraph back-matter filter applied across all 18 top-level volumes "
+            "(flags any section with >=10 rows above max_non_inferred_passage, jump >50, and median text length <50 chars; "
+            "drops notes with passage > max_valid_passage[vol]). Triggered ONLY on CW 06 (117 spurious inferred rows, "
+            "113 unique IDs 990..2393, median length 7 chars, plus 1 note at passage 1037), raising CW 06 coverage from "
+            "1,044/2,393 (43.6%) to 931/987 (94.3%) and tightening non-CW14 coverage range to 0.626..0.943. Zero resolved "
+            "links touched CW 06 > 987, so resolved link totals and MDEs are unchanged."
+        ),
         "totals": {
             "n_volumes": len(CW_VOL_ORDER),
             "total_unique_passages_found": sum(v["n_unique_passages_found"] for v in vol_coverage.values()),
+            "total_missing_passages_up_to_highest_clean": sum(v["missing_count_up_to_highest"] for v in vol_coverage.values()),
+            "total_spurious_non_paragraph_rows_dropped": sum(v["spurious_non_paragraph_rows_dropped"] for v in vol_coverage.values()),
+            "total_spurious_notes_dropped": int(sum(spurious_notes_dropped.values())),
+            "non_cw14_coverage_range": [round(min(non14_covs), 5), round(max(non14_covs), 5)],
             "raw_par_mentions_total": int(total_stats["raw_par_mentions_total"]),
             "raw_par_mentions_body": int(total_stats["raw_par_mentions_body"]),
             "raw_par_mentions_notes": int(total_stats["raw_par_mentions_notes"]),
@@ -993,6 +1153,32 @@ def run_cw1_18_feasibility_count(cw_root_dir: Path, cw14_dir: Path, out_json: Pa
             "approx_low_tercile_mde_auc_all_undirected": mde_all,
             "approx_low_tercile_mde_auc_cross_volume_only": mde_cross,
             "unresolved_counts_by_reason": dict(unresolved_by_reason),
+            "cited_missing_breakdown": {
+                "in_range_le_highest_clean": int(sum(cited_missing_in_range.values())),
+                "above_highest_clean": int(sum(cited_missing_above_max.values())),
+                "total": int(sum(cited_missing_in_range.values()) + sum(cited_missing_above_max.values())),
+            },
+        },
+        "cw14_independence_audit": {
+            "cw14_cross_volume_origin_links": cw14_cross_origin,
+            "cw14_cross_volume_target_links": cw14_cross_target,
+            "cw14_within_volume_links": cw14_within,
+            "excluding_cw14_origin": {
+                "all_undirected_pairs": len(undir_all_excl_cw14_origin),
+                "all_low_tercile_pairs_est": len(undir_all_excl_cw14_origin) // 3,
+                "approx_low_tercile_mde_auc_all": mde_all_no14_orig,
+                "cross_volume_undirected_pairs": len(undir_cross_excl_cw14_origin),
+                "cross_volume_low_tercile_pairs_est": len(undir_cross_excl_cw14_origin) // 3,
+                "approx_low_tercile_mde_auc_cross_volume": mde_cross_no14_orig,
+            },
+            "excluding_all_cw14_endpoints_strictly_independent": {
+                "all_undirected_pairs": len(undir_all_excl_cw14_any),
+                "all_low_tercile_pairs_est": len(undir_all_excl_cw14_any) // 3,
+                "approx_low_tercile_mde_auc_all": mde_all_no14_any,
+                "cross_volume_undirected_pairs": len(undir_cross_excl_cw14_any),
+                "cross_volume_low_tercile_pairs_est": len(undir_cross_excl_cw14_any) // 3,
+                "approx_low_tercile_mde_auc_cross_volume": mde_cross_no14_any,
+            },
         },
         "passage_number_coverage_by_volume": vol_coverage,
         "unresolved_by_citing_volume_and_reason": {v: dict(citing_vol_unresolved[v]) for v in CW_VOL_ORDER if v in citing_vol_unresolved},
