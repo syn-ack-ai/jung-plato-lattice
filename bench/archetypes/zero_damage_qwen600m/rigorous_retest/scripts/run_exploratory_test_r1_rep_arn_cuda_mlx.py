@@ -282,8 +282,12 @@ def run_arn_leak_audit(arn_csv: Path, all4_texts_jsonl: Path, out_audit_json: Pa
 
 def _find_last_word_token_idx(seq_ids: list, tok) -> int:
     """Return last token index in `seq_ids` whose decoded string contains an alphanumeric character (fallback: L-1)."""
+    hf_tok = getattr(tok, "_tokenizer", tok)
     for idx in range(len(seq_ids) - 1, -1, -1):
-        s = tok.decode([int(seq_ids[idx])], clean_up_tokenization_spaces=False)
+        try:
+            s = hf_tok.decode([int(seq_ids[idx])], clean_up_tokenization_spaces=False)
+        except TypeError:
+            s = hf_tok.decode([int(seq_ids[idx])])
         if any(ch.isalnum() for ch in s):
             return idx
     return len(seq_ids) - 1
@@ -814,10 +818,12 @@ def run_teachers_mlx(arn_csv: Path, all4_texts_jsonl: Path, out_json: Path, save
     })
     txt_to_idx = {t: i for i, t in enumerate(uniq_texts)}
 
-    # Extract raw last_token / mean_all_tokens states at 30/50/70/85% for all 5 teachers,
+    # Extract raw last_token / mean_all_tokens / last_word_token states at 30/50/70/85% for all 5 teachers,
     # PLUS Inkling 2 Mini at all five structural rule loop-exit visits (v5, v17, v29, v41, v47).
+    POS_KEYS = ("last_token", "mean_all_tokens", "last_word_token")
     raw_by_t = {tn: {d: {} for d in DEPTHS_TEACHER} for tn in TEACHERS_5}
     ink_rule_raw = {v: {} for v in INKLING_RULE_VISITS_ALL}
+    teacher_pos_meta = {}
     for tn in TEACHERS_5:
         mpath = e264.MODEL_SPECS[tn]
         print(f"[R1-REP:TEACHER] Loading {tn} ({mpath})...", flush=True)
@@ -864,11 +870,16 @@ def run_teachers_mlx(arn_csv: Path, all4_texts_jsonl: Path, out_json: Path, save
 
         last_vecs = {tg: [] for tg in capture_tags}
         mean_vecs = {tg: [] for tg in capture_tags}
+        lword_vecs = {tg: [] for tg in capture_tags}
+        n_word_differs = 0
         try:
             for idx_t, txt in enumerate(uniq_texts):
                 ids = tok.encode(txt)[:512]
                 if len(ids) < 2:
                     ids = ids + [ids[-1]]
+                wi = _find_last_word_token_idx(ids, tok)
+                if wi != len(ids) - 1:
+                    n_word_differs += 1
                 rec_buf.clear()
                 visit_ctr[0] = 0
                 _ = model(mx.array([ids], dtype=mx.int32))
@@ -880,6 +891,7 @@ def run_teachers_mlx(arn_csv: Path, all4_texts_jsonl: Path, out_json: Path, save
                     arr = np.asarray(a_mx, dtype=np.float32)
                     last_vecs[tg].append(arr[-1])
                     mean_vecs[tg].append(arr.mean(axis=0))
+                    lword_vecs[tg].append(arr[wi])
                 rec_buf.clear()
                 if (idx_t + 1) % 300 == 0 or (idx_t + 1) == len(uniq_texts):
                     print(f"  [{tn}] {idx_t+1}/{len(uniq_texts)}", flush=True)
@@ -887,15 +899,21 @@ def run_teachers_mlx(arn_csv: Path, all4_texts_jsonl: Path, out_json: Path, save
             for cls, orig in patched.items():
                 cls.__call__ = orig
 
+        teacher_pos_meta[tn] = {
+            "n_unique_texts": len(uniq_texts),
+            "n_last_word_differs_from_last_token": int(n_word_differs),
+        }
         for d in DEPTHS_TEACHER:
             tg = f"d{d}"
             raw_by_t[tn][d]["last_token"] = np.stack(last_vecs[tg], axis=0)
             raw_by_t[tn][d]["mean_all_tokens"] = np.stack(mean_vecs[tg], axis=0)
+            raw_by_t[tn][d]["last_word_token"] = np.stack(lword_vecs[tg], axis=0)
         if tn == "inkling2_mini":
             for rv in INKLING_RULE_VISITS_ALL:
                 tg = f"v{rv}"
                 ink_rule_raw[rv]["last_token"] = np.stack(last_vecs[tg], axis=0)
                 ink_rule_raw[rv]["mean_all_tokens"] = np.stack(mean_vecs[tg], axis=0)
+                ink_rule_raw[rv]["last_word_token"] = np.stack(lword_vecs[tg], axis=0)
         del model, tok
         mx.clear_cache()
         gc.collect()
@@ -981,7 +999,7 @@ def run_teachers_mlx(arn_csv: Path, all4_texts_jsonl: Path, out_json: Path, save
         assert len({z.shape[0] for z in Z_wm_tr}) == 1, f"Teacher train rows misaligned at d={d}: {[z.shape for z in Z_wm_tr]}"
 
         by_pos_out = {}
-        for pk in ("last_token", "mean_all_tokens"):
+        for pk in POS_KEYS:
             Z_arn = []
             for tn in TEACHERS_5:
                 mu, V, rms = pca_params[tn]
@@ -1025,7 +1043,7 @@ def run_teachers_mlx(arn_csv: Path, all4_texts_jsonl: Path, out_json: Path, save
             assert Z_ink_old_tr.shape[0] == Z_wm_other["llama31_8b"].shape[0]
 
             by_pos_sub = {}
-            for pk in ("last_token", "mean_all_tokens"):
+            for pk in POS_KEYS:
                 Z_arn_old, Z_arn_rule = [], []
                 Z_tr_old_list, Z_tr_rule_list = [], []
                 for tn in TEACHERS_5:
@@ -1066,7 +1084,7 @@ def run_teachers_mlx(arn_csv: Path, all4_texts_jsonl: Path, out_json: Path, save
         # Also score v5 (15% prelude exit) in its own PCA-256 and full-D raw spaces
         _, pca_v5 = _fit_pca256(ink_tr_48[5].astype(np.float64))
         v5_out = {}
-        for pk in ("last_token", "mean_all_tokens"):
+        for pk in POS_KEYS:
             mu5, V5, r5 = pca_v5
             z5 = ((ink_rule_raw[5][pk].astype(np.float64) - mu5) @ V5) / r5
             v5_out[pk] = _score_src_mats(
@@ -1082,8 +1100,9 @@ def run_teachers_mlx(arn_csv: Path, all4_texts_jsonl: Path, out_json: Path, save
             "prelude_exit_v5_depth_15": v5_out,
         }
 
-    # 3. Attach committed base Qwen3-0.6B student centered margins beside teachers (Referee Note on 5553fed Item 3)
+    # 3. Attach committed base Qwen3-0.6B student centered margins beside teachers (all 3 positions!)
     base_student_ref = {}
+    stu_inst_table = []
     stu_rep_path = JPL_V4 / "exploratory_test_r1_rep_arn_student_report.json"
     if stu_rep_path.exists():
         srep = json.loads(stu_rep_path.read_text())
@@ -1093,7 +1112,7 @@ def run_teachers_mlx(arn_csv: Path, all4_texts_jsonl: Path, out_json: Path, save
             ("name_dropped_only", "by_position_category_block_name_dropped_only"),
         ):
             base_student_ref[st_label] = {}
-            for pk in ("last_token", "mean_all_tokens"):
+            for pk in POS_KEYS:
                 base_student_ref[st_label][pk] = {}
                 for cat in ("far_vs_near", "far_vs_far", "near_vs_near", "near_vs_far"):
                     base_student_ref[st_label][pk][cat] = {
@@ -1103,18 +1122,106 @@ def run_teachers_mlx(arn_csv: Path, all4_texts_jsonl: Path, out_json: Path, save
                         }
                         for blk in ("L8", "L14", "L19", "L23", "L27")
                     }
+        for pk in POS_KEYS:
+            for blk in ("L8", "L14", "L19", "L23", "L27"):
+                m_all = base_student_ref["all_13gram_only"][pk]["near_vs_far"][blk]["centered_margin"]
+                h_all = base_student_ref["all_13gram_only"][pk]["near_vs_far"][blk]["centered_hits"]
+                m_cln = base_student_ref["clean"][pk]["near_vs_far"][blk]["centered_margin"]
+                h_cln = base_student_ref["clean"][pk]["near_vs_far"][blk]["centered_hits"]
+                passed = bool(m_all["sig_gt_0"] and h_all["diff"] >= 0.70)
+                stu_inst_table.append({
+                    "model": "base_student_qwen06b",
+                    "block": blk,
+                    "position": pk,
+                    "all294_margin": m_all["diff"],
+                    "all294_ci95": m_all["ci95"],
+                    "all294_hits": h_all["diff"],
+                    "clean84_margin": m_cln["diff"],
+                    "clean84_ci95": m_cln["ci95"],
+                    "clean84_hits": h_cln["diff"],
+                    "passes_instrument_check": passed,
+                })
+
+    # 4. Pre-stated Instrument Check on near_vs_far (Referee Note on b1866ff/9df44fa/5277cfd Item 2)
+    #    Precedes the sharpened far_vs_near question: centered_margin > 0 (CI excl. 0) AND centered_hits >= 0.70 on all 294.
+    teacher_inst_table = []
+    for d in DEPTHS_TEACHER:
+        for pk in POS_KEYS:
+            for sname in list(TEACHERS_5) + ["GPA_5Fam"]:
+                m_all = by_depth[f"depth_{d}"][pk]["all_13gram_only"]["near_vs_far"][sname]["centered_margin"]
+                h_all = by_depth[f"depth_{d}"][pk]["all_13gram_only"]["near_vs_far"][sname]["centered_hits"]
+                m_cln = by_depth[f"depth_{d}"][pk]["clean"]["near_vs_far"][sname]["centered_margin"]
+                h_cln = by_depth[f"depth_{d}"][pk]["clean"]["near_vs_far"][sname]["centered_hits"]
+                passed = bool(m_all["sig_gt_0"] and h_all["diff"] >= 0.70)
+                teacher_inst_table.append({
+                    "source": sname,
+                    "mapping": "full_wm_old_linear",
+                    "depth_pct": int(d),
+                    "position": pk,
+                    "all294_margin": m_all["diff"],
+                    "all294_ci95": m_all["ci95"],
+                    "all294_hits": h_all["diff"],
+                    "clean84_margin": m_cln["diff"],
+                    "clean84_ci95": m_cln["ci95"],
+                    "clean84_hits": h_cln["diff"],
+                    "passes_instrument_check": passed,
+                })
+            if ink_loop_exit_section.get("available"):
+                sub_pos = ink_loop_exit_section["by_depth_wm600"][f"depth_{d}"]["by_position"][pk]
+                for sname in ("inkling2_mini_loop_exit_pca256", "GPA_5Fam_loop_exit_wm600"):
+                    m_all = sub_pos["all_13gram_only"]["near_vs_far"][sname]["centered_margin"]
+                    h_all = sub_pos["all_13gram_only"]["near_vs_far"][sname]["centered_hits"]
+                    m_cln = sub_pos["clean"]["near_vs_far"][sname]["centered_margin"]
+                    h_cln = sub_pos["clean"]["near_vs_far"][sname]["centered_hits"]
+                    passed = bool(m_all["sig_gt_0"] and h_all["diff"] >= 0.70)
+                    teacher_inst_table.append({
+                        "source": sname,
+                        "mapping": f"wm600_rule_v{INKLING_RULE_BY_DEPTH[d]}",
+                        "depth_pct": int(d),
+                        "position": pk,
+                        "all294_margin": m_all["diff"],
+                        "all294_ci95": m_all["ci95"],
+                        "all294_hits": h_all["diff"],
+                        "clean84_margin": m_cln["diff"],
+                        "clean84_ci95": m_cln["ci95"],
+                        "clean84_hits": h_cln["diff"],
+                        "passes_instrument_check": passed,
+                    })
+    passing_teacher_cells = [r for r in teacher_inst_table if r["passes_instrument_check"]]
+    passing_student_cells = [r for r in stu_inst_table if r["passes_instrument_check"]]
+    inst_verdict = (
+        "COSINE_MARGIN_INSTRUMENT_PASSES_IN_SOME_TEACHER_CELLS"
+        if passing_teacher_cells
+        else "cosine-margin instrument not valid on ARN at these read positions"
+    )
 
     report = {
         "status": "EXPLORATORY_UNREGISTERED",
         "exploratory_only": True,
         "test": "TEST_R1_REP_ARN_TEACHERS_256D",
         "projection_frame": "frozen_train_only_world_myth_exp264_pca256_and_gpa5fam",
+        "instrument_check_near_vs_far": {
+            "pre_stated_question": (
+                "For which teacher x depth x position cells is the near_vs_far centered margin positive "
+                "with 95% CI excluding 0 AND centered hits >= 0.70 on all 294 (clean 84 beside it)?"
+            ),
+            "verdict": inst_verdict,
+            "n_teacher_cells_tested": len(teacher_inst_table),
+            "n_teacher_cells_passing": len(passing_teacher_cells),
+            "passing_teacher_cells": passing_teacher_cells,
+            "n_base_student_cells_tested": len(stu_inst_table),
+            "n_base_student_cells_passing": len(passing_student_cells),
+            "teacher_table": teacher_inst_table,
+            "base_student_table": stu_inst_table,
+        },
         "pre_stated_question": (
             "At 30 / 50 / 70 / 85%, is each teacher's own far_vs_near centered margin (and GPA_5Fam's) "
             "negative, i.e. is the near-disanalogy closer than the far analogy in the teachers too? "
-            "(Reporting Inkling 2 Mini at both old linear visits and rule loop-exit visits v5/v17/v29/v41/v47, "
-            "beside the base student's committed margin.)"
+            "(Read ONLY in cells passing the near_vs_far instrument check; reporting Inkling 2 Mini at both "
+            "old linear visits and rule loop-exit visits v5/v17/v29/v41/v47, across last_token, mean_all_tokens, "
+            "and last_word_token, beside the base student's committed margin.)"
         ),
+        "teacher_position_meta": teacher_pos_meta,
         "leak_audit_counts": {k: v for k, v in audit_summary.items() if k != "dropped_triples"},
         "base_student_qwen06b_reference": base_student_ref,
         "by_depth": by_depth,
@@ -1123,7 +1230,12 @@ def run_teachers_mlx(arn_csv: Path, all4_texts_jsonl: Path, out_json: Path, save
     }
     out_json.parent.mkdir(parents=True, exist_ok=True)
     out_json.write_text(json.dumps(report, indent=2))
-    print(f"[R1-REP:TEACHERS DONE] Saved -> {out_json} in {report['elapsed_sec']}s", flush=True)
+    print(
+        f"[R1-REP:TEACHERS DONE] instrument_check={inst_verdict} "
+        f"(pass={len(passing_teacher_cells)}/{len(teacher_inst_table)}, stu_pass={len(passing_student_cells)}/{len(stu_inst_table)}) | "
+        f"saved -> {out_json} in {report['elapsed_sec']}s",
+        flush=True,
+    )
 
 
 def main():
