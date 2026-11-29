@@ -352,6 +352,7 @@ def main():
     base_nll = {}
     for sn, (sq, gr) in {**s1_eval_sets, "held_gut_unseen_books": held_gut_unseen}.items():
         base_nll[sn], _ = eval_per_tok_cv2_nll(sq, gr, [], {}, is_e257=True)
+    base_nll["dev_code"] = base_nll["code_eval"]
 
     toggle_guards = {}
     # 2. Stage 1 saved adapters (`pure_jpl`, `pure_shuf`, `plain_ce_norm054`)

@@ -387,7 +387,157 @@ def run_part_4b(tok):
     return out_4b
 
 
+def augment_reporting_inplace(out_p: Path):
+    """Additive reporting-only pass (Referee notes b04d94b & 081dd26; zero score changes, parity-asserted):
+      - Part 4a: gemma4_31b relative incoming deficit vs other 6 targets + rank among 7 targets.
+      - Part 4b: all 10 pairwise teacher-to-student 10k paired group-bootstrap 95% CIs + per-target
+        student rank (1..5) and `R2(student -> T) - mean(other 4 teachers -> T)`.
+    """
+    from itertools import combinations
+    d = json.loads(out_p.read_text())
+
+    # 1. Part 4a relative deficit & rank
+    p4a = d["part_4a_truncation_check_7x7_k256_512_1024"]
+    for corp in ("exp267_code_5fam_6depth", "exp264_world_myth_5fam_6depth"):
+        for dep in (30, 70, 90):
+            for k_dim in (256, 512, 1024):
+                node = p4a[corp]["by_depth"][f"depth_{dep}"][f"k_{k_dim}"]
+                mat = node["matrix_7x7_r2_frob"]
+                models = list(mat.keys())
+                in_means = {t: float(np.mean([mat[s][t] for s in models if s != t])) for t in models}
+                ranked = sorted(models, key=lambda t: in_means[t], reverse=True)
+                g_in = in_means["gemma4_31b"]
+                oth6 = float(np.mean([in_means[t] for t in models if t != "gemma4_31b"]))
+                node["gemma4_31b_relative_incoming_report"] = {
+                    "gemma4_31b_mean_incoming_r2": round(g_in, 5),
+                    "other_6_targets_mean_incoming_r2": round(oth6, 5),
+                    "relative_deficit_gemma_minus_other6": round(g_in - oth6, 5),
+                    "rank_among_7_targets": int(ranked.index("gemma4_31b") + 1),
+                    "all_7_targets_mean_incoming_r2": {t: round(in_means[t], 5) for t in ranked},
+                }
+
+    # 2. Part 4b pairwise teacher->student CIs & student-as-source per-target rank/diff
+    tok = AutoTokenizer.from_pretrained("Qwen/Qwen3-0.6B")
+    q_enc = lambda s: tok.encode(s, add_special_tokens=False)
+    d22_cache = E266_DIR / "cache_test_s_d22"
+    stu_d = dict(np.load(d22_cache / "spec5_student_states_6_8_14.npz", allow_pickle=True))
+    p4b = d["part_4b_student_row_and_col_6x6"]
+    for ds_label, pfx, raw_dir, raw_pfx, tr_p, ev_p, strat_fn in (
+        (
+            "world_myth_eval_380", "wm",
+            E264_DIR / "cache", "raw_world_myth",
+            E264_DIR / "data" / "world_myth_train.jsonl",
+            E264_DIR / "data" / "world_myth_eval.jsonl",
+            lambda rows: e264.stratify_balanced(rows, per_work=100),
+        ),
+        (
+            "formal_logic_eval_295", "lg",
+            E266_DIR / "cache", "raw_logic_jung",
+            E266_DIR / "data" / "logic_train.jsonl",
+            E266_DIR / "data" / "logic_eval.jsonl",
+            None,
+        ),
+    ):
+        tr_rows = [json.loads(l) for l in open(tr_p) if l.strip()]
+        if strat_fn is not None:
+            tr_rows = strat_fn(tr_rows)
+        ev_rows = [json.loads(l) for l in open(ev_p) if l.strip()]
+        raw_30_50 = {k: np.load(raw_dir / f"{raw_pfx}_{k}.npz", allow_pickle=True) for k in ALL_7}
+        raw_d22 = {k: np.load(d22_cache / f"raw_{pfx}_d22_{k}.npz", allow_pickle=True) for k in TEACHERS_5}
+
+        def _keep(rows, spfx):
+            ks, grps = [], []
+            for i, r in enumerate(rows):
+                ns = len(r["segs"])
+                ok_30_50 = all(bool(raw_30_50[k][f"{spfx}_ok"][i]) and int(raw_30_50[k][f"{spfx}_cnt"][i]) == ns for k in ALL_7)
+                ok_22 = all(bool(raw_d22[k][f"{spfx}_ok"][i]) and int(raw_d22[k][f"{spfx}_cnt"][i]) == ns for k in TEACHERS_5)
+                q_ids, q_pts = cl.boundary_token_indices(q_enc, r["segs"], allow_merge_tie=True)
+                ok = ok_30_50 and ok_22 and (4 <= len(q_ids) <= 512) and (len(q_pts) == ns)
+                ks.append(ok)
+                if ok:
+                    grps.extend([str(r["id"])] * ns)
+            return np.array(ks, dtype=bool), grps
+
+        tr_k, _ = _keep(tr_rows, "tr")
+        ev_k, ev_grps = _keep(ev_rows, "ev")
+        folds, uniq, g_ids = ul.make_2fold_groups(ev_grps)
+        n_groups = len(uniq)
+
+        for dep in DEPTHS_4B:
+            blk = DEPTH_TO_BLOCK[dep]
+            H_stu_tr = stu_d[f"{pfx}_d{dep}_stu_tr"].astype(np.float64)
+            H_stu_ev = stu_d[f"{pfx}_d{dep}_stu_ev"].astype(np.float64)
+            zm_s, _ = _pca_multi_k(H_stu_tr, H_stu_ev, KS_4B)
+            z_t = {k_dim: {} for k_dim in KS_4B}
+            for tn in TEACHERS_5:
+                if dep == 22:
+                    Xtr = cl._slice_keep(raw_d22[tn]["tr_pts"], raw_d22[tn]["tr_cnt"], raw_d22[tn]["tr_ok"], tr_k)
+                    Xev = cl._slice_keep(raw_d22[tn]["ev_pts"], raw_d22[tn]["ev_cnt"], raw_d22[tn]["ev_ok"], ev_k)
+                else:
+                    Xtr = cl._slice_keep(raw_30_50[tn][f"tr_pts_{dep}"], raw_30_50[tn]["tr_cnt"], raw_30_50[tn]["tr_ok"], tr_k)
+                    Xev = cl._slice_keep(raw_30_50[tn][f"ev_pts_{dep}"], raw_30_50[tn]["ev_cnt"], raw_30_50[tn]["ev_ok"], ev_k)
+                zm_t, _ = _pca_multi_k(Xtr, Xev, KS_4B)
+                for k_dim in KS_4B:
+                    z_t[k_dim][tn] = zm_t[k_dim]
+
+            for k_dim in KS_4B:
+                node = p4b[ds_label]["by_depth"][f"d{dep}_L{blk}"][f"k_{k_dim}"]
+                mat = node["matrix_6x6_r2_frob"]
+                p_stats = {}
+                for tn in TEACHERS_5:
+                    res = _primal_ridge_2fold_oof(z_t[k_dim][tn], zm_s[k_dim], folds, ev_grps, g_ids, n_groups)
+                    assert abs(res["r2_frob"] - mat[tn]["student_qwen06b"]) <= 1e-5, (
+                        f"Parity mismatch {ds_label} d{dep} k{k_dim} {tn}: {res['r2_frob']} vs {mat[tn]['student_qwen06b']}"
+                    )
+                    p_stats[(tn, "student_qwen06b")] = res
+
+                # All 10 pairwise teacher differences predicting student (ranked highest -> lowest)
+                ranked_t = sorted(TEACHERS_5, key=lambda tn: mat[tn]["student_qwen06b"], reverse=True)
+                pairwise = {}
+                for t1, t2 in combinations(ranked_t, 2):
+                    pairwise[f"{t1}_minus_{t2}"] = _pair_r2_boot(
+                        [(t1, "student_qwen06b")],
+                        [(t2, "student_qwen06b")],
+                        p_stats, n_groups,
+                        det_seed(f"s7b4b_pw|{pfx}|d{dep}|k{k_dim}|{t1}-{t2}"),
+                    )
+                top_lead = pairwise[f"{ranked_t[0]}_minus_{ranked_t[1]}"]
+                node["pairwise_teacher_to_student_ci95"] = {
+                    "ranked_teachers": ranked_t,
+                    "top_teacher": ranked_t[0],
+                    "second_teacher": ranked_t[1],
+                    "top_minus_second": top_lead,
+                    "top_strictly_ahead_of_second_ci_excl_0": bool(top_lead["excludes_zero"] and top_lead["diff_a_minus_b"] > 0.0),
+                    "all_10_pairs": pairwise,
+                }
+
+                # Student as source: per-target rank among 5 sources (4 other teachers + student) & diff vs mean of other 4 teachers
+                per_tgt_src = {}
+                for tn in TEACHERS_5:
+                    oth4 = [mat[s][tn] for s in TEACHERS_5 if s != tn]
+                    sv = mat["student_qwen06b"][tn]
+                    all5 = sorted(oth4 + [sv], reverse=True)
+                    per_tgt_src[tn] = {
+                        "student_r2_frob": sv,
+                        "mean_other_4_teachers_r2_frob": round(float(np.mean(oth4)), 5),
+                        "student_minus_mean_other_4": round(sv - float(np.mean(oth4)), 5),
+                        "student_rank_among_5_sources": int(all5.index(sv) + 1),
+                    }
+                node["student_as_source_per_target_rank_and_diff"] = per_tgt_src
+
+    out_p.write_text(json.dumps(d, indent=2))
+    print(f"[SPEC7B:AUGMENT DONE] Updated reporting fields in {out_p}", flush=True)
+
+
 def main():
+    import argparse
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--augment-reporting", action="store_true")
+    args = ap.parse_args()
+    out_p = JPL_V4 / "exploratory_spec7b_kinship_k512_k1024_and_student_report.json"
+    if args.augment_reporting:
+        augment_reporting_inplace(out_p)
+        return
     t0 = time.time()
     tok = AutoTokenizer.from_pretrained("Qwen/Qwen3-0.6B")
     res_4a = run_part_4a(tok)
@@ -404,8 +554,8 @@ def main():
         "part_4b_student_row_and_col_6x6": res_4b,
         "elapsed_sec": round(time.time() - t0, 1),
     }
-    out_p = JPL_V4 / "exploratory_spec7b_kinship_k512_k1024_and_student_report.json"
     out_p.write_text(json.dumps(report, indent=2))
+    augment_reporting_inplace(out_p)
     print(f"\n[SPEC7B DONE] Saved -> {out_p} in {report['elapsed_sec']}s", flush=True)
 
 
