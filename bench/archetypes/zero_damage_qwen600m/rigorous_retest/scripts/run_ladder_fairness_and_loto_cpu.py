@@ -56,6 +56,71 @@ def det_seed(tag: str) -> int:
     return int(zlib.crc32(tag.encode("utf-8")) & 0x7FFFFFFF)
 
 
+def paired_group_boot_diff_with_targets(res_a_by_bk, res_b_by_bk, n_boot=10000, seed=2026):
+    """Exact 10k paired group-bootstrap 95% CI for (A - B) BOTH averaged across blind judges
+    AND split per target (`phi4_mini`, `olmo3_7b`) using the exact same resample indices."""
+    bks = list(res_a_by_bk.keys())
+    G = len(res_a_by_bk[bks[0]]["g_cnt"])
+    rng = np.random.default_rng(seed)
+    idx = rng.integers(0, G, size=(n_boot, G))
+
+    dr2_mean_boot = np.zeros(n_boot, dtype=np.float64)
+    dt1_mean_boot = np.zeros(n_boot, dtype=np.float64)
+    obs_dr2_l, obs_dt1_l = [], []
+    by_target = {}
+    for bk in bks:
+        A, B = res_a_by_bk[bk], res_b_by_bk[bk]
+        sst = A["g_sst"]
+        cnt = A["g_cnt"]
+        obs_r2 = (1.0 - A["g_sse"].sum() / max(1e-12, sst.sum())) - (1.0 - B["g_sse"].sum() / max(1e-12, sst.sum()))
+        obs_t1 = (A["g_hit"].sum() - B["g_hit"].sum()) / max(1.0, cnt.sum())
+        obs_dr2_l.append(obs_r2)
+        obs_dt1_l.append(obs_t1)
+
+        sst_b = np.maximum(1e-12, sst[idx].sum(axis=1))
+        cnt_b = np.maximum(1.0, cnt[idx].sum(axis=1))
+        dr2_b = (B["g_sse"][idx].sum(axis=1) - A["g_sse"][idx].sum(axis=1)) / sst_b
+        dt1_b = (A["g_hit"][idx].sum(axis=1) - B["g_hit"][idx].sum(axis=1)) / cnt_b
+        dr2_mean_boot += dr2_b
+        dt1_mean_boot += dt1_b
+
+        r2_lo_t, r2_hi_t = np.percentile(dr2_b, [2.5, 97.5])
+        t1_lo_t, t1_hi_t = np.percentile(dt1_b, [2.5, 97.5])
+        r2_p_t = min(1.0, 2.0 * min(float(np.mean(dr2_b <= 0.0)), float(np.mean(dr2_b >= 0.0))))
+        t1_p_t = min(1.0, 2.0 * min(float(np.mean(dt1_b <= 0.0)), float(np.mean(dt1_b >= 0.0))))
+        by_target[bk] = {
+            "delta_r2_frob": round(float(obs_r2), 5),
+            "r2_boot_ci95": [round(float(r2_lo_t), 5), round(float(r2_hi_t), 5)],
+            "r2_boot_p": round(max(r2_p_t, 1.0 / n_boot), 5),
+            "r2_excludes_zero": bool(r2_lo_t > 0.0 or r2_hi_t < 0.0),
+            "delta_top1": round(float(obs_t1), 5),
+            "top1_boot_ci95": [round(float(t1_lo_t), 5), round(float(t1_hi_t), 5)],
+            "top1_boot_p": round(max(t1_p_t, 1.0 / n_boot), 5),
+            "top1_excludes_zero": bool(t1_lo_t > 0.0 or t1_hi_t < 0.0),
+        }
+
+    dr2_mean_boot /= float(len(bks))
+    dt1_mean_boot /= float(len(bks))
+    r2_lo, r2_hi = np.percentile(dr2_mean_boot, [2.5, 97.5])
+    t1_lo, t1_hi = np.percentile(dt1_mean_boot, [2.5, 97.5])
+    r2_p = min(1.0, 2.0 * min(float(np.mean(dr2_mean_boot <= 0.0)), float(np.mean(dr2_mean_boot >= 0.0))))
+    t1_p = min(1.0, 2.0 * min(float(np.mean(dt1_mean_boot <= 0.0)), float(np.mean(dt1_mean_boot >= 0.0))))
+    return {
+        "bootstrap_seed": int(seed),
+        "n_boot": int(n_boot),
+        "n_groups": int(G),
+        "delta_r2_frob": round(float(np.mean(obs_dr2_l)), 5),
+        "r2_boot_ci95": [round(float(r2_lo), 5), round(float(r2_hi), 5)],
+        "r2_boot_p": round(max(r2_p, 1.0 / n_boot), 5),
+        "r2_excludes_zero": bool(r2_lo > 0.0 or r2_hi < 0.0),
+        "delta_top1": round(float(np.mean(obs_dt1_l)), 5),
+        "top1_boot_ci95": [round(float(t1_lo), 5), round(float(t1_hi), 5)],
+        "top1_boot_p": round(max(t1_p, 1.0 / n_boot), 5),
+        "top1_excludes_zero": bool(t1_lo > 0.0 or t1_hi < 0.0),
+        "by_target": by_target,
+    }
+
+
 def gram_top_k_eig(Xc: np.ndarray, k: int = 256):
     """Exact top-k principal directions & exact variance-retained ratio via Gram matrix (fast for any N x D!).
     Returns (V_k [D x k], var_retained_256 [float])."""
@@ -260,14 +325,20 @@ def run_dataset(ds_name: str, stu_pfx: str, raw_dir: Path, raw_pfx: str,
         for k in TEACHERS_5:
             upca_cache[k] = eval_unified_fold_pca256_all_maps(raw_ev[k], Ys, folds, grps, g_ids, n_groups)
 
-        # ---- ITEM 1d: Paired 10k group-bootstrap CIs for `student minus each single teacher` ----
-        stu_minus_teacher = {"full_width_ridge": {}, "unified_eval_fold_pca256": {"ridge": {}, "procrustes_per_axis_scale": {}, "procrustes": {}}}
+        # ---- ITEM 1d: Paired 10k group-bootstrap CIs (mean AND split by Phi-4-mini / OLMo 3 7B) ----
+        stu_minus_teacher = {
+            "full_width_ridge": {"pca_protocol": "none_full_raw_hidden_width_per_model"},
+            "unified_eval_fold_pca256": {
+                "pca_protocol": "eval_train_fold_pca256_identical_for_student_and_all_teachers",
+                "ridge": {}, "procrustes_per_axis_scale": {}, "procrustes": {},
+            },
+        }
         for k in TEACHERS_5:
-            stu_minus_teacher["full_width_ridge"][f"student_minus_{k}"] = ul.paired_group_boot_diff(
+            stu_minus_teacher["full_width_ridge"][f"student_minus_{k}"] = paired_group_boot_diff_with_targets(
                 fw_cache["student_qwen06b"], fw_cache[k], seed=det_seed(f"{ds_name}|d{dep}|fw_ridge|stu-{k}")
             )
             for mp in ("ridge", "procrustes_per_axis_scale", "procrustes"):
-                stu_minus_teacher["unified_eval_fold_pca256"][mp][f"student_minus_{k}"] = ul.paired_group_boot_diff(
+                stu_minus_teacher["unified_eval_fold_pca256"][mp][f"student_minus_{k}"] = paired_group_boot_diff_with_targets(
                     upca_cache["student_qwen06b"][mp], upca_cache[k][mp], seed=det_seed(f"{ds_name}|d{dep}|upca_{mp}|stu-{k}")
                 )
 
@@ -285,38 +356,51 @@ def run_dataset(ds_name: str, stu_pfx: str, raw_dir: Path, raw_pfx: str,
             corp_cache[cname] = eval_256_all_maps(Zmat, Ys, folds, grps, g_ids, n_groups)
 
         # Paired 10k group-bootstrap CIs for LOTO: `GPA_4Fam_drop_<t> - GPA_5Fam` & `GPA_4Fam_drop_<t> - fixed_teacher` & `GPA_3Fam - GPA_5Fam`
-        loto_contrasts = {}
+        loto_contrasts = {"pca_protocol": "train_corpus_pca256_matching_committed_consensus_pipeline"}
         for lname in list(loto_ev.keys()) + ["GPA_3Fam"]:
             loto_contrasts[lname] = {
                 "minus_GPA_5Fam": {
-                    mp: ul.paired_group_boot_diff(corp_cache[lname][mp], corp_cache["GPA_5Fam"][mp], seed=det_seed(f"{ds_name}|d{dep}|{lname}-GPA5|{mp}"))
+                    mp: paired_group_boot_diff_with_targets(corp_cache[lname][mp], corp_cache["GPA_5Fam"][mp], seed=det_seed(f"{ds_name}|d{dep}|{lname}-GPA5|{mp}"))
                     for mp in ("ridge", "procrustes_per_axis_scale", "procrustes")
                 },
                 f"minus_fixed_{fixed_teacher}": {
-                    mp: ul.paired_group_boot_diff(corp_cache[lname][mp], corp_cache[fixed_teacher][mp], seed=det_seed(f"{ds_name}|d{dep}|{lname}-{fixed_teacher}|{mp}"))
+                    mp: paired_group_boot_diff_with_targets(corp_cache[lname][mp], corp_cache[fixed_teacher][mp], seed=det_seed(f"{ds_name}|d{dep}|{lname}-{fixed_teacher}|{mp}"))
                     for mp in ("ridge", "procrustes_per_axis_scale", "procrustes")
                 },
             }
 
         var_ret_table = {
             "eval_train_fold_pca256_mean": {
+                "pca_protocol": "eval_train_fold_pca256_fitted_strictly_inside_each_cv_train_fold",
                 "student_qwen06b": upca_cache["student_qwen06b"]["eval_fold_pca256_var_retained_mean"],
                 **{k: upca_cache[k]["eval_fold_pca256_var_retained_mean"] for k in TEACHERS_5},
                 **blind_ev_vret,
             },
-            "train_corpus_pca256": tr_pca_vret,
+            "train_corpus_pca256": {
+                "pca_protocol": "train_corpus_pca256_fitted_on_full_train_corpus_teachers_and_blinds",
+                **tr_pca_vret,
+            },
         }
 
         by_depth[f"depth_{dep}"] = {
             "variance_retained_top256": var_ret_table,
-            "full_width_ridge": {k: pub_per_bk(fw_cache[k]) for k in ("student_qwen06b",) + TEACHERS_5},
+            "full_width_ridge": {
+                "pca_protocol": "none_full_raw_hidden_width_per_model",
+                **{k: pub_per_bk(fw_cache[k]) for k in ("student_qwen06b",) + TEACHERS_5},
+            },
             "unified_eval_fold_pca256": {
-                mp: {k: pub_per_bk(upca_cache[k][mp]) for k in ("student_qwen06b",) + TEACHERS_5}
-                for mp in ("ridge", "procrustes_per_axis_scale", "procrustes")
+                "pca_protocol": "eval_train_fold_pca256_identical_for_student_and_all_teachers",
+                **{
+                    mp: {k: pub_per_bk(upca_cache[k][mp]) for k in ("student_qwen06b",) + TEACHERS_5}
+                    for mp in ("ridge", "procrustes_per_axis_scale", "procrustes")
+                },
             },
             "train_corpus_pca256_and_loto": {
-                mp: {k: pub_per_bk(corp_cache[k][mp]) for k in corp_cache}
-                for mp in ("ridge", "procrustes_per_axis_scale", "procrustes")
+                "pca_protocol": "train_corpus_pca256_matching_committed_consensus_pipeline_teachers_only",
+                **{
+                    mp: {k: pub_per_bk(corp_cache[k][mp]) for k in corp_cache}
+                    for mp in ("ridge", "procrustes_per_axis_scale", "procrustes")
+                },
             },
             "paired_boot_10k_student_minus_each_teacher": stu_minus_teacher,
             "paired_boot_10k_loto_contrasts": loto_contrasts,
