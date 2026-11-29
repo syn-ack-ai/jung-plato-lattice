@@ -431,6 +431,40 @@ def run_ladder_dataset(ds_name: str, d_pack, depths: tuple, teacher_mats: dict, 
             c_main = "GPA_3Fam"
             b_r_key, b_p_key = best3_r, best3_p
 
+        # Explicit two-version summary of consensus minus single teacher:
+        #   (a) best_per_depth_in_sample_max (max over constituent teachers on same eval data — favours the single teacher)
+        #   (b) fixed_preselected_teacher (one fixed teacher per text chosen in advance: llama31_8b for code, mistral7b for myth)
+        pb_all = dep_out["paired_boot_consensus_minus_best_single"]
+        dep_out["consensus_minus_single_two_versions"] = {
+            "GPA_3Fam": {
+                "a_best_per_depth_in_sample_max_favors_single_teacher": {
+                    "ridge_teacher": best3_r,
+                    "ridge_contrast": pb_all[f"GPA_3Fam_minus_{best3_r}"]["ridge"],
+                    "procrustes_teacher": best3_p,
+                    "procrustes_contrast": pb_all[f"GPA_3Fam_minus_{best3_p}"]["procrustes"],
+                },
+                "b_fixed_preselected_teacher": {
+                    "teacher": named_ref_key,
+                    "ridge_contrast": pb_all[f"GPA_3Fam_minus_{named_ref_key}"]["ridge"],
+                    "procrustes_contrast": pb_all[f"GPA_3Fam_minus_{named_ref_key}"]["procrustes"],
+                },
+            }
+        }
+        if "GPA_5Fam" in raw_ridge_cache and teachers_5_keys:
+            dep_out["consensus_minus_single_two_versions"]["GPA_5Fam"] = {
+                "a_best_per_depth_in_sample_max_favors_single_teacher": {
+                    "ridge_teacher": best5_r,
+                    "ridge_contrast": pb_all[f"GPA_5Fam_minus_{best5_r}"]["ridge"],
+                    "procrustes_teacher": best5_p,
+                    "procrustes_contrast": pb_all[f"GPA_5Fam_minus_{best5_p}"]["procrustes"],
+                },
+                "b_fixed_preselected_teacher": {
+                    "teacher": named_ref_key,
+                    "ridge_contrast": pb_all[f"GPA_5Fam_minus_{named_ref_key}"]["ridge"],
+                    "procrustes_contrast": pb_all[f"GPA_5Fam_minus_{named_ref_key}"]["procrustes"],
+                },
+            }
+
         r_d, p_d = dep_out["ridge"], dep_out["procrustes"]
         b_r = dep_out["paired_boot_consensus_minus_best_single"][f"{c_main}_minus_{b_r_key}"]["ridge"]
         b_p = dep_out["paired_boot_consensus_minus_best_single"][f"{c_main}_minus_{b_p_key}"]["procrustes"]
@@ -723,6 +757,16 @@ def main():
             "ridge": (
                 "Linearly decodable information: allows arbitrary per-axis rescaling and shrinkage across "
                 "architectures via regularized linear regression (identical 2-fold grouped OOF + 3-fold inner group CV)."
+            ),
+        },
+        "best_single_teacher_selection_rules": {
+            "a_best_per_depth_in_sample_max": (
+                "Max over all constituent single teachers (3 for GPA_3Fam, 5 for GPA_5Fam) selected on the "
+                "same evaluation data per depth and per map — explicitly favours the single teacher."
+            ),
+            "b_fixed_preselected_teacher": (
+                "One fixed teacher per text chosen in advance before inspecting eval scores: "
+                "llama31_8b for code (exp258_code, exp267_code), mistral7b for myth (exp264_myth) and Paper Sec. 4.1 C5."
             ),
         },
         "protocol": (

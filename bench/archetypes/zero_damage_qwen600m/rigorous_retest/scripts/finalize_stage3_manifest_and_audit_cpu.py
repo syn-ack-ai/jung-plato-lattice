@@ -74,14 +74,83 @@ DOMAINS = [
 
 MODEL_RELEASE_DATES = {
     "mistralai/Mistral-7B-Instruct-v0.3 (teacher)": "2024-05-22",
-    "meta-llama/Llama-3.1-8B-Instruct (teacher)": "2024-07-23 (HF created 2024-07-18)",
-    "microsoft/Phi-4-mini-instruct (blind judge)": "2025-02-26 (HF created 2025-02-19)",
-    "Qwen/Qwen3-0.6B (student)": "2025-04-28 (HF created 2025-04-27)",
-    "allenai/Olmo-3-7B-Instruct (blind judge)": "2025-11-20 (HF created 2025-11-19)",
-    "google/gemma-4-31b-it / E4B / E2B (teacher / Sec 5 student)": "2026-04-02 (HF created 2026-03-11)",
+    "meta-llama/Llama-3.1-8B-Instruct (teacher)": "2024-07-18",
+    "microsoft/Phi-4-mini-instruct (blind judge)": "2025-02-19",
+    "Qwen/Qwen3-0.6B (student)": "2025-04-27",
+    "allenai/Olmo-3-7B-Instruct (blind judge)": "2025-11-19",
+    "google/gemma-4-31b-it / E4B / E2B (teacher / Sec 5 student)": "2026-03-11 (public release 2026-04-02)",
     "Qwen/Qwen3.8-27B (teacher)": "2026-08-05",
     "thinkingmachines/Inkling-2-Mini (teacher)": "2026-11-17 (MLX 4-bit 2026-11-20)",
 }
+
+VERIFIED_HF_MODELS = [
+    {"model": "mistralai/Mistral-7B-Instruct-v0.3", "role": "teacher", "hf_created_at": "2024-05-22"},
+    {"model": "meta-llama/Llama-3.1-8B-Instruct", "role": "teacher", "hf_created_at": "2024-07-18"},
+    {"model": "microsoft/Phi-4-mini-instruct", "role": "blind_judge", "hf_created_at": "2025-02-19"},
+    {"model": "Qwen/Qwen3-0.6B", "role": "student", "hf_created_at": "2025-04-27"},
+    {"model": "allenai/Olmo-3-7B-Instruct", "role": "blind_judge", "hf_created_at": "2025-11-19"},
+    {"model": "google/gemma-4-31b-it", "role": "teacher", "hf_created_at": "2026-03-11"},
+    {"model": "Qwen/Qwen3.8-27B", "role": "teacher", "hf_created_at": "2026-08-05"},
+    {"model": "thinkingmachines/Inkling-2-Mini", "role": "teacher", "hf_created_at": "2026-11-17"},
+]
+
+ENTITY_STOP = {
+    "the", "this", "that", "these", "those", "there", "their", "they", "them", "then", "than",
+    "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday",
+    "january", "february", "march", "april", "may", "june", "july", "august",
+    "september", "october", "november", "december", "nov", "oct", "dec", "jan", "feb",
+    "new", "first", "last", "one", "two", "three", "four", "five", "some", "many", "most",
+    "more", "other", "also", "however", "according", "meanwhile", "instead", "still", "even",
+    "just", "only", "now", "here", "after", "before", "while", "when", "where", "what", "why",
+    "how", "who", "but", "and", "for", "with", "from", "into", "over", "under", "about", "like",
+    "news", "times", "post", "press", "report", "reports", "said", "says", "told", "year", "years",
+    "week", "month", "day", "today", "yesterday", "tomorrow", "president", "house", "white", "state",
+}
+TITLE_STOP = ENTITY_STOP | {
+    "a", "an", "of", "to", "in", "on", "at", "by", "as", "is", "are", "was", "were", "be", "been",
+    "has", "have", "had", "will", "would", "could", "should", "can", "not", "no", "its", "it",
+    "he", "she", "his", "her", "we", "our", "you", "your", "up", "out", "off", "all", "get", "gets",
+}
+
+
+def extract_main_entities(text: str) -> set:
+    """Extract normalized non-initial capitalized proper entities (plus multi-word proper phrases)."""
+    raw_caps = prep.extract_non_initial_cap_names(text)
+    ents = {w.lower() for w in raw_caps if len(w) >= 3 and w.lower() not in ENTITY_STOP}
+    return ents
+
+
+def extract_title_words(article: dict) -> set:
+    t = article.get("title") or ""
+    if not t:
+        # WordPress URL slugs reliably encode the full article headline!
+        parts = [p for p in str(article.get("url", "")).rstrip("/").split("/") if p]
+        slug = parts[-1] if parts else ""
+        t = re.sub(r"[-_]+", " ", slug)
+    return {w.lower() for w in WORD_RE.findall(t) if len(w) >= 4 and w.lower() not in TITLE_STOP}
+
+
+def build_model_exposure_rows(text_earliest: str, text_latest: str, date_basis: str):
+    rows = []
+    for m in VERIFIED_HF_MODELS:
+        hf_d = m["hf_created_at"]
+        if text_earliest > hf_d:
+            status = "POSTDATES_RELEASE_UNSEEN"
+            could_see = False
+        else:
+            status = "PREDATES_RELEASE_COULD_HAVE_BEEN_SEEN"
+            could_see = True
+        rows.append({
+            "model": m["model"],
+            "role": m["role"],
+            "hf_created_at": hf_d,
+            "text_earliest_date": text_earliest,
+            "text_latest_date": text_latest,
+            "date_basis": date_basis,
+            "status": status,
+            "could_have_been_seen": could_see,
+        })
+    return rows
 
 
 def ngrams_set(texts, n=13):
@@ -419,20 +488,85 @@ def main():
     p_myth.write_bytes(b_myth)
     sha_myth = hashlib.sha256(b_myth).hexdigest()
 
-    # ================= 2. SET 5(a)-1: POST-2026-11-18 NATURAL PROSE (550 items, strictly after ALL 8/8 models!) =================
+    # ================= 2. SET 5(a)-1: POST-2026-11-18 NATURAL PROSE (550 items, event-deduplicated & entity-disjoint foils!) =================
     pc_raw = [json.loads(l) for l in open(STAGE3 / "raw_postcutoff_2026_11_18_articles.jsonl") if l.strip()]
+    # Deterministic order favoring smaller specialized outlets first so breaking-news duplicates in wire outlets drop cleanly
+    src_counts_raw = Counter(a["source"] for a in pc_raw)
+    pc_raw.sort(key=lambda a: (src_counts_raw[a["source"]], a["source"], a["published_date"], a["url"]))
+
     pc_clean = []
+    seen_pc_13, seen_pc_8 = set(), set()
+    kept_sigs = []  # (title_words, main_entities)
+    dedup_stats = {
+        "raw_articles_scanned": len(pc_raw),
+        "dropped_pre_2026_11_18": 0,
+        "dropped_overlap_vs_all4_or_earlier_held": 0,
+        "dropped_too_short_or_no_sent_boundary": 0,
+        "dropped_wire_or_near_dup_ngram": 0,
+        "dropped_event_title_overlap": 0,
+        "dropped_event_entity_overlap": 0,
+    }
     for a in pc_raw:
         if a["published_date"] < "2026-11-18":
+            dedup_stats["dropped_pre_2026_11_18"] += 1
             continue
-        if has_ngram_hit(a["text"], ref_all4_13) or has_ngram_hit(a["text"], ref_earlier_13):
+        txt = a["text"]
+        if has_ngram_hit(txt, ref_all4_13) or has_ngram_hit(txt, ref_earlier_13):
+            dedup_stats["dropped_overlap_vs_all4_or_earlier_held"] += 1
             continue
-        ext = extract_sent_aligned_doc_item(a["text"], tok, rng)
-        if ext is not None:
-            pc_clean.append((a, ext))
+        ext = extract_sent_aligned_doc_item(txt, tok, rng)
+        if ext is None:
+            dedup_stats["dropped_too_short_or_no_sent_boundary"] += 1
+            continue
+        # Wire-copy / near-duplicate check (any 13-gram hit OR >= 2 shared 8-grams across outlets!)
+        words_lc = WORD_RE.findall(txt.lower())
+        g13_a = {" ".join(words_lc[i : i + 13]) for i in range(max(0, len(words_lc) - 12))}
+        g8_a = {" ".join(words_lc[i : i + 8]) for i in range(max(0, len(words_lc) - 7))}
+        if (g13_a & seen_pc_13) or len(g8_a & seen_pc_8) >= 2:
+            dedup_stats["dropped_wire_or_near_dup_ngram"] += 1
+            continue
+        # Cross-outlet event deduplication by title/slug words AND main named entities
+        t_words = extract_title_words(a)
+        m_ents = extract_main_entities(txt[:2500])
+        item_ents = extract_main_entities(ext["context_text"] + " " + ext["true_cont_text"])
+        is_title_dup, is_ent_dup = False, False
+        for prev_tw, prev_me in kept_sigs:
+            if t_words and prev_tw:
+                inter_t = len(t_words & prev_tw)
+                jac_t = inter_t / max(1, len(t_words | prev_tw))
+                if jac_t >= 0.40 or (inter_t >= 3 and jac_t >= 0.28):
+                    is_title_dup = True
+                    break
+            if m_ents and prev_me:
+                inter_e = len(m_ents & prev_me)
+                jac_e = inter_e / max(1, len(m_ents | prev_me))
+                if (inter_e >= 3 and jac_e >= 0.25) or inter_e >= 5:
+                    is_ent_dup = True
+                    break
+        if is_title_dup:
+            dedup_stats["dropped_event_title_overlap"] += 1
+            continue
+        if is_ent_dup:
+            dedup_stats["dropped_event_entity_overlap"] += 1
+            continue
+
+        seen_pc_13.update(g13_a)
+        seen_pc_8.update(g8_a)
+        kept_sigs.append((t_words, m_ents))
+        pc_clean.append((a, ext, item_ents))
+
+    dedup_stats["dropped_total_event_and_wire_dups"] = (
+        dedup_stats["dropped_wire_or_near_dup_ngram"]
+        + dedup_stats["dropped_event_title_overlap"]
+        + dedup_stats["dropped_event_entity_overlap"]
+    )
+    dedup_stats["unique_event_pool_size"] = len(pc_clean)
+    print(f"[5a-EVENT_DEDUP] {json.dumps(dedup_stats)}", flush=True)
+
+    # Guarantee >= 4 items per outlet in the 550-item draw so every item has >= 3 distinct entity-disjoint same_domain peers
     by_src_pool = {}
-    for a, ext in pc_clean:
-        by_src_pool.setdefault(a["source"], []).append((a, ext))
+    for rec in pc_clean:
+        by_src_pool.setdefault(rec[0]["source"], []).append(rec)
     by_src_pool = {k: v for k, v in by_src_pool.items() if len(v) >= 4}
     pc_chosen, pc_rem = [], []
     for k in sorted(by_src_pool.keys()):
@@ -440,18 +574,25 @@ def main():
         pc_chosen.extend(xs[:4])
         pc_rem.extend(xs[4:])
     rng.shuffle(pc_rem)
-    assert len(pc_chosen) + len(pc_rem) >= 550, f"Only {len(pc_chosen)+len(pc_rem)} sentence-aligned post-2026-11-18 articles!"
-    pc_chosen = (pc_chosen + pc_rem[: 550 - len(pc_chosen)])[:550]
+    n_pc_target = min(550, len(pc_chosen) + len(pc_rem))
+    assert n_pc_target >= 500, f"Only {n_pc_target} event-deduplicated post-2026-11-18 articles (need >= 500)!"
+    pc_chosen = (pc_chosen + pc_rem[: n_pc_target - len(pc_chosen)])[:n_pc_target]
     rng.shuffle(pc_chosen)
     by_outlet = {}
-    for i, (a, _) in enumerate(pc_chosen):
+    for i, (a, _, _) in enumerate(pc_chosen):
         by_outlet.setdefault(a["source"], []).append(i)
     assert all(len(v) >= 4 for v in by_outlet.values())
 
     pc_items = []
-    for i, (a, ext) in enumerate(pc_chosen):
-        same_peers = [j for j in by_outlet[a["source"]] if j != i]
-        other_peers = [j for j in range(len(pc_chosen)) if pc_chosen[j][0]["source"] != a["source"]]
+    entity_disjoint_fallbacks = 0
+    for i, (a, ext, item_ents) in enumerate(pc_chosen):
+        # Strictly forbid same_domain and other_domain foils that share ANY of the item's main named entities!
+        same_peers = [j for j in by_outlet[a["source"]] if j != i and not (item_ents & pc_chosen[j][2])]
+        if len(same_peers) < 3:
+            entity_disjoint_fallbacks += 1
+            same_peers = [j for j in range(len(pc_chosen)) if j != i and not (item_ents & pc_chosen[j][2])]
+        other_peers = [j for j in range(len(pc_chosen)) if pc_chosen[j][0]["source"] != a["source"] and not (item_ents & pc_chosen[j][2])]
+        assert len(same_peers) >= 3 and len(other_peers) >= 3, f"Insufficient entity-disjoint foils for item {i}"
         f_sd = [pc_chosen[j][1]["true_cont_ids"] for j in rng.sample(same_peers, 3)]
         f_od = [pc_chosen[j][1]["true_cont_ids"] for j in rng.sample(other_peers, 3)]
         item = {
@@ -471,11 +612,15 @@ def main():
         }
         assert_item_invariants(item)
         pc_items.append(item)
+    dedup_stats["final_count_total"] = len(pc_items)
+    dedup_stats["final_count_by_outlet"] = dict(sorted(Counter(r["outlet"] for r in pc_items).items()))
+    dedup_stats["foils_entity_disjoint_enforced"] = True
+    dedup_stats["same_outlet_entity_disjoint_cross_outlet_fallbacks"] = entity_disjoint_fallbacks
     p_pc = STAGE3 / "stage3_sel_postcutoff_2026_11_18_550_3lvl.jsonl"
     b_pc = ("\n".join(json.dumps(x, ensure_ascii=False) for x in pc_items) + "\n").encode("utf-8")
     p_pc.write_bytes(b_pc)
     sha_pc = hashlib.sha256(b_pc).hexdigest()
-    print(f"[5a-POST20261118] {len(pc_items)} clean sentence-aligned items across {len(by_outlet)} outlets!", flush=True)
+    print(f"[5a-POST20261118] {len(pc_items)} event-deduped sentence-aligned items across {len(by_outlet)} outlets (fallbacks={entity_disjoint_fallbacks})!", flush=True)
 
     # ================= 3. SET 5(a)-2: BBC 2025-06 MOST RECENT IN SAME SOURCE (500 items, sentence-aligned!) =================
     bbc_cache_p = STAGE3 / "raw_bbc_2025_06_full.jsonl"
@@ -665,6 +810,17 @@ def main():
             },
         },
         "model_release_dates": MODEL_RELEASE_DATES,
+        "model_release_date_upper_bound_note": (
+            "All model release dates below use verified HuggingFace Hub `createdAt` timestamps (queried 2026-11-28). "
+            "A model's release date is strictly an upper bound on its pretraining/post-training data cutoff."
+        ),
+        "model_release_vs_text_date_matrix": {
+            "held_myth_1000": build_model_exposure_rows("1858-01-01", "1900-12-31", "Pre-1923 public-domain works (Odyssey tr. Butler 1900; Phantastes 1858)"),
+            "set_5b_brand_new_stories_google_gemini_flash": build_model_exposure_rows("2026-11-28", "2026-11-28", "Freshly authored 2026-11-28 via google/gemini-flash, unpublished"),
+            "set_5b_brand_new_stories_anthropic_claude_fable_5_2": build_model_exposure_rows("2026-11-28", "2026-11-28", "Freshly authored 2026-11-28 via anthropic/claude-fable-5-2, unpublished"),
+            "set_5a_bbc_2025_06_most_recent": build_model_exposure_rows(min(r["published_date"] for r in bbc_items), max(r["published_date"] for r in bbc_items), "RealTimeData/bbc_news_alltime config=2025-06"),
+            "set_5a_postcutoff_2026_11_18_to_28": build_model_exposure_rows(min(r["published_date"] for r in pc_items), max(r["published_date"] for r in pc_items), "10-day post-cutoff journalism window (strictly after all 8/8 listed models)"),
+        },
         "base_model_accuracy_and_informativeness": "PENDING_BASE_ONLY_EVAL_BEFORE_ANY_TRAINED_ARM",
         "sets": {
             "held_myth_1000": {
@@ -683,7 +839,8 @@ def main():
                 "latest_publication_date": max(r["published_date"] for r in pc_items),
                 "strictly_after_all_listed_models": True,
                 "latest_model_release_date": "2026-11-17 (thinkingmachines/Inkling-2-Mini)",
-                "by_outlet": dict(Counter(r["outlet"] for r in pc_items)),
+                "event_deduplication_audit": dedup_stats,
+                "by_outlet": dict(sorted(Counter(r["outlet"] for r in pc_items).items())),
                 "overlap_audit": audit_items_against_refs(pc_items, ref_all4_13, ref_all4_names, ref_earlier_13),
                 "articles": [{"id": r["id"], "article_id": r["article_id"], "outlet": r["outlet"], "published_date": r["published_date"], "url": r["url"]} for r in pc_items],
             },

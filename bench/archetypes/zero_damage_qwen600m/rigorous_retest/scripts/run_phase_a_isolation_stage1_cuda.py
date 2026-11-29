@@ -386,15 +386,19 @@ def geo_step_with_loss(model, d_dom, tgts_dom, mlps_dom, depths, perm, cur, rng,
 
 
 def train_phase_a_and_save(model, tok, d_jpl, seed: int, jpl_tgts_override=None, shuffle_geo=False,
-                           normalize_targets: bool = True, steps=60, stop_fro=None, max_steps=240, n_code_tr=1596):
-    """Exact Item 7 / Phase A pure-alignment recipe (blocks 2-27, 4 depths 30/50/70/85, rank 16).
+                           normalize_targets: bool = True, steps=60, stop_fro=None, max_steps=240, n_code_tr=1596,
+                           active_depths=(30, 50, 70, 85)):
+    """Exact Item 7 / Phase A pure-alignment recipe (blocks 2-27, rank 16, configurable active_depths).
+       Supports depth 22% = block 6 of 28 (`s4d.LAYERS_4D[22] = 6`).
        Returns (state_dict, fro, hit_step, train_diag, elapsed) WITHOUT mutating base model weights!"""
     t0 = time.time()
     torch.manual_seed(seed); np.random.seed(seed); random.seed(seed)
     dev = next(model.parameters()).device
     pad_id = tok.pad_token_id if tok.pad_token_id is not None else tok.eos_token_id
     lr, rank, jpl_w = 1.5e-4, 16, 0.40
-    jpl_depths = (30, 50, 70, 85)
+    if 22 not in s4d.LAYERS_4D:
+        s4d.LAYERS_4D[22] = 6  # exact round(0.22 * 27) = block 6 of 28!
+    jpl_depths = tuple(active_depths)
 
     for prm in model.parameters():
         prm.requires_grad_(False)

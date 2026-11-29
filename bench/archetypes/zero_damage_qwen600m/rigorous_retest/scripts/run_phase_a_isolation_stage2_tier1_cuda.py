@@ -1,28 +1,31 @@
-"""Phase A Loss-Gain Isolation — Stage 2 Tier 1 (8 One-Ingredient Arms x 5 Seeds, STOP Before Tier 2).
+"""Phase A Loss-Gain Isolation — Stage 2 Tier 1 (14 One-Ingredient & Depth-Isolation Arms x 5 Seeds, STOP Before Tier 2).
 
-Implements Section 4 Tier 1 + Pre-Run Fixes 1-4 (logged in `prereg_missing_part.md`):
+Implements Section 4 Tier 1 + Pre-Run Fixes 1-4 + Promoted Depth-Isolation Arms (logged in `prereg_missing_part.md`):
   - Reuses Stage 1's saved `stage1_ref_cache.json` (`base`, `true`, `shuf`, per-seed `fros_true` & `fros_shuf`).
-  - Trains all 8 one-ingredient Tier 1 arms across seeds 101..105 (saving ALL 40 unmerged LoRA adapters +
-    per-seed train diagnostics in `results_phase_a_isolation/adapters/`):
-      1. `shuf_global_norm_matched`  — global shuffle trained on up to a 240-step schedule (steps 0..59
-                                       identical cosine schedule to shuf, then steady lr_mul=0.50) until
-                                       Frobenius norm matches `true` on each seed (exact hit_step logged).
-      2. `true_at_norm_037`          — true arm stopped when Frobenius norm matches `shuf` on each seed.
-      3. `shuf_within_canon`         — targets permuted strictly within (canon, checkpoint position).
-      4. `canon_mean_targets`        — computed in the true targets' single z-scored space and passed with
-                                       `normalize_targets=False` (Fix 1).
-      5. `passage_residual_targets`  — `A_z - canon_mean` in that same z-scored space with
-                                       `normalize_targets=False` (Fix 1).
-      6. `single_teacher_best`       — `mistral7b` 256-dim PCA (#1 blind-r2 on world myth: 0.52645).
-      7. `single_teacher_llama31_8b` — `llama31_8b` 256-dim PCA (promoted to Tier 1; #1 on code: 0.63-0.69).
-      8. `lexical_targets`           — prefix TF-IDF projected to 256 dims via SVD and z-scored.
-  - Reports per-depth between-(canon, position)-cell variance share of the true targets, per-arm pre-warm
-    transition MLP fit (cos & r2), and training loss at step 0, step 60, and final step.
-  - Evaluates ALL 13 text sets/views (held_myth full / no_13gram / Odyssey / Odyssey_no_13gram / Phantastes /
-    name_masked / Odyssey_name_masked / Phantastes_name_masked + code_eval + wikitext2 + modern_study_written +
-    modern_natural_prose + brand_new_unfamiliar) in canonical FP32, emits Section 6 pre-stated readings,
-    and STOPS strictly before Tier 2!
+  - Original 8 Tier 1 arms (all 5 seeds 101..105):
+      1. `shuf_global_norm_matched`       — global shuffle on up to 240-step schedule matched to `true` Frobenius norm
+      2. `true_at_norm_037`               — true arm stopped at `shuf` Frobenius norm
+      3. `shuf_within_canon`              — targets permuted strictly within (canon, checkpoint position)
+      4. `canon_mean_targets`             — single-z-score cell mean (`normalize_targets=False`)
+      5. `passage_residual_targets`       — single-z-score `A_z - canon_mean` (`normalize_targets=False`)
+      6. `single_teacher_best`            — `mistral7b` 256-dim PCA (#1 blind-r2 on world myth)
+      7. `single_teacher_llama31_8b`      — `llama31_8b` 256-dim PCA (#1 blind-r2 on code)
+      8. `lexical_targets`                — prefix TF-IDF projected to 256 dims via SVD
+  - 6 Promoted Depth-Isolation Tier 1 arms (60 steps, 5 seeds 101..105 each; untaught-row anchor rule preserved):
+      9.  `depth_22_only`                      — All-4 5-family GCCA target at 22% (block 6 of 28) only
+      10. `depth_30_only`                      — All-4 5-family GCCA target at 30% (block 8 of 28) only
+      11. `depth_50_only`                      — All-4 5-family GCCA target at 50% (block 14 of 28) only
+      12. `depth_70_only`                      — All-4 5-family GCCA target at 70% (block 19 of 28) only
+      13. `depth_85_only`                      — All-4 5-family GCCA target at 85% (block 23 of 28) only
+      14. `depth_30_only_single_teacher_best`  — `mistral7b` target at 30% (block 8 of 28) only
+  - Caches each (arm, seed) adapter, train diag, AND canonical FP32 eval JSON so partial-queue resumption
+    (e.g. adding `depth_22_only` after Mac MLX extraction completes) performs ZERO redundant GPU work!
+  - Reports across ALL 13 text sets/views: recovery ratio `R`, update Frobenius norm, token KL from base,
+    **loss change per unit of token KL** (benefit per unit of output shift, raw & cv2), dual CIs for
+    `true - single_teacher_*` and `depth_30_only - depth_30_only_single_teacher_best`, plus the pre-stated
+    Section 6 & depth readings. STOPS strictly before Tier 2!
 """
+import argparse
 import gc
 import json
 from pathlib import Path
@@ -59,8 +62,7 @@ def build_canon_cell_maps(pt_canon_id, pt_pos_idx):
 
 
 def make_canon_mean_and_residual_single_zscore(d_all4, cells):
-    """Fix 1: z-score true targets ONCE per depth, then decompose A_z = M_cell + R_passage in that exact space!
-       Returns (canon_mean_dict, passage_res_dict, variance_decomp_report)."""
+    """Fix 1: z-score true targets ONCE per depth, then decompose A_z = M_cell + R_passage in that exact space!"""
     cmean, pres, var_rep = {}, {}, {}
     shares_between = []
     for dep in DEPTHS:
@@ -110,7 +112,27 @@ def make_shuf_within_canon(d_all4, cells, seed: int):
     return out
 
 
+def classify_depth_reading(r30, r50, r70, r85):
+    if any(x is None for x in (r30, r50, r70, r85)):
+        return "INDETERMINATE_MISSING_DEPTH"
+    if r30 >= 0.8 and r85 <= 0.2:
+        return "SHALLOW_DEPTH_EFFECT__MOVE_REPORT_ONLY_GATE_ROWS_AND_CORRECTOR_INPUT_TO_30PCT"
+    if r85 >= 0.8 and r30 <= 0.2:
+        return "DEEP_LAYER_EFFECT"
+    if all(0.15 <= x < 0.85 for x in (r30, r50, r70, r85)):
+        return "DEPTHS_CONTRIBUTE_ADDITIVELY"
+    return f"MIXED_PATTERN (R30={r30:.3f}, R50={r50:.3f}, R70={r70:.3f}, R85={r85:.3f})"
+
+
 def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument(
+        "--allow-missing-depth22",
+        action="store_true",
+        help="Run and cache the 13 ready Tier 1 arms even if all4_depth22_targets.npz has not arrived from MLX yet (exits before writing final report unless present).",
+    )
+    args = ap.parse_args()
+
     t0 = time.time()
     ref_p = OUT_DIR / "stage1_ref_cache.json"
     assert ref_p.exists(), f"Missing Stage 1 ref cache {ref_p} — run Stage 1 first!"
@@ -127,6 +149,18 @@ def main():
     d_m_eval = dict(np.load(CACHE / "targets_myth_epic_31b_gpa_gcca.npz", allow_pickle=True))
     d_all4 = dict(np.load(CACHE / "targets_all4_myth_bible_torah_logic_5fam_gcca_gpa.npz", allow_pickle=True))
     aux = dict(np.load(CACHE / "all4_phase_a_isolation_aux.npz", allow_pickle=True))
+    d22_p = CACHE / "all4_depth22_targets.npz"
+    has_d22 = d22_p.exists()
+    d22_tgts = None
+    d22_source_label = "pending"
+    if has_d22:
+        d22_pack = dict(np.load(d22_p, allow_pickle=True))
+        d22_tgts = {22: d22_pack["myth5_gcca_22_tr"].astype(np.float32)}
+        d22_source_label = str(d22_pack["source_label"].item()) if "source_label" in d22_pack else "all4_5fam_gcca_depth22_block6"
+        assert d22_tgts[22].shape[0] == d_all4["myth5_gcca_30_tr"].shape[0], f"depth22 point count mismatch {d22_tgts[22].shape} vs {d_all4['myth5_gcca_30_tr'].shape}"
+    elif not args.allow_missing_depth22:
+        raise FileNotFoundError(f"Missing {d22_p}; pass --allow-missing-depth22 to pre-run the other 13 Tier 1 arms first.")
+
     sets = s1.load_all_5_sets(tok, base258.EXP257_DATA, paths["plato_dir"], d_c, d_m_eval)
     myth_views = s1.build_held_myth_views(tok, sets["held_myth"][0], d_m_eval)
     view_names = [vn for vn, _, _ in myth_views["views"]] + [sn for sn in sets if sn != "held_myth"]
@@ -137,7 +171,7 @@ def main():
     single_llama_tgts = {dep: aux[f"single_llama31_8b_{dep}_tr"].astype(np.float32) for dep in DEPTHS}
     lexical_tgts = {dep: aux[f"lexical_tfidf256_{dep}_tr"].astype(np.float32) for dep in DEPTHS}
 
-    tier1_arms = (
+    tier1_arms = [
         "shuf_global_norm_matched",
         "true_at_norm_037",
         "shuf_within_canon",
@@ -146,28 +180,44 @@ def main():
         "single_teacher_best",
         "single_teacher_llama31_8b",
         "lexical_targets",
-    )
+        "depth_30_only",
+        "depth_50_only",
+        "depth_70_only",
+        "depth_85_only",
+        "depth_30_only_single_teacher_best",
+    ]
+    if has_d22:
+        tier1_arms.insert(8, "depth_22_only")
+
     fros = {a: [] for a in tier1_arms}
     steps_used = {a: [] for a in tier1_arms}
     train_diags = {a: [] for a in tier1_arms}
     n_code_tr = len(d_c["tr_ids_off"]) - 1
 
-    # 1. Train & save all 8 Tier 1 arms x 5 seeds (reuse saved adapters + diag JSONs if present!)
+    # 1. Train & save all Tier 1 arms x 5 seeds (reuse saved adapters + diag JSONs if present!)
     for si, sd in enumerate(SEEDS):
         fro_true_s = float(ref["fros_true"][si])
         fro_shuf_s = float(ref["fros_shuf"][si])
-        # Tuple: (arm_name, tgts_ovr, shuf_flag, normalize_targets, steps, stop_fro, max_steps)
+        # Tuple: (arm_name, tgts_ovr, shuf_flag, normalize_targets, steps, stop_fro, max_steps, active_depths)
         specs = [
-            ("shuf_global_norm_matched", None, True, True, 60, fro_true_s, 240),
-            ("true_at_norm_037", None, False, True, 60, fro_shuf_s, 60),
-            ("shuf_within_canon", make_shuf_within_canon(d_all4, cells, sd), False, True, 60, None, 60),
-            ("canon_mean_targets", canon_mean_tgts, False, False, 60, None, 60),        # Fix 1: normalize_targets=False!
-            ("passage_residual_targets", passage_res_tgts, False, False, 60, None, 60), # Fix 1: normalize_targets=False!
-            ("single_teacher_best", single_mistral_tgts, False, True, 60, None, 60),
-            ("single_teacher_llama31_8b", single_llama_tgts, False, True, 60, None, 60), # Fix 3: promoted to Tier 1!
-            ("lexical_targets", lexical_tgts, False, True, 60, None, 60),
+            ("shuf_global_norm_matched", None, True, True, 60, fro_true_s, 240, DEPTHS),
+            ("true_at_norm_037", None, False, True, 60, fro_shuf_s, 60, DEPTHS),
+            ("shuf_within_canon", make_shuf_within_canon(d_all4, cells, sd), False, True, 60, None, 60, DEPTHS),
+            ("canon_mean_targets", canon_mean_tgts, False, False, 60, None, 60, DEPTHS),
+            ("passage_residual_targets", passage_res_tgts, False, False, 60, None, 60, DEPTHS),
+            ("single_teacher_best", single_mistral_tgts, False, True, 60, None, 60, DEPTHS),
+            ("single_teacher_llama31_8b", single_llama_tgts, False, True, 60, None, 60, DEPTHS),
+            ("lexical_targets", lexical_tgts, False, True, 60, None, 60, DEPTHS),
+            ("depth_30_only", None, False, True, 60, None, 60, (30,)),
+            ("depth_50_only", None, False, True, 60, None, 60, (50,)),
+            ("depth_70_only", None, False, True, 60, None, 60, (70,)),
+            ("depth_85_only", None, False, True, 60, None, 60, (85,)),
+            ("depth_30_only_single_teacher_best", {30: single_mistral_tgts[30]}, False, True, 60, None, 60, (30,)),
         ]
-        for aname, tgts_ovr, shuf_flag, norm_t, n_steps, stop_f, max_s in specs:
+        if has_d22:
+            specs.insert(8, ("depth_22_only", d22_tgts, False, True, 60, None, 60, (22,)))
+
+        for aname, tgts_ovr, shuf_flag, norm_t, n_steps, stop_f, max_s, act_d in specs:
             ap = ADAPTER_DIR / f"{aname}_s{sd}.pt"
             dp = ADAPTER_DIR / f"{aname}_s{sd}_diag.json"
             if ap.exists() and dp.exists():
@@ -177,47 +227,58 @@ def main():
                 st, fro_v, hstep, td, dt = s1.train_phase_a_and_save(
                     model, tok, d_all4, sd,
                     jpl_tgts_override=tgts_ovr, shuffle_geo=shuf_flag,
-                    normalize_targets=norm_t, steps=n_steps, stop_fro=stop_f, max_steps=max_s, n_code_tr=n_code_tr,
+                    normalize_targets=norm_t, steps=n_steps, stop_fro=stop_f, max_steps=max_s,
+                    n_code_tr=n_code_tr, active_depths=act_d,
                 )
+                td["active_depths"] = list(act_d)
                 torch.save(st, ap); dp.write_text(json.dumps(td, indent=2))
             fros[aname].append(fro_v); steps_used[aname].append(hstep); train_diags[aname].append({"seed": sd, **td})
             del st
             print(
-                f"[T1:TRAIN {aname:25s} s={sd}] fro={fro_v:.5f} step={hstep} norm={norm_t} | "
+                f"[T1:TRAIN {aname:33s} s={sd}] d={act_d} fro={fro_v:.5f} step={hstep} | "
                 f"pw_cos={td['prewarm_mlp_fit']['mean_cos']:.3f} pw_r2u={td['prewarm_mlp_fit']['mean_r2_unit']:.3f} | "
                 f"L0={td['loss_step0']:.4f} L60={td['loss_step60']} Lfin={td['loss_final']:.4f} ({dt:.1f}s)",
                 flush=True,
             )
 
-    # 2. Evaluate all 40 Tier 1 saved adapters across ALL 13 views in canonical FP32 (with exact token KL from base!)
+    # 2. Evaluate all Tier 1 saved adapters across ALL 13 views in canonical FP32 (caching each (arm, seed) eval JSON!)
     wrappers = s1.attach_lora_wrappers(model, rank=16)
     arm_runs = {a: {vn: [] for vn in view_names} for a in tier1_arms}
     try:
         for sd in SEEDS:
             for aname in tier1_arms:
-                st = torch.load(ADAPTER_DIR / f"{aname}_s{sd}.pt", map_location="cpu", weights_only=True)
-                b_scales = s1.load_adapter_into_wrappers(wrappers, st, dev)
-                all_r = s1.eval_all_views_multi_configs_fp32(
-                    model, wrappers, b_scales, sets, myth_views, pad_id, dev, [("full", lambda li: 1.0)], batch_size=4, need_kl=True
-                )
+                ep = ADAPTER_DIR / f"{aname}_s{sd}_eval13.json"
+                if ep.exists():
+                    all_r_full = json.loads(ep.read_text())
+                else:
+                    st = torch.load(ADAPTER_DIR / f"{aname}_s{sd}.pt", map_location="cpu", weights_only=True)
+                    b_scales = s1.load_adapter_into_wrappers(wrappers, st, dev)
+                    all_r = s1.eval_all_views_multi_configs_fp32(
+                        model, wrappers, b_scales, sets, myth_views, pad_id, dev, [("full", lambda li: 1.0)], batch_size=4, need_kl=True
+                    )
+                    all_r_full = {vn: all_r[vn]["full"] for vn in view_names}
+                    ep.write_text(json.dumps(all_r_full))
+                    del st
                 for vn in view_names:
-                    arm_runs[aname][vn].append({"seed": sd, **all_r[vn]["full"]})
+                    arm_runs[aname][vn].append({"seed": sd, **all_r_full[vn]})
                 print(
-                    f"[T1:EVAL  {aname:25s} s={sd}] myth={arm_runs[aname]['held_myth'][-1]['cv2_nll']:.5f} "
+                    f"[T1:EVAL  {aname:33s} s={sd}] myth={arm_runs[aname]['held_myth'][-1]['cv2_nll']:.5f} "
+                    f"KL={arm_runs[aname]['held_myth'][-1]['token_kl_from_base']:.5f} "
                     f"ody={arm_runs[aname]['held_myth_odyssey'][-1]['cv2_nll']:.5f} "
                     f"pha={arm_runs[aname]['held_myth_phantastes'][-1]['cv2_nll']:.5f} "
                     f"nmask={arm_runs[aname]['held_myth_name_masked'][-1]['cv2_nll']:.5f} "
-                    f"code={arm_runs[aname]['code_eval'][-1]['cv2_nll']:.5f} "
-                    f"nat={arm_runs[aname]['modern_natural_prose'][-1]['cv2_nll']:.5f} "
-                    f"bn={arm_runs[aname]['brand_new_unfamiliar'][-1]['cv2_nll']:.5f}",
+                    f"code={arm_runs[aname]['code_eval'][-1]['cv2_nll']:.5f}",
                     flush=True,
                 )
-                del st
     finally:
         s1.detach_lora_wrappers(wrappers)
         del wrappers; gc.collect(); torch.cuda.empty_cache()
 
-    # 3. Assemble full Tier 1 tables across ALL 13 views!
+    if not has_d22:
+        print("[STAGE 2 TIER 1] Pre-cached all 13 ready arms (65 adapters + evals)! Waiting for all4_depth22_targets.npz to finish depth_22_only and emit final 14-arm report.", flush=True)
+        return
+
+    # 3. Assemble full 14-arm Tier 1 tables across ALL 13 views (incl. loss change per unit of token KL!)
     table_by_set = {}
     for vn in view_names:
         bs = ref["base"][vn]
@@ -226,10 +287,14 @@ def main():
         by_arm = {}
         for aname in tier1_arms:
             rs = arm_runs[aname][vn]
+            raw_per_kl = [(r["nll_T1"] - bs["nll_T1"]) / max(1e-9, r["token_kl_from_base"]) for r in rs]
+            cv2_per_kl = [(r["cv2_nll"] - bs["cv2_nll"]) / max(1e-9, r["token_kl_from_base"]) for r in rs]
             by_arm[aname] = {
                 "fro": s1.sample_stats(fros[aname]),
                 "steps_used": steps_used[aname],
                 "token_kl_from_base": s1.sample_stats([r["token_kl_from_base"] for r in rs]),
+                "loss_change_per_unit_kl_raw": s1.sample_stats(raw_per_kl),
+                "loss_change_per_unit_kl_cv2": s1.sample_stats(cv2_per_kl),
                 "nll_T1": s1.sample_stats([r["nll_T1"] for r in rs]),
                 "cv2_nll": s1.sample_stats([r["cv2_nll"] for r in rs]),
                 "mean_T": round(float(np.mean([0.5 * (r["cv2_T"][0] + r["cv2_T"][1]) for r in rs])), 4),
@@ -257,6 +322,17 @@ def main():
                     [r["item_cv2_sum"] for r in rs], [t["item_cv2_sum"] for t in tr_rs], bs["item_cv2_sum"]
                 ),
             }
+        # Explicit shallow consensus vs. shallow single-teacher contrast (`depth_30_only - depth_30_only_single_teacher_best`)!
+        d30_rs = arm_runs["depth_30_only"][vn]
+        d30s_rs = arm_runs["depth_30_only_single_teacher_best"][vn]
+        by_arm["depth_30_only"]["consensus_minus_single_at_30_raw"] = {
+            "seed_ci": s1.sample_stats([a["nll_T1"] - b["nll_T1"] for a, b in zip(d30_rs, d30s_rs)]),
+            "item_ci": s1.item_boot_nll([a["item_raw_sum"] for a in d30_rs], [b["item_raw_sum"] for b in d30s_rs], bs["item_tok"]),
+        }
+        by_arm["depth_30_only"]["consensus_minus_single_at_30_cv2"] = {
+            "seed_ci": s1.sample_stats([a["cv2_nll"] - b["cv2_nll"] for a, b in zip(d30_rs, d30s_rs)]),
+            "item_ci": s1.item_boot_nll([a["item_cv2_sum"] for a in d30_rs], [b["item_cv2_sum"] for b in d30s_rs], bs["item_tok"]),
+        }
         table_by_set[vn] = by_arm
 
     # Per-arm training diagnostic summary
@@ -264,6 +340,7 @@ def main():
     for aname in tier1_arms:
         ds = train_diags[aname]
         train_diag_summary[aname] = {
+            "active_depths": ds[0].get("active_depths", list(DEPTHS)),
             "normalize_targets": ds[0]["normalize_targets"],
             "prewarm_mlp_cos": s1.sample_stats([d["prewarm_mlp_fit"]["mean_cos"] for d in ds]),
             "prewarm_mlp_r2_unit": s1.sample_stats([d["prewarm_mlp_fit"]["mean_r2_unit"] for d in ds]),
@@ -275,9 +352,9 @@ def main():
             "per_seed": ds,
         }
 
-    # Evaluate pre-stated Section 6 readings across key views
+    # Evaluate pre-stated Section 6 + Depth readings across ALL key views!
     sec6 = {}
-    for vn in ("held_myth", "held_myth_no_13gram", "held_myth_odyssey", "held_myth_phantastes", "held_myth_name_masked", "code_eval", "modern_natural_prose", "brand_new_unfamiliar"):
+    for vn in view_names:
         b = table_by_set[vn]
         r_shuf_nm = b["shuf_global_norm_matched"]["recovery_ratio_cv2"]["R_obs"]
         r_cmean = b["canon_mean_targets"]["recovery_ratio_cv2"]["R_obs"]
@@ -286,10 +363,19 @@ def main():
         r_lex = b["lexical_targets"]["recovery_ratio_cv2"]["R_obs"]
         r_mis = b["single_teacher_best"]["recovery_ratio_cv2"]["R_obs"]
         r_lla = b["single_teacher_llama31_8b"]["recovery_ratio_cv2"]["R_obs"]
+        r_d22 = b["depth_22_only"]["recovery_ratio_cv2"]["R_obs"]
+        r_d30 = b["depth_30_only"]["recovery_ratio_cv2"]["R_obs"]
+        r_d50 = b["depth_50_only"]["recovery_ratio_cv2"]["R_obs"]
+        r_d70 = b["depth_70_only"]["recovery_ratio_cv2"]["R_obs"]
+        r_d85 = b["depth_85_only"]["recovery_ratio_cv2"]["R_obs"]
+        r_d30s = b["depth_30_only_single_teacher_best"]["recovery_ratio_cv2"]["R_obs"]
         tmm = b["single_teacher_best"]["true_minus_arm_cv2"]
         tml = b["single_teacher_llama31_8b"]["true_minus_arm_cv2"]
+        d30c = b["depth_30_only"]["consensus_minus_single_at_30_cv2"]
         beats_mis = bool(tmm["seed_ci"]["excludes_zero"] and tmm["item_ci"]["excludes_zero"] and tmm["seed_ci"]["mean"] < 0.0)
         beats_lla = bool(tml["seed_ci"]["excludes_zero"] and tml["item_ci"]["excludes_zero"] and tml["seed_ci"]["mean"] < 0.0)
+        d30_beats_single = bool(d30c["seed_ci"]["excludes_zero"] and d30c["item_ci"]["excludes_zero"] and d30c["seed_ci"]["mean"] < 0.0)
+        depth_call = classify_depth_reading(r_d30, r_d50, r_d70, r_d85)
         sec6[vn] = {
             "shuf_global_norm_matched_recovers_ge_0.8": bool(r_shuf_nm is not None and r_shuf_nm >= 0.8),
             "canon_mean_recovers_ge_0.8": bool(r_cmean is not None and r_cmean >= 0.8),
@@ -301,20 +387,27 @@ def main():
             "true_beats_single_mistral_dual_ci_neg": beats_mis,
             "true_beats_single_llama31_dual_ci_neg": beats_lla,
             "true_beats_both_single_teachers_dual_ci_neg": bool(beats_mis and beats_lla),
+            "depth_30_consensus_beats_single_dual_ci_neg": d30_beats_single,
+            "depth_isolation_pre_stated_call": depth_call,
+            "depth_R_ladder_cv2": {"d22": r_d22, "d30": r_d30, "d50": r_d50, "d70": r_d70, "d85": r_d85, "d30_single_mistral": r_d30s},
             "R_summary": {a: table_by_set[vn][a]["recovery_ratio_cv2"] for a in tier1_arms},
         }
-        print(
-            f"[SEC6:{vn:22s}] R(shuf_nm={r_shuf_nm}, t037={b['true_at_norm_037']['recovery_ratio_cv2']['R_obs']}, "
-            f"shuf_wc={r_shuf_wc}, cmean={r_cmean}, pres={r_pres}, mis={r_mis}, lla={r_lla}, lex={r_lex}) | "
-            f"beats_mis={beats_mis} beats_lla={beats_lla}",
-            flush=True,
-        )
+        if vn in ("held_myth", "held_myth_odyssey", "held_myth_phantastes", "held_myth_name_masked", "code_eval", "modern_natural_prose", "brand_new_unfamiliar"):
+            print(
+                f"[SEC6:{vn:22s}] R(d22={r_d22}, d30={r_d30}, d50={r_d50}, d70={r_d70}, d85={r_d85}, d30_mis={r_d30s}) | "
+                f"d30_vs_s={d30_beats_single} | depth_call={depth_call}",
+                flush=True,
+            )
 
     report = {
         "stage": "phase_a_isolation_stage2_tier1",
         "stop_before_tier2_enforced": True,
         "single_teacher_best_family": "mistral7b (highest blind r2 in world_myth_5fam_blind_oof_report.json: 0.52645 across 4 depths)",
         "single_teacher_promoted_to_tier1": "llama31_8b (leads code blind r2: 0.63-0.69 vs mistral 0.40-0.56)",
+        "depth_22_source_label": d22_source_label,
+        "promoted_depth_arms_in_tier1": [
+            "depth_22_only", "depth_30_only", "depth_50_only", "depth_70_only", "depth_85_only", "depth_30_only_single_teacher_best"
+        ],
         "shuf_global_norm_matched_schedule_note": (
             "shuf_global_norm_matched trains on up to a 240-step schedule (steps 0..59 use the identical 60-step "
             "cosine schedule as pure_shuf_all4_mega_4d, followed by steady lr_mul=0.50 continuation up to step 240 "
@@ -324,7 +417,7 @@ def main():
         "train_diagnostics_by_arm": train_diag_summary,
         "evaluator_sha256": ev.evaluator_sha256(),
         "seeds": SEEDS,
-        "tier1_arms": list(tier1_arms),
+        "tier1_arms": tier1_arms,
         "text_sets_and_views": view_names,
         "table_by_set": table_by_set,
         "section6_pre_stated_readings": sec6,
@@ -332,7 +425,7 @@ def main():
     }
     out_p = OUT_DIR / "phase_a_isolation_stage2_tier1_report.json"
     out_p.write_text(json.dumps(report, indent=2))
-    print(f"[STAGE 2 TIER 1] ALL DONE in {time.time()-t0:.1f}s! Saved {out_p} — STOPPING FOR REVIEW BEFORE TIER 2!", flush=True)
+    print(f"[STAGE 2 TIER 1] ALL DONE (14 arms) in {time.time()-t0:.1f}s! Saved {out_p} — STOPPING FOR REVIEW BEFORE TIER 2!", flush=True)
 
 
 if __name__ == "__main__":
