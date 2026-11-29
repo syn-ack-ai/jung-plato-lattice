@@ -137,7 +137,7 @@ def check_paper_and_figures():
     bbl = bbl_path.read_text()
 
     figs = re.findall(r"!\[[^\]]*\]\((figures/[^)]+)\)", txt)
-    assert len(figs) == 9, f"Expected 9 embedded figures, found {len(figs)}"
+    assert len(figs) == 10, f"Expected 10 embedded figures, found {len(figs)}"
     for f in figs:
         png = paper.parent / f
         pdf = png.with_suffix(".pdf")
@@ -218,7 +218,7 @@ def check_paper_and_figures():
     ):
         assert needle in readme_txt, f"Headline value '{needle}' missing from README.md!"
 
-    print(f"[PASS] Paper, Word .docx, licenses, v6 runners ({len(v6_runners)}), & arXiv hygiene verified: 9 figures + hero PNG, {len(refs_md)}/{len(refs_bib)}/{len(refs_bbl)} refs (md/bib/bbl), pure-ASCII LaTeX & IEEEtran.cls.")
+    print(f"[PASS] Paper, Word .docx, licenses, v6 runners ({len(v6_runners)}), & arXiv hygiene verified: 10 figures + hero PNG, {len(refs_md)}/{len(refs_bib)}/{len(refs_bbl)} refs (md/bib/bbl), pure-ASCII LaTeX & IEEEtran.cls.")
 
 
 def check_arxiv_tarball():
@@ -239,6 +239,7 @@ def check_arxiv_tarball():
         "figures/fig7_depth_and_actor_binding.pdf",
         "figures/fig8_e4b_50pct_transplant.pdf",
         "figures/fig9_historical_folklore_audit.pdf",
+        "figures/fig10_pca_eigenvalue_spectra.pdf",
     }
     with tarfile.open(tar_path, "r:gz") as tf:
         members = tf.getmembers()
