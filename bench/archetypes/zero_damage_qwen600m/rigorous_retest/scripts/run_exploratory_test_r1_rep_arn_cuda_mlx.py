@@ -39,6 +39,7 @@ Order of Execution (Non-Negotiable):
        student toward it?
 """
 import argparse
+from collections import Counter
 import csv
 import gc
 import hashlib
@@ -126,9 +127,10 @@ def load_arn_csv(arn_csv: Path):
     }
 
 
-def run_arn_leak_audit(arn_csv: Path, all4_texts_jsonl: Path, out_audit_json: Path = None):
-    """Item 2a: Exact 13-word-gram & proper-name leak audit against all 4,907 All-4 train passages.
-    Emits ZERO ARN narrative text — only counts, SHA-256, and dropped triple IDs + flags."""
+def run_arn_leak_audit(arn_csv: Path, all4_texts_jsonl: Path, out_audit_json: Path = None, return_all: bool = False):
+    """Item 2a + Referee Note on e26b5a8/7430867 Item 2: Exact 13-word-gram & proper-name leak audit against all
+    4,907 All-4 train passages. Emits ZERO ARN narrative text — only counts, SHA-256, dropped triple IDs + flags,
+    and the top-20 single-word shared proper-name tokens with drop counts."""
     t0 = time.time()
     triples, arn_meta = load_arn_csv(arn_csv)
     assert all4_texts_jsonl.exists(), f"Missing All-4 training texts bundle: {all4_texts_jsonl}"
@@ -144,8 +146,14 @@ def run_arn_leak_audit(arn_csv: Path, all4_texts_jsonl: Path, out_audit_json: Pa
         train_names.update(tr.extract_proper_names(txt))
 
     clean_by_cat = {c: [] for c in CAT_MAP.values()}
+    all_by_cat = {c: [] for c in CAT_MAP.values()}
+    name_dropped_by_cat = {c: [] for c in CAT_MAP.values()}
     total_by_cat = {c: 0 for c in CAT_MAP.values()}
     dropped_list = []
+    dropped_shared_name_sets = []
+    name_tok_counts_all = Counter()
+    name_tok_counts_fvn = Counter()
+    n_shared_hist = Counter()
     n_hit_13 = 0
     n_hit_name = 0
 
@@ -167,10 +175,24 @@ def run_arn_leak_audit(arn_csv: Path, all4_texts_jsonl: Path, out_audit_json: Pa
         )
         shared_names = sorted(item_names & train_names)
         is_overlap = bool(hit_13 or shared_names)
+        item_rec = {
+            **item,
+            "is_clean": not is_overlap,
+            "hit_13gram": bool(hit_13),
+            "hit_proper_name": bool(shared_names),
+            "n_shared_proper_names": len(shared_names),
+        }
+        all_by_cat[cat].append(item_rec)
+
         if hit_13:
             n_hit_13 += 1
         if shared_names:
             n_hit_name += 1
+            n_shared_hist[len(shared_names)] += 1
+            for tok in shared_names:
+                name_tok_counts_all[tok] += 1
+                if cat == "far_vs_near":
+                    name_tok_counts_fvn[tok] += 1
         if is_overlap:
             dropped_list.append({
                 "id": item["id"],
@@ -179,8 +201,37 @@ def run_arn_leak_audit(arn_csv: Path, all4_texts_jsonl: Path, out_audit_json: Pa
                 "n_shared_proper_names": len(shared_names),
                 "shared_proper_names_sha256": hashlib.sha256(",".join(shared_names).encode("utf-8")).hexdigest()[:16] if shared_names else None,
             })
+            dropped_shared_name_sets.append((cat, hit_13, set(shared_names)))
+            if shared_names and not hit_13:
+                name_dropped_by_cat[cat].append(item_rec)
         else:
-            clean_by_cat[cat].append(item)
+            clean_by_cat[cat].append(item_rec)
+
+    # Item 2: Top-20 most frequent shared proper-name single-word tokens + share of dropped triples covered ONLY by them
+    top20_sorted = sorted(name_tok_counts_all.items(), key=lambda kv: (-kv[1], kv[0]))[:20]
+    top20_set = {tok for tok, _ in top20_sorted}
+    top20_table = []
+    for rank_i, (tok, cnt_all) in enumerate(top20_sorted, start=1):
+        assert " " not in tok and "\n" not in tok, f"Expected single word token, got {tok!r}"
+        top20_table.append({
+            "rank": rank_i,
+            "token": tok,
+            "n_triples_dropped": int(cnt_all),
+            "n_far_vs_near_dropped": int(name_tok_counts_fvn.get(tok, 0)),
+        })
+
+    n_dropped_only_top20_all = sum(
+        1 for _cat, h13, sset in dropped_shared_name_sets if (not h13 and sset and sset.issubset(top20_set))
+    )
+    n_dropped_any_top20_all = sum(
+        1 for _cat, h13, sset in dropped_shared_name_sets if (not h13 and bool(sset & top20_set))
+    )
+    n_dropped_only_top20_fvn = sum(
+        1 for cat, h13, sset in dropped_shared_name_sets if (cat == "far_vs_near" and not h13 and sset and sset.issubset(top20_set))
+    )
+    n_dropped_any_top20_fvn = sum(
+        1 for cat, h13, sset in dropped_shared_name_sets if (cat == "far_vs_near" and not h13 and bool(sset & top20_set))
+    )
 
     clean_counts = {c: len(v) for c, v in clean_by_cat.items()}
     clean_ids_sha = hashlib.sha256(
@@ -200,6 +251,14 @@ def run_arn_leak_audit(arn_csv: Path, all4_texts_jsonl: Path, out_audit_json: Pa
         "total_by_category": total_by_cat,
         "clean_by_category": clean_counts,
         "dropped_by_category": {c: total_by_cat[c] - clean_counts[c] for c in total_by_cat},
+        "n_shared_proper_names_histogram": {str(k): int(v) for k, v in sorted(n_shared_hist.items())},
+        "n_distinct_shared_proper_name_tokens": len(name_tok_counts_all),
+        "top20_shared_proper_name_tokens": top20_table,
+        "n_dropped_triples_sharing_only_top20_tokens": int(n_dropped_only_top20_all),
+        "frac_dropped_triples_sharing_only_top20_tokens": round(n_dropped_only_top20_all / max(1, len(dropped_list)), 5),
+        "n_dropped_triples_sharing_any_top20_token": int(n_dropped_any_top20_all),
+        "n_far_vs_near_dropped_sharing_only_top20_tokens": int(n_dropped_only_top20_fvn),
+        "n_far_vs_near_dropped_sharing_any_top20_token": int(n_dropped_any_top20_fvn),
         "clean_all_ids_sha256": clean_ids_sha,
         "clean_primary_far_vs_near_ids_sha256": primary_ids_sha,
         "dropped_triples": dropped_list,
@@ -208,13 +267,16 @@ def run_arn_leak_audit(arn_csv: Path, all4_texts_jsonl: Path, out_audit_json: Pa
     print(
         f"[R1-REP:LEAK_AUDIT] Checked {arn_meta['n_rows_total']} ARN triples vs {len(all4_texts)} All-4 train passages "
         f"in {audit_summary['elapsed_sec']}s | dropped={len(dropped_list)} (13gram={n_hit_13}, name={n_hit_name}) | "
-        f"clean_primary(far_vs_near)={clean_counts['far_vs_near']}/{total_by_cat['far_vs_near']} | clean_by_cat={clean_counts}",
+        f"clean_primary(far_vs_near)={clean_counts['far_vs_near']}/{total_by_cat['far_vs_near']} | "
+        f"only_top20={n_dropped_only_top20_all}/{len(dropped_list)} (fvn={n_dropped_only_top20_fvn}/{total_by_cat['far_vs_near'] - clean_counts['far_vs_near']})",
         flush=True,
     )
     if out_audit_json is not None:
         out_audit_json.parent.mkdir(parents=True, exist_ok=True)
         out_audit_json.write_text(json.dumps(audit_summary, indent=2))
         print(f"[R1-REP:LEAK_AUDIT] Saved -> {out_audit_json}", flush=True)
+    if return_all:
+        return audit_summary, clean_by_cat, all_by_cat, name_dropped_by_cat
     return audit_summary, clean_by_cat
 
 
@@ -333,18 +395,82 @@ def _summarize_arm_contrasts(base_v: np.ndarray, by_arm_seeds: dict, seed_base: 
     return out
 
 
+def _two_sample_stratum_boot_diff(
+    a_clean: np.ndarray, b_clean, a_drop: np.ndarray, b_drop, n_boot: int = 10000, seed: int = 91000
+) -> dict:
+    """Item 1c(iii): 10,000-draw independent-strata bootstrap 95% CI for `(clean_effect - name_dropped_effect)`."""
+    dc = np.asarray(a_clean, dtype=np.float64) - (np.asarray(b_clean, dtype=np.float64) if b_clean is not None else 0.0)
+    dd = np.asarray(a_drop, dtype=np.float64) - (np.asarray(b_drop, dtype=np.float64) if b_drop is not None else 0.0)
+    obs_c = float(dc.mean())
+    obs_d = float(dd.mean())
+    obs_diff = obs_c - obs_d
+    rng = np.random.default_rng(seed)
+    idx_c = rng.integers(0, len(dc), size=(n_boot, len(dc)))
+    idx_d = rng.integers(0, len(dd), size=(n_boot, len(dd)))
+    boots = dc[idx_c].mean(axis=1) - dd[idx_d].mean(axis=1)
+    lo, hi = np.percentile(boots, [2.5, 97.5])
+    se = float(boots.std(ddof=1))
+    return {
+        "n_clean": int(len(dc)),
+        "n_name_dropped": int(len(dd)),
+        "clean_effect": round(obs_c, 6),
+        "name_dropped_effect": round(obs_d, 6),
+        "clean_minus_name_dropped": round(obs_diff, 6),
+        "ci95": [round(float(lo), 6), round(float(hi), 6)],
+        "boot_se": round(se, 6),
+        "ci_includes_zero": bool(lo <= 0.0 <= hi),
+        "same_sign": bool((obs_c > 0 and obs_d > 0) or (obs_c < 0 and obs_d < 0)),
+    }
+
+
+def _summarize_stratum_diff_all_contrasts(
+    base_c: np.ndarray, arms_c: dict, base_d: np.ndarray, arms_d: dict, seed_base: int
+) -> dict:
+    """Compute clean (n=98) minus name-dropped (n=156) stratum difference with bootstrap CI for every contrast."""
+    mc = {k: v.mean(axis=0) for k, v in arms_c.items()}
+    md = {k: v.mean(axis=0) for k, v in arms_d.items()}
+    return {
+        "base": _two_sample_stratum_boot_diff(base_c, None, base_d, None, seed=seed_base),
+        "pure_jpl_minus_base": _two_sample_stratum_boot_diff(
+            mc["pure_jpl_all4_mega_4d"], base_c, md["pure_jpl_all4_mega_4d"], base_d, seed=seed_base + 1
+        ),
+        "pure_jpl_minus_shuf": _two_sample_stratum_boot_diff(
+            mc["pure_jpl_all4_mega_4d"], mc["pure_shuf_all4_mega_4d"],
+            md["pure_jpl_all4_mega_4d"], md["pure_shuf_all4_mega_4d"],
+            seed=seed_base + 2,
+        ),
+        "pure_jpl_minus_plain_ce_norm054": _two_sample_stratum_boot_diff(
+            mc["pure_jpl_all4_mega_4d"], mc["plain_ce_all4_norm054_matched"],
+            md["pure_jpl_all4_mega_4d"], md["plain_ce_all4_norm054_matched"],
+            seed=seed_base + 3,
+        ),
+        "pure_jpl_minus_plain_ce_wt2": _two_sample_stratum_boot_diff(
+            mc["pure_jpl_all4_mega_4d"], mc["plain_ce_all4_wt2_matched"],
+            md["pure_jpl_all4_mega_4d"], md["plain_ce_all4_wt2_matched"],
+            seed=seed_base + 4,
+        ),
+        "posthoc_only_G1_jpl_minus_shuf": _two_sample_stratum_boot_diff(
+            mc["posthoc_only_G1_pure_jpl"], mc["posthoc_only_G1_pure_shuf"],
+            md["posthoc_only_G1_pure_jpl"], md["posthoc_only_G1_pure_shuf"],
+            seed=seed_base + 5,
+        ),
+    }
+
+
 def run_student_gpu(arn_csv: Path, all4_texts_jsonl: Path, adapters_dir: Path, out_json: Path, batch_size: int = 8):
     import torch
     from transformers import AutoModelForCausalLM, AutoTokenizer
     import run_phase_a_isolation_stage1_cuda as s1
 
     t0 = time.time()
-    audit_summary, clean_by_cat = run_arn_leak_audit(arn_csv, all4_texts_jsonl, out_audit_json=None)
+    audit_summary, clean_by_cat, all_by_cat, name_dropped_by_cat = run_arn_leak_audit(
+        arn_csv, all4_texts_jsonl, out_audit_json=None, return_all=True
+    )
 
-    # Deduplicate all clean ARN narrative strings for fast single-pass extraction
+    # Item 1b (pre-run amendment): extract ALL 1,095 ARN triples' unique narratives in ONE pass, preserving clean flag!
     uniq_texts = sorted({
         t
-        for lst in clean_by_cat.values()
+        for lst in all_by_cat.values()
         for it in lst
         for t in (it["query"], it["analogy"], it["distractor"])
     })
@@ -358,7 +484,12 @@ def run_student_gpu(arn_csv: Path, all4_texts_jsonl: Path, adapters_dir: Path, o
 
     dev = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     gpu_name = torch.cuda.get_device_name(0) if torch.cuda.is_available() else "cpu"
-    print(f"[R1-REP:GPU] Device={dev} ({gpu_name}) | unique clean narratives={len(uniq_texts)} | Loading {MODEL_ID} FP32...", flush=True)
+    print(
+        f"[R1-REP:GPU] Device={dev} ({gpu_name}) | ALL 1,095 triples ({len(uniq_texts)} unique narratives; "
+        f"clean={audit_summary['n_clean_total']}, primary far_vs_near clean={len(clean_by_cat['far_vs_near'])} / "
+        f"all={len(all_by_cat['far_vs_near'])} / name_dropped={len(name_dropped_by_cat['far_vs_near'])}) | Loading {MODEL_ID} FP32...",
+        flush=True,
+    )
 
     tok = AutoTokenizer.from_pretrained(MODEL_ID)
     pad_id = tok.pad_token_id if tok.pad_token_id is not None else tok.eos_token_id
@@ -368,41 +499,67 @@ def run_student_gpu(arn_csv: Path, all4_texts_jsonl: Path, adapters_dir: Path, o
     guard_seqs = [tok.encode(t, add_special_tokens=False)[:128] for t in uniq_texts[:4]]
     guard_tuple = s1.capture_unwrapped_guard_logits(model, guard_seqs, pad_id, dev)
 
-    # Primary forced-choice tuple list (secondary check on far_vs_near)
-    fc_items_primary = [
+    # Forced-choice on ALL 254 far_vs_near triples (clean flag preserved for clean [98], all [254], name_dropped [156]!)
+    fvn_all_items = all_by_cat["far_vs_near"]
+    fvn_clean_mask = np.array([bool(it["is_clean"]) for it in fvn_all_items], dtype=bool)
+    fvn_ndrop_mask = np.array([bool(it["hit_proper_name"] and not it["hit_13gram"]) for it in fvn_all_items], dtype=bool)
+    fc_items_fvn_all = [
         (it["id"], it["category"], it["query"], it["analogy"], it["distractor"])
-        for it in clean_by_cat["far_vs_near"]
+        for it in fvn_all_items
     ]
+
+    # Strata dictionary: `clean` (primary 98 fvn + other 3 cats), `all_13gram_only` (254 fvn + all 1,095),
+    # and `name_dropped_only` (156 fvn + other 3 cats). Each stratum is centered on its OWN triples so primary is invariant!
+    strata_by_cat = {
+        "clean": clean_by_cat,
+        "all_13gram_only": all_by_cat,
+        "name_dropped_only": name_dropped_by_cat,
+    }
 
     # 1. Base model
     base_pos, pos_meta = extract_three_positions_fp32(model, uniq_texts, tok, pad_id, dev, blocks=BLOCKS, batch_size=batch_size)
-    base_fc_m, base_fc_h = tr.eval_r2_forced_choice_fp32(model, fc_items_primary, tok, pad_id, dev, batch_size=max(2, batch_size // 2))
-    print(f"[R1-REP:BASE] Forced-choice far_vs_near base hits={base_fc_h.mean():.4f} margin={base_fc_m.mean():+.5f} | pos_meta={pos_meta}", flush=True)
+    base_fc_m_all, base_fc_h_all = tr.eval_r2_forced_choice_fp32(model, fc_items_fvn_all, tok, pad_id, dev, batch_size=max(2, batch_size // 2))
+    print(
+        f"[R1-REP:BASE] Forced-choice far_vs_near clean(n={int(fvn_clean_mask.sum())}) hits={base_fc_h_all[fvn_clean_mask].mean():.4f} "
+        f"margin={base_fc_m_all[fvn_clean_mask].mean():+.5f} | all(n={len(fvn_all_items)}) hits={base_fc_h_all.mean():.4f} | pos_meta={pos_meta}",
+        flush=True,
+    )
 
-    # Pre-score base for every (pos, cat, block)
-    base_scores = {}
-    for pk in ("last_token", "mean_all_tokens", "last_word_token"):
-        base_scores[pk] = {}
-        for cat, lst in clean_by_cat.items():
-            base_scores[pk][cat] = {b: _score_triples_from_state_table(base_pos[pk][b], lst, txt_to_idx) for b in BLOCKS}
+    base_scores = {st_k: {} for st_k in strata_by_cat}
+    for st_k, by_cat in strata_by_cat.items():
+        for pk in ("last_token", "mean_all_tokens", "last_word_token"):
+            base_scores[st_k][pk] = {}
+            for cat, lst in by_cat.items():
+                base_scores[st_k][pk][cat] = {b: _score_triples_from_state_table(base_pos[pk][b], lst, txt_to_idx) for b in BLOCKS}
 
-    # Storage for all arms x 5 seeds
     arm_keys_all = list(ARMS_STAGE1) + ["posthoc_only_G1_pure_jpl", "posthoc_only_G1_pure_shuf"]
     arm_scores = {
-        pk: {
-            cat: {
-                b: {
-                    m: {ak: np.zeros((len(SEEDS), len(lst)), dtype=np.float64) for ak in arm_keys_all}
-                    for m in ("centered_margin", "centered_hits", "pc1_removed_margin", "pc1_removed_hits")
+        st_k: {
+            pk: {
+                cat: {
+                    b: {
+                        m: {ak: np.zeros((len(SEEDS), len(lst)), dtype=np.float64) for ak in arm_keys_all}
+                        for m in ("centered_margin", "centered_hits", "pc1_removed_margin", "pc1_removed_hits")
+                    }
+                    for b in BLOCKS
                 }
-                for b in BLOCKS
+                for cat, lst in by_cat.items()
             }
-            for cat, lst in clean_by_cat.items()
+            for pk in ("last_token", "mean_all_tokens", "last_word_token")
         }
-        for pk in ("last_token", "mean_all_tokens", "last_word_token")
+        for st_k, by_cat in strata_by_cat.items()
     }
-    arm_fc_m = {ak: np.zeros((len(SEEDS), len(fc_items_primary)), dtype=np.float64) for ak in arm_keys_all}
-    arm_fc_h = {ak: np.zeros((len(SEEDS), len(fc_items_primary)), dtype=np.float64) for ak in arm_keys_all}
+    arm_fc_m_all = {ak: np.zeros((len(SEEDS), len(fc_items_fvn_all)), dtype=np.float64) for ak in arm_keys_all}
+    arm_fc_h_all = {ak: np.zeros((len(SEEDS), len(fc_items_fvn_all)), dtype=np.float64) for ak in arm_keys_all}
+
+    def _record_pos_all_strata(pos_dict, arm_key: str, si: int):
+        for st_k, by_cat in strata_by_cat.items():
+            for pk in ("last_token", "mean_all_tokens", "last_word_token"):
+                for cat, lst in by_cat.items():
+                    for b in BLOCKS:
+                        sc = _score_triples_from_state_table(pos_dict[pk][b], lst, txt_to_idx)
+                        for m_k, arr in sc.items():
+                            arm_scores[st_k][pk][cat][b][m_k][arm_key][si] = arr
 
     wrappers = s1.attach_lora_wrappers(model, rank=16)
     n_guard_checks = 0
@@ -421,15 +578,10 @@ def run_student_gpu(arn_csv: Path, all4_texts_jsonl: Path, adapters_dir: Path, o
                     w.scale = float(b_scales[tag])
                     w.enabled = True
                 pos_d, _ = extract_three_positions_fp32(model, uniq_texts, tok, pad_id, dev, blocks=BLOCKS, batch_size=batch_size)
-                fcm, fch = tr.eval_r2_forced_choice_fp32(model, fc_items_primary, tok, pad_id, dev, batch_size=max(2, batch_size // 2))
-                arm_fc_m[arm][si] = fcm
-                arm_fc_h[arm][si] = fch
-                for pk in ("last_token", "mean_all_tokens", "last_word_token"):
-                    for cat, lst in clean_by_cat.items():
-                        for b in BLOCKS:
-                            sc = _score_triples_from_state_table(pos_d[pk][b], lst, txt_to_idx)
-                            for m_k, arr in sc.items():
-                                arm_scores[pk][cat][b][m_k][arm][si] = arr
+                fcm, fch = tr.eval_r2_forced_choice_fp32(model, fc_items_fvn_all, tok, pad_id, dev, batch_size=max(2, batch_size // 2))
+                arm_fc_m_all[arm][si] = fcm
+                arm_fc_h_all[arm][si] = fch
+                _record_pos_all_strata(pos_d, arm, si)
 
                 # Post hoc only_G1_L2_8 for pure_jpl & pure_shuf
                 if arm in POSTHOC_ARMS:
@@ -438,43 +590,44 @@ def run_student_gpu(arn_csv: Path, all4_texts_jsonl: Path, adapters_dir: Path, o
                         w.scale = float(b_scales[tag])
                         w.enabled = bool(2 <= int(li) <= 8)
                     pos_g1, _ = extract_three_positions_fp32(model, uniq_texts, tok, pad_id, dev, blocks=BLOCKS, batch_size=batch_size)
-                    fcm_g1, fch_g1 = tr.eval_r2_forced_choice_fp32(model, fc_items_primary, tok, pad_id, dev, batch_size=max(2, batch_size // 2))
-                    arm_fc_m[ph_key][si] = fcm_g1
-                    arm_fc_h[ph_key][si] = fch_g1
-                    for pk in ("last_token", "mean_all_tokens", "last_word_token"):
-                        for cat, lst in clean_by_cat.items():
-                            for b in BLOCKS:
-                                sc = _score_triples_from_state_table(pos_g1[pk][b], lst, txt_to_idx)
-                                for m_k, arr in sc.items():
-                                    arm_scores[pk][cat][b][m_k][ph_key][si] = arr
+                    fcm_g1, fch_g1 = tr.eval_r2_forced_choice_fp32(model, fc_items_fvn_all, tok, pad_id, dev, batch_size=max(2, batch_size // 2))
+                    arm_fc_m_all[ph_key][si] = fcm_g1
+                    arm_fc_h_all[ph_key][si] = fch_g1
+                    _record_pos_all_strata(pos_g1, ph_key, si)
                 print(f"  [R1-REP DONE] {arm} s{sd} ({time.time()-t0:.1f}s)", flush=True)
     finally:
         s1.detach_lora_wrappers(wrappers)
 
-    # Summarize all results
-    rep_results = {}
-    for pi, pk in enumerate(("last_token", "mean_all_tokens", "last_word_token")):
-        rep_results[pk] = {}
-        for ci, cat in enumerate(("far_vs_near", "far_vs_far", "near_vs_near", "near_vs_far")):
-            rep_results[pk][cat] = {}
-            for bi, b in enumerate(BLOCKS):
-                rep_results[pk][cat][f"L{b}"] = {
-                    m_k: _summarize_arm_contrasts(
-                        base_scores[pk][cat][b][m_k],
-                        arm_scores[pk][cat][b][m_k],
-                        seed_base=70000 + pi * 10000 + ci * 2000 + bi * 200 + mi * 40,
-                    )
-                    for mi, m_k in enumerate(("centered_margin", "centered_hits", "pc1_removed_margin", "pc1_removed_hits"))
-                }
+    def _summarize_stratum(st_k: str, seed_offset: int):
+        res = {}
+        for pi, pk in enumerate(("last_token", "mean_all_tokens", "last_word_token")):
+            res[pk] = {}
+            for ci, cat in enumerate(("far_vs_near", "far_vs_far", "near_vs_near", "near_vs_far")):
+                res[pk][cat] = {}
+                for bi, b in enumerate(BLOCKS):
+                    res[pk][cat][f"L{b}"] = {
+                        m_k: _summarize_arm_contrasts(
+                            base_scores[st_k][pk][cat][b][m_k],
+                            arm_scores[st_k][pk][cat][b][m_k],
+                            seed_base=seed_offset + pi * 10000 + ci * 2000 + bi * 200 + mi * 40,
+                        )
+                        for mi, m_k in enumerate(("centered_margin", "centered_hits", "pc1_removed_margin", "pc1_removed_hits"))
+                    }
+        return res
 
-    # LOCKED PRIMARY ENDPOINT (Item 2d): centered margin at block 19 (`L19`), `last_token`, `far_vs_near`
-    prim_cell = rep_results["last_token"]["far_vs_near"]["L19"]["centered_margin"]
+    # Primary clean stratum (identical seeds 70000+ to original script) + pre-declared all_13gram_only & name_dropped_only strata!
+    rep_results_clean = _summarize_stratum("clean", seed_offset=70000)
+    rep_results_all = _summarize_stratum("all_13gram_only", seed_offset=170000)
+    rep_results_ndrop = _summarize_stratum("name_dropped_only", seed_offset=270000)
+
+    # LOCKED PRIMARY ENDPOINT (Item 2d / Item 1a — UNCHANGED): centered margin at L19, last_token, far_vs_near, 98 clean triples
+    prim_cell = rep_results_clean["last_token"]["far_vs_near"]["L19"]["centered_margin"]
     jpl_vs_shuf = prim_cell["pure_jpl_minus_shuf"]["item_boot"]
     jpl_vs_ce = prim_cell["pure_jpl_minus_plain_ce_norm054"]["item_boot"]
     replicated = bool(jpl_vs_shuf["sig_gt_0"] and jpl_vs_ce["sig_gt_0"])
 
     primary_endpoint = {
-        "locked_endpoint": "centered_margin | block L19 | last_token | far_vs_near (far-analogy vs near-disanalogy)",
+        "locked_endpoint": "centered_margin | block L19 | last_token | far_vs_near (far-analogy vs near-disanalogy, 98 clean triples)",
         "n_triples_after_leak_audit": audit_summary["clean_by_category"]["far_vs_near"],
         "n_triples_before_leak_audit": audit_summary["total_by_category"]["far_vs_near"],
         "base_centered_margin": prim_cell["base"],
@@ -487,11 +640,56 @@ def run_student_gpu(arn_csv: Path, all4_texts_jsonl: Path, adapters_dir: Path, o
         "verdict": "REPLICATED" if replicated else "NOT_REPLICATED",
     }
 
+    # Item 1c & 1d (PRE-DECLARED SECONDARY): proper-name sensitivity at L19, last_token, centered_margin, far_vs_near
+    cell_all_254 = rep_results_all["last_token"]["far_vs_near"]["L19"]["centered_margin"]
+    cell_ndrop_156 = rep_results_ndrop["last_token"]["far_vs_near"]["L19"]["centered_margin"]
+    stratum_diff_L19 = _summarize_stratum_diff_all_contrasts(
+        base_scores["clean"]["last_token"]["far_vs_near"][19]["centered_margin"],
+        arm_scores["clean"]["last_token"]["far_vs_near"][19]["centered_margin"],
+        base_scores["name_dropped_only"]["last_token"]["far_vs_near"][19]["centered_margin"],
+        arm_scores["name_dropped_only"]["last_token"]["far_vs_near"][19]["centered_margin"],
+        seed_base=390000,
+    )
+    shuf_same_sign = bool(stratum_diff_L19["pure_jpl_minus_shuf"]["same_sign"])
+    ce_same_sign = bool(stratum_diff_L19["pure_jpl_minus_plain_ce_norm054"]["same_sign"])
+    shuf_ci_zero = bool(stratum_diff_L19["pure_jpl_minus_shuf"]["ci_includes_zero"])
+    ce_ci_zero = bool(stratum_diff_L19["pure_jpl_minus_plain_ce_norm054"]["ci_includes_zero"])
+    rule_did_not_matter = bool(shuf_same_sign and ce_same_sign and shuf_ci_zero and ce_ci_zero)
+
+    pre_declared_proper_name_sensitivity = {
+        "amendment": "Pre-run amendment (Referee note on e26b5a8/7430867, Items 1a-1d); committed BEFORE --phase student-gpu started",
+        "primary_verdict_unchanged": primary_endpoint["verdict"],
+        "i_all_254_far_vs_near_13gram_only": {
+            "n_triples": len(all_by_cat["far_vs_near"]),
+            "centered_margin_L19_last_token": cell_all_254,
+        },
+        "ii_name_dropped_156_far_vs_near": {
+            "n_triples": len(name_dropped_by_cat["far_vs_near"]),
+            "centered_margin_L19_last_token": cell_ndrop_156,
+        },
+        "iii_clean_98_minus_name_dropped_156_bootstrap": stratum_diff_L19,
+        "pre_stated_reading_1d": {
+            "name_dropped_agrees_in_sign_with_primary_both_contrasts": bool(shuf_same_sign and ce_same_sign),
+            "clean_minus_dropped_ci_includes_0_both_contrasts": bool(shuf_ci_zero and ce_ci_zero),
+            "proper_name_rule_did_not_matter": rule_did_not_matter,
+            "note": "Verdict (REPLICATED / NOT_REPLICATED) remains strictly the primary's (98 clean triples).",
+        },
+    }
+
+    def _slice_fc(mask: np.ndarray, seed_m: int, seed_h: int):
+        return {
+            "n_triples": int(mask.sum()),
+            "margin": _summarize_arm_contrasts(base_fc_m_all[mask], {k: v[:, mask] for k, v in arm_fc_m_all.items()}, seed_base=seed_m),
+            "hits": _summarize_arm_contrasts(base_fc_h_all[mask], {k: v[:, mask] for k, v in arm_fc_h_all.items()}, seed_base=seed_h),
+        }
+
     fc_secondary = {
         "category": "far_vs_near",
-        "n_triples": len(fc_items_primary),
-        "margin": _summarize_arm_contrasts(base_fc_m, arm_fc_m, seed_base=98000),
-        "hits": _summarize_arm_contrasts(base_fc_h, arm_fc_h, seed_base=99000),
+        "n_triples": int(fvn_clean_mask.sum()),
+        "margin": _summarize_arm_contrasts(base_fc_m_all[fvn_clean_mask], {k: v[:, fvn_clean_mask] for k, v in arm_fc_m_all.items()}, seed_base=98000),
+        "hits": _summarize_arm_contrasts(base_fc_h_all[fvn_clean_mask], {k: v[:, fvn_clean_mask] for k, v in arm_fc_h_all.items()}, seed_base=99000),
+        "all_254_13gram_only": _slice_fc(np.ones(len(fvn_all_items), dtype=bool), 198000, 199000),
+        "name_dropped_156": _slice_fc(fvn_ndrop_mask, 298000, 299000),
     }
 
     report = {
@@ -501,6 +699,7 @@ def run_student_gpu(arn_csv: Path, all4_texts_jsonl: Path, adapters_dir: Path, o
         "model_id": MODEL_ID,
         "dtype": "float32",
         "gpu_name": gpu_name,
+        "all_1095_triples_extracted_pre_run": True,
         "toggle_guard_verified_on_every_load": True,
         "n_toggle_guard_checks": n_guard_checks,
         "max_abs_toggle_guard_diff": float(f"{max_guard_diff:.3e}"),
@@ -508,8 +707,11 @@ def run_student_gpu(arn_csv: Path, all4_texts_jsonl: Path, adapters_dir: Path, o
         "r3_recall_citation": COMMITTED_TEST_R_R3_CITATION,
         "leak_audit": audit_summary,
         "primary_endpoint_locked": primary_endpoint,
+        "pre_declared_secondary_proper_name_sensitivity": pre_declared_proper_name_sensitivity,
         "secondary_forced_choice_far_vs_near": fc_secondary,
-        "by_position_category_block": rep_results,
+        "by_position_category_block": rep_results_clean,
+        "by_position_category_block_all_13gram_only": rep_results_all,
+        "by_position_category_block_name_dropped_only": rep_results_ndrop,
         "elapsed_sec": round(time.time() - t0, 1),
     }
 
@@ -519,9 +721,12 @@ def run_student_gpu(arn_csv: Path, all4_texts_jsonl: Path, adapters_dir: Path, o
         txt = json.dumps(report, separators=(",", ":"))
     out_json.write_text(txt)
     print(
-        f"\n[R1-REP PRIMARY VERDICT] {primary_endpoint['verdict']} (n={primary_endpoint['n_triples_after_leak_audit']}) | "
+        f"\n[R1-REP PRIMARY VERDICT] {primary_endpoint['verdict']} (clean n={primary_endpoint['n_triples_after_leak_audit']}) | "
         f"jpl-shuf={jpl_vs_shuf['diff']:+.6f} {jpl_vs_shuf['ci95']} | "
-        f"jpl-ce_norm054={jpl_vs_ce['diff']:+.6f} {jpl_vs_ce['ci95']} | saved -> {out_json} in {report['elapsed_sec']}s",
+        f"jpl-ce_norm054={jpl_vs_ce['diff']:+.6f} {jpl_vs_ce['ci95']} | "
+        f"all254 jpl-shuf={cell_all_254['pure_jpl_minus_shuf']['item_boot']['diff']:+.6f} | "
+        f"ndrop156 jpl-shuf={cell_ndrop_156['pure_jpl_minus_shuf']['item_boot']['diff']:+.6f} | "
+        f"saved -> {out_json} in {report['elapsed_sec']}s",
         flush=True,
     )
 
@@ -541,52 +746,80 @@ def run_teachers_mlx(arn_csv: Path, all4_texts_jsonl: Path, out_json: Path):
     import extract_and_align_code_lattice as cl  # noqa: E402
     import extract_world_myth_5fam_mlx as e264  # noqa: E402
 
-    audit_summary, clean_by_cat = run_arn_leak_audit(arn_csv, all4_texts_jsonl, out_audit_json=None)
+    audit_summary, clean_by_cat, all_by_cat, name_dropped_by_cat = run_arn_leak_audit(
+        arn_csv, all4_texts_jsonl, out_audit_json=None, return_all=True
+    )
     uniq_texts = sorted({
         t
-        for lst in clean_by_cat.values()
+        for lst in all_by_cat.values()
         for it in lst
         for t in (it["query"], it["analogy"], it["distractor"])
     })
     txt_to_idx = {t: i for i, t in enumerate(uniq_texts)}
 
-    # Extract raw last_token / mean_all_tokens states at 30/50/70/85% for all 5 teachers
+    # Extract raw last_token / mean_all_tokens states at 30/50/70/85% for all 5 teachers via exact layer-call hooks
     raw_by_t = {tn: {d: {} for d in DEPTHS_TEACHER} for tn in TEACHERS_5}
     for tn in TEACHERS_5:
         mpath = e264.MODEL_SPECS[tn]
         print(f"[R1-REP:TEACHER] Loading {tn} ({mpath})...", flush=True)
         model, tok = mlx_load(mpath)
-        layers, n_visits = e264.find_layers_and_visits(model)
+        layers = cl._find_layers(model)
+        layer_ids = {id(blk) for blk in layers}
+        n_visits = 48 if tn == "inkling2_mini" else len(layers)
         d_to_v = {d: max(1, min(n_visits - 2, int(round((d / 100.0) * (n_visits - 1))))) for d in DEPTHS_TEACHER}
-
-        # Exact layer-call hook (handles looped Inkling 2 Mini!)
-        visit_counter = [0]
-        buf = {}
-        orig_calls = [type(l).__call__ for l in layers]
-        # Wrap individual instances safely via closure on model.model.layers / language_model.layers
-        lm_mod = getattr(getattr(model, "model", None), "language_model", None) or getattr(model, "model", model)
-        target_visits = set(d_to_v.values())
         v_to_ds = {}
         for d, v in d_to_v.items():
             v_to_ds.setdefault(v, []).append(d)
 
+        rec_buf = {}
+        visit_ctr = [0]
+        patched = {}
+        for blk in layers:
+            cls = type(blk)
+            if cls not in patched:
+                orig = cls.__call__
+                patched[cls] = orig
+
+                def make_hook(orig_fn):
+                    def hooked(self, *a, **k):
+                        out = orig_fn(self, *a, **k)
+                        if id(self) in layer_ids:
+                            vi = visit_ctr[0]
+                            visit_ctr[0] = vi + 1
+                            ds_hit = v_to_ds.get(vi)
+                            if ds_hit:
+                                h = out[0] if isinstance(out, tuple) else out
+                                for dh in ds_hit:
+                                    rec_buf[dh] = h[0]
+                        return out
+                    return hooked
+
+                cls.__call__ = make_hook(orig)
+
         last_vecs = {d: [] for d in DEPTHS_TEACHER}
         mean_vecs = {d: [] for d in DEPTHS_TEACHER}
-
-        # Use e264's exact hidden extractor if available, otherwise manual hook
-        for idx_t, txt in enumerate(uniq_texts):
-            ids = tok.encode(txt)[:512]
-            if len(ids) < 2:
-                ids = ids + [ids[-1]]
-            x = mx.array([ids], dtype=mx.int32)
-            # Forward using e264.extract_one_seq_depths
-            hs = e264.extract_depths_for_ids(model, layers, n_visits, d_to_v, x)
-            for d in DEPTHS_TEACHER:
-                arr = np.asarray(hs[d], dtype=np.float32)  # (T, D)
-                last_vecs[d].append(arr[-1])
-                mean_vecs[d].append(arr.mean(axis=0))
-            if (idx_t + 1) % 200 == 0 or (idx_t + 1) == len(uniq_texts):
-                print(f"  [{tn}] {idx_t+1}/{len(uniq_texts)}", flush=True)
+        try:
+            for idx_t, txt in enumerate(uniq_texts):
+                ids = tok.encode(txt)[:512]
+                if len(ids) < 2:
+                    ids = ids + [ids[-1]]
+                rec_buf.clear()
+                visit_ctr[0] = 0
+                _ = model(mx.array([ids], dtype=mx.int32))
+                if idx_t == 0:
+                    assert visit_ctr[0] == n_visits, f"Expected {n_visits} visits on {tn}, got {visit_ctr[0]}"
+                arrs = [rec_buf[d].astype(mx.float32) for d in DEPTHS_TEACHER]
+                mx.eval(*arrs)
+                for d, a_mx in zip(DEPTHS_TEACHER, arrs):
+                    arr = np.asarray(a_mx, dtype=np.float32)
+                    last_vecs[d].append(arr[-1])
+                    mean_vecs[d].append(arr.mean(axis=0))
+                rec_buf.clear()
+                if (idx_t + 1) % 300 == 0 or (idx_t + 1) == len(uniq_texts):
+                    print(f"  [{tn}] {idx_t+1}/{len(uniq_texts)}", flush=True)
+        finally:
+            for cls, orig in patched.items():
+                cls.__call__ = orig
 
         for d in DEPTHS_TEACHER:
             raw_by_t[tn][d]["last_token"] = np.stack(last_vecs[d], axis=0)
@@ -597,6 +830,7 @@ def run_teachers_mlx(arn_csv: Path, all4_texts_jsonl: Path, out_json: Path):
 
     # Project into frozen train-only 256-dim PCA & GPA_5Fam spaces fitted on World Myth (exp264) train passages!
     wm_raw = {tn: np.load(e264_dir / "cache" / f"raw_world_myth_{tn}.npz") for tn in TEACHERS_5}
+    strata_t = {"clean": clean_by_cat, "all_13gram_only": all_by_cat, "name_dropped_only": name_dropped_by_cat}
     by_depth = {}
     for d in DEPTHS_TEACHER:
         # Fit frozen PCA-256 & 10-iter GPA_5Fam strictly on World Myth train activations
@@ -626,20 +860,23 @@ def run_teachers_mlx(arn_csv: Path, all4_texts_jsonl: Path, out_json: Path):
             src_mats = {tn: Z_arn[i] for i, tn in enumerate(TEACHERS_5)}
             src_mats["GPA_5Fam"] = gpa_arn
 
-            by_cat_out = {}
-            for cat in ("far_vs_near", "far_vs_far", "near_vs_near", "near_vs_far"):
-                lst = clean_by_cat[cat]
-                by_src = {}
-                for sname, mat in src_mats.items():
-                    sc = _score_triples_from_state_table(mat, lst, txt_to_idx)
-                    by_src[sname] = {
-                        "centered_margin": tr.paired_item_boot_ci(sc["centered_margin"], None, seed=81000 + d),
-                        "centered_hits": tr.paired_item_boot_ci(sc["centered_hits"], None, seed=82000 + d),
-                        "pc1_removed_margin": tr.paired_item_boot_ci(sc["pc1_removed_margin"], None, seed=83000 + d),
-                        "pc1_removed_hits": tr.paired_item_boot_ci(sc["pc1_removed_hits"], None, seed=84000 + d),
-                    }
-                by_cat_out[cat] = by_src
-            by_pos_out[pk] = by_cat_out
+            by_stratum_out = {}
+            for st_k, by_cat_s in strata_t.items():
+                by_cat_out = {}
+                for cat in ("far_vs_near", "far_vs_far", "near_vs_near", "near_vs_far"):
+                    lst = by_cat_s[cat]
+                    by_src = {}
+                    for sname, mat in src_mats.items():
+                        sc = _score_triples_from_state_table(mat, lst, txt_to_idx)
+                        by_src[sname] = {
+                            "centered_margin": tr.paired_item_boot_ci(sc["centered_margin"], None, seed=81000 + d),
+                            "centered_hits": tr.paired_item_boot_ci(sc["centered_hits"], None, seed=82000 + d),
+                            "pc1_removed_margin": tr.paired_item_boot_ci(sc["pc1_removed_margin"], None, seed=83000 + d),
+                            "pc1_removed_hits": tr.paired_item_boot_ci(sc["pc1_removed_hits"], None, seed=84000 + d),
+                        }
+                    by_cat_out[cat] = by_src
+                by_stratum_out[st_k] = by_cat_out
+            by_pos_out[pk] = by_stratum_out
         by_depth[f"depth_{d}"] = by_pos_out
 
     report = {
