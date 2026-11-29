@@ -1534,12 +1534,47 @@ def run_unit_tests():
         print(f"[SKIP] Optional tests skipped due to missing packages: {', '.join(skipped)}")
 
 
+def check_sec4_1_three_map_sync():
+    """Verify exact JSON-to-paper/notes parity for Section 4.1 3-map (rotation-only, per-axis-scale, ridge) figures, CIs & 3-way shares."""
+    sec41_p = ROOT / "bench" / "archetypes" / "zero_damage_qwen600m" / "rigorous_retest" / "v4_reasoning_unlock" / "paper_sec4_1_ridge_procrustes_report.json"
+    assert sec41_p.exists(), f"Missing committed Section 4.1 3-map JSON: {sec41_p}"
+    d = json.loads(sec41_p.read_text(encoding="utf-8"))
+    paper_md = (ROOT / "paper" / "paper.md").read_text(encoding="utf-8")
+    main_tex = (ROOT / "paper" / "arxiv" / "main.tex").read_text(encoding="utf-8")
+    notes_md = (ROOT / "notes" / "exp255_256_zero_damage_and_living_crystal.md").read_text(encoding="utf-8")
+
+    ct = d["depth_30_sec4_1_headline"]["paired_boot_10k_consensus_minus_single_teacher"]["C5_minus_mistral7b"]
+    for bk in ("phi4_mini", "olmo3_7b"):
+        proc_f = ct["procrustes"][bk]["r2_frob"]
+        proc_o = ct["procrustes"][bk]["r2_opt"]
+        pas_f = ct["procrustes_per_axis_scale"][bk]["r2_frob"]
+        rdg_f = ct["ridge"][bk]["r2_frob"]
+        for metric_obj in (proc_f, proc_o, pas_f, rdg_f):
+            val_s = f"+{metric_obj['diff']:.4f}"
+            ci_md = f"[+{metric_obj['ci95'][0]:.4f}, +{metric_obj['ci95'][1]:.4f}]"
+            ci_tex = f"[+{metric_obj['ci95'][0]:.4f},+{metric_obj['ci95'][1]:.4f}]"
+            assert val_s in paper_md and ci_md in paper_md, f"Sec 4.1 {bk} {val_s} {ci_md} missing from paper.md!"
+            assert val_s in main_tex and ci_tex in main_tex, f"Sec 4.1 {bk} {val_s} {ci_tex} missing from main.tex!"
+            assert val_s in notes_md and ci_md in notes_md, f"Sec 4.1 {bk} {val_s} {ci_md} missing from notes!"
+        # Verify exact 3-way breakdown shares of rotation-only advantage (per-axis scale / other linear / not linearly recoverable)
+        gp, ga, gr = proc_f["diff"], pas_f["diff"], rdg_f["diff"]
+        sh_pas = f"{(gp - ga) / gp * 100:.1f}"
+        sh_oth = f"{(ga - gr) / gp * 100:.1f}"
+        sh_nlr = f"{gr / gp * 100:.1f}"
+        for sh in (sh_pas, sh_oth, sh_nlr):
+            assert f"{sh}%" in paper_md, f"Sec 4.1 {bk} share {sh}% missing from paper.md!"
+            assert f"{sh}\\%" in main_tex, f"Sec 4.1 {bk} share {sh}\\% missing from main.tex!"
+            assert f"{sh}%" in notes_md, f"Sec 4.1 {bk} share {sh}% missing from notes!"
+    print("[PASS] Section 4.1 3-map (rotation-only, per-axis-scale, ridge) figures, CIs, & 3-way shares verified across JSON, paper.md, main.tex, and notes.")
+
+
 if __name__ == "__main__":
     check_privacy()
     check_py_compile()
     check_paper_and_figures()
     check_arxiv_tarball()
     check_headline_numbers_and_paper_sync()
+    check_sec4_1_three_map_sync()
     check_verifier_corruption_regression()
     run_unit_tests()
     print("\nALL_REPRO_CHECKS_PASSED_OK")
