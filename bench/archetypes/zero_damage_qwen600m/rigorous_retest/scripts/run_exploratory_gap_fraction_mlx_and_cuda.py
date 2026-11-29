@@ -43,7 +43,7 @@ import time
 
 import numpy as np
 
-T_GRID = [round(0.80 + 0.02 * i, 2) for i in range(31)]
+T_GRID = [round(0.80 + 0.02 * i, 2) for i in range(31)] + [1.50, 1.60, 1.70, 1.80, 2.00, 2.20]
 T1_IDX = T_GRID.index(1.0)
 SET_NAMES = ("held_myth", "held_gut_unseen_books", "wikitext2", "code_eval")
 
@@ -265,16 +265,25 @@ def run_mlx_teachers(manifest: dict, out_path: Path):
             own_tok = np.zeros(n_items, dtype=np.int64)
             for gi, it in enumerate(items):
                 for txt in it["chunks_text"]:
-                    ids = tok.encode(txt)
-                    if len(ids) < 2:
+                    raw_ids = tok.encode(txt)
+                    if len(raw_ids) < 2:
                         continue
                     # Cap extreme length safely if tokenizer expands > 1024
-                    ids = ids[:1024]
-                    L = len(ids) - 1
-                    own_tok[gi] += L
+                    raw_ids = raw_ids[:1024]
+                    bos_id = getattr(tok, "bos_token_id", None)
+                    added_bos = (bos_id is not None) and (raw_ids[0] != bos_id)
+                    ids = ([int(bos_id)] + raw_ids) if added_bos else raw_ids
                     x = mx.array(ids[:-1], dtype=mx.int32)[None, :]
-                    lg = model(x)[0].astype(mx.float32)  # (L, V)
+                    lg = model(x)[0].astype(mx.float32)  # (len(ids)-1, V)
                     tgt = mx.array(ids[1:], dtype=mx.int32)
+                    # Score strictly tokens 1.. of raw_ids (skipping bos -> raw_ids[0] when BOS prepended)
+                    if added_bos:
+                        lg = lg[1:]
+                        tgt = tgt[1:]
+                    L = int(tgt.shape[0])
+                    if L < 1:
+                        continue
+                    own_tok[gi] += L
                     mx_val = mx.max(lg, axis=-1, keepdims=True)
                     sh = lg - mx_val
                     tg_s = mx.take_along_axis(sh, tgt[:, None], axis=-1)[:, 0]
