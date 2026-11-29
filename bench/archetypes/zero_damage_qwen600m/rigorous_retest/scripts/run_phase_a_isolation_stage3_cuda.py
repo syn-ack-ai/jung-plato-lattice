@@ -130,7 +130,7 @@ def main():
     ap.add_argument(
         "--base-only-check",
         action="store_true",
-        help="Evaluate ONLY unmodified base Qwen/Qwen3-0.6B per foil level BEFORE any trained arm is scored; flag >90% or <30% as uninformative and write into manifest.",
+        help="Evaluate ONLY unmodified base Qwen/Qwen3-0.6B per foil level BEFORE any trained arm is scored; flag >90 pct or <30 pct as uninformative and write into manifest.",
     )
     args = ap.parse_args()
 
