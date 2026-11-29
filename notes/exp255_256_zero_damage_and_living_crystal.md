@@ -311,10 +311,19 @@ Fitting 5-family consensus (`Gemma 4 31B`, `Qwen3.8-27B`, `Inkling-2-Mini` 48-vi
 7. **Where neural transfer actually beat word counts (`HOUSE`):** On `HOUSE`, neural transfer (`97.4–98.9%`) beat bag-of-words (`95.5%`), ahead in `20/20` splits—the one place a margin over word counts is shown (on named roles, TF-IDF was ahead).
 
 ### 12.3 Map Questions, Mechanical Gate Depths vs. Jung Depth Peaks, and Proposed Functional Hub Test (2026-11-28)
-1. **Which question each map answers (Unified Ladder & Paper Sec. 4.1):**
+1. **Which question each map answers (Unified Ladder & Paper Sec. 4.1, committed in `paper_sec4_1_ridge_procrustes_report.json`):**
    - **Orthogonal Procrustes (+ global scale):** tests **same geometric shape up to rotation** (preserving relative axis scales and distances — directly relevant to functional vector injection, where *Plato's Key* found flexible maps beat plain rotation in only ~7% of comparisons).
-   - **Ridge regression:** tests **linearly decodable information** (allowing arbitrary per-axis rescaling across architectures, which raises `r²_frob` above Procrustes and shrinks apparent Procrustes consensus margins by ~2–4×).
-   - Every `consensus − single-teacher` contrast across `exp258_code`, `exp267_code`, `exp264_world_myth`, and Paper Section 4.1 (`C5`/`C4` vs. all 5 teachers on Phi-4-mini and OLMo 3 7B) is reported under **both** maps side by side with 10k paired group-bootstrap 95% CIs (`unified_ridge_procrustes_ladder_report.json`, pending complete all-teacher + student rerun).
+   - **Intermediate map (`procrustes_per_axis_scale`):** orthogonal rotation plus **one scale per source principal axis** (fitted strictly on the train fold) — directly tests whether per-axis variance scaling vs. general linear distortion accounts for the gap between rotation-only Procrustes and Ridge.
+   - **Ridge regression:** tests **linearly decodable information** (allowing arbitrary per-axis rescaling and linear mixing across architectures).
+   - **Committed Paper Section 4.1 3-map results (`paper_sec4_1_ridge_procrustes_report.json`, 3,192 clauses, 10k paired group-bootstrap CIs, per-fold & domain-split):**
+     - **Depth 30% (`C5 − Mistral 7B`):**
+       - *Phi-4-mini:* Procrustes `+0.1127 [+0.0832, +0.1375]` (`R²_opt +0.0832 [+0.0617, +0.1009]`), per-axis-scale `+0.0503 [+0.0369, +0.0613]` (**83.9%** of drop closed → `axis-scale supported`), Ridge `+0.0383 [+0.0276, +0.0493]`.
+       - *OLMo 3 7B:* Procrustes `+0.1036 [+0.0993, +0.1080]` (`R²_opt +0.0776 [+0.0747, +0.0804]`), per-axis-scale `+0.0473 [+0.0445, +0.0500]` (**90.9%** of drop closed → `axis-scale supported`), Ridge `+0.0416 [+0.0390, +0.0442]`.
+       - *Summary:* A flexible linear map recovers about two thirds of the rotation-only advantage from the single teacher (and per-axis scaling alone closes `83.9%–90.9%` of that gap, supporting an axis-scale contribution); about one third (`+3.8 / +4.2 R²_frob` points) is information the best single teacher does not carry. All `24/24` domain×target×map 95% CIs (`held_gut`, `items3_mech`, `items3_myth`, `proc_held`) exclude zero.
+     - **Depth 50% (`C3_50 − Mistral 7B` / best single teacher):**
+       - *Phi-4-mini:* Procrustes `+0.1201 [+0.1068, +0.1301]` (`+0.1085` vs. best single `llama31_8b`), per-axis-scale `+0.0715 [+0.0639, +0.0772]` (**68.7%** closed → `axis-scale supported`), Ridge `+0.0495 [+0.0442, +0.0536]` (`+0.0438` vs. `llama31_8b`).
+       - *OLMo 3 7B:* Procrustes `+0.1173 [+0.1117, +0.1229]` (`+0.1156` vs. best single `qwen35_9b`), per-axis-scale `+0.0698 [+0.0668, +0.0728]` (**71.3%** closed → `axis-scale supported`), Ridge `+0.0508 [+0.0483, +0.0533]` (`+0.0507` vs. `mistral7b`). All `24/24` domain×target×map 95% CIs exclude zero.
+   - The complete 6-depth `exp258_code`, `exp267_code`, and `exp264_world_myth` ladder (with all 3 maps, `student_qwen06b_hidden`, all constituent teachers, and both single-teacher selection rules) is currently running (`unified_ridge_procrustes_ladder_report.json`, pending commit).
 2. **Why Gates A/B sit at `70%`/`85%` while Jung-related measures & *Plato's Key* peak shallow (`22–50%`):**
    - The `70%` and `85%` gate depths were chosen **mechanically**, because Gate B's affine readout goes through the student's frozen `lm_head` (which only decodes cleanly near the output), **not** because any Jung-related signal peaks there.
    - Observed peaks across the paper and committed reports:
