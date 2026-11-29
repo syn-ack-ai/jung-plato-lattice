@@ -1613,6 +1613,36 @@ def check_sec4_1_three_map_sync():
                 assert val_s in doc, f"Unified ladder {ds_k} {cons_k} d={dep}% ridge {val_s} missing from {label}!"
     print("[PASS] Section 4.1 3-map (30/50/70/85% fixed-lineup & C5/C3_50) + unified ladder GPA_5Fam/GPA_3Fam myth & code deltas verified across JSON, paper.md, main.tex, and notes.")
 
+    # Verify PCA robustness JSON parity: exact 85pct_neutral_C4 / olmo3_7b k=256 minimum (57.2%), neutral C4 range (57.2%--85.8%), & 90/90 positive Item 3 cells!
+    pca_p = sec41_p.parent / "pca_robustness_and_gcca_spectrum_report.json"
+    assert pca_p.exists(), f"Missing PCA robustness JSON: {pca_p}"
+    pd = json.loads(pca_p.read_text(encoding="utf-8"))
+    nc4_keys = ("30pct_neutral_C4", "50pct_neutral_C4", "70pct_neutral_C4", "85pct_neutral_C4")
+    nc4_vals = [
+        v["var_kept"]["256"] * 100.0
+        for nk in nc4_keys
+        for v in pd["item1_variance_table"]["sec4_1"][nk].values()
+    ]
+    olmo85_v = pd["item1_variance_table"]["sec4_1"]["85pct_neutral_C4"]["olmo3_7b"]["var_kept"]["256"] * 100.0
+    assert abs(olmo85_v - min(nc4_vals)) < 1e-9, f"Expected 85pct_neutral_C4/olmo3_7b to be neutral C4 k=256 min, got {olmo85_v:.4f} vs {min(nc4_vals):.4f}"
+    nc4_lo, nc4_hi = f"{min(nc4_vals):.1f}", f"{max(nc4_vals):.1f}"
+    assert nc4_lo == "57.2" and nc4_hi == "85.8", f"Unexpected neutral C4 k=256 range: {nc4_lo}%..{nc4_hi}%"
+    assert f"{nc4_lo}%–{nc4_hi}%" in paper_md and "57.7%–85.8%" not in paper_md, f"Neutral C4 k=256 range {nc4_lo}%–{nc4_hi}% mismatch in paper.md!"
+    assert f"{nc4_lo}\\%--{nc4_hi}\\%" in main_tex and "57.7\\%--85.8\\%" not in main_tex, f"Neutral C4 k=256 range {nc4_lo}\\%--{nc4_hi}\\% mismatch in main.tex!"
+    assert f"{nc4_lo}%–{nc4_hi}%" in notes_md, f"Neutral C4 k=256 range {nc4_lo}%–{nc4_hi}% missing in notes!"
+    n_pos_cells, min_ci_lo = 0, float("inf")
+    for lu_obj in pd["item3_sec41_k_sensitivity"]["by_lineup"].values():
+        for k_obj in lu_obj["compact_summary_by_k"].values():
+            for map_obj in k_obj.values():
+                for tgt_obj in map_obj.values():
+                    cell = tgt_obj["minus_best_single_r2_frob"]
+                    lo = cell["ci95"][0]
+                    assert cell["diff"] > 0.0 and lo > 0.0, f"Item 3 non-positive cell: {cell}"
+                    n_pos_cells += 1
+                    min_ci_lo = min(min_ci_lo, lo)
+    assert n_pos_cells == 90 and abs(min_ci_lo - 0.0089) < 1e-4, f"Expected 90/90 Item 3 cells with min CI lo 0.0089, got {n_pos_cells} / {min_ci_lo:.4f}"
+    print(f"[PASS] PCA robustness JSON parity verified: 85pct_neutral_C4/olmo3_7b k=256 = {olmo85_v:.2f}% ({nc4_lo}%–{nc4_hi}% synced across paper.md, main.tex, notes), {n_pos_cells}/90 Item 3 cells positive (min lower CI +{min_ci_lo:.4f}).")
+
 
 if __name__ == "__main__":
     check_privacy()

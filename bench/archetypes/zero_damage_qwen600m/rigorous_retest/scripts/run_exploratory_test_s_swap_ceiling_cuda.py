@@ -369,6 +369,54 @@ def fit_cca_student_loading_basis(U_tr: np.ndarray, Z_tr: np.ndarray, m_list=SHA
     return Q_by_m, top_corrs
 
 
+def select_best_single_teacher_train_cv3(raw_z_tr: dict, U_tr: np.ndarray, tr_pts_off: np.ndarray, map_key: str):
+    """Select the best single teacher STRICTLY ON TRAINING PASSAGES ONLY (zero held-out text access!)
+    via 3-fold passage-grouped cross-validated donor -> student top-256 subspace R^2_frob under `map_key`."""
+    n_pass = len(tr_pts_off) - 1
+    folds = np.empty(len(U_tr), dtype=np.int32)
+    for pi in range(n_pass):
+        folds[int(tr_pts_off[pi]) : int(tr_pts_off[pi + 1])] = pi % 3
+    U64 = np.asarray(U_tr, dtype=np.float64)
+    sst = float(np.sum((U64 - U64.mean(axis=0, keepdims=True)) ** 2))
+    I_d = np.eye(U64.shape[1], dtype=np.float64)
+
+    cv_r2_by_t = {}
+    for tn in TEACHERS_5:
+        Z = np.asarray(raw_z_tr[tn], dtype=np.float64)
+        pred_all = np.zeros_like(U64)
+        for f in (0, 1, 2):
+            tr_m, va_m = folds != f, folds == f
+            mz = Z[tr_m].mean(axis=0, keepdims=True)
+            mu = U64[tr_m].mean(axis=0, keepdims=True)
+            Zc, Uc = Z[tr_m] - mz, U64[tr_m] - mu
+            if map_key == "procrustes_primary":
+                A, _, Bt = np.linalg.svd(Zc.T @ Uc, full_matrices=False)
+                R = A @ Bt
+                rot = Zc @ R
+                s = float(np.linalg.norm(Uc, "fro") / max(1e-12, np.linalg.norm(rot, "fro")))
+                pred_all[va_m] = mu + s * ((Z[va_m] - mz) @ R)
+            else:
+                # Inner alpha on fold (fixed mid-grid or quick 2-split? Use exact primal solve with best alpha on inner half)
+                best_a, best_e = RIDGE_ALPHAS[0], float("inf")
+                tr_idx = np.flatnonzero(tr_m)
+                half = len(tr_idx) // 2
+                i1, i2 = tr_idx[:half], tr_idx[half:]
+                mz1, mu1 = Z[i1].mean(0, keepdims=True), U64[i1].mean(0, keepdims=True)
+                Zc1, Uc1 = Z[i1] - mz1, U64[i1] - mu1
+                ZtZ1, ZtU1 = Zc1.T @ Zc1, Zc1.T @ Uc1
+                for a in RIDGE_ALPHAS:
+                    W1 = np.linalg.solve(ZtZ1 + a * I_d, ZtU1)
+                    e = float(np.sum((U64[i2] - (mu1 + (Z[i2] - mz1) @ W1)) ** 2))
+                    if e < best_e:
+                        best_e = e; best_a = a
+                W = np.linalg.solve(Zc.T @ Zc + best_a * I_d, Zc.T @ Uc)
+                pred_all[va_m] = mu + (Z[va_m] - mz) @ W
+        sse = float(np.sum((U64 - pred_all) ** 2))
+        cv_r2_by_t[tn] = round(1.0 - sse / max(1e-12, sst), 5)
+    best_t = max(TEACHERS_5, key=lambda t: cv_r2_by_t[t])
+    return best_t, cv_r2_by_t
+
+
 def make_cross_passage_derangement(pts_off: np.ndarray, seed: int) -> np.ndarray:
     """Deterministic permutation `perm` of read points guaranteeing EVERY read point comes from a DIFFERENT passage."""
     n_pass = len(pts_off) - 1
@@ -689,6 +737,7 @@ def run_eval_cuda(donors_npz: Path, out_json: Path, batch_size: int = 8):
         ev_if, ev_io = dt[f"{pfx}_ev_ids_flat"], dt[f"{pfx}_ev_ids_off"]
         ev_pf, ev_po = dt[f"{pfx}_ev_pts_flat"], dt[f"{pfx}_ev_pts_off"]
 
+        n_tr = len(tr_io) - 1
         n_ev = len(ev_io) - 1
         ev_seqs = [ev_if[int(ev_io[i]) : int(ev_io[i + 1])].astype(np.int64)[:512].tolist() for i in range(n_ev)]
         ev_pts_list = [
@@ -697,17 +746,48 @@ def run_eval_cuda(donors_npz: Path, out_json: Path, batch_size: int = 8):
         ]
         ev_dists_list = [compute_signed_distances_for_passage(len(ev_seqs[i]), ev_pts_list[i]) for i in range(n_ev)]
 
+        # Internal training-passage validation split (pi % 8 == 0, ~12.5% of training passages, ZERO held-out access!)
+        # Used ONLY to choose `best_single_teacher` by actual out-of-fold patch gain on training passages (Item 6).
+        tr_val_pass_idx = [pi for pi in range(n_tr) if (pi % 8 == 0)]
+        tr_fit_pass_idx = [pi for pi in range(n_tr) if (pi % 8 != 0)]
+        tr_val_seqs = [tr_if[int(tr_io[pi]) : int(tr_io[pi + 1])].astype(np.int64)[:512].tolist() for pi in tr_val_pass_idx]
+        tr_val_pts_list = [
+            np.clip(tr_pf[int(tr_po[pi]) : int(tr_po[pi + 1])].astype(np.int64), 0, len(tr_val_seqs[k]) - 1).tolist()
+            for k, pi in enumerate(tr_val_pass_idx)
+        ]
+        tr_val_dists_list = [compute_signed_distances_for_passage(len(tr_val_seqs[k]), tr_val_pts_list[k]) for k in range(len(tr_val_seqs))]
+        tr_val_po = np.zeros(len(tr_val_pass_idx) + 1, dtype=np.int64)
+        for k, pts in enumerate(tr_val_pts_list):
+            tr_val_po[k + 1] = tr_val_po[k] + len(pts)
+        tr_fit_po = np.zeros(len(tr_fit_pass_idx) + 1, dtype=np.int64)
+        tr_fit_pt_mask = np.zeros(int(tr_po[-1]), dtype=bool)
+        tr_val_pt_mask = np.zeros(int(tr_po[-1]), dtype=bool)
+        for k, pi in enumerate(tr_fit_pass_idx):
+            s0, s1 = int(tr_po[pi]), int(tr_po[pi + 1])
+            tr_fit_pt_mask[s0:s1] = True
+            tr_fit_po[k + 1] = tr_fit_po[k] + (s1 - s0)
+        for pi in tr_val_pass_idx:
+            tr_val_pt_mask[int(tr_po[pi]) : int(tr_po[pi + 1])] = True
+
         # 1. Extract base student FP32 states on TRAIN passages (for fitting PCA & maps) and EVAL passages (for R^2 diagnostic only!)
-        print(f"\n[TEST_S:{ds_label}] Extracting base student states (train={len(tr_io)-1}, eval={n_ev})...", flush=True)
+        print(f"\n[TEST_S:{ds_label}] Extracting base student states (train={n_tr} [fit={len(tr_fit_pass_idx)}, tr_val={len(tr_val_pass_idx)}], eval={n_ev})...", flush=True)
         H_tr = extract_student_states_fp32(model, tr_if, tr_io, tr_pf, tr_po, pad_id, dev, batch_size=batch_size)
         H_ev = extract_student_states_fp32(model, ev_if, ev_io, ev_pf, ev_po, pad_id, dev, batch_size=batch_size)
 
-        # 2. Control (a): no_patch baseline (identical across blocks)
+        # 2. Control (a): no_patch baseline on held-out eval AND on internal tr_val (identical across blocks)
         no_patch = eval_patched_dataset_fp32(
             model, ev_seqs, ev_pts_list, ev_po, ev_dists_list, pad_id, dev,
             block_idx=DEPTH_TO_BLOCK[30], mu_S_t=None, V_S_t=None, patch_mode="no_patch", batch_size=batch_size,
         )
-        print(f"[TEST_S:{ds_label}] Control (a) no_patch: raw={no_patch['nll_T1']:.6f} cv2={no_patch['cv2_nll']:.6f} tok={no_patch['n_tokens']}", flush=True)
+        tr_val_no_patch = eval_patched_dataset_fp32(
+            model, tr_val_seqs, tr_val_pts_list, tr_val_po, tr_val_dists_list, pad_id, dev,
+            block_idx=DEPTH_TO_BLOCK[30], mu_S_t=None, V_S_t=None, patch_mode="no_patch", batch_size=batch_size,
+        )
+        print(
+            f"[TEST_S:{ds_label}] Control (a) no_patch: raw={no_patch['nll_T1']:.6f} cv2={no_patch['cv2_nll']:.6f} tok={no_patch['n_tokens']} | "
+            f"tr_val_no_patch cv2={tr_val_no_patch['cv2_nll']:.6f}",
+            flush=True,
+        )
 
         ds_out = {
             "n_train_passages": ds_info["n_train_passages"],
@@ -774,6 +854,8 @@ def run_eval_cuda(donors_npz: Path, out_json: Path, batch_size: int = 8):
                     "abs_cv2_nll_diff": float(f"{nll_diff_cv2:.3e}"),
                 },
                 "control_d_mean_state": mean_ctrl,
+                "train_selected_best_single_teacher": {},
+                "primary_comparison_gpa_minus_train_best_single": {"procrustes_primary": {}, "ridge_secondary": {}},
                 "by_map": {"procrustes_primary": {}, "ridge_secondary": {}},
                 "shared_only_cca_variant": {"procrustes_primary": {}, "ridge_secondary": {}},
             }
@@ -867,17 +949,92 @@ def run_eval_cuda(donors_npz: Path, out_json: Path, batch_size: int = 8):
                         flush=True,
                     )
 
-                # --- Variant "shared_only" (CCA top-m canonical loading directions, m in {16, 64}) ---
-                # Donors: GPA_5Fam, mapped_mean_5, and best single teacher (lowest full-256 min-over-alpha cv2 diff)
-                best_single_t = min(
-                    TEACHERS_5,
-                    key=lambda tn: min(dep_node["by_map"][map_key][tn]["by_alpha"][f"alpha_{a}"]["minus_no_patch_cv2"]["diff"] for a in ALPHAS),
+                # --- Select best single teacher STRICTLY ON TRAINING PASSAGES ONLY (Item 6, zero held-out access!) ---
+                # Primary selector: actual out-of-fold patch gain (`patched_cv2 - tr_val_no_patch_cv2`) on internal
+                # training-validation passages (`pi % 8 == 0`), with student PCA + maps fitted strictly on `pi % 8 != 0`.
+                Ht_fit = Ht[tr_fit_pt_mask]
+                mu_S_fit = Ht_fit.mean(axis=0, keepdims=True)
+                Hc_fit = Ht_fit - mu_S_fit
+                vals_f, vecs_f = np.linalg.eigh((Hc_fit.T @ Hc_fit) / float(len(Hc_fit)))
+                V_S_fit = vecs_f[:, np.argsort(vals_f)[::-1][:256]]
+                U_fit = Hc_fit @ V_S_fit
+                mu_S_fit_t = torch.from_numpy(mu_S_fit[0]).to(dev, dtype=torch.float32)
+                V_S_fit_t = torch.from_numpy(V_S_fit).to(dev, dtype=torch.float32)
+
+                tr_val_delta_by_t = {}
+                tr_val_best_by_t = {}
+                for tn in TEACHERS_5:
+                    Zt_f = raw_z_tr[tn][tr_fit_pt_mask]
+                    Zt_v = raw_z_tr[tn][tr_val_pt_mask]
+                    if map_key == "procrustes_primary":
+                        _, u_val_hat, _ = fit_procrustes_donor_to_student(Zt_f, U_fit, Zt_v)
+                    else:
+                        _, u_val_hat, _ = fit_ridge_donor_to_student(Zt_f, U_fit, Zt_v, tr_fit_po)
+                    tr_val_delta_by_t[tn] = {}
+                    for a in ALPHAS:
+                        rv = eval_patched_dataset_fp32(
+                            model, tr_val_seqs, tr_val_pts_list, tr_val_po, tr_val_dists_list, pad_id, dev,
+                            block_idx=blk, mu_S_t=mu_S_fit_t, V_S_t=V_S_fit_t, patch_mode="donor",
+                            u_donor_ev=u_val_hat, alpha=a, batch_size=batch_size,
+                        )
+                        tr_val_delta_by_t[tn][f"alpha_{a}"] = round(float(rv["cv2_nll"] - tr_val_no_patch["cv2_nll"]), 6)
+                    tr_val_best_by_t[tn] = min(tr_val_delta_by_t[tn].values())
+
+                best_single_t = min(TEACHERS_5, key=lambda t: tr_val_best_by_t[t])
+                best_single_r2_t, train_cv3_r2_by_t = select_best_single_teacher_train_cv3(raw_z_tr, U_tr, tr_po, map_key)
+                dep_node["train_selected_best_single_teacher"][map_key] = {
+                    "selected_teacher": best_single_t,
+                    "selection_rule": "min_oof_train_val_patch_delta_cv2_strictly_on_training_passages_only",
+                    "n_tr_fit_passages": len(tr_fit_pass_idx),
+                    "n_tr_val_passages": len(tr_val_pass_idx),
+                    "train_val_min_patch_delta_cv2_by_teacher": tr_val_best_by_t,
+                    "train_val_patch_delta_cv2_by_teacher_alpha": tr_val_delta_by_t,
+                    "secondary_diagnostic_train_cv3_r2_best_teacher": best_single_r2_t,
+                    "secondary_diagnostic_train_cv3_r2_by_teacher": train_cv3_r2_by_t,
+                }
+                print(
+                    f"  [{ds_label[:10]} L{blk:2d} {map_key[:4]} TR_SEL] best_single={best_single_t} "
+                    f"(tr_val_delta={tr_val_best_by_t[best_single_t]:+.5f}; r2_best={best_single_r2_t})",
+                    flush=True,
                 )
+
+                # --- Primary comparison (full-256): GPA_5Fam patch gain minus train-selected best_single_teacher patch gain ---
+                # Note: in NLL space, (GPA_5Fam - best_single) < 0 means GPA_5Fam has LARGER loss reduction (higher patch gain)!
+                prim_full = {}
+                for ai, a in enumerate(ALPHAS):
+                    prim_full[f"alpha_{a}"] = {
+                        "gpa5_minus_train_best_single_cv2": paired_group_boot_nll_diff(
+                            full_item_cv2_cache["GPA_5Fam"][a], full_item_cv2_cache[best_single_t][a], no_patch["item_tok"],
+                            seed=9100 + blk * 100 + ai * 10,
+                        ),
+                        "gpa5_minus_train_best_single_raw": paired_group_boot_nll_diff(
+                            full_item_raw_cache["GPA_5Fam"][a], full_item_raw_cache[best_single_t][a], no_patch["item_tok"],
+                            seed=9150 + blk * 100 + ai * 10,
+                        ),
+                        "mapped_mean_5_minus_train_best_single_cv2": paired_group_boot_nll_diff(
+                            full_item_cv2_cache["mapped_mean_5"][a], full_item_cv2_cache[best_single_t][a], no_patch["item_tok"],
+                            seed=9200 + blk * 100 + ai * 10,
+                        ),
+                        "mapped_mean_5_minus_gpa5_cv2": paired_group_boot_nll_diff(
+                            full_item_cv2_cache["mapped_mean_5"][a], full_item_cv2_cache["GPA_5Fam"][a], no_patch["item_tok"],
+                            seed=9250 + blk * 100 + ai * 10,
+                        ),
+                        "gcca5_minus_train_best_single_cv2": paired_group_boot_nll_diff(
+                            full_item_cv2_cache["GCCA_5Fam"][a], full_item_cv2_cache[best_single_t][a], no_patch["item_tok"],
+                            seed=9300 + blk * 100 + ai * 10,
+                        ),
+                    }
+                dep_node["primary_comparison_gpa_minus_train_best_single"][map_key]["full_256"] = prim_full
+
+                # --- Variant "shared_only" (CCA top-m canonical loading directions, m in {16, 64}) ---
+                # Donors: GPA_5Fam, mapped_mean_5, and train-selected best single teacher!
                 shared_donors = [
                     ("GPA_5Fam", "GPA_5Fam"),
                     ("mapped_mean_5", "mapped_mean_5"),
-                    (f"best_single__{best_single_t}", best_single_t),
+                    ("train_best_single", best_single_t),
                 ]
+                shared_item_cv2_cache = {m_val: {} for m_val in SHARED_ONLY_MS}
+                shared_item_raw_cache = {m_val: {} for m_val in SHARED_ONLY_MS}
                 for sh_key, dname in shared_donors:
                     _, U_hat, _, Z_tr_cca = mapped_by_map[map_key][dname]
                     U_hat_shuf = U_hat[shuf_perm]
@@ -893,6 +1050,8 @@ def run_eval_cuda(donors_npz: Path, out_json: Path, batch_size: int = 8):
                         usable_m = []
                         best_gain_m = 0.0
                         better_than_full_any_alpha = False
+                        shared_item_cv2_cache[m_val][sh_key] = {}
+                        shared_item_raw_cache[m_val][sh_key] = {}
                         for ai, a in enumerate(ALPHAS):
                             r_true = eval_patched_dataset_fp32(
                                 model, ev_seqs, ev_pts_list, ev_po, ev_dists_list, pad_id, dev,
@@ -904,6 +1063,8 @@ def run_eval_cuda(donors_npz: Path, out_json: Path, batch_size: int = 8):
                                 block_idx=blk, mu_S_t=mu_S_t, V_S_t=V_S_t, patch_mode="donor",
                                 u_donor_ev=U_hat_shuf, alpha=a, Q_sub=Qm, batch_size=batch_size,
                             )
+                            shared_item_cv2_cache[m_val][sh_key][a] = r_true["item_cv2_sum"]
+                            shared_item_raw_cache[m_val][sh_key][a] = r_true["item_raw_sum"]
                             sm = summarize_against_baselines(r_true, no_patch, r_shuf, seed=7000 + blk * 100 + m_val + ai * 10)
                             # Exact paired comparison at the SAME alpha: shared_only - full_256 (negative favours shared_only!)
                             vs_full_cv2 = paired_group_boot_nll_diff(
@@ -959,6 +1120,30 @@ def run_eval_cuda(donors_npz: Path, out_json: Path, batch_size: int = 8):
                         )
                     dep_node["shared_only_cca_variant"][map_key][sh_key] = sh_donor_node
 
+                # Primary comparison inside shared_only (m=16, 64): GPA_5Fam - train_best_single & mapped_mean_5 - train_best_single!
+                for m_val in SHARED_ONLY_MS:
+                    dep_node["primary_comparison_gpa_minus_train_best_single"][map_key][f"shared_only_m{m_val}"] = {
+                        f"alpha_{a}": {
+                            "gpa5_minus_train_best_single_cv2": paired_group_boot_nll_diff(
+                                shared_item_cv2_cache[m_val]["GPA_5Fam"][a], shared_item_cv2_cache[m_val]["train_best_single"][a],
+                                no_patch["item_tok"], seed=9400 + blk * 100 + m_val + ai * 10,
+                            ),
+                            "gpa5_minus_train_best_single_raw": paired_group_boot_nll_diff(
+                                shared_item_raw_cache[m_val]["GPA_5Fam"][a], shared_item_raw_cache[m_val]["train_best_single"][a],
+                                no_patch["item_tok"], seed=9450 + blk * 100 + m_val + ai * 10,
+                            ),
+                            "mapped_mean_5_minus_train_best_single_cv2": paired_group_boot_nll_diff(
+                                shared_item_cv2_cache[m_val]["mapped_mean_5"][a], shared_item_cv2_cache[m_val]["train_best_single"][a],
+                                no_patch["item_tok"], seed=9500 + blk * 100 + m_val + ai * 10,
+                            ),
+                            "mapped_mean_5_minus_gpa5_cv2": paired_group_boot_nll_diff(
+                                shared_item_cv2_cache[m_val]["mapped_mean_5"][a], shared_item_cv2_cache[m_val]["GPA_5Fam"][a],
+                                no_patch["item_tok"], seed=9550 + blk * 100 + m_val + ai * 10,
+                            ),
+                        }
+                        for ai, a in enumerate(ALPHAS)
+                    }
+
             ds_out["by_depth"][f"d{dep}_L{blk}"] = dep_node
         results_by_dataset[ds_label] = ds_out
 
@@ -990,9 +1175,27 @@ def run_eval_cuda(donors_npz: Path, out_json: Path, batch_size: int = 8):
                 "GPA_5Fam_full256_ceiling_cv2": round(gpa_best, 6), "GPA_5Fam_best_block": gpa_where,
                 "GCCA_5Fam_full256_ceiling_cv2": round(gcca_best, 6), "GCCA_5Fam_best_block": gcca_where,
                 "mapped_mean_5_full256_ceiling_cv2": round(mm5_best, 6), "mapped_mean_5_best_block": mm5_where,
-                "best_single_teacher_full256_ceiling_cv2": round(single_best, 6),
-                "best_single_teacher_name": single_best_name, "best_single_teacher_block": single_where,
+                "heldout_descriptive_best_single_full256_ceiling_cv2": round(single_best, 6),
+                "heldout_descriptive_best_single_name": single_best_name, "heldout_descriptive_best_single_block": single_where,
                 "shared_only_cca_ceiling_cv2": round(sh_best, 6), "shared_only_cca_best": sh_where,
+                "primary_comparison_gpa5_minus_train_best_single_by_block": {
+                    dk: {
+                        "train_selected_best_single": dn["train_selected_best_single_teacher"][map_key]["selected_teacher"],
+                        "full_256": {
+                            ak: av["gpa5_minus_train_best_single_cv2"]
+                            for ak, av in dn["primary_comparison_gpa_minus_train_best_single"][map_key]["full_256"].items()
+                        },
+                        "shared_only_m16": {
+                            ak: av["gpa5_minus_train_best_single_cv2"]
+                            for ak, av in dn["primary_comparison_gpa_minus_train_best_single"][map_key]["shared_only_m16"].items()
+                        },
+                        "shared_only_m64": {
+                            ak: av["gpa5_minus_train_best_single_cv2"]
+                            for ak, av in dn["primary_comparison_gpa_minus_train_best_single"][map_key]["shared_only_m64"].items()
+                        },
+                    }
+                    for dk, dn in ds_out["by_depth"].items()
+                },
             }
 
     any_usable_any = bool(
