@@ -457,18 +457,38 @@ def main():
             for sk_p, bval in base_all_cv2.items():
                 src = main_c[sk_p]["temp_scaled_cv2"] if sk_p in main_c else addon_c[sk_p]["temp_scaled_cv2"]
                 dv = float(src["obs_diff"])
+                lo = float(src["boot_ci95_lo"])
+                hi = float(src["boot_ci95_hi"])
+                denom = max(1e-12, float(bval))
                 row[sk_p] = {
                     "delta_cv2_nats": round(dv, 6),
-                    "delta_cv2_pct_of_base": round(100.0 * dv / max(1e-12, float(bval)), 4),
-                    "ci95_nats": [round(float(src["boot_ci95_lo"]), 6), round(float(src["boot_ci95_hi"]), 6)],
+                    "delta_cv2_pct_of_base": round(100.0 * dv / denom, 4),
+                    "ci95_nats": [round(lo, 6), round(hi, 6)],
+                    "ci95_pct_of_base": [round(100.0 * lo / denom, 4), round(100.0 * hi / denom, 4)],
+                    "excludes_zero": bool(src["excludes_zero"]),
                 }
             return row
 
+        u_c_main = cfg_main["unconstrained"]["item_bootstrap_contrasts"]
+        c_c_main = cfg_main["constrained_no_mean_no_radial"]["item_bootstrap_contrasts"]
         nats_and_pct = {
             "base_cv2": base_all_cv2,
-            "unc_true_minus_base": _pct_row(u_tb_main, u_con["true_minus_base"]),
-            "con_true_minus_base": _pct_row(cfg_main["constrained_no_mean_no_radial"]["item_bootstrap_contrasts"]["true_minus_base"], c_con["true_minus_base"]),
+            "unc_true_minus_base": _pct_row(u_c_main["true_minus_base"], u_con["true_minus_base"]),
+            "con_true_minus_base": _pct_row(c_c_main["true_minus_base"], c_con["true_minus_base"]),
+            "unc_true_minus_shuf_norm_matched": _pct_row(u_c_main["true_minus_shuf_norm_matched"], u_con["true_minus_shuf_norm_matched"]),
+            "con_true_minus_shuf_norm_matched": _pct_row(c_c_main["true_minus_shuf_norm_matched"], c_con["true_minus_shuf_norm_matched"]),
         }
+        for tag_s in ("unc_true_minus_shuf_norm_matched", "con_true_minus_shuf_norm_matched"):
+            r_s = nats_and_pct[tag_s]
+            print(
+                f"[ADDON:SPEC {cfg_name:9s} {tag_s:32s}] "
+                f"gut_enl={r_s['held_gut_enlarged']['delta_cv2_nats']:+.5f} ({r_s['held_gut_enlarged']['delta_cv2_pct_of_base']:+.3f}%) "
+                f"unseen={r_s['held_gut_unseen_books']['delta_cv2_nats']:+.5f} "
+                f"myth={r_s['held_myth_unseen_books']['delta_cv2_nats']:+.5f} | "
+                f"wt2={r_s['wikitext2']['delta_cv2_nats']:+.5f} ({r_s['wikitext2']['delta_cv2_pct_of_base']:+.3f}%) "
+                f"code={r_s['dev_code']['delta_cv2_nats']:+.5f} ({r_s['dev_code']['delta_cv2_pct_of_base']:+.3f}%)",
+                flush=True,
+            )
 
         for sk_c, row_c in unified_calls.items():
             row_c["manipulation_check_passed"] = manip_ok
