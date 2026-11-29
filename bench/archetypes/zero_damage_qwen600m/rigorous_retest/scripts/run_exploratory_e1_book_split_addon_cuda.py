@@ -248,27 +248,47 @@ def run_jvp_first_order_mean_prop(model_base, model_edit, dw_dict, seqs, dev, so
     }
 
 
-def eval_book_splits_fp32(model, enl_seqs, seen_idx, unseen_idx, myth_seqs, pad_id, dev, batch_size=8):
-    """One FP32 pass over held_gut_enlarged (sliced into seen_books and unseen_books) +
-    one FP32 pass over held_myth_unseen_books."""
+def eval_book_splits_fp32(
+    model, enl_seqs, seen_idx, unseen_idx, myth_seqs, pad_id, dev,
+    extra_sets=None, hg100_n=100, batch_size=8,
+):
+    """One FP32 pass over held_gut_enlarged (sliced into enlarged, held_gut_100, seen_books,
+    unseen_books) + one FP32 pass over held_myth_unseen_books (+ optional wikitext2/dev_code)."""
     enl_grps = list(range(len(enl_seqs)))
-    _, nll_arr, ent_arr, tok_arr = ex.eval_set_temp_and_entropy_fast_fp32(
+    enl_res, nll_arr, ent_arr, tok_arr = ex.eval_set_temp_and_entropy_fast_fp32(
         model, enl_seqs, enl_grps, pad_id, dev, batch_size=batch_size, return_raw_arrays=True
     )
     si = np.asarray(seen_idx, dtype=np.int64)
     ui = np.asarray(unseen_idx, dtype=np.int64)
-    seen_res = ex.finalize_tgrid_stats(nll_arr[si], ent_arr[si], tok_arr[si])
-    unseen_res = ex.finalize_tgrid_stats(nll_arr[ui], ent_arr[ui], tok_arr[ui])
-    myth_res = ex.eval_set_temp_and_entropy_fast_fp32(
-        model, myth_seqs, list(range(len(myth_seqs))), pad_id, dev, batch_size=batch_size
-    )
-    return {
-        "by_set": {
-            "held_gut_seen_books": seen_res,
-            "held_gut_unseen_books": unseen_res,
-            "held_myth_unseen_books": myth_res,
-        }
+    by_set = {
+        "held_gut_enlarged": enl_res,
+        "held_gut_100": ex.finalize_tgrid_stats(nll_arr[:hg100_n], ent_arr[:hg100_n], tok_arr[:hg100_n]),
+        "held_gut_seen_books": ex.finalize_tgrid_stats(nll_arr[si], ent_arr[si], tok_arr[si]),
+        "held_gut_unseen_books": ex.finalize_tgrid_stats(nll_arr[ui], ent_arr[ui], tok_arr[ui]),
+        "held_myth_unseen_books": ex.eval_set_temp_and_entropy_fast_fp32(
+            model, myth_seqs, list(range(len(myth_seqs))), pad_id, dev, batch_size=batch_size
+        ),
     }
+    if extra_sets:
+        for esn, (esq, egr) in extra_sets.items():
+            by_set[esn] = ex.eval_set_temp_and_entropy_fast_fp32(model, esq, egr, pad_id, dev, batch_size=batch_size)
+    return {"by_set": by_set}
+
+
+def contrast_list_minus_base(runs_5, base_ev, set_names):
+    """10k item-level paired bootstrap for 5-seed control mean minus deterministic base."""
+    out = {}
+    for sn in set_names:
+        toks = base_ev["by_set"][sn]["item_tok"]
+        a_raws = [r["by_set"][sn]["item_raw_sum"] for r in runs_5]
+        a_cv2s = [r["by_set"][sn]["item_cv2_sum"] for r in runs_5]
+        b_raw = base_ev["by_set"][sn]["item_raw_sum"]
+        b_cv2 = base_ev["by_set"][sn]["item_cv2_sum"]
+        out[sn] = {
+            "raw_T1": ex.diag257.item_bootstrap_nll(a_raws, [b_raw], toks),
+            "temp_scaled_cv2": ex.diag257.item_bootstrap_nll(a_cv2s, [b_cv2], toks),
+        }
+    return out
 
 
 def make_set_prediction_call(set_key, unc_vs_base, con_vs_base, con_vs_shuf_nm, con_vs_rand, wt2_unc_abs, wt2_con_abs, code_unc_abs, code_con_abs):
@@ -350,7 +370,9 @@ def main():
         "dev_code": sets["dev_code"][0],
     }
 
-    base_ev = eval_book_splits_fp32(model, enl_seqs, seen_idx, unseen_idx, myth_seqs, pad_id, dev)
+    off_extra_sets = {"wikitext2": sets["wikitext2"], "dev_code": sets["dev_code"]}
+    all_leg_sets = ["held_gut_enlarged", "held_gut_100", "held_gut_seen_books", "held_gut_unseen_books", "held_myth_unseen_books", "wikitext2", "dev_code"]
+    base_ev = eval_book_splits_fp32(model, enl_seqs, seen_idx, unseen_idx, myth_seqs, pad_id, dev, extra_sets=off_extra_sets)
     for sn in split_names:
         bs = base_ev["by_set"][sn]
         print(f"[ADDON:BASE {sn:23s}] T1={bs['nll_T1']:.6f} cv2={bs['cv2_nll']:.6f} T={bs['cv2_T']} tok={bs['n_tokens']}", flush=True)
@@ -426,7 +448,7 @@ def main():
         R *= float(np.linalg.norm(true_dw, "fro")) / max(1e-12, float(np.linalg.norm(R, "fro")))
         return R.astype(np.float32)
 
-    def run_dw(dw_dict, tag):
+    def run_dw(dw_dict, tag, include_off=False):
         saved = {}
         with torch.no_grad():
             for li, dw_np in dw_dict.items():
@@ -434,7 +456,10 @@ def main():
                 saved[li] = mod.weight.data.clone()
                 mod.weight.data.add_(torch.from_numpy(dw_np).to(dev, dtype=mod.weight.dtype))
         try:
-            r = eval_book_splits_fp32(model, enl_seqs, seen_idx, unseen_idx, myth_seqs, pad_id, dev)
+            r = eval_book_splits_fp32(
+                model, enl_seqs, seen_idx, unseen_idx, myth_seqs, pad_id, dev,
+                extra_sets=off_extra_sets if include_off else None,
+            )
         finally:
             with torch.no_grad():
                 for li, wo in saved.items():
@@ -492,18 +517,20 @@ def main():
                         else:
                             sh_dws[14] = ex.solve_closed_form_dw_constrained(K_base[14], dh14_s, cov_base[14], ncov_base[14], lam_map[14], None, False)
                 sh_nm = {li: (sh_dws[li] * (float(np.linalg.norm(ref_dws[li], "fro")) / max(1e-12, float(np.linalg.norm(sh_dws[li], "fro"))))).astype(np.float32) for li in target_layers}
-                nm_list.append(run_dw(sh_nm, f"{cfg_name}:{variant}_shufNM_s{sd}"))
+                nm_list.append(run_dw(sh_nm, f"{cfg_name}:{variant}_shufNM_s{sd}", include_off=True))
                 rng_r = np.random.default_rng(sd + (77777 if is_con else 55555) + (100 if cfg_name == "both_8_14" else target_layers[0]))
                 rd_dws = {li: make_norm_matched_random_dw(ref_dws[li], rng_r, k_cons_map[li] if is_con else None) for li in target_layers}
-                rnd_list.append(run_dw(rd_dws, f"{cfg_name}:{variant}_rand_s{sd}"))
+                rnd_list.append(run_dw(rd_dws, f"{cfg_name}:{variant}_rand_s{sd}", include_off=False))
 
         u_con = {
             "true_minus_base": ex.contrast_eval_pair(unc_t, base_ev, split_names),
+            "shuf_norm_matched_minus_base": contrast_list_minus_base(unc_snm, base_ev, all_leg_sets),
             "true_minus_shuf_norm_matched": ex.contrast_eval_pair(unc_t, unc_snm, split_names),
             "true_minus_rand_norm_matched": ex.contrast_eval_pair(unc_t, unc_rnd, split_names),
         }
         c_con = {
             "true_minus_base": ex.contrast_eval_pair(con_t, base_ev, split_names),
+            "shuf_norm_matched_minus_base": contrast_list_minus_base(con_snm, base_ev, all_leg_sets),
             "true_minus_shuf_norm_matched": ex.contrast_eval_pair(con_t, con_snm, split_names),
             "true_minus_rand_norm_matched": ex.contrast_eval_pair(con_t, con_rnd, split_names),
             "constrained_true_minus_unconstrained_true": ex.contrast_eval_pair(con_t, unc_t, split_names),
@@ -634,8 +661,10 @@ def main():
         nats_and_pct = {
             "base_cv2": base_all_cv2,
             "unc_true_minus_base": _pct_row(u_c_main["true_minus_base"], u_con["true_minus_base"]),
-            "con_true_minus_base": _pct_row(c_c_main["true_minus_base"], c_con["true_minus_base"]),
+            "unc_shuf_norm_matched_minus_base": _pct_row({}, u_con["shuf_norm_matched_minus_base"]),
             "unc_true_minus_shuf_norm_matched": _pct_row(u_c_main["true_minus_shuf_norm_matched"], u_con["true_minus_shuf_norm_matched"]),
+            "con_true_minus_base": _pct_row(c_c_main["true_minus_base"], c_con["true_minus_base"]),
+            "con_shuf_norm_matched_minus_base": _pct_row({}, c_con["shuf_norm_matched_minus_base"]),
             "con_true_minus_shuf_norm_matched": _pct_row(c_c_main["true_minus_shuf_norm_matched"], c_con["true_minus_shuf_norm_matched"]),
         }
         for tag_s in ("unc_true_minus_shuf_norm_matched", "con_true_minus_shuf_norm_matched"):
