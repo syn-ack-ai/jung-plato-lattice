@@ -406,10 +406,13 @@ def run_ladder_dataset(ds_name: str, d_pack, depths: tuple, teacher_mats: dict, 
                 "mean_top1": round(float(np.mean([per_bk[bk]["top1"] for bk in blinds])), 5),
             }
 
-        # 2. Neural rows: student (if available) + ALL constituent single teachers + GPA_3Fam + GPA_5Fam under ALL THREE MAPS!
+        # 2. Neural rows: student (full 1024D & matched 256D PCA fitted strictly on each train fold)
+        #    + ALL constituent single teachers (256D) + GPA_3Fam + GPA_5Fam under ALL THREE MAPS!
         neural_cands = []
         if student_states is not None and f"{ds_name}_{dep}" in student_states:
-            neural_cands.append(("student_qwen06b_hidden", student_states[f"{ds_name}_{dep}"].astype(np.float64)))
+            X_stu_full = student_states[f"{ds_name}_{dep}"].astype(np.float64)
+            neural_cands.append(("student_qwen06b_hidden", X_stu_full))
+            neural_cands.append(("student_qwen06b_pca256", X_stu_full))
         for k, mat in teacher_mats[dep].items():
             neural_cands.append((k, mat.astype(np.float64)))
 
@@ -420,7 +423,13 @@ def run_ladder_dataset(ds_name: str, d_pack, depths: tuple, teacher_mats: dict, 
             g_tf = {}
             for tf in (0, 1):
                 tr, te = folds != tf, folds == tf
-                g_tf[tf] = s21.dual_gram_centered(Xmat[tr], Xmat[te])
+                if cname == "student_qwen06b_pca256" and Xmat.shape[1] > 256:
+                    mx = Xmat[tr].mean(0, keepdims=True)
+                    _, _, Vt = np.linalg.svd(Xmat[tr] - mx, full_matrices=False)
+                    Vk = Vt[:256].T
+                    g_tf[tf] = s21.dual_gram_centered((Xmat[tr] - mx) @ Vk, (Xmat[te] - mx) @ Vk)
+                else:
+                    g_tf[tf] = s21.dual_gram_centered(Xmat[tr], Xmat[te])
             per_r = {bk: score_oof_ridge_gram(g_tf, Ys[bk], folds, grps, g_ids, n_groups) for bk in blinds}
             raw_ridge_cache[cname] = per_r
             dep_out["ridge"][cname] = {
