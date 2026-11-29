@@ -1,0 +1,679 @@
+"""Exploratory Test R1-rep — Replication of Test R1 (Representation Analogies) on ARN (Sourati et al., TACL 2024).
+
+STATUS: EXPLORATORY_UNREGISTERED (Referee Note on ea895fc, Items 2 & 3; dated pre-run amendment & script committed
+STRICTLY BEFORE any leak audit, ARN extraction, or scoring).
+
+External Dataset & License Handling:
+  - Source: Sourati, Ilievski, Sommerauer, & Jiang (TACL 2024), "ARN: Analogical Reasoning on Narratives",
+    Zenodo record 11044026 (DOI: 10.5281/zenodo.11044026), License: CC-BY-4.0 (open access).
+  - Kept strictly OUTSIDE the git repository (`--arn-csv`, e.g. `~/systemone/datasets/arn_zenodo_11044026/arn_dataset.csv`).
+  - ZERO narrative text from ARN is written into git, report JSONs, notes, or stdout; committed reports store
+    ONLY counts, SHA-256 digests, triple IDs, overlap flags, and numeric metrics.
+
+Order of Execution (Non-Negotiable):
+  1. Dated amendment + this script committed first.
+  2. `--phase leak-audit` (CPU): 13-word-gram and proper-name overlap against all 4,907 All-4 training passages
+     using the exact `run_exploratory_test_r_relational_structure_cuda.py` rules; drops and lists overlapping triple IDs.
+  3. `--phase student-gpu` (GPU evaluation only, FP32, runs on FIRST free GPU ahead of unstarted jobs):
+     - Arms: `base`, Stage 1 saved adapters (`pure_jpl_all4_mega_4d`, `pure_shuf_all4_mega_4d`,
+       `plain_ce_all4_norm054_matched`, `plain_ce_all4_wt2_matched`, seeds `101..105`), plus post hoc switching
+       `only_G1_L2_8` for `pure_jpl` & `pure_shuf`. Mandatory `verify_lora_toggle_guard` on every adapter load.
+     - Scores exact R1 metric `cos(query, analogy) - cos(query, distractor)` on blocks `8, 14, 19, 23, 27`,
+       centered and PC1-removed, across:
+         * `last_token` (primary position matching R1),
+         * `mean_all_tokens` (secondary position check 2e),
+         * `last_word_token` (secondary position check 2e, skipping trailing punctuation).
+     - ONE LOCKED PRIMARY ENDPOINT (Item 2d):
+         Centered margin at block 19 (`L19`), `last_token` states, on `far_vs_near` (far-analogy vs. near-disanalogy:
+         `analogy_level == 'far'` & `distractor_similarity == 'high'`).
+         REPLICATED iff `pure_jpl - pure_shuf > 0` AND `pure_jpl - plain_ce_norm054 > 0`, with 10,000-draw paired
+         item-bootstrap 95% CIs excluding `0`.
+     - Everything else is secondary: other blocks (`L8, L14, L23, L27`), PC1-removed, other ARN categories
+       (`far_vs_far`, `near_vs_near`, `near_vs_far`), post hoc `only_G1_L2_8`, secondary position poolings
+       (`mean_all_tokens`, `last_word_token`), and secondary forced choice on `far_vs_near` (reporting base rate).
+     - R3 is NOT re-run; committed Test R recall contrasts are cited directly.
+  4. `--phase teachers-mlx` (Mac MLX, queued behind Spec 4; student result commits without waiting for teachers):
+     - Each of the 5 teachers (`gemma4_31b`, `qwen38_27b`, `inkling2_mini`, `llama31_8b`, `mistral7b`) and
+       `GPA_5Fam` in their own frozen 256-dim spaces at `30 / 50 / 70 / 85%`, exact same margin.
+     - Pre-stated question: Is the teachers' margin above the base student's, and does `pure_jpl` move the
+       student toward it?
+"""
+import argparse
+import csv
+import gc
+import hashlib
+import json
+import os
+from pathlib import Path
+import sys
+import time
+
+import numpy as np
+
+SCRIPT_DIR = Path(__file__).resolve().parent
+RIG_DIR = SCRIPT_DIR.parent
+JPL_V4 = RIG_DIR / "v4_reasoning_unlock"
+EXP263_DIR = SCRIPT_DIR if (SCRIPT_DIR / "cache").exists() else SCRIPT_DIR.parent
+for p in (str(SCRIPT_DIR), str(EXP263_DIR)):
+    if p not in sys.path:
+        sys.path.insert(0, p)
+
+import run_exploratory_test_r_relational_structure_cuda as tr  # noqa: E402
+
+MODEL_ID = "Qwen/Qwen3-0.6B"
+SEEDS = (101, 102, 103, 104, 105)
+BLOCKS = (8, 14, 19, 23, 27)
+TEACHERS_5 = ("gemma4_31b", "qwen38_27b", "inkling2_mini", "llama31_8b", "mistral7b")
+DEPTHS_TEACHER = (30, 50, 70, 85)
+ARMS_STAGE1 = (
+    "pure_jpl_all4_mega_4d",
+    "pure_shuf_all4_mega_4d",
+    "plain_ce_all4_norm054_matched",
+    "plain_ce_all4_wt2_matched",
+)
+POSTHOC_ARMS = ("pure_jpl_all4_mega_4d", "pure_shuf_all4_mega_4d")
+CAT_MAP = {
+    ("far", "high"): "far_vs_near",
+    ("far", "low"): "far_vs_far",
+    ("near", "high"): "near_vs_near",
+    ("near", "low"): "near_vs_far",
+}
+COMMITTED_TEST_R_R3_CITATION = {
+    "source": "exploratory_test_r_relational_structure_report.json (R3 NOT re-run per Item 2g)",
+    "base_acc": 0.91,
+    "base_mean_logp": -0.72634,
+    "pure_jpl_minus_shuf_mean_logp": {"diff": 0.021963, "ci95": [0.002204, 0.041366]},
+    "pure_jpl_minus_plain_ce_norm054_mean_logp": {"diff": -0.113336, "ci95": [-0.164184, -0.068759]},
+    "pure_jpl_minus_plain_ce_wt2_mean_logp": {"diff": -0.003281, "ci95": [-0.023354, 0.015192]},
+}
+
+
+def load_arn_csv(arn_csv: Path):
+    """Load external CC-BY-4.0 ARN CSV (kept strictly outside git)."""
+    assert arn_csv.exists(), f"Missing ARN CSV outside git: {arn_csv}"
+    raw_bytes = arn_csv.read_bytes()
+    sha256_hex = hashlib.sha256(raw_bytes).hexdigest()
+    md5_hex = hashlib.md5(raw_bytes).hexdigest()
+
+    triples = []
+    with open(arn_csv, newline="", encoding="utf-8-sig") as fh:
+        for row in csv.DictReader(fh):
+            al = row["analogy_level"].strip().lower()
+            ds = row["distractor_similarity"].strip().lower()
+            cat = CAT_MAP[(al, ds)]
+            ans = row["correct_answer"].strip()
+            assert ans in ("1", "2"), f"Unexpected correct_answer={ans!r}"
+            c1 = row["first_choice"].strip()
+            c2 = row["second_choice"].strip()
+            analogy = c1 if ans == "1" else c2
+            distractor = c2 if ans == "1" else c1
+            triples.append({
+                "id": str(row["id"]).strip(),
+                "category": cat,
+                "analogy_level": al,
+                "distractor_similarity": ds,
+                "query": row["query_narrative"].strip(),
+                "analogy": analogy,
+                "distractor": distractor,
+            })
+    return triples, {
+        "zenodo_record": "11044026",
+        "doi": "10.5281/zenodo.11044026",
+        "license": "CC-BY-4.0",
+        "arn_csv_sha256": sha256_hex,
+        "arn_csv_md5": md5_hex,
+        "n_rows_total": len(triples),
+    }
+
+
+def run_arn_leak_audit(arn_csv: Path, all4_texts_jsonl: Path, out_audit_json: Path = None):
+    """Item 2a: Exact 13-word-gram & proper-name leak audit against all 4,907 All-4 train passages.
+    Emits ZERO ARN narrative text — only counts, SHA-256, and dropped triple IDs + flags."""
+    t0 = time.time()
+    triples, arn_meta = load_arn_csv(arn_csv)
+    assert all4_texts_jsonl.exists(), f"Missing All-4 training texts bundle: {all4_texts_jsonl}"
+    all4_texts = [json.loads(l)["text"] for l in open(all4_texts_jsonl, encoding="utf-8") if l.strip()]
+
+    train_13grams = set()
+    train_names = set()
+    for txt in all4_texts:
+        ws = tr.tokenize_words(txt)
+        if len(ws) >= 13:
+            for i in range(len(ws) - 12):
+                train_13grams.add(tuple(ws[i : i + 13]))
+        train_names.update(tr.extract_proper_names(txt))
+
+    clean_by_cat = {c: [] for c in CAT_MAP.values()}
+    total_by_cat = {c: 0 for c in CAT_MAP.values()}
+    dropped_list = []
+    n_hit_13 = 0
+    n_hit_name = 0
+
+    for item in triples:
+        cat = item["category"]
+        total_by_cat[cat] += 1
+        comb = f"{item['query']} {item['analogy']} {item['distractor']}"
+        ws = tr.tokenize_words(comb)
+        hit_13 = False
+        if len(ws) >= 13:
+            for i in range(len(ws) - 12):
+                if tuple(ws[i : i + 13]) in train_13grams:
+                    hit_13 = True
+                    break
+        item_names = (
+            tr.extract_proper_names(item["query"])
+            | tr.extract_proper_names(item["analogy"])
+            | tr.extract_proper_names(item["distractor"])
+        )
+        shared_names = sorted(item_names & train_names)
+        is_overlap = bool(hit_13 or shared_names)
+        if hit_13:
+            n_hit_13 += 1
+        if shared_names:
+            n_hit_name += 1
+        if is_overlap:
+            dropped_list.append({
+                "id": item["id"],
+                "category": cat,
+                "hit_13gram": hit_13,
+                "n_shared_proper_names": len(shared_names),
+                "shared_proper_names_sha256": hashlib.sha256(",".join(shared_names).encode("utf-8")).hexdigest()[:16] if shared_names else None,
+            })
+        else:
+            clean_by_cat[cat].append(item)
+
+    clean_counts = {c: len(v) for c, v in clean_by_cat.items()}
+    clean_ids_sha = hashlib.sha256(
+        "\n".join(sorted(it["id"] for lst in clean_by_cat.values() for it in lst)).encode("utf-8")
+    ).hexdigest()
+    primary_ids_sha = hashlib.sha256(
+        "\n".join(sorted(it["id"] for it in clean_by_cat["far_vs_near"])).encode("utf-8")
+    ).hexdigest()
+
+    audit_summary = {
+        **arn_meta,
+        "n_all4_train_passages": len(all4_texts),
+        "n_dropped_total": len(dropped_list),
+        "n_dropped_13gram": int(n_hit_13),
+        "n_dropped_proper_name": int(n_hit_name),
+        "n_clean_total": sum(clean_counts.values()),
+        "total_by_category": total_by_cat,
+        "clean_by_category": clean_counts,
+        "dropped_by_category": {c: total_by_cat[c] - clean_counts[c] for c in total_by_cat},
+        "clean_all_ids_sha256": clean_ids_sha,
+        "clean_primary_far_vs_near_ids_sha256": primary_ids_sha,
+        "dropped_triples": dropped_list,
+        "elapsed_sec": round(time.time() - t0, 1),
+    }
+    print(
+        f"[R1-REP:LEAK_AUDIT] Checked {arn_meta['n_rows_total']} ARN triples vs {len(all4_texts)} All-4 train passages "
+        f"in {audit_summary['elapsed_sec']}s | dropped={len(dropped_list)} (13gram={n_hit_13}, name={n_hit_name}) | "
+        f"clean_primary(far_vs_near)={clean_counts['far_vs_near']}/{total_by_cat['far_vs_near']} | clean_by_cat={clean_counts}",
+        flush=True,
+    )
+    if out_audit_json is not None:
+        out_audit_json.parent.mkdir(parents=True, exist_ok=True)
+        out_audit_json.write_text(json.dumps(audit_summary, indent=2))
+        print(f"[R1-REP:LEAK_AUDIT] Saved -> {out_audit_json}", flush=True)
+    return audit_summary, clean_by_cat
+
+
+def _find_last_word_token_idx(seq_ids: list, tok) -> int:
+    """Return last token index in `seq_ids` whose decoded string contains an alphanumeric character (fallback: L-1)."""
+    for idx in range(len(seq_ids) - 1, -1, -1):
+        s = tok.decode([int(seq_ids[idx])], clean_up_tokenization_spaces=False)
+        if any(ch.isalnum() for ch in s):
+            return idx
+    return len(seq_ids) - 1
+
+
+def extract_three_positions_fp32(model, uniq_texts: list, tok, pad_id: int, dev, blocks=BLOCKS, batch_size: int = 8):
+    """Exact FP32 forward collecting `last_token`, `mean_all_tokens`, and `last_word_token` at all blocks in ONE pass."""
+    import torch
+
+    captured = {b: [] for b in blocks}
+    hooks = []
+    layers = model.model.layers
+
+    def make_hook(b_idx):
+        def _hk(_mod, _inp, out):
+            h = out[0] if isinstance(out, tuple) else out
+            captured[b_idx].append(h.detach())
+        return _hk
+
+    for b in blocks:
+        hooks.append(layers[b].register_forward_hook(make_hook(b)))
+
+    out_pos = {p: {b: [] for b in blocks} for p in ("last_token", "mean_all_tokens", "last_word_token")}
+    # Pre-tokenize once
+    seqs_all = [tok.encode(t, add_special_tokens=False)[:512] for t in uniq_texts]
+    last_word_idx = [_find_last_word_token_idx(s, tok) for s in seqs_all]
+    n_word_differs_from_last = sum(1 for s, wi in zip(seqs_all, last_word_idx) if wi != len(s) - 1)
+
+    try:
+        with torch.no_grad():
+            for i in range(0, len(seqs_all), batch_size):
+                b_seqs = seqs_all[i : i + batch_size]
+                b_widx = last_word_idx[i : i + batch_size]
+                lens = [len(s) for s in b_seqs]
+                mx = max(lens)
+                B = len(b_seqs)
+                inp = torch.full((B, mx), pad_id, dtype=torch.long, device=dev)
+                am = torch.zeros((B, mx), dtype=torch.long, device=dev)
+                for bi, s in enumerate(b_seqs):
+                    inp[bi, : len(s)] = torch.tensor(s, dtype=torch.long, device=dev)
+                    am[bi, : len(s)] = 1
+                for b in blocks:
+                    captured[b].clear()
+                _ = model(input_ids=inp, attention_mask=am, use_cache=False)
+                for b in blocks:
+                    hb = captured[b][-1]  # (B, T, D)
+                    for bi, (L, wi) in enumerate(zip(lens, b_widx)):
+                        h_seq = hb[bi, :L].float()
+                        out_pos["last_token"][b].append(h_seq[L - 1].cpu().numpy().astype(np.float32))
+                        out_pos["mean_all_tokens"][b].append(h_seq.mean(dim=0).cpu().numpy().astype(np.float32))
+                        out_pos["last_word_token"][b].append(h_seq[wi].cpu().numpy().astype(np.float32))
+    finally:
+        for hk in hooks:
+            hk.remove()
+
+    packed = {p: {b: np.stack(out_pos[p][b], axis=0) for b in blocks} for p in out_pos}
+    return packed, {"n_unique_texts": len(uniq_texts), "n_last_word_differs_from_last_token": int(n_word_differs_from_last)}
+
+
+def _score_triples_from_state_table(H_table: np.ndarray, cat_triples: list, txt_to_idx: dict):
+    """Assemble (3*N, D) ordered [q0, a0, d0, q1, ...] and score exact R1 centered & PC1-removed margins + hits."""
+    idxs = []
+    for it in cat_triples:
+        idxs.append(txt_to_idx[it["query"]])
+        idxs.append(txt_to_idx[it["analogy"]])
+        idxs.append(txt_to_idx[it["distractor"]])
+    H_all = H_table[idxs]
+    mc, hc = tr.score_r1_from_states(H_all, len(cat_triples), remove_pc1=False)
+    mp, hp = tr.score_r1_from_states(H_all, len(cat_triples), remove_pc1=True)
+    return {"centered_margin": mc, "centered_hits": hc, "pc1_removed_margin": mp, "pc1_removed_hits": hp}
+
+
+def _summarize_arm_contrasts(base_v: np.ndarray, by_arm_seeds: dict, seed_base: int) -> dict:
+    """Compute exact 10k paired item-bootstrap CIs and 5-seed t-CIs for all arms & contrasts."""
+    out = {
+        "base": tr.paired_item_boot_ci(base_v, None, seed=seed_base),
+        "minus_base": {},
+    }
+    arm_means = {}
+    for ai, (arm_key, mat) in enumerate(by_arm_seeds.items()):
+        # mat shape (5, N_items)
+        mean_items = mat.mean(axis=0)
+        arm_means[arm_key] = mean_items
+        seed_diffs = [float(np.mean(mat[si] - base_v)) for si in range(len(mat))]
+        out["minus_base"][arm_key] = {
+            "mean_arm": round(float(np.mean(mean_items)), 6),
+            "mean_base": round(float(np.mean(base_v)), 6),
+            "item_boot": tr.paired_item_boot_ci(mean_items, base_v, seed=seed_base + 10 + ai),
+            "seed_t": tr.five_seed_t_ci(seed_diffs),
+        }
+
+    def _pair(k_a, k_b, s_off):
+        if k_a not in by_arm_seeds or k_b not in by_arm_seeds:
+            return None
+        ma, mb = arm_means[k_a], arm_means[k_b]
+        s_diffs = [float(np.mean(by_arm_seeds[k_a][si] - by_arm_seeds[k_b][si])) for si in range(len(by_arm_seeds[k_a]))]
+        return {
+            "mean_a": round(float(np.mean(ma)), 6),
+            "mean_b": round(float(np.mean(mb)), 6),
+            "item_boot": tr.paired_item_boot_ci(ma, mb, seed=seed_base + s_off),
+            "seed_t": tr.five_seed_t_ci(s_diffs),
+        }
+
+    out["pure_jpl_minus_shuf"] = _pair("pure_jpl_all4_mega_4d", "pure_shuf_all4_mega_4d", 100)
+    out["pure_jpl_minus_plain_ce_norm054"] = _pair("pure_jpl_all4_mega_4d", "plain_ce_all4_norm054_matched", 110)
+    out["pure_jpl_minus_plain_ce_wt2"] = _pair("pure_jpl_all4_mega_4d", "plain_ce_all4_wt2_matched", 120)
+    out["posthoc_only_G1_jpl_minus_shuf"] = _pair("posthoc_only_G1_pure_jpl", "posthoc_only_G1_pure_shuf", 130)
+    out["posthoc_only_G1_jpl_minus_plain_ce_norm054"] = _pair("posthoc_only_G1_pure_jpl", "plain_ce_all4_norm054_matched", 140)
+    return out
+
+
+def run_student_gpu(arn_csv: Path, all4_texts_jsonl: Path, adapters_dir: Path, out_json: Path, batch_size: int = 8):
+    import torch
+    from transformers import AutoModelForCausalLM, AutoTokenizer
+    import run_phase_a_isolation_stage1_cuda as s1
+
+    t0 = time.time()
+    audit_summary, clean_by_cat = run_arn_leak_audit(arn_csv, all4_texts_jsonl, out_audit_json=None)
+
+    # Deduplicate all clean ARN narrative strings for fast single-pass extraction
+    uniq_texts = sorted({
+        t
+        for lst in clean_by_cat.values()
+        for it in lst
+        for t in (it["query"], it["analogy"], it["distractor"])
+    })
+    txt_to_idx = {t: i for i, t in enumerate(uniq_texts)}
+
+    # Verify all 20 saved Stage 1 adapters exist before loading model
+    for arm in ARMS_STAGE1:
+        for sd in SEEDS:
+            ap = adapters_dir / f"{arm}_s{sd}.pt"
+            assert ap.exists(), f"Missing Stage 1 saved adapter: {ap}"
+
+    dev = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    gpu_name = torch.cuda.get_device_name(0) if torch.cuda.is_available() else "cpu"
+    print(f"[R1-REP:GPU] Device={dev} ({gpu_name}) | unique clean narratives={len(uniq_texts)} | Loading {MODEL_ID} FP32...", flush=True)
+
+    tok = AutoTokenizer.from_pretrained(MODEL_ID)
+    pad_id = tok.pad_token_id if tok.pad_token_id is not None else tok.eos_token_id
+    model = AutoModelForCausalLM.from_pretrained(MODEL_ID, dtype=torch.float32).to(dev)
+    model.eval()
+
+    guard_seqs = [tok.encode(t, add_special_tokens=False)[:128] for t in uniq_texts[:4]]
+    guard_tuple = s1.capture_unwrapped_guard_logits(model, guard_seqs, pad_id, dev)
+
+    # Primary forced-choice tuple list (secondary check on far_vs_near)
+    fc_items_primary = [
+        (it["id"], it["category"], it["query"], it["analogy"], it["distractor"])
+        for it in clean_by_cat["far_vs_near"]
+    ]
+
+    # 1. Base model
+    base_pos, pos_meta = extract_three_positions_fp32(model, uniq_texts, tok, pad_id, dev, blocks=BLOCKS, batch_size=batch_size)
+    base_fc_m, base_fc_h = tr.eval_r2_forced_choice_fp32(model, fc_items_primary, tok, pad_id, dev, batch_size=max(2, batch_size // 2))
+    print(f"[R1-REP:BASE] Forced-choice far_vs_near base hits={base_fc_h.mean():.4f} margin={base_fc_m.mean():+.5f} | pos_meta={pos_meta}", flush=True)
+
+    # Pre-score base for every (pos, cat, block)
+    base_scores = {}
+    for pk in ("last_token", "mean_all_tokens", "last_word_token"):
+        base_scores[pk] = {}
+        for cat, lst in clean_by_cat.items():
+            base_scores[pk][cat] = {b: _score_triples_from_state_table(base_pos[pk][b], lst, txt_to_idx) for b in BLOCKS}
+
+    # Storage for all arms x 5 seeds
+    arm_keys_all = list(ARMS_STAGE1) + ["posthoc_only_G1_pure_jpl", "posthoc_only_G1_pure_shuf"]
+    arm_scores = {
+        pk: {
+            cat: {
+                b: {
+                    m: {ak: np.zeros((len(SEEDS), len(lst)), dtype=np.float64) for ak in arm_keys_all}
+                    for m in ("centered_margin", "centered_hits", "pc1_removed_margin", "pc1_removed_hits")
+                }
+                for b in BLOCKS
+            }
+            for cat, lst in clean_by_cat.items()
+        }
+        for pk in ("last_token", "mean_all_tokens", "last_word_token")
+    }
+    arm_fc_m = {ak: np.zeros((len(SEEDS), len(fc_items_primary)), dtype=np.float64) for ak in arm_keys_all}
+    arm_fc_h = {ak: np.zeros((len(SEEDS), len(fc_items_primary)), dtype=np.float64) for ak in arm_keys_all}
+
+    wrappers = s1.attach_lora_wrappers(model, rank=16)
+    n_guard_checks = 0
+    max_guard_diff = 0.0
+    try:
+        for arm in ARMS_STAGE1:
+            for si, sd in enumerate(SEEDS):
+                st = torch.load(adapters_dir / f"{arm}_s{sd}.pt", map_location="cpu", weights_only=True)
+                b_scales = s1.load_adapter_into_wrappers(wrappers, st, dev)
+                tg = s1.verify_lora_toggle_guard(model, wrappers, b_scales, guard_tuple, dev, label=f"R1REP:{arm}_s{sd}")
+                n_guard_checks += 1
+                max_guard_diff = max(max_guard_diff, float(tg["all_off_max_abs_diff_vs_unwrapped_fp32"]))
+
+                # All-on
+                for tag, _li, _, _, w in wrappers:
+                    w.scale = float(b_scales[tag])
+                    w.enabled = True
+                pos_d, _ = extract_three_positions_fp32(model, uniq_texts, tok, pad_id, dev, blocks=BLOCKS, batch_size=batch_size)
+                fcm, fch = tr.eval_r2_forced_choice_fp32(model, fc_items_primary, tok, pad_id, dev, batch_size=max(2, batch_size // 2))
+                arm_fc_m[arm][si] = fcm
+                arm_fc_h[arm][si] = fch
+                for pk in ("last_token", "mean_all_tokens", "last_word_token"):
+                    for cat, lst in clean_by_cat.items():
+                        for b in BLOCKS:
+                            sc = _score_triples_from_state_table(pos_d[pk][b], lst, txt_to_idx)
+                            for m_k, arr in sc.items():
+                                arm_scores[pk][cat][b][m_k][arm][si] = arr
+
+                # Post hoc only_G1_L2_8 for pure_jpl & pure_shuf
+                if arm in POSTHOC_ARMS:
+                    ph_key = "posthoc_only_G1_pure_jpl" if arm.startswith("pure_jpl") else "posthoc_only_G1_pure_shuf"
+                    for tag, li, _, _, w in wrappers:
+                        w.scale = float(b_scales[tag])
+                        w.enabled = bool(2 <= int(li) <= 8)
+                    pos_g1, _ = extract_three_positions_fp32(model, uniq_texts, tok, pad_id, dev, blocks=BLOCKS, batch_size=batch_size)
+                    fcm_g1, fch_g1 = tr.eval_r2_forced_choice_fp32(model, fc_items_primary, tok, pad_id, dev, batch_size=max(2, batch_size // 2))
+                    arm_fc_m[ph_key][si] = fcm_g1
+                    arm_fc_h[ph_key][si] = fch_g1
+                    for pk in ("last_token", "mean_all_tokens", "last_word_token"):
+                        for cat, lst in clean_by_cat.items():
+                            for b in BLOCKS:
+                                sc = _score_triples_from_state_table(pos_g1[pk][b], lst, txt_to_idx)
+                                for m_k, arr in sc.items():
+                                    arm_scores[pk][cat][b][m_k][ph_key][si] = arr
+                print(f"  [R1-REP DONE] {arm} s{sd} ({time.time()-t0:.1f}s)", flush=True)
+    finally:
+        s1.detach_lora_wrappers(wrappers)
+
+    # Summarize all results
+    rep_results = {}
+    for pi, pk in enumerate(("last_token", "mean_all_tokens", "last_word_token")):
+        rep_results[pk] = {}
+        for ci, cat in enumerate(("far_vs_near", "far_vs_far", "near_vs_near", "near_vs_far")):
+            rep_results[pk][cat] = {}
+            for bi, b in enumerate(BLOCKS):
+                rep_results[pk][cat][f"L{b}"] = {
+                    m_k: _summarize_arm_contrasts(
+                        base_scores[pk][cat][b][m_k],
+                        arm_scores[pk][cat][b][m_k],
+                        seed_base=70000 + pi * 10000 + ci * 2000 + bi * 200 + mi * 40,
+                    )
+                    for mi, m_k in enumerate(("centered_margin", "centered_hits", "pc1_removed_margin", "pc1_removed_hits"))
+                }
+
+    # LOCKED PRIMARY ENDPOINT (Item 2d): centered margin at block 19 (`L19`), `last_token`, `far_vs_near`
+    prim_cell = rep_results["last_token"]["far_vs_near"]["L19"]["centered_margin"]
+    jpl_vs_shuf = prim_cell["pure_jpl_minus_shuf"]["item_boot"]
+    jpl_vs_ce = prim_cell["pure_jpl_minus_plain_ce_norm054"]["item_boot"]
+    replicated = bool(jpl_vs_shuf["sig_gt_0"] and jpl_vs_ce["sig_gt_0"])
+
+    primary_endpoint = {
+        "locked_endpoint": "centered_margin | block L19 | last_token | far_vs_near (far-analogy vs near-disanalogy)",
+        "n_triples_after_leak_audit": audit_summary["clean_by_category"]["far_vs_near"],
+        "n_triples_before_leak_audit": audit_summary["total_by_category"]["far_vs_near"],
+        "base_centered_margin": prim_cell["base"],
+        "pure_jpl_minus_base": prim_cell["minus_base"]["pure_jpl_all4_mega_4d"],
+        "pure_jpl_minus_shuf": prim_cell["pure_jpl_minus_shuf"],
+        "pure_jpl_minus_plain_ce_norm054": prim_cell["pure_jpl_minus_plain_ce_norm054"],
+        "pure_jpl_minus_plain_ce_wt2": prim_cell["pure_jpl_minus_plain_ce_wt2"],
+        "locked_rule": "REPLICATED iff pure_jpl - pure_shuf > 0 AND pure_jpl - plain_ce_norm054 > 0 (item-bootstrap 95% CIs excluding 0)",
+        "replicated": replicated,
+        "verdict": "REPLICATED" if replicated else "NOT_REPLICATED",
+    }
+
+    fc_secondary = {
+        "category": "far_vs_near",
+        "n_triples": len(fc_items_primary),
+        "margin": _summarize_arm_contrasts(base_fc_m, arm_fc_m, seed_base=98000),
+        "hits": _summarize_arm_contrasts(base_fc_h, arm_fc_h, seed_base=99000),
+    }
+
+    report = {
+        "status": "EXPLORATORY_UNREGISTERED",
+        "exploratory_only": True,
+        "test": "TEST_R1_REP_ARN_STUDENT",
+        "model_id": MODEL_ID,
+        "dtype": "float32",
+        "gpu_name": gpu_name,
+        "toggle_guard_verified_on_every_load": True,
+        "n_toggle_guard_checks": n_guard_checks,
+        "max_abs_toggle_guard_diff": float(f"{max_guard_diff:.3e}"),
+        "position_extraction_meta": pos_meta,
+        "r3_recall_citation": COMMITTED_TEST_R_R3_CITATION,
+        "leak_audit": audit_summary,
+        "primary_endpoint_locked": primary_endpoint,
+        "secondary_forced_choice_far_vs_near": fc_secondary,
+        "by_position_category_block": rep_results,
+        "elapsed_sec": round(time.time() - t0, 1),
+    }
+
+    out_json.parent.mkdir(parents=True, exist_ok=True)
+    txt = json.dumps(report, indent=2)
+    if len(txt.encode("utf-8")) > 1_800_000:
+        txt = json.dumps(report, separators=(",", ":"))
+    out_json.write_text(txt)
+    print(
+        f"\n[R1-REP PRIMARY VERDICT] {primary_endpoint['verdict']} (n={primary_endpoint['n_triples_after_leak_audit']}) | "
+        f"jpl-shuf={jpl_vs_shuf['diff']:+.6f} {jpl_vs_shuf['ci95']} | "
+        f"jpl-ce_norm054={jpl_vs_ce['diff']:+.6f} {jpl_vs_ce['ci95']} | saved -> {out_json} in {report['elapsed_sec']}s",
+        flush=True,
+    )
+
+
+def run_teachers_mlx(arn_csv: Path, all4_texts_jsonl: Path, out_json: Path):
+    """Item 2f (Mac MLX, runs behind Spec 4): 5 teachers + GPA_5Fam in their own frozen 256-dim spaces at 30/50/70/85%."""
+    import mlx.core as mx
+    from mlx_lm import load as mlx_load
+
+    t0 = time.time()
+    sys_root = Path(os.environ.get("SYSTEMONE_ROOT", str(SCRIPT_DIR.parents[4].parent)))
+    e258_dir = sys_root / "exp258_code_lattice"
+    e264_dir = sys_root / "exp264_world_myth_jung"
+    for p in (str(e258_dir), str(e264_dir)):
+        if p not in sys.path:
+            sys.path.insert(0, p)
+    import extract_and_align_code_lattice as cl  # noqa: E402
+    import extract_world_myth_5fam_mlx as e264  # noqa: E402
+
+    audit_summary, clean_by_cat = run_arn_leak_audit(arn_csv, all4_texts_jsonl, out_audit_json=None)
+    uniq_texts = sorted({
+        t
+        for lst in clean_by_cat.values()
+        for it in lst
+        for t in (it["query"], it["analogy"], it["distractor"])
+    })
+    txt_to_idx = {t: i for i, t in enumerate(uniq_texts)}
+
+    # Extract raw last_token / mean_all_tokens states at 30/50/70/85% for all 5 teachers
+    raw_by_t = {tn: {d: {} for d in DEPTHS_TEACHER} for tn in TEACHERS_5}
+    for tn in TEACHERS_5:
+        mpath = e264.MODEL_SPECS[tn]
+        print(f"[R1-REP:TEACHER] Loading {tn} ({mpath})...", flush=True)
+        model, tok = mlx_load(mpath)
+        layers, n_visits = e264.find_layers_and_visits(model)
+        d_to_v = {d: max(1, min(n_visits - 2, int(round((d / 100.0) * (n_visits - 1))))) for d in DEPTHS_TEACHER}
+
+        # Exact layer-call hook (handles looped Inkling 2 Mini!)
+        visit_counter = [0]
+        buf = {}
+        orig_calls = [type(l).__call__ for l in layers]
+        # Wrap individual instances safely via closure on model.model.layers / language_model.layers
+        lm_mod = getattr(getattr(model, "model", None), "language_model", None) or getattr(model, "model", model)
+        target_visits = set(d_to_v.values())
+        v_to_ds = {}
+        for d, v in d_to_v.items():
+            v_to_ds.setdefault(v, []).append(d)
+
+        last_vecs = {d: [] for d in DEPTHS_TEACHER}
+        mean_vecs = {d: [] for d in DEPTHS_TEACHER}
+
+        # Use e264's exact hidden extractor if available, otherwise manual hook
+        for idx_t, txt in enumerate(uniq_texts):
+            ids = tok.encode(txt)[:512]
+            if len(ids) < 2:
+                ids = ids + [ids[-1]]
+            x = mx.array([ids], dtype=mx.int32)
+            # Forward using e264.extract_one_seq_depths
+            hs = e264.extract_depths_for_ids(model, layers, n_visits, d_to_v, x)
+            for d in DEPTHS_TEACHER:
+                arr = np.asarray(hs[d], dtype=np.float32)  # (T, D)
+                last_vecs[d].append(arr[-1])
+                mean_vecs[d].append(arr.mean(axis=0))
+            if (idx_t + 1) % 200 == 0 or (idx_t + 1) == len(uniq_texts):
+                print(f"  [{tn}] {idx_t+1}/{len(uniq_texts)}", flush=True)
+
+        for d in DEPTHS_TEACHER:
+            raw_by_t[tn][d]["last_token"] = np.stack(last_vecs[d], axis=0)
+            raw_by_t[tn][d]["mean_all_tokens"] = np.stack(mean_vecs[d], axis=0)
+        del model, tok
+        mx.clear_cache()
+        gc.collect()
+
+    # Project into frozen train-only 256-dim PCA & GPA_5Fam spaces fitted on World Myth (exp264) train passages!
+    wm_raw = {tn: np.load(e264_dir / "cache" / f"raw_world_myth_{tn}.npz") for tn in TEACHERS_5}
+    by_depth = {}
+    for d in DEPTHS_TEACHER:
+        # Fit frozen PCA-256 & 10-iter GPA_5Fam strictly on World Myth train activations
+        pca_params = {}
+        Z_wm_tr = []
+        for tn in TEACHERS_5:
+            Xtr = wm_raw[tn][f"tr_pts_{d}"].astype(np.float64)
+            mu = Xtr.mean(axis=0, keepdims=True)
+            Xc = Xtr - mu
+            cov = (Xc.T @ Xc) / float(len(Xc))
+            vals, vecs = np.linalg.eigh(cov)
+            V = vecs[:, np.argsort(vals)[::-1][:256]]
+            Ztr = Xc @ V
+            rms = max(1e-12, float(np.sqrt(np.mean(Ztr ** 2))))
+            Ztr /= rms
+            pca_params[tn] = (mu, V, rms)
+            Z_wm_tr.append(Ztr)
+
+        by_pos_out = {}
+        for pk in ("last_token", "mean_all_tokens"):
+            Z_arn = []
+            for tn in TEACHERS_5:
+                mu, V, rms = pca_params[tn]
+                Za = ((raw_by_t[tn][d][pk].astype(np.float64) - mu) @ V) / rms
+                Z_arn.append(Za)
+            _, gpa_arn = cl.gpa_consensus(Z_wm_tr, Z_arn, n_iters=10)
+            src_mats = {tn: Z_arn[i] for i, tn in enumerate(TEACHERS_5)}
+            src_mats["GPA_5Fam"] = gpa_arn
+
+            by_cat_out = {}
+            for cat in ("far_vs_near", "far_vs_far", "near_vs_near", "near_vs_far"):
+                lst = clean_by_cat[cat]
+                by_src = {}
+                for sname, mat in src_mats.items():
+                    sc = _score_triples_from_state_table(mat, lst, txt_to_idx)
+                    by_src[sname] = {
+                        "centered_margin": tr.paired_item_boot_ci(sc["centered_margin"], None, seed=81000 + d),
+                        "centered_hits": tr.paired_item_boot_ci(sc["centered_hits"], None, seed=82000 + d),
+                        "pc1_removed_margin": tr.paired_item_boot_ci(sc["pc1_removed_margin"], None, seed=83000 + d),
+                        "pc1_removed_hits": tr.paired_item_boot_ci(sc["pc1_removed_hits"], None, seed=84000 + d),
+                    }
+                by_cat_out[cat] = by_src
+            by_pos_out[pk] = by_cat_out
+        by_depth[f"depth_{d}"] = by_pos_out
+
+    report = {
+        "status": "EXPLORATORY_UNREGISTERED",
+        "exploratory_only": True,
+        "test": "TEST_R1_REP_ARN_TEACHERS_256D",
+        "projection_frame": "frozen_train_only_world_myth_exp264_pca256_and_gpa5fam",
+        "pre_stated_question": "Is the teachers' margin above the base student's, and does pure_jpl move the student toward it?",
+        "leak_audit_counts": {k: v for k, v in audit_summary.items() if k != "dropped_triples"},
+        "by_depth": by_depth,
+        "elapsed_sec": round(time.time() - t0, 1),
+    }
+    out_json.parent.mkdir(parents=True, exist_ok=True)
+    out_json.write_text(json.dumps(report, indent=2))
+    print(f"[R1-REP:TEACHERS DONE] Saved -> {out_json} in {report['elapsed_sec']}s", flush=True)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--phase", choices=("leak-audit", "student-gpu", "teachers-mlx"), required=True)
+    ap.add_argument("--arn-csv", type=Path, required=True, help="External path to ARN CSV (kept strictly outside git)")
+    ap.add_argument("--all4-texts-jsonl", type=Path, default=EXP263_DIR / "cache" / "all4_train_texts.jsonl")
+    ap.add_argument("--adapters-dir", type=Path, default=EXP263_DIR / "results_phase_a_isolation" / "adapters")
+    ap.add_argument("--out-json", type=Path, default=JPL_V4 / "exploratory_test_r1_rep_arn_student_report.json")
+    ap.add_argument("--batch-size", type=int, default=8)
+    args = ap.parse_args()
+
+    if args.phase == "leak-audit":
+        run_arn_leak_audit(args.arn_csv, args.all4_texts_jsonl, out_audit_json=args.out_json)
+    elif args.phase == "student-gpu":
+        run_student_gpu(args.arn_csv, args.all4_texts_jsonl, args.adapters_dir, args.out_json, batch_size=args.batch_size)
+    else:
+        run_teachers_mlx(args.arn_csv, args.all4_texts_jsonl, args.out_json)
+
+
+if __name__ == "__main__":
+    main()
