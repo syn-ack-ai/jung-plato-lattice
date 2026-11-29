@@ -368,8 +368,10 @@ def main():
         "pure_jpl_G5_L24_27_max_fro": g5_max_jpl,
         "pure_shuf_G5_L24_27_max_fro": g5_max_shuf,
         "g5_exactly_zero_both_alignment_arms": bool(g5_max_jpl == 0.0 and g5_max_shuf == 0.0),
+        "exact_zero_claim_rests_on": "g5_exactly_zero_both_alignment_arms (evaluated on unrounded FP32 adapter tensors)",
+        "stage1_json_rounding_decimals": 6,
         "leave_out_G5_vs_all_on_max_abs_diff_cv2_all_views": round(z5_max_diff, 9),
-        "leave_out_G5_equals_all_on_exact": bool(z5_max_diff == 0.0),
+        "leave_out_G5_equals_all_on_to_6_decimals": bool(z5_max_diff == 0.0),
         "by_view": z5_by_view,
     }
 

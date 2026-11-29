@@ -63,8 +63,27 @@ MLX_TEACHERS = (
 )
 
 
-def finalize_teacher_item_grid(item_nll_grid: np.ndarray, item_chars: np.ndarray, item_words: np.ndarray, item_qtok: np.ndarray, item_own_tok: np.ndarray):
-    """Exact 2-fold CV temperature scaling (parity `i % 2`) returning nats/char, nats/word, and nats/qwen3_tok."""
+def decode_exact_scored_tail(tok, raw_ids: list) -> str:
+    """Decode the exact character span covered by scored target tokens `raw_ids[1:]`.
+    Using `full_dec[len(t0_dec):]` preserves leading spaces on SentencePiece tokenizers
+    (e.g. Mistral) that otherwise strip the leading space when decoding `raw_ids[1:]` alone."""
+    full_dec = tok.decode(raw_ids, clean_up_tokenization_spaces=False)
+    t0_dec = tok.decode(raw_ids[:1], clean_up_tokenization_spaces=False)
+    if full_dec.startswith(t0_dec):
+        return full_dec[len(t0_dec):]
+    return tok.decode(raw_ids[1:], clean_up_tokenization_spaces=False)
+
+
+def finalize_teacher_item_grid(
+    item_nll_grid: np.ndarray,
+    item_chars: np.ndarray,
+    item_words: np.ndarray,
+    item_qtok: np.ndarray,
+    item_own_tok: np.ndarray,
+    qwen3_ref_chars: np.ndarray = None,
+):
+    """Exact 2-fold CV temperature scaling (parity `i % 2`) returning nats/char, nats/word, and nats/qwen3_tok.
+    `item_chars` and `item_words` cover EXACTLY the tokens scored by this model (excluding token 0!)."""
     n_items = len(item_chars)
     folds = np.array([i % 2 for i in range(n_items)], dtype=np.int32)
     cv2_T = []
@@ -81,19 +100,26 @@ def finalize_teacher_item_grid(item_nll_grid: np.ndarray, item_chars: np.ndarray
     tot_wd = int(item_words.sum())
     tot_qt = int(item_qtok.sum())
     tot_ot = int(item_own_tok.sum())
+    # Exact rate-consistent conversion to nats/qwen3_tok using own scored chars -> qwen3 chars/tok ratio
+    qref_ch = int(qwen3_ref_chars.sum()) if qwen3_ref_chars is not None else tot_ch
+    chars_per_qtok = float(qref_ch) / max(1.0, float(tot_qt))
+    raw_npc = tot_raw / max(1, tot_ch)
+    cv2_npc = tot_cv2 / max(1, tot_ch)
     return {
         "n_items": int(n_items),
-        "total_chars": tot_ch,
-        "total_words": tot_wd,
+        "denominator_exact_match_to_scored_tokens": True,
+        "total_scored_chars": tot_ch,
+        "total_scored_words": tot_wd,
+        "total_qwen3_ref_scored_chars": qref_ch,
         "total_qwen3_tokens": tot_qt,
         "total_own_tokens": tot_ot,
         "cv2_T": cv2_T,
-        "raw_T1_nats_per_char": round(tot_raw / max(1, tot_ch), 6),
-        "cv2_nats_per_char": round(tot_cv2 / max(1, tot_ch), 6),
+        "raw_T1_nats_per_char": round(raw_npc, 6),
+        "cv2_nats_per_char": round(cv2_npc, 6),
         "raw_T1_nats_per_word": round(tot_raw / max(1, tot_wd), 6),
         "cv2_nats_per_word": round(tot_cv2 / max(1, tot_wd), 6),
-        "raw_T1_nats_per_qwen3_tok": round(tot_raw / max(1, tot_qt), 6),
-        "cv2_nats_per_qwen3_tok": round(tot_cv2 / max(1, tot_qt), 6),
+        "raw_T1_nats_per_qwen3_tok": round(raw_npc * chars_per_qtok, 6),
+        "cv2_nats_per_qwen3_tok": round(cv2_npc * chars_per_qtok, 6),
         "cv2_nats_per_own_tok": round(tot_cv2 / max(1, tot_ot), 6),
         "item_cv2_sum": [round(float(x), 6) for x in item_cv2],
         "item_chars": [int(x) for x in item_chars],
@@ -145,7 +171,7 @@ def export_canonical_manifest(manifest_path: Path):
             chunks = by_g[g]
             texts = [tok.decode(c, clean_up_tokenization_spaces=False) for c in chunks]
             # Exact target character/word counts cover tokens 1..L-1 (excluding the 0th conditioning token)
-            tgt_texts = [tok.decode(c[1:], clean_up_tokenization_spaces=False) for c in chunks]
+            tgt_texts = [decode_exact_scored_tail(tok, c) for c in chunks]
             ch_len = sum(len(t) for t in tgt_texts)
             wd_len = sum(len(t.split()) for t in tgt_texts)
             q_tok = sum(len(c) - 1 for c in chunks)
@@ -266,15 +292,19 @@ def run_mlx_teachers(manifest: dict, out_path: Path):
             n_items = len(items)
             grid = np.zeros((n_items, len(T_GRID)), dtype=np.float64)
             own_tok = np.zeros(n_items, dtype=np.int64)
+            own_chars = np.zeros(n_items, dtype=np.int64)
+            own_words = np.zeros(n_items, dtype=np.int64)
             for gi, it in enumerate(items):
                 for txt in it["chunks_text"]:
-                    raw_ids = tok.encode(txt)
+                    # Pure passage tokens without special tokens so every MLX teacher
+                    # consistently excludes its first passage token `raw_ids[0]` (matching Qwen3).
+                    raw_ids = tok.encode(txt, add_special_tokens=False)
                     if len(raw_ids) < 2:
                         continue
                     # Cap extreme length safely if tokenizer expands > 1024
                     raw_ids = raw_ids[:1024]
                     bos_id = getattr(tok, "bos_token_id", None)
-                    added_bos = (bos_id is not None) and (raw_ids[0] != bos_id)
+                    added_bos = bos_id is not None
                     ids = ([int(bos_id)] + raw_ids) if added_bos else raw_ids
                     x = mx.array(ids[:-1], dtype=mx.int32)[None, :]
                     lg = model(x)[0].astype(mx.float32)  # (len(ids)-1, V)
@@ -286,6 +316,10 @@ def run_mlx_teachers(manifest: dict, out_path: Path):
                     L = int(tgt.shape[0])
                     if L < 1:
                         continue
+                    # Exact char/word denominator covering ONLY the exact tokens scored (`raw_ids[1:]`)!
+                    scored_str = decode_exact_scored_tail(tok, raw_ids)
+                    own_chars[gi] += len(scored_str)
+                    own_words[gi] += len(scored_str.split())
                     own_tok[gi] += L
                     mx_val = mx.max(lg, axis=-1, keepdims=True)
                     sh = lg - mx_val
@@ -297,10 +331,11 @@ def run_mlx_teachers(manifest: dict, out_path: Path):
                     mx.eval()
             t_res["by_set"][sn] = finalize_teacher_item_grid(
                 grid,
-                np.array([it["n_chars"] for it in items], dtype=np.int64),
-                np.array([it["n_words"] for it in items], dtype=np.int64),
+                own_chars,
+                own_words,
                 np.array([it["n_qwen3_tokens"] for it in items], dtype=np.int64),
                 own_tok,
+                qwen3_ref_chars=np.array([it["n_chars"] for it in items], dtype=np.int64),
             )
             print(
                 f"  [{tname:18s} {sn:22s}] cv2_npc={t_res['by_set'][sn]['cv2_nats_per_char']:.5f} "
@@ -335,8 +370,16 @@ def combine_gap_fractions(cuda_path: Path, mlx_path: Path, stage1_path: Path, ex
         "definition": (
             "gap_fraction = (student_base_cv2 - student_arm_cv2) / (student_base_cv2 - best_teacher_cv2). "
             "Positive = arm moves toward teacher; negative = arm moves away from teacher (degrades loss). "
-            "Exact invariance across nats/char, nats/word, and nats/qwen3_token on the identical text strings."
+            "Each model's character and word denominators cover EXACTLY its scored target tokens "
+            "(c[1:] for Qwen3 student & CUDA teachers; raw_ids[1:] with add_special_tokens=False for MLX "
+            "teachers, preserving leading spaces via full_dec[len(t0_dec):]). nats/qwen3_tok converts "
+            "each model's exact nats/scored_char by the fixed set constant (qwen3_scored_chars / qwen3_tokens)."
         ),
+        "denominator_audit": {
+            "all_models_exact_scored_span": True,
+            "qwen3_student_and_cuda_teachers": "scored tokens c[1:], denominator = decode_exact_scored_tail(qwen3_tok, c)",
+            "mlx_teachers": "encode(txt, add_special_tokens=False), prepend bos_token_id if present, skip bos->raw_ids[0], score strictly raw_ids[1:], denominator = decode_exact_scored_tail(mlx_tok, raw_ids)",
+        },
         "teachers_by_set": {},
         "student_gap_fractions": {},
     }
@@ -349,6 +392,10 @@ def combine_gap_fractions(cuda_path: Path, mlx_path: Path, stage1_path: Path, ex
             r = td["by_set"][sn]
             t_rows[tname] = {
                 "same_tokenizer": td["same_tokenizer_as_student"],
+                "denominator_exact_match_to_scored_tokens": r.get("denominator_exact_match_to_scored_tokens", False),
+                "total_scored_chars": r.get("total_scored_chars"),
+                "total_scored_words": r.get("total_scored_words"),
+                "total_qwen3_ref_scored_chars": r.get("total_qwen3_ref_scored_chars"),
                 "cv2_nats_per_char": r["cv2_nats_per_char"],
                 "cv2_nats_per_word": r["cv2_nats_per_word"],
                 "cv2_nats_per_qwen3_tok": r["cv2_nats_per_qwen3_tok"],
