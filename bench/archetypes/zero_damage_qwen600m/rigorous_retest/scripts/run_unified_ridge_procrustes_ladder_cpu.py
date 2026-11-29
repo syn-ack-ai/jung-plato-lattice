@@ -95,8 +95,39 @@ def score_oof_ridge_gram(grams_by_tf, Y, folds, grps, g_ids, n_groups):
     }
 
 
-def score_oof_procrustes(X, Y, folds, g_ids, n_groups):
-    """Exact 2-fold group-aware OOF Procrustes map (same folds as Ridge!) returning metrics & per-group SSE/SST/hits.
+def fit_procrustes_per_axis_scale(X_tr, Y_tr, n_iters=25):
+    """Intermediate map strictly fitted on train fold: orthogonal rotation + ONE scale per source principal axis.
+    Minimizes || ((X_tr - mx) V_s diag(g)) R - (Y_tr - my) ||_F^2 via exact closed-form alternating minimization
+    (columns of Z = (X_tr - mx) V_s are mutually orthogonal, so per-axis scales g_j decouple exactly!)."""
+    X_tr = np.asarray(X_tr, dtype=np.float64)
+    Y_tr = np.asarray(Y_tr, dtype=np.float64)
+    d_y = Y_tr.shape[1]
+    mx = X_tr.mean(axis=0, keepdims=True)
+    my = Y_tr.mean(axis=0, keepdims=True)
+    Xc = X_tr - mx
+    Yc = Y_tr - my
+    _, _, Vt_s = np.linalg.svd(Xc, full_matrices=False)
+    V_s = Vt_s[:d_y].T  # (d_x, d_y) top source principal axes fitted strictly on train fold
+    Z = Xc @ V_s        # (n_tr, d_y) with exact orthogonal columns
+    z_sq = np.maximum(1e-12, np.sum(Z * Z, axis=0))
+
+    U0, _, Vt0 = np.linalg.svd(Z.T @ Yc, full_matrices=False)
+    R = U0 @ Vt0
+    g = np.sum(Z * (Yc @ R.T), axis=0) / z_sq
+    for _ in range(n_iters):
+        U, _, Vt = np.linalg.svd((Z * g[None, :]).T @ Yc, full_matrices=False)
+        R = U @ Vt
+        g = np.sum(Z * (Yc @ R.T), axis=0) / z_sq
+    return {"mx": mx, "my": my, "V_s": V_s, "g": g, "R": R}
+
+
+def apply_procrustes_per_axis_scale(X_te, params):
+    Z_te = (np.asarray(X_te, dtype=np.float64) - params["mx"]) @ params["V_s"]
+    return params["my"] + (Z_te * params["g"][None, :]) @ params["R"]
+
+
+def score_oof_procrustes(X, Y, folds, g_ids, n_groups, per_axis_scale=False):
+    """Exact 2-fold group-aware OOF Procrustes map (global scale or per-axis-scale) returning metrics & per-group SSE/SST/hits.
        If X.shape[1] != Y.shape[1], fits 256-dim PCA strictly on each train fold first (for 1024-dim student states)."""
     X = np.asarray(X, dtype=np.float64)
     Y = np.asarray(Y, dtype=np.float64)
@@ -106,16 +137,19 @@ def score_oof_procrustes(X, Y, folds, g_ids, n_groups):
     for tf in (0, 1):
         tr, te = folds != tf, folds == tf
         X_tr, X_te = X[tr], X[te]
-        if X_tr.shape[1] != Y.shape[1]:
-            # Train-fold PCA to match Y.shape[1] (256) strictly inside fold!
-            mx = X_tr.mean(0, keepdims=True)
-            Xc_tr = X_tr - mx
-            _, _, Vt = np.linalg.svd(Xc_tr, full_matrices=False)
-            V_k = Vt[: Y.shape[1]].T
-            X_tr = Xc_tr @ V_k
-            X_te = (X_te - mx) @ V_k
-        params = cl.fit_procrustes_map(X_tr, Y[tr])
-        pred_te = cl.apply_procrustes_map(X_te, params)
+        if per_axis_scale:
+            params = fit_procrustes_per_axis_scale(X_tr, Y[tr])
+            pred_te = apply_procrustes_per_axis_scale(X_te, params)
+        else:
+            if X_tr.shape[1] != Y.shape[1]:
+                mx = X_tr.mean(0, keepdims=True)
+                Xc_tr = X_tr - mx
+                _, _, Vt = np.linalg.svd(Xc_tr, full_matrices=False)
+                V_k = Vt[: Y.shape[1]].T
+                X_tr = Xc_tr @ V_k
+                X_te = (X_te - mx) @ V_k
+            params = cl.fit_procrustes_map(X_tr, Y[tr])
+            pred_te = cl.apply_procrustes_map(X_te, params)
         pred_all[te] = pred_te
         pn = pred_te / np.maximum(1e-12, np.linalg.norm(pred_te, axis=1, keepdims=True))
         tn = Y[te] / np.maximum(1e-12, np.linalg.norm(Y[te], axis=1, keepdims=True))
@@ -171,6 +205,8 @@ def paired_group_boot_diff(res_a_by_bk, res_b_by_bk, n_boot=10000, seed=2026):
     r2_p = min(1.0, 2.0 * min(float(np.mean(dr2_boot <= 0.0)), float(np.mean(dr2_boot >= 0.0))))
     t1_p = min(1.0, 2.0 * min(float(np.mean(dt1_boot <= 0.0)), float(np.mean(dt1_boot >= 0.0))))
     return {
+        "bootstrap_seed": int(seed),
+        "n_boot": int(n_boot),
         "n_groups": int(G),
         "delta_r2_frob": round(float(np.mean(obs_dr2_l)), 5),
         "r2_boot_ci95": [round(float(r2_lo), 5), round(float(r2_hi), 5)],
@@ -359,7 +395,7 @@ def run_ladder_dataset(ds_name: str, d_pack, depths: tuple, teacher_mats: dict, 
     by_depth = {}
     for dep in depths:
         Ys = {bk: d_pack[f"{bk}_{dep}_ev"].astype(np.float64) for bk in blinds}
-        dep_out = {"ridge": {}, "procrustes": {}, "paired_boot_consensus_minus_best_single": {}}
+        dep_out = {"ridge": {}, "procrustes": {}, "procrustes_per_axis_scale": {}, "paired_boot_consensus_minus_best_single": {}}
 
         # 1. Surface rows (Ridge only — non-square surface features)
         for fn, g_tf in surf_grams.items():
@@ -370,7 +406,7 @@ def run_ladder_dataset(ds_name: str, d_pack, depths: tuple, teacher_mats: dict, 
                 "mean_top1": round(float(np.mean([per_bk[bk]["top1"] for bk in blinds])), 5),
             }
 
-        # 2. Neural rows: student (if available) + ALL constituent single teachers + GPA_3Fam + GPA_5Fam under BOTH Ridge AND Procrustes!
+        # 2. Neural rows: student (if available) + ALL constituent single teachers + GPA_3Fam + GPA_5Fam under ALL THREE MAPS!
         neural_cands = []
         if student_states is not None and f"{ds_name}_{dep}" in student_states:
             neural_cands.append(("student_qwen06b_hidden", student_states[f"{ds_name}_{dep}"].astype(np.float64)))
@@ -379,6 +415,7 @@ def run_ladder_dataset(ds_name: str, d_pack, depths: tuple, teacher_mats: dict, 
 
         raw_ridge_cache = {}
         raw_proc_cache = {}
+        raw_pas_cache = {}
         for cname, Xmat in neural_cands:
             g_tf = {}
             for tf in (0, 1):
@@ -391,19 +428,28 @@ def run_ladder_dataset(ds_name: str, d_pack, depths: tuple, teacher_mats: dict, 
                 "mean_r2_frob": round(float(np.mean([per_r[bk]["r2_frob"] for bk in blinds])), 5),
                 "mean_top1": round(float(np.mean([per_r[bk]["top1"] for bk in blinds])), 5),
             }
-            per_p = {bk: score_oof_procrustes(Xmat, Ys[bk], folds, g_ids, n_groups) for bk in blinds}
+            per_p = {bk: score_oof_procrustes(Xmat, Ys[bk], folds, g_ids, n_groups, per_axis_scale=False) for bk in blinds}
             raw_proc_cache[cname] = per_p
             dep_out["procrustes"][cname] = {
                 **{bk: {"r2_frob": per_p[bk]["r2_frob"], "top1": per_p[bk]["top1"]} for bk in blinds},
                 "mean_r2_frob": round(float(np.mean([per_p[bk]["r2_frob"] for bk in blinds])), 5),
                 "mean_top1": round(float(np.mean([per_p[bk]["top1"] for bk in blinds])), 5),
             }
+            per_pas = {bk: score_oof_procrustes(Xmat, Ys[bk], folds, g_ids, n_groups, per_axis_scale=True) for bk in blinds}
+            raw_pas_cache[cname] = per_pas
+            dep_out["procrustes_per_axis_scale"][cname] = {
+                **{bk: {"r2_frob": per_pas[bk]["r2_frob"], "top1": per_pas[bk]["top1"]} for bk in blinds},
+                "mean_r2_frob": round(float(np.mean([per_pas[bk]["r2_frob"] for bk in blinds])), 5),
+                "mean_top1": round(float(np.mean([per_pas[bk]["top1"] for bk in blinds])), 5),
+            }
 
-        # 3. True best constituent single teacher (separately for 3-Fam and 5-Fam, and under BOTH Ridge & Procrustes!)
+        # 3. True best constituent single teacher (separately for 3-Fam and 5-Fam, and under ALL THREE maps!)
         best3_r = max(teachers_3_keys, key=lambda k: dep_out["ridge"][k]["mean_r2_frob"])
         best3_p = max(teachers_3_keys, key=lambda k: dep_out["procrustes"][k]["mean_r2_frob"])
+        best3_pas = max(teachers_3_keys, key=lambda k: dep_out["procrustes_per_axis_scale"][k]["mean_r2_frob"])
         dep_out["best_single_3fam_ridge"] = best3_r
         dep_out["best_single_3fam_procrustes"] = best3_p
+        dep_out["best_single_3fam_procrustes_per_axis_scale"] = best3_pas
         dep_out["named_ref_teacher_key"] = named_ref_key
 
         def add_boot(cons_k, ref_k):
@@ -412,17 +458,20 @@ def run_ladder_dataset(ds_name: str, d_pack, depths: tuple, teacher_mats: dict, 
                 dep_out["paired_boot_consensus_minus_best_single"][ckey] = {
                     "ridge": paired_group_boot_diff(raw_ridge_cache[cons_k], raw_ridge_cache[ref_k], seed=2026 + dep),
                     "procrustes": paired_group_boot_diff(raw_proc_cache[cons_k], raw_proc_cache[ref_k], seed=3026 + dep),
+                    "procrustes_per_axis_scale": paired_group_boot_diff(raw_pas_cache[cons_k], raw_pas_cache[ref_k], seed=4026 + dep),
                 }
 
-        # Compute 10k paired group-bootstrap CIs for EVERY consensus-minus-single-teacher contrast under BOTH maps!
+        # Compute 10k paired group-bootstrap CIs for EVERY consensus-minus-single-teacher contrast under ALL THREE maps!
         for rk in teachers_3_keys:
             add_boot("GPA_3Fam", rk)
 
         if "GPA_5Fam" in raw_ridge_cache and teachers_5_keys:
             best5_r = max(teachers_5_keys, key=lambda k: dep_out["ridge"][k]["mean_r2_frob"])
             best5_p = max(teachers_5_keys, key=lambda k: dep_out["procrustes"][k]["mean_r2_frob"])
+            best5_pas = max(teachers_5_keys, key=lambda k: dep_out["procrustes_per_axis_scale"][k]["mean_r2_frob"])
             dep_out["best_single_5fam_ridge"] = best5_r
             dep_out["best_single_5fam_procrustes"] = best5_p
+            dep_out["best_single_5fam_procrustes_per_axis_scale"] = best5_pas
             for rk in teachers_5_keys:
                 add_boot("GPA_5Fam", rk)
             c_main = "GPA_5Fam"
@@ -431,21 +480,22 @@ def run_ladder_dataset(ds_name: str, d_pack, depths: tuple, teacher_mats: dict, 
             c_main = "GPA_3Fam"
             b_r_key, b_p_key = best3_r, best3_p
 
-        # Explicit two-version summary of consensus minus single teacher:
-        #   (a) best_per_depth_in_sample_max (max over constituent teachers on same eval data — favours the single teacher)
-        #   (b) fixed_preselected_teacher (one fixed teacher per text chosen in advance: llama31_8b for code, mistral7b for myth)
+        # Explicit two-version summary of consensus minus single teacher under ALL THREE maps:
         pb_all = dep_out["paired_boot_consensus_minus_best_single"]
         dep_out["consensus_minus_single_two_versions"] = {
             "GPA_3Fam": {
                 "a_best_per_depth_in_sample_max_favors_single_teacher": {
                     "ridge_teacher": best3_r,
                     "ridge_contrast": pb_all[f"GPA_3Fam_minus_{best3_r}"]["ridge"],
+                    "procrustes_per_axis_scale_teacher": best3_pas,
+                    "procrustes_per_axis_scale_contrast": pb_all[f"GPA_3Fam_minus_{best3_pas}"]["procrustes_per_axis_scale"],
                     "procrustes_teacher": best3_p,
                     "procrustes_contrast": pb_all[f"GPA_3Fam_minus_{best3_p}"]["procrustes"],
                 },
                 "b_fixed_preselected_teacher": {
                     "teacher": named_ref_key,
                     "ridge_contrast": pb_all[f"GPA_3Fam_minus_{named_ref_key}"]["ridge"],
+                    "procrustes_per_axis_scale_contrast": pb_all[f"GPA_3Fam_minus_{named_ref_key}"]["procrustes_per_axis_scale"],
                     "procrustes_contrast": pb_all[f"GPA_3Fam_minus_{named_ref_key}"]["procrustes"],
                 },
             }
@@ -455,12 +505,15 @@ def run_ladder_dataset(ds_name: str, d_pack, depths: tuple, teacher_mats: dict, 
                 "a_best_per_depth_in_sample_max_favors_single_teacher": {
                     "ridge_teacher": best5_r,
                     "ridge_contrast": pb_all[f"GPA_5Fam_minus_{best5_r}"]["ridge"],
+                    "procrustes_per_axis_scale_teacher": best5_pas,
+                    "procrustes_per_axis_scale_contrast": pb_all[f"GPA_5Fam_minus_{best5_pas}"]["procrustes_per_axis_scale"],
                     "procrustes_teacher": best5_p,
                     "procrustes_contrast": pb_all[f"GPA_5Fam_minus_{best5_p}"]["procrustes"],
                 },
                 "b_fixed_preselected_teacher": {
                     "teacher": named_ref_key,
                     "ridge_contrast": pb_all[f"GPA_5Fam_minus_{named_ref_key}"]["ridge"],
+                    "procrustes_per_axis_scale_contrast": pb_all[f"GPA_5Fam_minus_{named_ref_key}"]["procrustes_per_axis_scale"],
                     "procrustes_contrast": pb_all[f"GPA_5Fam_minus_{named_ref_key}"]["procrustes"],
                 },
             }
@@ -482,11 +535,294 @@ def run_ladder_dataset(ds_name: str, d_pack, depths: tuple, teacher_mats: dict, 
     return {"n_pts": len(grps), "n_groups": n_groups, "pca_k_used": pca_k_used, "by_depth": by_depth}
 
 
+def _eval_sec41_depth_block(depth_label: str, cands: list, Y_ev_blinds: dict, cons_specs: list,
+                            ev_pt_groups: list, ev_pt_domains: list, ret_mask: np.ndarray,
+                            folds: np.ndarray, g_ids: np.ndarray, n_groups: int,
+                            pd_mod, fixed_ref_teacher: str = "mistral7b"):
+    """Evaluate one depth (30% or 50%) on the exact 3,192 clauses under ALL THREE maps:
+         1. procrustes (orthogonal rotation + global scale)
+         2. procrustes_per_axis_scale (orthogonal rotation + 1 scale per source principal axis)
+         3. ridge (linearly decodable information, 3-fold inner group CV for alpha)
+       Reports per-fold values, exact deterministic bootstrap seeds, domain breakdown within the 3,192 clauses,
+       and both (a) in-sample best single teacher & (b) fixed preselected teacher contrasts!"""
+    import zlib
+    t0 = time.time()
+    blinds = list(Y_ev_blinds.keys())
+    modes = ("procrustes", "procrustes_per_axis_scale", "ridge")
+    dom_arr = np.asarray(ev_pt_domains)
+    uniq_doms = sorted(set(ev_pt_domains))
+
+    def det_seed(tag: str) -> int:
+        return int(zlib.crc32(tag.encode("utf-8")) & 0x7FFFFFFF)
+
+    def eval_one_map(X, Y, mode):
+        N = len(Y)
+        pred_all = np.zeros_like(Y)
+        pred_opt_all = np.zeros_like(Y)
+        cos_all = np.zeros(N, dtype=np.float64)
+        hits_all = np.zeros(N, dtype=np.float64)
+        ret_cnt_all = np.zeros(N, dtype=np.float64)
+        by_fold = {}
+        for tf in (0, 1):
+            tr, te = folds != tf, folds == tf
+            chosen_a = None
+            if mode == "procrustes":
+                params = pd_mod.fit_procrustes_map(X[tr], Y[tr])
+                pred_tr = pd_mod.apply_procrustes_map(X[tr], params)
+                pred_te = pd_mod.apply_procrustes_map(X[te], params)
+                ym_tr = Y[tr].mean(axis=0, keepdims=True)
+                pm_tr = pred_tr.mean(axis=0, keepdims=True)
+                af = float(np.sum((Y[tr] - ym_tr) * (pred_tr - pm_tr)) / max(1e-12, np.sum((pred_tr - pm_tr) ** 2)))
+                pred_opt_te = ym_tr + af * (pred_te - pm_tr)
+            elif mode == "procrustes_per_axis_scale":
+                params = fit_procrustes_per_axis_scale(X[tr], Y[tr])
+                pred_te = apply_procrustes_per_axis_scale(X[te], params)
+                pred_opt_te = pred_te
+            else:
+                G_tr, G_te = s21.dual_gram_centered(X[tr], X[te])
+                grps_tr = [ev_pt_groups[i] for i in np.flatnonzero(tr)]
+                chosen_a = s21.select_alpha_inner_cv(G_tr, Y[tr], grps_tr, alphas=ALPHAS)
+                my = Y[tr].mean(0, keepdims=True)
+                coef = np.linalg.solve(G_tr + chosen_a * np.eye(G_tr.shape[0], dtype=np.float64), Y[tr] - my)
+                pred_te = my + G_te @ coef
+                pred_opt_te = pred_te
+            pred_all[te] = pred_te
+            pred_opt_all[te] = pred_opt_te
+            pn = pred_te / np.maximum(1e-12, np.linalg.norm(pred_te, axis=1, keepdims=True))
+            tn = Y[te] / np.maximum(1e-12, np.linalg.norm(Y[te], axis=1, keepdims=True))
+            cs_te = np.sum(pn * tn, axis=1)
+            cos_all[te] = cs_te
+
+            rm = ret_mask[te]
+            pn_r, tn_r = pn[rm], tn[rm]
+            sim = pn_r @ tn_r.T
+            diag = np.diag(sim)[:, None]
+            sb = (sim > diag + 1e-12).sum(axis=1)
+            tied = (np.abs(sim - diag) <= 1e-12).sum(axis=1)
+            hits_f = np.where(sb == 0, 1.0 / np.maximum(1, tied), 0.0)
+            te_idx = np.flatnonzero(te)[rm]
+            hits_all[te_idx] = hits_f
+            ret_cnt_all[te_idx] = 1.0
+
+            mu_yf = Y[te].mean(axis=0, keepdims=True)
+            sst_f = float(np.sum((Y[te] - mu_yf) ** 2))
+            sse_frob_f = float(np.sum((Y[te] - pred_te) ** 2))
+            sse_opt_f = float(np.sum((Y[te] - pred_opt_te) ** 2))
+            by_fold[f"fold_{tf}"] = {
+                "n_clauses": int(np.sum(te)),
+                "n_retrieval": int(np.sum(rm)),
+                "r2_frob": round(1.0 - sse_frob_f / max(1e-12, sst_f), 5),
+                "r2_opt": round(1.0 - sse_opt_f / max(1e-12, sst_f), 5),
+                "cos": round(float(cs_te.mean()), 5),
+                "top1": round(float(hits_f.mean()), 5),
+                **({"chosen_alpha": float(chosen_a)} if chosen_a is not None else {}),
+            }
+
+        mu_y = Y.mean(axis=0, keepdims=True)
+        sse_frob = np.sum((Y - pred_all) ** 2, axis=1)
+        sse_opt = np.sum((Y - pred_opt_all) ** 2, axis=1)
+        sst = np.sum((Y - mu_y) ** 2, axis=1)
+        # Domain-level metrics (computed within each domain's own SST so every domain has proper R2!)
+        by_dom = {}
+        dom_pt_sst = {}
+        for dm in uniq_doms:
+            dm_m = dom_arr == dm
+            mu_yd = Y[dm_m].mean(axis=0, keepdims=True)
+            sst_d = np.sum((Y[dm_m] - mu_yd) ** 2, axis=1)
+            dom_pt_sst[dm] = sst_d
+            by_dom[dm] = {
+                "n_clauses": int(np.sum(dm_m)),
+                "r2_frob": round(1.0 - float(sse_frob[dm_m].sum()) / max(1e-12, float(sst_d.sum())), 5),
+                "r2_opt": round(1.0 - float(sse_opt[dm_m].sum()) / max(1e-12, float(sst_d.sum())), 5),
+                "cos": round(float(cos_all[dm_m].mean()), 5),
+            }
+        return {
+            "r2_frob": round(1.0 - float(sse_frob.sum()) / max(1e-12, float(sst.sum())), 5),
+            "r2_opt": round(1.0 - float(sse_opt.sum()) / max(1e-12, float(sst.sum())), 5),
+            "cos": round(float(cos_all.mean()), 5),
+            "top1": round(float(hits_all.sum() / max(1.0, ret_cnt_all.sum())), 5),
+            "by_fold": by_fold,
+            "by_domain": by_dom,
+            "pt_sse_frob": sse_frob,
+            "pt_sse_opt": sse_opt,
+            "pt_cos": cos_all,
+            "dom_pt_sst": dom_pt_sst,
+            "g_sse_frob": np.bincount(g_ids, weights=sse_frob, minlength=n_groups),
+            "g_sse_opt": np.bincount(g_ids, weights=sse_opt, minlength=n_groups),
+            "g_sst": np.bincount(g_ids, weights=sst, minlength=n_groups),
+            "g_cos": np.bincount(g_ids, weights=cos_all, minlength=n_groups),
+            "g_cnt": np.bincount(g_ids, minlength=n_groups).astype(np.float64),
+            "g_hit": np.bincount(g_ids, weights=hits_all, minlength=n_groups),
+            "g_rcnt": np.bincount(g_ids, weights=ret_cnt_all, minlength=n_groups),
+        }
+
+    def boot_pair(A, B, seed: int, n_boot: int = 10000):
+        rng_b = np.random.default_rng(seed)
+        idx = rng_b.integers(0, n_groups, size=(n_boot, n_groups))
+        sst_b = np.maximum(1e-12, A["g_sst"][idx].sum(axis=1))
+        cnt_b = np.maximum(1.0, A["g_cnt"][idx].sum(axis=1))
+        rcnt_b = np.maximum(1.0, A["g_rcnt"][idx].sum(axis=1))
+        out = {"bootstrap_seed": int(seed), "n_boot": int(n_boot), "n_groups": int(n_groups), "fold_split_seed": 2288}
+        for nm, df_obs, df_b in [
+            ("r2_frob", A["r2_frob"] - B["r2_frob"], (B["g_sse_frob"][idx].sum(axis=1) - A["g_sse_frob"][idx].sum(axis=1)) / sst_b),
+            ("r2_opt", A["r2_opt"] - B["r2_opt"], (B["g_sse_opt"][idx].sum(axis=1) - A["g_sse_opt"][idx].sum(axis=1)) / sst_b),
+            ("cos", A["cos"] - B["cos"], (A["g_cos"][idx].sum(axis=1) - B["g_cos"][idx].sum(axis=1)) / cnt_b),
+            ("top1", A["top1"] - B["top1"], (A["g_hit"][idx].sum(axis=1) - B["g_hit"][idx].sum(axis=1)) / rcnt_b),
+        ]:
+            lo, hi = np.percentile(df_b, [2.5, 97.5])
+            p = min(1.0, 2.0 * min(float(np.mean(df_b <= 0.0)), float(np.mean(df_b >= 0.0))))
+            out[nm] = {"diff": round(float(df_obs), 5), "ci95": [round(float(lo), 5), round(float(hi), 5)], "boot_p": round(max(p, 1.0 / n_boot), 5), "excludes_zero": bool(lo > 0.0 or hi < 0.0)}
+        out["by_fold_diff"] = {
+            fk: {
+                m: round(A["by_fold"][fk][m] - B["by_fold"][fk][m], 5)
+                for m in ("r2_frob", "r2_opt", "cos", "top1")
+            }
+            for fk in ("fold_0", "fold_1")
+        }
+        return out
+
+    def boot_domain_pair(A, B, dm: str, seed: int, n_boot: int = 10000):
+        dm_m = dom_arr == dm
+        g_dm = g_ids[dm_m]
+        u_g, inv_g = np.unique(g_dm, return_inverse=True)
+        G_d = len(u_g)
+        sst_d = A["dom_pt_sst"][dm]
+        ga_f = np.bincount(inv_g, weights=A["pt_sse_frob"][dm_m], minlength=G_d)
+        gb_f = np.bincount(inv_g, weights=B["pt_sse_frob"][dm_m], minlength=G_d)
+        ga_o = np.bincount(inv_g, weights=A["pt_sse_opt"][dm_m], minlength=G_d)
+        gb_o = np.bincount(inv_g, weights=B["pt_sse_opt"][dm_m], minlength=G_d)
+        g_sst = np.bincount(inv_g, weights=sst_d, minlength=G_d)
+        ga_c = np.bincount(inv_g, weights=A["pt_cos"][dm_m], minlength=G_d)
+        gb_c = np.bincount(inv_g, weights=B["pt_cos"][dm_m], minlength=G_d)
+        g_cnt = np.bincount(inv_g, minlength=G_d).astype(np.float64)
+
+        rng_b = np.random.default_rng(seed)
+        idx = rng_b.integers(0, G_d, size=(n_boot, G_d))
+        sst_b = np.maximum(1e-12, g_sst[idx].sum(axis=1))
+        cnt_b = np.maximum(1.0, g_cnt[idx].sum(axis=1))
+        out = {"bootstrap_seed": int(seed), "n_groups": int(G_d), "n_clauses": int(np.sum(dm_m))}
+        for nm, df_obs, df_b in [
+            ("r2_frob", A["by_domain"][dm]["r2_frob"] - B["by_domain"][dm]["r2_frob"], (gb_f[idx].sum(axis=1) - ga_f[idx].sum(axis=1)) / sst_b),
+            ("r2_opt", A["by_domain"][dm]["r2_opt"] - B["by_domain"][dm]["r2_opt"], (gb_o[idx].sum(axis=1) - ga_o[idx].sum(axis=1)) / sst_b),
+            ("cos", A["by_domain"][dm]["cos"] - B["by_domain"][dm]["cos"], (ga_c[idx].sum(axis=1) - gb_c[idx].sum(axis=1)) / cnt_b),
+        ]:
+            lo, hi = np.percentile(df_b, [2.5, 97.5])
+            p = min(1.0, 2.0 * min(float(np.mean(df_b <= 0.0)), float(np.mean(df_b >= 0.0))))
+            out[nm] = {"diff": round(float(df_obs), 5), "ci95": [round(float(lo), 5), round(float(hi), 5)], "boot_p": round(max(p, 1.0 / n_boot), 5), "excludes_zero": bool(lo > 0.0 or hi < 0.0)}
+        return out
+
+    raw_res = {m: {} for m in modes}
+    pub_res = {m: {} for m in modes}
+    for mode in modes:
+        for cname, Xmat in cands:
+            per_bk = {bk: eval_one_map(Xmat, Y_ev_blinds[bk], mode) for bk in blinds}
+            raw_res[mode][cname] = per_bk
+            pub_res[mode][cname] = {
+                **{
+                    bk: {
+                        **{k_m: per_bk[bk][k_m] for k_m in ("r2_frob", "r2_opt", "cos", "top1")},
+                        "by_fold": per_bk[bk]["by_fold"],
+                        "by_domain": per_bk[bk]["by_domain"],
+                    }
+                    for bk in blinds
+                },
+                "mean_r2_frob": round(float(np.mean([per_bk[bk]["r2_frob"] for bk in blinds])), 5),
+                "mean_r2_opt": round(float(np.mean([per_bk[bk]["r2_opt"] for bk in blinds])), 5),
+                "mean_cos": round(float(np.mean([per_bk[bk]["cos"] for bk in blinds])), 5),
+                "mean_top1": round(float(np.mean([per_bk[bk]["top1"] for bk in blinds])), 5),
+            }
+
+    contrasts = {}
+    domain_contrasts = {}
+    for cons_k, tlist in cons_specs:
+        for tk_name in tlist:
+            ckey = f"{cons_k}_minus_{tk_name}"
+            contrasts[ckey] = {
+                mode: {
+                    bk: boot_pair(raw_res[mode][cons_k][bk], raw_res[mode][tk_name][bk], seed=det_seed(f"{depth_label}|{ckey}|{mode}|{bk}"))
+                    for bk in blinds
+                }
+                for mode in modes
+            }
+        # Domain breakdown for main consensus vs fixed_ref_teacher (and best single teacher per map)
+        domain_contrasts[cons_k] = {
+            mode: {
+                bk: {
+                    dm: boot_domain_pair(
+                        raw_res[mode][cons_k][bk], raw_res[mode][fixed_ref_teacher][bk], dm,
+                        seed=det_seed(f"{depth_label}|dom|{cons_k}_minus_{fixed_ref_teacher}|{mode}|{bk}|{dm}"),
+                    )
+                    for dm in uniq_doms
+                }
+                for bk in blinds
+            }
+            for mode in modes
+        }
+
+    # Main consensus summary (two selection rules + per-axis-scale gap-closure diagnostic!)
+    main_cons_k, main_tlist = cons_specs[0]
+    best_single = {
+        mode: {
+            bk: {
+                "best_r2_frob_teacher": max(main_tlist, key=lambda k: pub_res[mode][k][bk]["r2_frob"]),
+                "best_r2_opt_teacher": max(main_tlist, key=lambda k: pub_res[mode][k][bk]["r2_opt"]),
+            }
+            for bk in blinds
+        }
+        for mode in modes
+    }
+    axis_scale_diag = {}
+    for bk in blinds:
+        ref_t = fixed_ref_teacher
+        g_proc = contrasts[f"{main_cons_k}_minus_{ref_t}"]["procrustes"][bk]["r2_frob"]["diff"]
+        g_pas = contrasts[f"{main_cons_k}_minus_{ref_t}"]["procrustes_per_axis_scale"][bk]["r2_frob"]["diff"]
+        g_ridge = contrasts[f"{main_cons_k}_minus_{ref_t}"]["ridge"][bk]["r2_frob"]["diff"]
+        s_proc = pub_res["procrustes"][ref_t][bk]["r2_frob"]
+        s_pas = pub_res["procrustes_per_axis_scale"][ref_t][bk]["r2_frob"]
+        s_ridge = pub_res["ridge"][ref_t][bk]["r2_frob"]
+        share_gap_closed = (g_proc - g_pas) / max(1e-9, (g_proc - g_ridge))
+        share_single_closed = (s_pas - s_proc) / max(1e-9, (s_ridge - s_proc))
+        axis_scale_diag[bk] = {
+            "ref_teacher": ref_t,
+            "consensus": main_cons_k,
+            "consensus_minus_single_r2_frob": {"procrustes": g_proc, "procrustes_per_axis_scale": g_pas, "ridge": g_ridge},
+            "single_teacher_r2_frob": {"procrustes": s_proc, "procrustes_per_axis_scale": s_pas, "ridge": s_ridge},
+            "share_of_proc_to_ridge_advantage_drop_closed_by_per_axis_scale": round(float(share_gap_closed), 4),
+            "share_of_single_teacher_proc_to_ridge_gain_closed_by_per_axis_scale": round(float(share_single_closed), 4),
+            "mechanism_call": "axis-scale supported" if share_gap_closed >= 0.50 else "general linear distortion",
+        }
+        print(
+            f"[{depth_label} {bk:9s}] {main_cons_k}-{ref_t} r2_frob: "
+            f"PROC={g_proc:+.4f}{contrasts[f'{main_cons_k}_minus_{ref_t}']['procrustes'][bk]['r2_frob']['ci95']} | "
+            f"PER_AXIS={g_pas:+.4f}{contrasts[f'{main_cons_k}_minus_{ref_t}']['procrustes_per_axis_scale'][bk]['r2_frob']['ci95']} | "
+            f"RIDGE={g_ridge:+.4f}{contrasts[f'{main_cons_k}_minus_{ref_t}']['ridge'][bk]['r2_frob']['ci95']} | "
+            f"per_axis_share={100*share_gap_closed:.1f}% ({axis_scale_diag[bk]['mechanism_call']})",
+            flush=True,
+        )
+
+    return {
+        "depth_label": depth_label,
+        "n_clauses": len(ev_pt_groups),
+        "n_groups": n_groups,
+        "n_retrieval_non_foil": int(ret_mask.sum()),
+        "domains": uniq_doms,
+        "fold_split_seed": 2288,
+        "fixed_preselected_teacher": fixed_ref_teacher,
+        "best_single_teacher_by_map_and_target": best_single,
+        "axis_scale_vs_general_linear_distortion": axis_scale_diag,
+        "procrustes": pub_res["procrustes"],
+        "procrustes_per_axis_scale": pub_res["procrustes_per_axis_scale"],
+        "ridge": pub_res["ridge"],
+        "paired_boot_10k_consensus_minus_single_teacher": contrasts,
+        "domain_breakdown_paired_boot_10k": domain_contrasts,
+        "elapsed_sec": round(time.time() - t0, 1),
+    }
+
+
 def eval_paper_sec4_1_c5_headline():
-    """Rerun Paper Section 4.1 headline (`C5` & `C4` vs ALL 5 single teachers on excluded `Phi-4-mini` and `OLMo 3 7B`,
-    exact 3,192 clauses, 2,592 non-foil retrieval queries, exact `seed=2288` domain-stratified 2-fold group split)
-    under BOTH Orthogonal Procrustes (`r2_opt`, `r2_frob`, `cos`, `top1`) AND identical 2-fold Ridge (`r2_frob`, `cos`, `top1`)
-    with 10k paired group-bootstrap 95% CIs for EVERY consensus-minus-single-teacher contrast!"""
+    """Rerun Paper Section 4.1 headline at 30% (`C5` & `C4`) AND repeat at 50% (`C3_50` & `C4_50`) on the exact
+    3,192 clauses under ALL THREE maps (`procrustes`, `procrustes_per_axis_scale`, `ridge`), with per-fold values,
+    explicit deterministic bootstrap seeds, and domain breakdown within the 3,192 clauses!"""
     from collections import defaultdict
     t0 = time.time()
     fluent_dir = REPO_ROOT / "bench" / "archetypes" / "fluent"
@@ -564,138 +900,51 @@ def eval_paper_sec4_1_c5_headline():
     n_groups = len(uniq_g)
     ret_mask = np.asarray(ev_pt_ret_mask, dtype=bool)
 
-    def eval_c5_map(X, Y, mode):
-        N = len(Y)
-        pred_all = np.zeros_like(Y)
-        pred_opt_all = np.zeros_like(Y)
-        cos_all = np.zeros(N, dtype=np.float64)
-        hits_all = np.zeros(N, dtype=np.float64)
-        ret_cnt_all = np.zeros(N, dtype=np.float64)
-        chosen_a = []
-        for tf in (0, 1):
-            tr, te = folds != tf, folds == tf
-            if mode == "procrustes":
-                params = pd_mod.fit_procrustes_map(X[tr], Y[tr])
-                pred_tr = pd_mod.apply_procrustes_map(X[tr], params)
-                pred_te = pd_mod.apply_procrustes_map(X[te], params)
-                ym_tr = Y[tr].mean(axis=0, keepdims=True)
-                pm_tr = pred_tr.mean(axis=0, keepdims=True)
-                af = float(np.sum((Y[tr] - ym_tr) * (pred_tr - pm_tr)) / max(1e-12, np.sum((pred_tr - pm_tr) ** 2)))
-                pred_opt_all[te] = ym_tr + af * (pred_te - pm_tr)
-            else:
-                G_tr, G_te = s21.dual_gram_centered(X[tr], X[te])
-                grps_tr = [ev_pt_groups[i] for i in np.flatnonzero(tr)]
-                a_star = s21.select_alpha_inner_cv(G_tr, Y[tr], grps_tr, alphas=ALPHAS)
-                chosen_a.append(a_star)
-                my = Y[tr].mean(0, keepdims=True)
-                coef = np.linalg.solve(G_tr + a_star * np.eye(G_tr.shape[0], dtype=np.float64), Y[tr] - my)
-                pred_te = my + G_te @ coef
-                pred_opt_all[te] = pred_te
-            pred_all[te] = pred_te
-            pn = pred_te / np.maximum(1e-12, np.linalg.norm(pred_te, axis=1, keepdims=True))
-            tn = Y[te] / np.maximum(1e-12, np.linalg.norm(Y[te], axis=1, keepdims=True))
-            cos_all[te] = np.sum(pn * tn, axis=1)
-            rm = ret_mask[te]
-            pn_r, tn_r = pn[rm], tn[rm]
-            sim = pn_r @ tn_r.T
-            diag = np.diag(sim)[:, None]
-            sb = (sim > diag + 1e-12).sum(axis=1)
-            tied = (np.abs(sim - diag) <= 1e-12).sum(axis=1)
-            te_idx = np.flatnonzero(te)[rm]
-            hits_all[te_idx] = np.where(sb == 0, 1.0 / np.maximum(1, tied), 0.0)
-            ret_cnt_all[te_idx] = 1.0
+    cands_30 = [(k, Y_ev[k]) for k in c5_keys] + [("C4", C4_ev), ("C5", C5_ev)]
+    res_30 = _eval_sec41_depth_block(
+        "depth_30_C5_C4", cands_30, {bk: Y_ev[bk] for bk in blinds},
+        [("C5", c5_keys), ("C4", c4_keys)],
+        ev_pt_groups, ev_pt_domains, ret_mask, folds, g_ids, n_groups, pd_mod, fixed_ref_teacher="mistral7b",
+    )
 
-        mu_y = Y.mean(axis=0, keepdims=True)
-        sse_frob = np.sum((Y - pred_all) ** 2, axis=1)
-        sse_opt = np.sum((Y - pred_opt_all) ** 2, axis=1)
-        sst = np.sum((Y - mu_y) ** 2, axis=1)
-        return {
-            "r2_frob": round(1.0 - float(sse_frob.sum()) / max(1e-12, float(sst.sum())), 5),
-            "r2_opt": round(1.0 - float(sse_opt.sum()) / max(1e-12, float(sst.sum())), 5),
-            "cos": round(float(cos_all.mean()), 5),
-            "top1": round(float(hits_all.sum() / max(1.0, ret_cnt_all.sum())), 5),
-            "chosen_alphas": chosen_a,
-            "g_sse_frob": np.bincount(g_ids, weights=sse_frob, minlength=n_groups),
-            "g_sse_opt": np.bincount(g_ids, weights=sse_opt, minlength=n_groups),
-            "g_sst": np.bincount(g_ids, weights=sst, minlength=n_groups),
-            "g_cos": np.bincount(g_ids, weights=cos_all, minlength=n_groups),
-            "g_cnt": np.bincount(g_ids, minlength=n_groups).astype(np.float64),
-            "g_hit": np.bincount(g_ids, weights=hits_all, minlength=n_groups),
-            "g_rcnt": np.bincount(g_ids, weights=ret_cnt_all, minlength=n_groups),
-        }
-
-    def boot_c5_pair(A, B, n_boot=10000, seed=4100):
-        rng_b = np.random.default_rng(seed)
-        idx = rng_b.integers(0, n_groups, size=(n_boot, n_groups))
-        sst_b = np.maximum(1e-12, A["g_sst"][idx].sum(axis=1))
-        cnt_b = np.maximum(1.0, A["g_cnt"][idx].sum(axis=1))
-        rcnt_b = np.maximum(1.0, A["g_rcnt"][idx].sum(axis=1))
-        out = {}
-        for nm, df_obs, df_b in [
-            ("r2_frob", A["r2_frob"] - B["r2_frob"], (B["g_sse_frob"][idx].sum(axis=1) - A["g_sse_frob"][idx].sum(axis=1)) / sst_b),
-            ("r2_opt", A["r2_opt"] - B["r2_opt"], (B["g_sse_opt"][idx].sum(axis=1) - A["g_sse_opt"][idx].sum(axis=1)) / sst_b),
-            ("cos", A["cos"] - B["cos"], (A["g_cos"][idx].sum(axis=1) - B["g_cos"][idx].sum(axis=1)) / cnt_b),
-            ("top1", A["top1"] - B["top1"], (A["g_hit"][idx].sum(axis=1) - B["g_hit"][idx].sum(axis=1)) / rcnt_b),
-        ]:
-            lo, hi = np.percentile(df_b, [2.5, 97.5])
-            p = min(1.0, 2.0 * min(float(np.mean(df_b <= 0.0)), float(np.mean(df_b >= 0.0))))
-            out[nm] = {"diff": round(float(df_obs), 5), "ci95": [round(float(lo), 5), round(float(hi), 5)], "boot_p": round(max(p, 1.0 / n_boot), 5), "excludes_zero": bool(lo > 0.0 or hi < 0.0)}
-        return out
-
-    cands = [(k, Y_ev[k]) for k in c5_keys] + [("C4", C4_ev), ("C5", C5_ev)]
-    raw_res = {"procrustes": {}, "ridge": {}}
-    pub_res = {"procrustes": {}, "ridge": {}}
-    for mode in ("procrustes", "ridge"):
-        for cname, Xmat in cands:
-            per_bk = {bk: eval_c5_map(Xmat, Y_ev[bk], mode) for bk in blinds}
-            raw_res[mode][cname] = per_bk
-            pub_res[mode][cname] = {
-                **{bk: {m: per_bk[bk][m] for m in ("r2_frob", "r2_opt", "cos", "top1")} for bk in blinds},
-                "mean_r2_frob": round(float(np.mean([per_bk[bk]["r2_frob"] for bk in blinds])), 5),
-                "mean_r2_opt": round(float(np.mean([per_bk[bk]["r2_opt"] for bk in blinds])), 5),
-                "mean_cos": round(float(np.mean([per_bk[bk]["cos"] for bk in blinds])), 5),
-                "mean_top1": round(float(np.mean([per_bk[bk]["top1"] for bk in blinds])), 5),
-            }
-
-    contrasts = {}
-    for cons_k, tlist in (("C5", c5_keys), ("C4", c4_keys)):
-        for tk_name in tlist:
-            ckey = f"{cons_k}_minus_{tk_name}"
-            contrasts[ckey] = {
-                mode: {bk: boot_c5_pair(raw_res[mode][cons_k][bk], raw_res[mode][tk_name][bk], seed=4100 + hash(ckey + bk + mode) % 10000) for bk in blinds}
-                for mode in ("procrustes", "ridge")
-            }
-
-    best_single = {
-        mode: {
-            bk: {
-                "best_r2_frob_teacher": max(c5_keys, key=lambda k: pub_res[mode][k][bk]["r2_frob"]),
-                "best_r2_opt_teacher": max(c5_keys, key=lambda k: pub_res[mode][k][bk]["r2_opt"]),
-            }
-            for bk in blinds
-        }
-        for mode in ("procrustes", "ridge")
-    }
-    for bk in blinds:
-        bp_f = best_single["procrustes"][bk]["best_r2_frob_teacher"]
-        bp_o = best_single["procrustes"][bk]["best_r2_opt_teacher"]
-        br_f = best_single["ridge"][bk]["best_r2_frob_teacher"]
-        print(
-            f"[SEC4.1 {bk:9s}] PROC C5 r2_frob={pub_res['procrustes']['C5'][bk]['r2_frob']:.4f} (vs {bp_f} {contrasts[f'C5_minus_{bp_f}']['procrustes'][bk]['r2_frob']['diff']:+.4f} {contrasts[f'C5_minus_{bp_f}']['procrustes'][bk]['r2_frob']['ci95']}) "
-            f"r2_opt={pub_res['procrustes']['C5'][bk]['r2_opt']:.4f} (vs {bp_o} {contrasts[f'C5_minus_{bp_o}']['procrustes'][bk]['r2_opt']['diff']:+.4f} {contrasts[f'C5_minus_{bp_o}']['procrustes'][bk]['r2_opt']['ci95']}) | "
-            f"RIDGE C5 r2_frob={pub_res['ridge']['C5'][bk]['r2_frob']:.4f} (vs {br_f} {contrasts[f'C5_minus_{br_f}']['ridge'][bk]['r2_frob']['diff']:+.4f} {contrasts[f'C5_minus_{br_f}']['ridge'][bk]['r2_frob']['ci95']})",
-            flush=True,
+    # Repeat at 50% depth using exact `depth50_distill/raw50_*.npz` (same 3,192 clauses, C3_50 rival-only & C4_50)!
+    d50_dir = plato_dir / "depth50_distill"
+    keys_50_t = ["gemma4_e4b", "qwen35_9b", "llama31_8b", "mistral7b"]
+    c3_50_keys = ["qwen35_9b", "llama31_8b", "mistral7b"]
+    all_50 = keys_50_t + blinds
+    raw50 = {k: np.load(d50_dir / f"raw50_{k}.npz") for k in all_50}
+    # Align train & eval rows cleanly across all 6 models at 50% depth
+    n_tr50 = len(raw50["mistral7b"]["tr_ok"])
+    tr50_keep = {k: [] for k in all_50}
+    for i in range(n_tr50):
+        cnt0 = int(raw50["mistral7b"]["tr_cnt"][i])
+        ok = all(bool(raw50[k]["tr_ok"][i]) and int(raw50[k]["tr_cnt"][i]) == cnt0 for k in all_50)
+        for k in all_50:
+            tr50_keep[k].extend([ok] * int(raw50[k]["tr_cnt"][i]))
+    Y50_tr, Y50_ev = {}, {}
+    for k in all_50:
+        assert raw50[k]["ev_pts"].shape[0] == len(ev_pt_groups), f"50% ev_pts mismatch for {k}: {raw50[k]['ev_pts'].shape[0]}"
+        Y50_tr[k], Y50_ev[k], _ = pd_mod.pca_project(
+            raw50[k]["tr_pts"][np.array(tr50_keep[k], dtype=bool)].astype(np.float64),
+            raw50[k]["ev_pts"].astype(np.float64), d_out=256,
         )
+    _, C3_50_ev, _, _, _ = pd_mod.generalized_procrustes_consensus([Y50_tr[k] for k in c3_50_keys], [Y50_ev[k] for k in c3_50_keys], n_iters=10)
+    _, C4_50_ev, _, _, _ = pd_mod.generalized_procrustes_consensus([Y50_tr[k] for k in keys_50_t], [Y50_ev[k] for k in keys_50_t], n_iters=10)
+    cands_50 = [(k, Y50_ev[k]) for k in keys_50_t] + [("C3_50", C3_50_ev), ("C4_50", C4_50_ev)]
+    res_50 = _eval_sec41_depth_block(
+        "depth_50_C3_50_C4_50", cands_50, {bk: Y50_ev[bk] for bk in blinds},
+        [("C3_50", c3_50_keys), ("C4_50", keys_50_t)],
+        ev_pt_groups, ev_pt_domains, ret_mask, folds, g_ids, n_groups, pd_mod, fixed_ref_teacher="mistral7b",
+    )
+
     return {
-        "n_clauses": len(ev_pt_groups),
-        "n_groups": n_groups,
-        "n_retrieval_non_foil": int(ret_mask.sum()),
-        "teachers_c5": c5_keys,
-        "teachers_c4": c4_keys,
-        "best_single_teacher_by_map_and_target": best_single,
-        "procrustes": pub_res["procrustes"],
-        "ridge": pub_res["ridge"],
-        "paired_boot_10k_consensus_minus_single_teacher": contrasts,
+        "map_questions": {
+            "procrustes": "Same geometric shape up to orthogonal rotation and one global Frobenius scale factor.",
+            "procrustes_per_axis_scale": "Intermediate map: orthogonal rotation plus one scale per source principal axis (fitted strictly on train fold) — tests whether per-axis variance scaling vs. general linear distortion accounts for the gap to ridge.",
+            "ridge": "Linearly decodable information via full regularized linear map (identical 2-fold grouped OOF + 3-fold inner group CV for alpha).",
+        },
+        "depth_30_sec4_1_headline": res_30,
+        "depth_50_consensus_repeat": res_50,
         "elapsed_sec": round(time.time() - t0, 1),
     }
 
@@ -708,8 +957,11 @@ def main():
 
     t0 = time.time()
     sec41 = eval_paper_sec4_1_c5_headline()
+    sec41_p = JPL_V4 / "paper_sec4_1_ridge_procrustes_report.json"
+    sec41_p.write_text(json.dumps(sec41, indent=2))
+    print(f"[SEC4.1] Saved standalone report -> {sec41_p}", flush=True)
     if args.sec41_only:
-        print("[UNIFIED_LADDER] --sec41-only check complete.", flush=True)
+        print(f"[UNIFIED_LADDER] --sec41-only complete in {time.time()-t0:.1f}s.", flush=True)
         return
 
     W_emb, tok = s21.load_qwen06b_embeddings()
@@ -754,8 +1006,13 @@ def main():
                 "Same geometric shape up to orthogonal rotation (and global Frobenius scale): tests whether "
                 "relative axis scales and distances match across architectures without per-axis rescaling."
             ),
+            "procrustes_per_axis_scale": (
+                "Intermediate map: orthogonal rotation plus one scale per source principal axis (fitted strictly "
+                "on train fold) — tests whether per-axis variance scaling vs. general linear distortion accounts "
+                "for the gap between Procrustes and Ridge."
+            ),
             "ridge": (
-                "Linearly decodable information: allows arbitrary per-axis rescaling and shrinkage across "
+                "Linearly decodable information: allows arbitrary per-axis rescaling and linear mixing across "
                 "architectures via regularized linear regression (identical 2-fold grouped OOF + 3-fold inner group CV)."
             ),
         },
@@ -771,9 +1028,9 @@ def main():
         },
         "protocol": (
             "Same-ruler 2-fold grouped OOF (seed=2588 for code/myth ladder; exact seed=2288 domain-stratified for "
-            "Paper Sec. 4.1 C5 headline), identical 3-fold inner group CV for Ridge alpha, identical within-test-fold "
-            "Top-1 retrieval, side-by-side Ridge and Procrustes maps, plus 10k paired group-bootstrap 95% CIs for "
-            "EVERY consensus-minus-single-teacher contrast."
+            "Paper Sec. 4.1 C5 headline & 50% repeat), identical 3-fold inner group CV for Ridge alpha, identical "
+            "within-test-fold Top-1 retrieval, all three maps side by side (procrustes, procrustes_per_axis_scale, "
+            "ridge), plus 10k paired group-bootstrap 95% CIs for EVERY consensus-minus-single-teacher contrast."
         ),
         "includes_last16_pca1024": True,
         "includes_student_qwen06b_hidden": student_states is not None,
