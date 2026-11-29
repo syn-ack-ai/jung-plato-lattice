@@ -69,6 +69,7 @@ DEPTHS = (22, 30, 50)
 DEPTH_TO_BLOCK = {22: 6, 30: 8, 50: 14}
 TEACHERS_5 = ("gemma4_31b", "qwen38_27b", "inkling2_mini", "llama31_8b", "mistral7b")
 DONOR_NAMES = TEACHERS_5 + ("GPA_5Fam", "GCCA_5Fam")
+SHARED_ONLY_MS = (16, 64)
 ALPHAS = (0.25, 0.5, 1.0)
 RIDGE_ALPHAS = (0.1, 1.0, 10.0, 100.0, 1000.0, 10000.0, 100000.0)
 T_GRID = [round(0.80 + 0.02 * i, 2) for i in range(31)]  # 0.80 .. 1.40
@@ -296,8 +297,9 @@ def fit_procrustes_donor_to_student(Z_tr: np.ndarray, U_tr: np.ndarray, Z_ev: np
     R = A @ Bt
     rot_tr = Zc @ R
     s = float(np.linalg.norm(Uc, "fro") / max(1e-12, np.linalg.norm(rot_tr, "fro")))
+    U_tr_hat = mu + s * rot_tr
     U_ev_hat = mu + s * ((Z_ev - mz) @ R)
-    return U_ev_hat.astype(np.float32), {"scale": round(s, 6)}
+    return U_tr_hat.astype(np.float32), U_ev_hat.astype(np.float32), {"scale": round(s, 6)}
 
 
 def fit_ridge_donor_to_student(Z_tr: np.ndarray, U_tr: np.ndarray, Z_ev: np.ndarray, tr_pts_off: np.ndarray):
@@ -331,8 +333,40 @@ def fit_ridge_donor_to_student(Z_tr: np.ndarray, U_tr: np.ndarray, Z_ev: np.ndar
     mu = U_tr.mean(axis=0, keepdims=True)
     Zc, Uc = Z_tr - mz, U_tr - mu
     W = np.linalg.solve(Zc.T @ Zc + best_a * I_d, Zc.T @ Uc)
+    U_tr_hat = mu + Zc @ W
     U_ev_hat = mu + (Z_ev - mz) @ W
-    return U_ev_hat.astype(np.float32), {"alpha_cv3": best_a}
+    return U_tr_hat.astype(np.float32), U_ev_hat.astype(np.float32), {"alpha_cv3": best_a}
+
+
+def fit_cca_student_loading_basis(U_tr: np.ndarray, Z_tr: np.ndarray, m_list=SHARED_ONLY_MS, reg: float = 1e-4):
+    """Fit regularized CCA strictly on training passages between student top-256 subspace `U_tr` and donor 256-dim
+    space `Z_tr`. Returns orthonormal bases `Q_m` (256, m) spanning the student's top-m canonical loading directions
+    `P_m = Sigma_UU @ W_U[:, :m]` (activation-space signal directions, norm-preserving `||Q_m Q_m^T||_2 = 1`, leaving
+    every orthogonal direction bit-for-bit untouched) plus top-64 training canonical correlations."""
+    U = np.asarray(U_tr, dtype=np.float64)
+    Z = np.asarray(Z_tr, dtype=np.float64)
+    N = float(len(U))
+    Uc = U - U.mean(axis=0, keepdims=True)
+    Zc = Z - Z.mean(axis=0, keepdims=True)
+    Suu = (Uc.T @ Uc) / N
+    Szz = (Zc.T @ Zc) / N
+    Suz = (Uc.T @ Zc) / N
+    eps_u = reg * float(np.trace(Suu)) / float(Suu.shape[0])
+    eps_z = reg * float(np.trace(Szz)) / float(Szz.shape[0])
+    eu_v, eu_q = np.linalg.eigh(Suu + eps_u * np.eye(Suu.shape[0]))
+    ez_v, ez_q = np.linalg.eigh(Szz + eps_z * np.eye(Szz.shape[0]))
+    inv_su = eu_q @ np.diag(1.0 / np.sqrt(np.maximum(eu_v, 1e-12))) @ eu_q.T
+    inv_sz = ez_q @ np.diag(1.0 / np.sqrt(np.maximum(ez_v, 1e-12))) @ ez_q.T
+    K = inv_su @ Suz @ inv_sz
+    A, svals, _ = np.linalg.svd(K, full_matrices=False)
+    W_u = inv_su @ A                 # (256, 256) canonical weights
+    P_u = (Suu @ W_u)                # (256, 256) student activation-space canonical loading directions
+    Q_by_m = {}
+    for m in m_list:
+        Qm, _ = np.linalg.qr(P_u[:, :m], mode="reduced")  # (256, m) exact orthonormal basis
+        Q_by_m[m] = Qm.astype(np.float32)
+    top_corrs = [round(float(x), 5) for x in np.clip(svals[: max(m_list)], 0.0, 1.0)]
+    return Q_by_m, top_corrs
 
 
 def make_cross_passage_derangement(pts_off: np.ndarray, seed: int) -> np.ndarray:
@@ -461,10 +495,13 @@ def eval_patched_dataset_fp32(
     patch_mode: str,
     u_donor_ev: np.ndarray = None,
     alpha: float = 1.0,
+    Q_sub: np.ndarray = None,
     batch_size: int = 8,
 ):
     """Exact FP32 forward pass on all held-out passages with optional subspace-preserving read-position patch at `block_idx`.
     `patch_mode` in {'no_patch', 'self_swap_parity', 'donor', 'mean_state'}.
+    When `Q_sub` (256, m) is provided (`shared_only` CCA variant), ONLY the student's components inside
+    `span(V_S @ Q_sub)` are moved toward the mapped donor; every orthogonal component is untouched!
     Scores ALL tokens strictly after the first read position (`t >= pts[0]`, predicting `ids[t+1]`), returning:
       - per-item NLL grid over T_GRID (for exact cv2 + raw T=1)
       - per-item x per-A1-bin raw & cv2 NLL sums and token counts
@@ -483,6 +520,7 @@ def eval_patched_dataset_fp32(
     sample_logits = None
 
     u_donor_t = torch.from_numpy(u_donor_ev).to(dev, dtype=torch.float32) if u_donor_ev is not None else None
+    Q_sub_t = torch.from_numpy(Q_sub).to(dev, dtype=torch.float32) if Q_sub is not None else None
     cur_batch_meta = {}
 
     def _hook(_mod, _inp, out):
@@ -507,7 +545,12 @@ def eval_patched_dataset_fp32(
                 h_new = mu_S_t + (u_new @ V_S_t.T) + h_perp
             elif patch_mode == "donor":
                 u_d = u_donor_t[p0 : p0 + len(pts)]
-                u_new = (1.0 - alpha) * u_s + alpha * u_d
+                if Q_sub_t is not None:
+                    # Variant "shared_only": move ONLY along student's top-m CCA loading subspace span(Q_m)
+                    delta_sub = ((u_d - u_s) @ Q_sub_t) @ Q_sub_t.T
+                    u_new = u_s + alpha * delta_sub
+                else:
+                    u_new = (1.0 - alpha) * u_s + alpha * u_d
                 h_new = mu_S_t + (u_new @ V_S_t.T) + h_perp
             else:
                 raise ValueError(patch_mode)
@@ -633,8 +676,11 @@ def run_eval_cuda(donors_npz: Path, out_json: Path, batch_size: int = 8):
     model.eval()
 
     results_by_dataset = {}
-    any_usable_anywhere_procrustes = False
-    any_usable_anywhere_ridge = False
+    any_usable_full_procrustes = False
+    any_usable_full_ridge = False
+    any_usable_shared_procrustes = False
+    any_usable_shared_ridge = False
+    shared_only_better_any = False
 
     for ds_label, ds_info in meta["datasets"].items():
         pfx = ds_info["prefix"]
@@ -669,6 +715,7 @@ def run_eval_cuda(donors_npz: Path, out_json: Path, batch_size: int = 8):
             "n_eval_passages": ds_info["n_eval_passages"],
             "n_eval_pts": ds_info["n_eval_pts"],
             "n_scored_tokens_after_first_read": no_patch["n_tokens"],
+            "wikitext2_cost": "not_applicable__no_5fam_teacher_read_states_for_wikitext2",
             "control_a_no_patch": {"nll_T1": no_patch["nll_T1"], "cv2_nll": no_patch["cv2_nll"], "cv2_T": no_patch["cv2_T"]},
             "by_depth": {},
         }
@@ -728,28 +775,43 @@ def run_eval_cuda(donors_npz: Path, out_json: Path, batch_size: int = 8):
                 },
                 "control_d_mean_state": mean_ctrl,
                 "by_map": {"procrustes_primary": {}, "ridge_secondary": {}},
+                "shared_only_cca_variant": {"procrustes_primary": {}, "ridge_secondary": {}},
             }
 
             sst_ev = float(np.sum((U_ev_true - U_ev_true.mean(axis=0, keepdims=True)) ** 2))
 
+            # Pre-fit maps for all 7 donors + build `mapped_mean_5` (average of the 5 individually mapped teachers!)
+            mapped_by_map = {"procrustes_primary": {}, "ridge_secondary": {}}
+            raw_z_tr = {}
             for dname in DONOR_NAMES:
                 Z_tr = dt[f"{pfx}_d{dep}_{dname}_tr"].astype(np.float64)
                 Z_ev = dt[f"{pfx}_d{dep}_{dname}_ev"].astype(np.float64)
+                raw_z_tr[dname] = Z_tr
+                u_tr_p, u_ev_p, info_p = fit_procrustes_donor_to_student(Z_tr, U_tr, Z_ev)
+                u_tr_r, u_ev_r, info_r = fit_ridge_donor_to_student(Z_tr, U_tr, Z_ev, tr_po)
+                mapped_by_map["procrustes_primary"][dname] = (u_tr_p, u_ev_p, info_p, Z_tr)
+                mapped_by_map["ridge_secondary"][dname] = (u_tr_r, u_ev_r, info_r, Z_tr)
 
-                # Fit BOTH maps strictly on training passages ONLY
-                U_hat_proc, info_proc = fit_procrustes_donor_to_student(Z_tr, U_tr, Z_ev)
-                U_hat_rid, info_rid = fit_ridge_donor_to_student(Z_tr, U_tr, Z_ev, tr_po)
+            for map_key in ("procrustes_primary", "ridge_secondary"):
+                mm_tr = np.mean([mapped_by_map[map_key][tn][0].astype(np.float64) for tn in TEACHERS_5], axis=0).astype(np.float32)
+                mm_ev = np.mean([mapped_by_map[map_key][tn][1].astype(np.float64) for tn in TEACHERS_5], axis=0).astype(np.float32)
+                mapped_by_map[map_key]["mapped_mean_5"] = (mm_tr, mm_ev, {"mean_of": list(TEACHERS_5)}, mm_tr.astype(np.float64))
 
-                for map_key, U_hat, map_info in (
-                    ("procrustes_primary", U_hat_proc, info_proc),
-                    ("ridge_secondary", U_hat_rid, info_rid),
-                ):
+            all_full_donors = DONOR_NAMES + ("mapped_mean_5",)
+
+            for map_key in ("procrustes_primary", "ridge_secondary"):
+                full_item_cv2_cache = {}
+                full_item_raw_cache = {}
+                for dname in all_full_donors:
+                    _, U_hat, map_info, _ = mapped_by_map[map_key][dname]
                     r2_ev = 1.0 - float(np.sum((U_ev_true - U_hat.astype(np.float64)) ** 2)) / max(1e-12, sst_ev)
                     U_hat_shuf = U_hat[shuf_perm]
 
                     by_alpha = {}
                     usable_alphas_cv2 = []
                     best_usable_gain_cv2 = 0.0
+                    full_item_cv2_cache[dname] = {}
+                    full_item_raw_cache[dname] = {}
                     for ai, a in enumerate(ALPHAS):
                         r_true = eval_patched_dataset_fp32(
                             model, ev_seqs, ev_pts_list, ev_po, ev_dists_list, pad_id, dev,
@@ -761,6 +823,8 @@ def run_eval_cuda(donors_npz: Path, out_json: Path, batch_size: int = 8):
                             block_idx=blk, mu_S_t=mu_S_t, V_S_t=V_S_t, patch_mode="donor",
                             u_donor_ev=U_hat_shuf, alpha=a, batch_size=batch_size,
                         )
+                        full_item_cv2_cache[dname][a] = r_true["item_cv2_sum"]
+                        full_item_raw_cache[dname][a] = r_true["item_raw_sum"]
                         sm = summarize_against_baselines(r_true, no_patch, r_shuf, seed=5000 + blk * 100 + ai * 10)
                         sm["shuffled_donor_minus_no_patch_cv2"] = paired_group_boot_nll_diff(
                             r_shuf["item_cv2_sum"], no_patch["item_cv2_sum"], no_patch["item_tok"], seed=6000 + blk * 100 + ai * 10
@@ -781,9 +845,9 @@ def run_eval_cuda(donors_npz: Path, out_json: Path, batch_size: int = 8):
 
                     is_usable = bool(usable_alphas_cv2)
                     if is_usable and map_key == "procrustes_primary":
-                        any_usable_anywhere_procrustes = True
+                        any_usable_full_procrustes = True
                     if is_usable and map_key == "ridge_secondary":
-                        any_usable_anywhere_ridge = True
+                        any_usable_full_ridge = True
 
                     dep_node["by_map"][map_key][dname] = {
                         "map_fit_info": map_info,
@@ -796,48 +860,155 @@ def run_eval_cuda(donors_npz: Path, out_json: Path, batch_size: int = 8):
                     a1_node = by_alpha["alpha_1.0"]
                     a25_node = by_alpha["alpha_0.25"]
                     print(
-                        f"  [{ds_label[:10]} L{blk:2d} {map_key[:4]} {dname:14s}] sub_r2={r2_ev:+.3f} | "
+                        f"  [{ds_label[:10]} L{blk:2d} {map_key[:4]} FULL  {dname:14s}] sub_r2={r2_ev:+.3f} | "
                         f"a=0.25: vs_base={a25_node['minus_no_patch_cv2']['diff']:+.5f} vs_shuf={a25_node['minus_shuf_cv2']['diff']:+.5f} | "
                         f"a=1.0: vs_base={a1_node['minus_no_patch_cv2']['diff']:+.5f} vs_shuf={a1_node['minus_shuf_cv2']['diff']:+.5f} | "
                         f"usable={is_usable}",
                         flush=True,
                     )
 
+                # --- Variant "shared_only" (CCA top-m canonical loading directions, m in {16, 64}) ---
+                # Donors: GPA_5Fam, mapped_mean_5, and best single teacher (lowest full-256 min-over-alpha cv2 diff)
+                best_single_t = min(
+                    TEACHERS_5,
+                    key=lambda tn: min(dep_node["by_map"][map_key][tn]["by_alpha"][f"alpha_{a}"]["minus_no_patch_cv2"]["diff"] for a in ALPHAS),
+                )
+                shared_donors = [
+                    ("GPA_5Fam", "GPA_5Fam"),
+                    ("mapped_mean_5", "mapped_mean_5"),
+                    (f"best_single__{best_single_t}", best_single_t),
+                ]
+                for sh_key, dname in shared_donors:
+                    _, U_hat, _, Z_tr_cca = mapped_by_map[map_key][dname]
+                    U_hat_shuf = U_hat[shuf_perm]
+                    Q_by_m, top_cc = fit_cca_student_loading_basis(U_tr, Z_tr_cca, m_list=SHARED_ONLY_MS)
+                    sh_donor_node = {
+                        "donor_name": dname,
+                        "cca_train_top_corrs_1_16_32_64": [top_cc[0], top_cc[15], top_cc[31], top_cc[63]],
+                        "by_m": {},
+                    }
+                    for m_val in SHARED_ONLY_MS:
+                        Qm = Q_by_m[m_val]
+                        by_alpha_m = {}
+                        usable_m = []
+                        best_gain_m = 0.0
+                        better_than_full_any_alpha = False
+                        for ai, a in enumerate(ALPHAS):
+                            r_true = eval_patched_dataset_fp32(
+                                model, ev_seqs, ev_pts_list, ev_po, ev_dists_list, pad_id, dev,
+                                block_idx=blk, mu_S_t=mu_S_t, V_S_t=V_S_t, patch_mode="donor",
+                                u_donor_ev=U_hat, alpha=a, Q_sub=Qm, batch_size=batch_size,
+                            )
+                            r_shuf = eval_patched_dataset_fp32(
+                                model, ev_seqs, ev_pts_list, ev_po, ev_dists_list, pad_id, dev,
+                                block_idx=blk, mu_S_t=mu_S_t, V_S_t=V_S_t, patch_mode="donor",
+                                u_donor_ev=U_hat_shuf, alpha=a, Q_sub=Qm, batch_size=batch_size,
+                            )
+                            sm = summarize_against_baselines(r_true, no_patch, r_shuf, seed=7000 + blk * 100 + m_val + ai * 10)
+                            # Exact paired comparison at the SAME alpha: shared_only - full_256 (negative favours shared_only!)
+                            vs_full_cv2 = paired_group_boot_nll_diff(
+                                r_true["item_cv2_sum"], full_item_cv2_cache[dname][a], no_patch["item_tok"],
+                                seed=8000 + blk * 100 + m_val + ai * 10,
+                            )
+                            vs_full_raw = paired_group_boot_nll_diff(
+                                r_true["item_raw_sum"], full_item_raw_cache[dname][a], no_patch["item_tok"],
+                                seed=8100 + blk * 100 + m_val + ai * 10,
+                            )
+                            sm["shared_minus_full256_cv2"] = vs_full_cv2
+                            sm["shared_minus_full256_raw"] = vs_full_raw
+                            sm["full256_minus_no_patch_cv2_ref"] = dep_node["by_map"][map_key][dname]["by_alpha"][f"alpha_{a}"]["minus_no_patch_cv2"]
+                            usable_here = bool(
+                                sm["minus_no_patch_cv2"]["sig_improves_lt_0"]
+                                and sm["minus_shuf_cv2"]["sig_improves_lt_0"]
+                            )
+                            full_usable_here = bool(dep_node["by_map"][map_key][dname]["by_alpha"][f"alpha_{a}"]["usable_at_alpha_cv2"])
+                            # Pre-stated reading: shared_only is better form if usable AND (paired CI vs full includes 0 or favours shared_only),
+                            # OR if shared_only is usable where full_256 is not!
+                            better_here = bool(usable_here and ((vs_full_cv2["ci95"][0] <= 0.0) or (not full_usable_here)))
+                            sm["usable_at_alpha_cv2"] = usable_here
+                            sm["shared_only_is_better_form_at_alpha"] = better_here
+                            if usable_here:
+                                usable_m.append(a)
+                                best_gain_m = max(best_gain_m, -sm["minus_no_patch_cv2"]["diff"])
+                            if better_here:
+                                better_than_full_any_alpha = True
+                                shared_only_better_any = True
+                            by_alpha_m[f"alpha_{a}"] = sm
+
+                        if usable_m and map_key == "procrustes_primary":
+                            any_usable_shared_procrustes = True
+                        if usable_m and map_key == "ridge_secondary":
+                            any_usable_shared_ridge = True
+
+                        sh_donor_node["by_m"][f"m_{m_val}"] = {
+                            "usable_at_some_alpha_cv2": bool(usable_m),
+                            "usable_alphas_cv2": usable_m,
+                            "max_usable_gain_cv2": round(best_gain_m, 6),
+                            "shared_only_is_better_form": better_than_full_any_alpha,
+                            "by_alpha": by_alpha_m,
+                        }
+                        a1_s = by_alpha_m["alpha_1.0"]
+                        a25_s = by_alpha_m["alpha_0.25"]
+                        print(
+                            f"  [{ds_label[:10]} L{blk:2d} {map_key[:4]} CCA{m_val:2d} {dname:14s}] "
+                            f"a=0.25: vs_base={a25_s['minus_no_patch_cv2']['diff']:+.5f} vs_shuf={a25_s['minus_shuf_cv2']['diff']:+.5f} "
+                            f"vs_full={a25_s['shared_minus_full256_cv2']['diff']:+.5f} | "
+                            f"a=1.0: vs_base={a1_s['minus_no_patch_cv2']['diff']:+.5f} vs_shuf={a1_s['minus_shuf_cv2']['diff']:+.5f} "
+                            f"vs_full={a1_s['shared_minus_full256_cv2']['diff']:+.5f} | usable={bool(usable_m)} better={better_than_full_any_alpha}",
+                            flush=True,
+                        )
+                    dep_node["shared_only_cca_variant"][map_key][sh_key] = sh_donor_node
+
             ds_out["by_depth"][f"d{dep}_L{blk}"] = dep_node
         results_by_dataset[ds_label] = ds_out
 
-    # Compute locked Test S ceilings & verdict
+    # Compute locked Test S ceilings & verdict (covering BOTH full-256 AND shared_only CCA!)
     ceilings = {}
     for ds_label, ds_out in results_by_dataset.items():
         ceilings[ds_label] = {}
         for map_key in ("procrustes_primary", "ridge_secondary"):
-            gpa_best = 0.0; gcca_best = 0.0; single_best = 0.0; single_best_name = None
-            gpa_where = None; gcca_where = None; single_where = None
+            gpa_best = 0.0; gcca_best = 0.0; mm5_best = 0.0; single_best = 0.0; single_best_name = None
+            gpa_where = None; gcca_where = None; mm5_where = None; single_where = None
+            sh_best = 0.0; sh_where = None
             for dk, dn in ds_out["by_depth"].items():
                 mp = dn["by_map"][map_key]
                 if mp["GPA_5Fam"]["max_usable_gain_cv2"] > gpa_best:
                     gpa_best = mp["GPA_5Fam"]["max_usable_gain_cv2"]; gpa_where = dk
                 if mp["GCCA_5Fam"]["max_usable_gain_cv2"] > gcca_best:
                     gcca_best = mp["GCCA_5Fam"]["max_usable_gain_cv2"]; gcca_where = dk
+                if mp["mapped_mean_5"]["max_usable_gain_cv2"] > mm5_best:
+                    mm5_best = mp["mapped_mean_5"]["max_usable_gain_cv2"]; mm5_where = dk
                 for tn in TEACHERS_5:
                     if mp[tn]["max_usable_gain_cv2"] > single_best:
                         single_best = mp[tn]["max_usable_gain_cv2"]
                         single_best_name = tn; single_where = dk
+                for shk, shn in dn["shared_only_cca_variant"][map_key].items():
+                    for mk, mn in shn["by_m"].items():
+                        if mn["max_usable_gain_cv2"] > sh_best:
+                            sh_best = mn["max_usable_gain_cv2"]; sh_where = f"{dk}:{shk}:{mk}"
             ceilings[ds_label][map_key] = {
-                "GPA_5Fam_ceiling_cv2": round(gpa_best, 6), "GPA_5Fam_best_block": gpa_where,
-                "GCCA_5Fam_ceiling_cv2": round(gcca_best, 6), "GCCA_5Fam_best_block": gcca_where,
-                "best_single_teacher_ceiling_cv2": round(single_best, 6),
+                "GPA_5Fam_full256_ceiling_cv2": round(gpa_best, 6), "GPA_5Fam_best_block": gpa_where,
+                "GCCA_5Fam_full256_ceiling_cv2": round(gcca_best, 6), "GCCA_5Fam_best_block": gcca_where,
+                "mapped_mean_5_full256_ceiling_cv2": round(mm5_best, 6), "mapped_mean_5_best_block": mm5_where,
+                "best_single_teacher_full256_ceiling_cv2": round(single_best, 6),
                 "best_single_teacher_name": single_best_name, "best_single_teacher_block": single_where,
+                "shared_only_cca_ceiling_cv2": round(sh_best, 6), "shared_only_cca_best": sh_where,
             }
 
+    any_usable_any = bool(
+        any_usable_full_procrustes or any_usable_full_ridge or any_usable_shared_procrustes or any_usable_shared_ridge
+    )
     verdict = {
-        "any_donor_usable_procrustes_primary": any_usable_anywhere_procrustes,
-        "any_donor_usable_ridge_secondary": any_usable_anywhere_ridge,
-        "any_donor_usable_either_map": bool(any_usable_anywhere_procrustes or any_usable_anywhere_ridge),
+        "any_donor_usable_full256_procrustes": any_usable_full_procrustes,
+        "any_donor_usable_full256_ridge": any_usable_full_ridge,
+        "any_donor_usable_shared_only_procrustes": any_usable_shared_procrustes,
+        "any_donor_usable_shared_only_ridge": any_usable_shared_ridge,
+        "any_donor_usable_any_variant": any_usable_any,
+        "shared_only_is_better_form_any": shared_only_better_any,
         "ceilings_by_dataset": ceilings,
         "interpretation": (
             "USABLE_SWAP_CEILING_DETECTED"
-            if (any_usable_anywhere_procrustes or any_usable_anywhere_ridge)
+            if any_usable_any
             else "NO_DONOR_USABLE_AT_ANY_BLOCK__STUDENT_CANNOT_READ_ROTATED_TEACHER_STATES_AT_CLAUSE_ENDS__BOUND_ON_TESTS_A_B_E_F"
         ),
     }
