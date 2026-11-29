@@ -979,7 +979,7 @@ def main():
         "--save-teacher-raw-npz",
         type=Path,
         default=None,
-        help="Outside-git float16 dump of raw 5-teacher far_vs_near last-token states at 30/50/70/85% before projection",
+        help="Outside-git float16 dump of raw 5-teacher far_vs_near last-token states at 30/50/70/85%% before projection",
     )
     args = ap.parse_args()
 
