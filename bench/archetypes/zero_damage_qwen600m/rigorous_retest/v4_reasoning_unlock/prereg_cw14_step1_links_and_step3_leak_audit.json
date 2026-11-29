@@ -2,6 +2,7 @@
   "label": "PRIVATE-DATA, NOT REPRODUCIBLE WITHOUT THE EDITION",
   "status": "PRE_REGISTERED_CONFIRMATORY_REPLICATION_OF_TEST_R4__STEP1_AND_STEP3_AUDIT_ONLY",
   "privacy_audit": "ZERO_COPYRIGHTED_TEXT_INCLUDED__COUNTS_PASSAGE_NUMBERS_AND_SHA256_ONLY",
+  "primary_pair_set_locked_pre_model": "table_1b_excluding_all4_bible_train_verse_packs (post-exclusion of the 12 13-gram-overlapping CW 14 passages); tables 1a, 1b-all, and heldout_exp265_books_only are secondary and reported either way.",
   "edition_metadata": {
     "label": "PRIVATE-DATA, NOT REPRODUCIBLE WITHOUT THE EDITION",
     "edition": "C. G. Jung, Collected Works, Vol. 14: Mysterium Coniunctionis, Bollingen Series XX, Second Edition (1970, Princeton University Press; first edition 1963, Bollingen Foundation; tr. R. F. C. Hull; 803-page ebook PDF)",
@@ -13,10 +14,9 @@
     "notes_jsonl_sha256": "634a038f02cf14fb087c3d5e4088ef082e71e6cc45e96df71157a56ca2b10f13",
     "appendix_jsonl_sha256": "3fc2d348465afa8e07a6a7cf676a67d6329872b49bbb956184398576495f21bd",
     "extract_cw14_py_sha256": "cd8194f6ae7a04a781e4ae6ab0bdb3f72cc7d544585df01071712437bf8dc043",
-    "verified_source_pdf_sha256": "b7129acc2c4471e750817a5eda4497cc3b2fe04ee726c621a25b0ebe4d905785",
     "public_domain_en_kjv_json_sha256": "f627b3c24a617013a4514ab24b6dd1bb305b09af237994c018f74cb9c7e71f41"
   },
-  "step1_frozen_link_tables": {
+  "step1_frozen_link_tables_pre_exclusion": {
     "internal_links_jsonl_sha256": "3b543e0a180c2d9b42051a10f479d42d2200ef5f1649b33251d9544b4488240d",
     "internal_links_directed_rows": 75,
     "internal_links_undirected_unique_pairs": 73,
@@ -215,6 +215,111 @@
       ]
     }
   },
+  "step1_frozen_link_tables_post_13gram_exclusion": {
+    "excluded_cw14_passage_numbers": [
+      12,
+      24,
+      324,
+      397,
+      408,
+      414,
+      625,
+      633,
+      647,
+      653,
+      726,
+      787
+    ],
+    "n_excluded_passages": 12,
+    "internal_links_excl13g_jsonl_sha256": "5a5b2e8d1bdc46018d2f8b41b8f24dba25e0105df0ab16416bf9408ff8e9c51f",
+    "internal_links_directed_rows": 73,
+    "internal_links_undirected_unique_pairs": 71,
+    "internal_links_5plus_word_shared_phrase_count": 9,
+    "internal_links_5plus_word_shared_phrase_share": 0.12676,
+    "internal_links_tfidf_cosine_distribution": {
+      "n": 71,
+      "mean": 0.11915,
+      "sd": 0.06252,
+      "min": 0.02769,
+      "p10": 0.05995,
+      "p25": 0.08216,
+      "tercile_33": 0.08901,
+      "median": 0.10269,
+      "tercile_67": 0.12376,
+      "p75": 0.1435,
+      "p90": 0.19942,
+      "max": 0.43012
+    },
+    "internal_links_n_low_tercile_pairs_est": 23,
+    "internal_links_approx_mde_auc_low_tercile_80pct_power": 0.146,
+    "bible_links_excl13g_jsonl_sha256": "b8c0fff33b6745cd330b5d4a70c54787ad8052373062c4e03402979c27d3e93f",
+    "bible_links_resolved_rows": 240,
+    "bible_links_kjv_pack_summary": {
+      "primary_table_1b_excluding_all4_bible_train_verse_packs": {
+        "n_unique_passage_pack_pairs": 171,
+        "n_pairs_sharing_5plus_word_phrase": 43,
+        "share_pairs_sharing_5plus_word_phrase": 0.25146,
+        "tfidf_cosine_distribution": {
+          "n": 171,
+          "mean": 0.10272,
+          "sd": 0.05913,
+          "min": 0.0213,
+          "p10": 0.04322,
+          "p25": 0.06106,
+          "tercile_33": 0.07069,
+          "median": 0.08813,
+          "tercile_67": 0.11309,
+          "p75": 0.12908,
+          "p90": 0.17204,
+          "max": 0.36068
+        },
+        "n_low_tercile_pairs_est": 57,
+        "approx_mde_auc_low_tercile_80pct_power": 0.0927
+      },
+      "secondary_table_1b_all_66_kjv_books": {
+        "n_unique_passage_pack_pairs": 225,
+        "n_pairs_sharing_5plus_word_phrase": 55,
+        "share_pairs_sharing_5plus_word_phrase": 0.24444,
+        "tfidf_cosine_distribution": {
+          "n": 225,
+          "mean": 0.10594,
+          "sd": 0.05991,
+          "min": 0.0213,
+          "p10": 0.04359,
+          "p25": 0.06307,
+          "tercile_33": 0.0717,
+          "median": 0.09116,
+          "tercile_67": 0.11821,
+          "p75": 0.13419,
+          "p90": 0.17926,
+          "max": 0.36068
+        },
+        "n_low_tercile_pairs_est": 75,
+        "approx_mde_auc_low_tercile_80pct_power": 0.0808
+      },
+      "secondary_table_1b_heldout_exp265_books_only": {
+        "n_unique_passage_pack_pairs": 23,
+        "n_pairs_sharing_5plus_word_phrase": 2,
+        "share_pairs_sharing_5plus_word_phrase": 0.08696,
+        "tfidf_cosine_distribution": {
+          "n": 23,
+          "mean": 0.08487,
+          "sd": 0.03848,
+          "min": 0.03326,
+          "p10": 0.04717,
+          "p25": 0.05931,
+          "tercile_33": 0.06364,
+          "median": 0.07801,
+          "tercile_67": 0.09197,
+          "p75": 0.09909,
+          "p90": 0.125,
+          "max": 0.18502
+        },
+        "n_low_tercile_pairs_est": 7,
+        "approx_mde_auc_low_tercile_80pct_power": 0.2646
+      }
+    }
+  },
   "step3_leak_audit_13gram_vs_all4_train": {
     "n_cw14_numbered_passages": 792,
     "n_all4_train_passages": 4907,
@@ -235,5 +340,5 @@
       787
     ]
   },
-  "elapsed_sec": 0.54
+  "elapsed_sec": 0.49
 }
