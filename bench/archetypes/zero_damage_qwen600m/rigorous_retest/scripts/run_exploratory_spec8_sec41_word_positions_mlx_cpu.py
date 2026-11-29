@@ -83,6 +83,7 @@ ALL_7 = TEACHERS_5 + BLINDS
 K_DIM = 256
 MAX_WORDS_PER_PASSAGE = 16
 RARE_MIN_COUNT = 5
+IDENTITY_CONTROLLED_MIN_COUNT = 20
 WORD_RE = re.compile(r"[A-Za-z0-9]+(?:['\u2019\-][A-Za-z0-9]+)*")
 ALPHAS = [0.1, 1.0, 10.0, 100.0, 1000.0, 10000.0]
 
@@ -156,14 +157,49 @@ def build_deterministic_word_manifest(rows: list, split_name: str, max_words: in
     return manifest, manifest_sha
 
 
-def _map_word_spans_to_tokens(tok, text: str, spans: list, max_len: int = 512):
-    """Map character spans `(a, b, word)` to `(last_tok_idx, tok_idx_list)` using HF `offset_mapping`."""
-    enc = tok(text, add_special_tokens=True, return_offsets_mapping=True, truncation=True, max_length=max_len)
-    ids = list(enc["input_ids"])
-    offs = enc["offset_mapping"]
+def build_full_train_type_vocab(tr_rows: list, min_count: int = RARE_MIN_COUNT):
+    """Item 1b (pre-run amendment): Pre-count ALL word positions across ALL 3,598 training passages from text."""
+    counts = Counter()
+    total_words = 0
+    for r in tr_rows:
+        txt = "".join(r["segs"])
+        for m in WORD_RE.finditer(txt):
+            counts[m.group(0).lower()] += 1
+            total_words += 1
+    freq_vocab = sorted(w for w, c in counts.items() if c >= min_count)
+    word_to_tid = {w: i for i, w in enumerate(freq_vocab)}
+    vocab_sha = hashlib.sha256("\n".join(f"{w}:{counts[w]}" for w in freq_vocab).encode("utf-8")).hexdigest()
+    meta = {
+        "n_full_train_words": int(total_words),
+        "n_distinct_full_train_types": int(len(counts)),
+        "min_count_for_type_table": int(min_count),
+        "identity_controlled_min_count": int(IDENTITY_CONTROLLED_MIN_COUNT),
+        "n_types_ge5": int(len(freq_vocab)),
+        "n_types_ge20": int(sum(1 for c in counts.values() if c >= IDENTITY_CONTROLLED_MIN_COUNT)),
+        "n_types_5_to_19": int(sum(1 for c in counts.values() if min_count <= c < IDENTITY_CONTROLLED_MIN_COUNT)),
+        "freq_vocab_sha256": vocab_sha,
+    }
+    return counts, freq_vocab, word_to_tid, meta
+
+
+def _map_spans_with_offs(offs: list, spans: list):
+    """Fast O(N+M) mapping of sorted character spans `(a, b, word)` to token indices using HF `offset_mapping`."""
+    n_tok = len(offs)
     w_last_idxs, w_span_toks, w_ok = [], [], []
+    ptr = 0
     for a, b, _w in spans:
-        matched = [ti for ti, (ta, tb) in enumerate(offs) if tb > ta and not (tb <= a or ta >= b)]
+        while ptr < n_tok and (offs[ptr][1] <= offs[ptr][0] or offs[ptr][1] <= a):
+            ptr += 1
+        j = ptr
+        matched = []
+        while j < n_tok:
+            ta, tb = offs[j]
+            if tb > ta:
+                if ta >= b:
+                    break
+                if tb > a:
+                    matched.append(j)
+            j += 1
         if matched:
             w_last_idxs.append(matched[-1])
             w_span_toks.append(matched)
@@ -172,7 +208,16 @@ def _map_word_spans_to_tokens(tok, text: str, spans: list, max_len: int = 512):
             w_last_idxs.append(-1)
             w_span_toks.append([])
             w_ok.append(False)
-    return ids, w_last_idxs, w_span_toks, w_ok
+    return w_last_idxs, w_span_toks, w_ok
+
+
+def _map_word_spans_to_tokens(tok, text: str, spans: list, max_len: int = 512):
+    """Map character spans `(a, b, word)` to `(last_tok_idx, tok_idx_list)` using HF `offset_mapping`."""
+    enc = tok(text, add_special_tokens=True, return_offsets_mapping=True, truncation=True, max_length=max_len)
+    ids = list(enc["input_ids"])
+    offs = enc["offset_mapping"]
+    w_last_idxs, w_span_toks, w_ok = _map_spans_with_offs(offs, spans)
+    return ids, offs, w_last_idxs, w_span_toks, w_ok
 
 
 def _find_embed_tokens(model):
@@ -209,6 +254,8 @@ def extract_all_models_mlx(cache_dir: Path, models_subset: list = None):
     ev_rows = [json.loads(l) for l in open(PLATO_DIR / "eval_passages.jsonl") if l.strip()]
     tr_man, tr_sha = build_deterministic_word_manifest(tr_rows, "train")
     ev_man, ev_sha = build_deterministic_word_manifest(ev_rows, "eval")
+    _full_tr_counts, freq_vocab, word_to_tid, vocab_meta = build_full_train_type_vocab(tr_rows, min_count=RARE_MIN_COUNT)
+    n_freq = len(freq_vocab)
     (cache_dir / "spec8_manifest_meta.json").write_text(json.dumps({
         "n_train_passages": len(tr_man),
         "n_eval_passages": len(ev_man),
@@ -216,8 +263,13 @@ def extract_all_models_mlx(cache_dir: Path, models_subset: list = None):
         "seed": 202608,
         "train_manifest_sha256": tr_sha,
         "eval_manifest_sha256": ev_sha,
+        "full_train_type_vocab": vocab_meta,
     }, indent=2))
-    print(f"[SPEC8:EXTRACT] Manifest SHA-256 tr={tr_sha[:16]} ev={ev_sha[:16]}", flush=True)
+    print(
+        f"[SPEC8:EXTRACT] Manifest SHA-256 tr={tr_sha[:16]} ev={ev_sha[:16]} | "
+        f"full-train words={vocab_meta['n_full_train_words']} types>=5={n_freq} types>=20={vocab_meta['n_types_ge20']}",
+        flush=True,
+    )
 
     run_models = models_subset if models_subset else list(ALL_7)
     for mkey in run_models:
@@ -296,9 +348,19 @@ def extract_all_models_mlx(cache_dir: Path, models_subset: list = None):
             punct_final_vecs = [] if want_final_punct else None
             emb_w_last = []
             w_ok_all, p_ok_all, p_cnt_all = [], [], []
+
+            # Item 1b: Running full-train per-type sums & counts for ALL word positions in all 3,598 training passages!
+            accum_full = (tag == "tr")
+            type_sums_last = None
+            type_sums_mean = None
+            type_counts = np.zeros(n_freq, dtype=np.int64) if accum_full else None
+            rare_sum_last = None
+            rare_sum_mean = None
+            rare_count = 0
+
             ts = time.time()
             for idx_r, r in enumerate(man):
-                ids, wl_idxs, ws_toks, w_oks = _map_word_spans_to_tokens(hf_tok, r["text"], r["word_spans"])
+                ids, offs, wl_idxs, ws_toks, w_oks = _map_word_spans_to_tokens(hf_tok, r["text"], r["word_spans"])
                 p_ids, p_pts = PD.boundary_token_indices(_enc_for_punct, r["segs"])
                 p_ok = (2 <= len(p_ids) <= 512 and len(p_pts) == len(r["segs"]))
                 p_ok_all.append(p_ok)
@@ -306,6 +368,13 @@ def extract_all_models_mlx(cache_dir: Path, models_subset: list = None):
                 w_ok_all.extend(w_oks)
 
                 hs = _fwd_capture(ids, check_visits=(idx_r == 0 and tag == "tr"))
+                if accum_full and type_sums_last is None:
+                    D_hid = int(hs[DEPTHS[0]].shape[1])
+                    type_sums_last = {d: np.zeros((n_freq, D_hid), dtype=np.float64) for d in DEPTHS}
+                    type_sums_mean = {d: np.zeros((n_freq, D_hid), dtype=np.float64) for d in DEPTHS}
+                    rare_sum_last = {d: np.zeros(D_hid, dtype=np.float64) for d in DEPTHS}
+                    rare_sum_mean = {d: np.zeros(D_hid, dtype=np.float64) for d in DEPTHS}
+
                 for d in DEPTHS:
                     arr = hs[d]  # (T, D)
                     for wi, ok_flag in enumerate(w_oks):
@@ -315,6 +384,34 @@ def extract_all_models_mlx(cache_dir: Path, models_subset: list = None):
                         else:
                             w_last_vecs[d].append(np.zeros(arr.shape[1], dtype=np.float32))
                             w_mean_vecs[d].append(np.zeros(arr.shape[1], dtype=np.float32))
+
+                if accum_full:
+                    all_spans = [(m.start(), m.end(), m.group(0).lower()) for m in WORD_RE.finditer(r["text"])]
+                    all_wl, all_ws, all_ok = _map_spans_with_offs(offs, all_spans)
+                    freq_tids, freq_wl, freq_ws = [], [], []
+                    rare_wl, rare_ws = [], []
+                    for (_a, _b, w_str), wli, wsi, ok_f in zip(all_spans, all_wl, all_ws, all_ok):
+                        if not ok_f:
+                            continue
+                        tid = word_to_tid.get(w_str)
+                        if tid is not None:
+                            type_counts[tid] += 1
+                            freq_tids.append(tid)
+                            freq_wl.append(wli)
+                            freq_ws.append(wsi)
+                        else:
+                            rare_count += 1
+                            rare_wl.append(wli)
+                            rare_ws.append(wsi)
+                    for d in DEPTHS:
+                        arr64 = hs[d].astype(np.float64)
+                        if freq_tids:
+                            np.add.at(type_sums_last[d], freq_tids, arr64[freq_wl])
+                            w_means_f = np.stack([arr64[ws].mean(axis=0) for ws in freq_ws], axis=0)
+                            np.add.at(type_sums_mean[d], freq_tids, w_means_f)
+                        if rare_wl:
+                            rare_sum_last[d] += arr64[rare_wl].sum(axis=0)
+                            rare_sum_mean[d] += sum(arr64[ws].mean(axis=0) for ws in rare_ws)
 
                 # Dequantize static token embeddings properly via emb_layer.__call__ (handles QuantizedEmbedding!)
                 emb_seq = emb_layer(mx.array([ids], dtype=mx.int32))[0].astype(mx.float32)
@@ -348,6 +445,14 @@ def extract_all_models_mlx(cache_dir: Path, models_subset: list = None):
                 pack[f"{tag}_punct_{d}"] = np.concatenate(punct_vecs[d], axis=0).astype(np.float16)
             if want_final_punct:
                 pack[f"{tag}_punct_final"] = np.concatenate(punct_final_vecs, axis=0).astype(np.float16)
+            if accum_full:
+                pack["tr_type_counts"] = type_counts.astype(np.int32)
+                pack["tr_rare_count"] = np.array([rare_count], dtype=np.int64)
+                for d in DEPTHS:
+                    pack[f"tr_type_sums_w_last_{d}"] = type_sums_last[d].astype(np.float32)
+                    pack[f"tr_type_sums_w_mean_{d}"] = type_sums_mean[d].astype(np.float32)
+                    pack[f"tr_rare_sum_w_last_{d}"] = rare_sum_last[d].astype(np.float64)
+                    pack[f"tr_rare_sum_w_mean_{d}"] = rare_sum_mean[d].astype(np.float64)
             return pack
 
         try:
@@ -367,26 +472,131 @@ def extract_all_models_mlx(cache_dir: Path, models_subset: list = None):
     print(f"[SPEC8:ALL EXTRACT DONE] in {time.time()-t0:.1f}s", flush=True)
 
 
-def _remove_word_type_means_train_only(Xtr: np.ndarray, w_tr: list, Xev: np.ndarray, w_ev: list, min_count: int = RARE_MIN_COUNT):
-    """Lexical-identity control (ii): fit per-word-type means strictly on training passages (pooling rare types
-    occurring `< min_count` times into `<RARE_WORD_TYPE>`), subtract from train & eval, and return residualized
-    states plus the train-fitted target word-type-mean prediction on eval (baseline (iii)(a))."""
-    counts = Counter(w_tr)
-    by_type = defaultdict(list)
-    for i, w in enumerate(w_tr):
-        key = w if counts[w] >= min_count else "<RARE_WORD_TYPE>"
-        by_type[key].append(i)
+def _remove_full_train_word_type_means(
+    Xtr: np.ndarray,
+    w_tr: list,
+    Xev: np.ndarray,
+    w_ev: list,
+    type_sums: np.ndarray,
+    type_counts: np.ndarray,
+    rare_sum: np.ndarray,
+    rare_count: int,
+    word_to_tid: dict,
+):
+    """Item 1b: Remove per-model word-type means fitted on ALL word positions of all 3,598 training passages
+    (NOT the 16-per-passage subsample). Rare types (< 5 full-train occurrences) get the pooled rare mean."""
+    safe_cnt = np.maximum(1, type_counts.astype(np.float64))[:, None]
+    type_mu_table = type_sums.astype(np.float64) / safe_cnt
     global_mu = Xtr.mean(axis=0)
-    type_mu = {k: Xtr[idxs].mean(axis=0) for k, idxs in by_type.items()}
-    rare_mu = type_mu.get("<RARE_WORD_TYPE>", global_mu)
+    rare_mu = (rare_sum.astype(np.float64) / float(rare_count)) if rare_count > 0 else global_mu
 
-    mu_tr = np.stack([type_mu.get(w if counts[w] >= min_count else "<RARE_WORD_TYPE>", rare_mu) for w in w_tr], axis=0)
-    mu_ev = np.stack([type_mu.get(w if counts[w] >= min_count else "<RARE_WORD_TYPE>", rare_mu) for w in w_ev], axis=0)
-    return (Xtr - mu_tr), (Xev - mu_ev), mu_ev, {
-        "n_distinct_train_types_ge_min": sum(1 for k in type_mu if k != "<RARE_WORD_TYPE>"),
-        "rare_min_count": min_count,
-        "frac_eval_in_frequent_types": round(float(np.mean([counts[w] >= min_count for w in w_ev])), 5),
-    }
+    def _lookup(words: list):
+        out = np.empty((len(words), Xtr.shape[1]), dtype=np.float64)
+        for i, w in enumerate(words):
+            tid = word_to_tid.get(w)
+            if tid is not None and type_counts[tid] > 0:
+                out[i] = type_mu_table[tid]
+            else:
+                out[i] = rare_mu
+        return out
+
+    mu_tr = _lookup(w_tr)
+    mu_ev = _lookup(w_ev)
+    return (Xtr - mu_tr), (Xev - mu_ev), mu_ev
+
+
+def _score_predictions_by_strata(Y: np.ndarray, pred_all: np.ndarray, g_ids: np.ndarray, n_groups: int, strata_masks: dict):
+    """Compute exact stratum-centered `R2_frob` and per-group `g_sse`/`g_sst` strictly within each stratum mask."""
+    out = {}
+    for sk, m in strata_masks.items():
+        Ym = Y[m]
+        Pm = pred_all[m]
+        mu_m = Ym.mean(axis=0, keepdims=True)
+        sse_pt = np.sum((Ym - Pm) ** 2, axis=1)
+        sst_pt = np.sum((Ym - mu_m) ** 2, axis=1)
+        r2 = 1.0 - float(sse_pt.sum()) / max(1e-12, float(sst_pt.sum()))
+        gm = g_ids[m]
+        g_sse = np.bincount(gm, weights=sse_pt, minlength=n_groups)
+        g_sst = np.bincount(gm, weights=sst_pt, minlength=n_groups)
+        out[sk] = {"r2_frob": round(r2, 5), "g_sse": g_sse, "g_sst": g_sst}
+    return out
+
+
+def _oof_preds_procrustes(X: np.ndarray, Y: np.ndarray, folds: np.ndarray, per_axis_scale: bool = False):
+    """Return 2-fold OOF Procrustes predictions (rotation-only or per-axis-scale) on the unchanged eval subsample."""
+    X64 = np.asarray(X, dtype=np.float64)
+    Y64 = np.asarray(Y, dtype=np.float64)
+    pred_all = np.zeros_like(Y64)
+    for tf in (0, 1):
+        tr, te = folds != tf, folds == tf
+        mx, my = X64[tr].mean(0, keepdims=True), Y64[tr].mean(0, keepdims=True)
+        Xc, Yc = X64[tr] - mx, Y64[tr] - my
+        U, _, Vt = np.linalg.svd(Xc.T @ Yc, full_matrices=False)
+        R = U @ Vt
+        if per_axis_scale:
+            Xr = Xc @ R
+            num = np.sum(Xr * Yc, axis=0, keepdims=True)
+            den = np.sum(Xr ** 2, axis=0, keepdims=True) + 1e-12
+            sc = num / den
+            pred_all[te] = my + ((X64[te] - mx) @ R) * sc
+        else:
+            pred_all[te] = my + (X64[te] - mx) @ R
+    return pred_all
+
+
+def _oof_preds_ridge_primal(X: np.ndarray, Y: np.ndarray, folds: np.ndarray, grps: list):
+    """Return 2-fold OOF primal Ridge predictions (3-fold group-aware inner CV) on the unchanged eval subsample."""
+    X64 = np.asarray(X, dtype=np.float64)
+    Y64 = np.asarray(Y, dtype=np.float64)
+    _, D = X64.shape
+    I_d = np.eye(D, dtype=np.float64)
+    pred_all = np.zeros_like(Y64)
+    chosen_alphas = []
+    for tf in (0, 1):
+        tr, te = folds != tf, folds == tf
+        tr_idx = np.flatnonzero(tr)
+        uniq_tr_g = sorted({grps[i] for i in tr_idx})
+        g_in_f = {g: (ii % 3) for ii, g in enumerate(uniq_tr_g)}
+        in_f = np.array([g_in_f[grps[i]] for i in tr_idx], dtype=np.int32)
+        sse_by_a = np.zeros(len(ALPHAS), dtype=np.float64)
+        for kf in (0, 1, 2):
+            i1 = tr_idx[in_f != kf]
+            i2 = tr_idx[in_f == kf]
+            if len(i1) == 0 or len(i2) == 0:
+                continue
+            mx1, my1 = X64[i1].mean(0, keepdims=True), Y64[i1].mean(0, keepdims=True)
+            Xc1, Yc1 = X64[i1] - mx1, Y64[i1] - my1
+            XtX1, XtY1 = Xc1.T @ Xc1, Xc1.T @ Yc1
+            Xv1, Yv1 = X64[i2] - mx1, Y64[i2]
+            for ai, a in enumerate(ALPHAS):
+                W1 = np.linalg.solve(XtX1 + a * I_d, XtY1)
+                sse_by_a[ai] += float(np.sum((Yv1 - (my1 + Xv1 @ W1)) ** 2))
+        best_a = ALPHAS[int(np.argmin(sse_by_a))]
+        chosen_alphas.append(best_a)
+        mx, my = X64[tr].mean(0, keepdims=True), Y64[tr].mean(0, keepdims=True)
+        Xc, Yc = X64[tr] - mx, Y64[tr] - my
+        W = np.linalg.solve(Xc.T @ Xc + best_a * I_d, Xc.T @ Yc)
+        pred_all[te] = my + (X64[te] - mx) @ W
+    return pred_all, chosen_alphas
+
+
+def _eval_256_all_maps_by_strata(Z_ev: np.ndarray, Ys: dict, folds: np.ndarray, grps: list, g_ids: np.ndarray, n_groups: int, strata_masks: dict):
+    """Fit 2-fold OOF Procrustes / per-axis-scale / Ridge ONCE on the unchanged eval subsample, then score every
+    frequency stratum (`ge20_identity_controlled`, `freq_5_to_19`, `rare_lt5`, `all_eval_tokens`) cleanly!"""
+    out = {sk: {"procrustes": {}, "procrustes_per_axis_scale": {}, "ridge": {}} for sk in strata_masks}
+    for bk in BLINDS:
+        Y = Ys[bk]
+        p_proc = _oof_preds_procrustes(Z_ev, Y, folds, per_axis_scale=False)
+        p_pas = _oof_preds_procrustes(Z_ev, Y, folds, per_axis_scale=True)
+        p_rid, _ = _oof_preds_ridge_primal(Z_ev, Y, folds, grps)
+        s_proc = _score_predictions_by_strata(Y, p_proc, g_ids, n_groups, strata_masks)
+        s_pas = _score_predictions_by_strata(Y, p_pas, g_ids, n_groups, strata_masks)
+        s_rid = _score_predictions_by_strata(Y, p_rid, g_ids, n_groups, strata_masks)
+        for sk in strata_masks:
+            out[sk]["procrustes"][bk] = s_proc[sk]
+            out[sk]["procrustes_per_axis_scale"][bk] = s_pas[sk]
+            out[sk]["ridge"][bk] = s_rid[sk]
+    return out
 
 
 def _make_sec41_2fold_groups(grps: list, doms: list):
@@ -480,6 +690,7 @@ def score_spec8_cpu(cache_dir: Path, out_json: Path):
     ev_rows = [json.loads(l) for l in open(PLATO_DIR / "eval_passages.jsonl") if l.strip()]
     tr_man, _ = build_deterministic_word_manifest(tr_rows, "train")
     ev_man, _ = build_deterministic_word_manifest(ev_rows, "eval")
+    full_tr_counts, freq_vocab, word_to_tid, vocab_meta = build_full_train_type_vocab(tr_rows, min_count=RARE_MIN_COUNT)
 
     raw = {k: np.load(cache_dir / f"spec8_raw_{k}.npz") for k in ALL_7}
 
@@ -548,7 +759,9 @@ def score_spec8_cpu(cache_dir: Path, out_json: Path):
     print(f"[SPEC8:PARITY PASS] PUNCT 30% matches Table 1 within tolerance: {parity_checks}", flush=True)
 
     # 2. Score word-position variants (W_last PRIMARY, W_mean, CONTENT) across depths (30% primary, 50/70/85% secondary)
-    results = {"PUNCT_reference_30": parity_checks, "by_variant": {}}
+    #    with Item 1b-1f full-training-corpus word-type means & frequency-stratum evaluation!
+    results = {"PUNCT_reference_30": parity_checks, "full_train_type_vocab": vocab_meta, "by_variant": {}}
+    STRATA_ORDER = ("ge20_identity_controlled", "freq_5_to_19", "rare_lt5_no_identity_control", "all_eval_tokens")
     for var_name, raw_key_pfx, content_only in (
         ("W_last", "w_last", False),
         ("W_mean", "w_mean", False),
@@ -563,21 +776,63 @@ def score_spec8_cpu(cache_dir: Path, out_json: Path):
         folds_v, uniq_v, gids_v = _make_sec41_2fold_groups(grps_v, doms_v)
         n_grp_v = len(uniq_v)
 
-        var_node = {"n_train_words": int(mtr.sum()), "n_eval_words": int(mev.sum()), "n_groups": n_grp_v, "by_depth": {}}
+        # Item 1c-1e: Exact full-training frequency strata on eval tokens
+        ev_tr_cnts = np.array([full_tr_counts.get(w, 0) for w in w_ev], dtype=np.int64)
+        strata_masks = {
+            "ge20_identity_controlled": ev_tr_cnts >= IDENTITY_CONTROLLED_MIN_COUNT,
+            "freq_5_to_19": (ev_tr_cnts >= RARE_MIN_COUNT) & (ev_tr_cnts < IDENTITY_CONTROLLED_MIN_COUNT),
+            "rare_lt5_no_identity_control": ev_tr_cnts < RARE_MIN_COUNT,
+            "all_eval_tokens": np.ones(len(w_ev), dtype=bool),
+        }
+        strata_counts = {}
+        for sk, sm in strata_masks.items():
+            ws_s = [w for w, flag in zip(w_ev, sm) if flag]
+            strata_counts[sk] = {
+                "n_tokens": int(sm.sum()),
+                "n_types": int(len(set(ws_s))),
+                "frac_of_variant_eval": round(float(sm.mean()), 5),
+                "n_groups_present": int(len(set(gids_v[sm].tolist()))),
+            }
+        # Item 1e mandatory reporting fields
+        frac_ge5 = round(float(np.mean(ev_tr_cnts >= RARE_MIN_COUNT)), 5)
+        frac_ge20 = round(float(np.mean(ev_tr_cnts >= IDENTITY_CONTROLLED_MIN_COUNT)), 5)
+        lex_strata_meta = {
+            "frac_eval_in_frequent_types": frac_ge5,
+            "frac_eval_in_frequent_types_ge5": frac_ge5,
+            "frac_eval_in_identity_controlled_ge20": frac_ge20,
+            "frac_eval_in_5_to_19": round(float(strata_masks["freq_5_to_19"].mean()), 5),
+            "frac_eval_in_rare_lt5": round(float(strata_masks["rare_lt5_no_identity_control"].mean()), 5),
+            "by_stratum_counts": strata_counts,
+        }
+        if content_only:
+            lex_strata_meta["share_of_content_tokens_identity_controlled_ge20"] = frac_ge20
+
+        var_node = {
+            "n_train_words_subsample": int(mtr.sum()),
+            "n_eval_words_subsample": int(mev.sum()),
+            "n_groups": n_grp_v,
+            "lexical_strata_meta": lex_strata_meta,
+            "by_depth": {},
+        }
         for dep in DEPTHS:
             td = time.time()
             Xtr_raw = {k: raw[k][f"tr_{raw_key_pfx}_{dep}"][mtr].astype(np.float64) for k in ALL_7}
             Xev_raw = {k: raw[k][f"ev_{raw_key_pfx}_{dep}"][mev].astype(np.float64) for k in ALL_7}
 
-            # Lexical-identity control (ii): train-only per-model word-type mean removal
+            # Item 1b: Remove per-model word-type means fitted on ALL word positions of all 3,598 training passages!
             Xtr_rem, Xev_rem, target_own_type_mu = {}, {}, {}
-            lex_meta = None
             for k in ALL_7:
-                xr_t, xr_e, mu_ev_k, lm = _remove_word_type_means_train_only(Xtr_raw[k], w_tr, Xev_raw[k], w_ev)
+                xr_t, xr_e, mu_ev_k = _remove_full_train_word_type_means(
+                    Xtr_raw[k], w_tr, Xev_raw[k], w_ev,
+                    raw[k][f"tr_type_sums_{raw_key_pfx}_{dep}"],
+                    raw[k]["tr_type_counts"],
+                    raw[k][f"tr_rare_sum_{raw_key_pfx}_{dep}"],
+                    int(raw[k]["tr_rare_count"][0]),
+                    word_to_tid,
+                )
                 Xtr_rem[k], Xev_rem[k] = xr_t, xr_e
                 if k in BLINDS:
                     target_own_type_mu[k] = mu_ev_k
-                lex_meta = lm
 
             def _eval_block(Xtr_d, Xev_d, tag):
                 Ztr, Zev = {}, {}
@@ -585,7 +840,6 @@ def score_spec8_cpu(cache_dir: Path, out_json: Path):
                     Ztr[k], Zev[k], _ = cl.pca_project(Xtr_d[k], Xev_d[k], d_out=K_DIM)
                 _, c4_ev = cl.gpa_consensus([Ztr[k] for k in TEACHERS_4], [Zev[k] for k in TEACHERS_4], n_iters=10)
                 _, c5_ev = cl.gpa_consensus([Ztr[k] for k in TEACHERS_5], [Zev[k] for k in TEACHERS_5], n_iters=10)
-                # All-shuffled null (independent row permutation of each teacher on train & eval)
                 rng_n = np.random.default_rng(88000 + dep)
                 _, c5_null_ev = cl.gpa_consensus(
                     [Ztr[k][rng_n.permutation(len(Ztr[k]))] for k in TEACHERS_5],
@@ -593,36 +847,50 @@ def score_spec8_cpu(cache_dir: Path, out_json: Path):
                     n_iters=10,
                 )
                 Ys = {bk: Zev[bk] for bk in BLINDS}
-                scored = {}
-                for sname, Zm in list((t, Zev[t]) for t in TEACHERS_5) + [("C4", c4_ev), ("C5", c5_ev), ("C5_all_shuffled_null", c5_null_ev)]:
-                    scored[sname] = _eval_256_all_maps_primal(Zm, Ys, folds_v, grps_v, gids_v, n_grp_v, ul)
+                sources = list((t, Zev[t]) for t in TEACHERS_5) + [("C4", c4_ev), ("C5", c5_ev), ("C5_all_shuffled_null", c5_null_ev)]
+                scored_by_src = {
+                    sname: _eval_256_all_maps_by_strata(Zm, Ys, folds_v, grps_v, gids_v, n_grp_v, strata_masks)
+                    for sname, Zm in sources
+                }
+                out_by_stratum = {}
+                for sk in STRATA_ORDER:
+                    st_out = {"n_tokens": strata_counts[sk]["n_tokens"], "n_types": strata_counts[sk]["n_types"]}
+                    if sk == "rare_lt5_no_identity_control":
+                        st_out["identity_control_applies"] = False
+                        st_out["no_survival_claim_may_rest_on_rare_stratum"] = True
+                    for mp in ("procrustes", "procrustes_per_axis_scale", "ridge"):
+                        best_single_t = max(
+                            TEACHERS_5,
+                            key=lambda t: 0.5 * (
+                                scored_by_src[t][sk][mp]["phi4_mini"]["r2_frob"]
+                                + scored_by_src[t][sk][mp]["olmo3_7b"]["r2_frob"]
+                            ),
+                        )
+                        st_out[mp] = {
+                            "by_source": {sn: loto.pub_per_bk(scored_by_src[sn][sk][mp]) for sn, _ in sources},
+                            "best_single_teacher": best_single_t,
+                            "C5_minus_best_single": loto.paired_group_boot_diff_with_targets(
+                                scored_by_src["C5"][sk][mp],
+                                scored_by_src[best_single_t][sk][mp],
+                                seed=loto.det_seed(f"s8|{var_name}|d{dep}|{tag}|{sk}|{mp}|c5-best"),
+                            ),
+                            "C5_minus_all_shuffled_null": loto.paired_group_boot_diff_with_targets(
+                                scored_by_src["C5"][sk][mp],
+                                scored_by_src["C5_all_shuffled_null"][sk][mp],
+                                seed=loto.det_seed(f"s8|{var_name}|d{dep}|{tag}|{sk}|{mp}|c5-null"),
+                            ),
+                        }
+                    out_by_stratum[sk] = st_out
+                return out_by_stratum, Zev
 
-                out_b = {}
-                for mp in ("procrustes", "procrustes_per_axis_scale", "ridge"):
-                    best_single_t = max(
-                        TEACHERS_5,
-                        key=lambda t: 0.5 * (scored[t][mp]["phi4_mini"]["r2_frob"] + scored[t][mp]["olmo3_7b"]["r2_frob"]),
-                    )
-                    out_b[mp] = {
-                        "by_source": {sn: loto.pub_per_bk(scored[sn][mp]) for sn in scored},
-                        "best_single_teacher": best_single_t,
-                        "C5_minus_best_single": loto.paired_group_boot_diff_with_targets(
-                            scored["C5"][mp], scored[best_single_t][mp], seed=loto.det_seed(f"s8|{var_name}|d{dep}|{tag}|{mp}|c5-best")
-                        ),
-                        "C5_minus_all_shuffled_null": loto.paired_group_boot_diff_with_targets(
-                            scored["C5"][mp], scored["C5_all_shuffled_null"][mp], seed=loto.det_seed(f"s8|{var_name}|d{dep}|{tag}|{mp}|c5-null")
-                        ),
-                    }
-                return out_b, Zev
+            raw_by_stratum, Zev_raw = _eval_block(Xtr_raw, Xev_raw, "raw")
+            rem_by_stratum, _ = _eval_block(Xtr_rem, Xev_rem, "type_mean_removed")
 
-            raw_block, Zev_raw = _eval_block(Xtr_raw, Xev_raw, "raw")
-            rem_block, _ = _eval_block(Xtr_rem, Xev_rem, "type_mean_removed")
-
-            # Baselines (iii)(a) held-out model's OWN train-fitted word-type means & (iii)(b) frozen static-embedding map
-            own_type_r2 = {}
-            static_emb_res = {}
+            # Baselines (iii)(a) held-out model's OWN full-train word-type means & (iii)(b) frozen static-embedding map,
+            # computed strictly within EVERY stratum (including rare <5 per Item 1d)!
+            own_type_by_stratum = {sk: {} for sk in STRATA_ORDER}
+            static_emb_by_stratum = {sk: {} for sk in STRATA_ORDER}
             for bk in BLINDS:
-                # Project raw Xtr_raw[bk] PCA basis onto target_own_type_mu[bk] to score exact R2_frob in same 256-dim space!
                 mu_b = Xtr_raw[bk].mean(axis=0, keepdims=True)
                 Xc = Xtr_raw[bk] - mu_b
                 vals, vecs = np.linalg.eigh((Xc.T @ Xc) / float(len(Xc)))
@@ -630,50 +898,67 @@ def score_spec8_cpu(cache_dir: Path, out_json: Path):
                 rms_b = max(1e-12, float(np.sqrt(np.mean((Xc @ Vb) ** 2))))
                 Y_true_256 = ((Xev_raw[bk] - mu_b) @ Vb) / rms_b
                 Y_pred_type_256 = ((target_own_type_mu[bk] - mu_b) @ Vb) / rms_b
-                sst = float(np.sum((Y_true_256 - Y_true_256.mean(axis=0, keepdims=True)) ** 2))
-                sse = float(np.sum((Y_true_256 - Y_pred_type_256) ** 2))
-                own_type_r2[bk] = round(1.0 - sse / max(1e-12, sst), 5)
+                for sk, sm in strata_masks.items():
+                    Ym = Y_true_256[sm]
+                    Pm = Y_pred_type_256[sm]
+                    sst = float(np.sum((Ym - Ym.mean(axis=0, keepdims=True)) ** 2))
+                    sse = float(np.sum((Ym - Pm) ** 2))
+                    own_type_by_stratum[sk][bk] = round(1.0 - sse / max(1e-12, sst), 5)
 
                 if "ev_emb_w_last" in raw[bk]:
                     E_tr = raw[bk]["tr_emb_w_last"][mtr].astype(np.float64)
                     E_ev = raw[bk]["ev_emb_w_last"][mev].astype(np.float64)
                     _, Ze_ev, _ = cl.pca_project(E_tr, E_ev, d_out=min(K_DIM, E_tr.shape[1]))
-                    static_emb_res[bk] = {
-                        "ridge_r2_frob": _score_oof_ridge_primal(Ze_ev, Zev_raw[bk], folds_v, grps_v, gids_v, n_grp_v)["r2_frob"],
-                        "procrustes_r2_frob": ul.score_oof_procrustes(Ze_ev, Zev_raw[bk], folds_v, gids_v, n_grp_v)["r2_frob"],
-                    }
+                    p_e_rid, _ = _oof_preds_ridge_primal(Ze_ev, Zev_raw[bk], folds_v, grps_v)
+                    p_e_proc = _oof_preds_procrustes(Ze_ev, Zev_raw[bk], folds_v, per_axis_scale=False)
+                    sr_e = _score_predictions_by_strata(Zev_raw[bk], p_e_rid, gids_v, n_grp_v, strata_masks)
+                    sp_e = _score_predictions_by_strata(Zev_raw[bk], p_e_proc, gids_v, n_grp_v, strata_masks)
+                    for sk in STRATA_ORDER:
+                        static_emb_by_stratum[sk][bk] = {
+                            "ridge_r2_frob": sr_e[sk]["r2_frob"],
+                            "procrustes_r2_frob": sp_e[sk]["r2_frob"],
+                        }
 
-            # Share of raw C5 agreement surviving word-type-mean removal
-            surv_share = {}
-            for mp in ("procrustes", "procrustes_per_axis_scale", "ridge"):
-                r_raw = raw_block[mp]["by_source"]["C5"]["mean_r2_frob"]
-                r_rem = rem_block[mp]["by_source"]["C5"]["mean_r2_frob"]
-                surv_share[mp] = round(r_rem / r_raw, 5) if abs(r_raw) > 1e-6 else None
+            # Share of raw C5 agreement surviving word-type-mean removal (explicitly N/A for rare <5!)
+            surv_by_stratum = {}
+            for sk in STRATA_ORDER:
+                if sk == "rare_lt5_no_identity_control":
+                    surv_by_stratum[sk] = {"note": "not_applicable_no_identity_control_on_rare_lt5"}
+                    continue
+                surv_by_stratum[sk] = {}
+                for mp in ("procrustes", "procrustes_per_axis_scale", "ridge"):
+                    r_raw = raw_by_stratum[sk][mp]["by_source"]["C5"]["mean_r2_frob"]
+                    r_rem = rem_by_stratum[sk][mp]["by_source"]["C5"]["mean_r2_frob"]
+                    surv_by_stratum[sk][mp] = round(r_rem / r_raw, 5) if abs(r_raw) > 1e-6 else None
 
             var_node["by_depth"][f"depth_{dep}"] = {
-                "lexical_control_meta": lex_meta,
-                "i_raw": raw_block,
-                "ii_word_type_mean_removed": rem_block,
-                "iii_a_heldout_own_word_type_mean_r2_frob": own_type_r2,
-                "iii_b_frozen_static_embedding_map": static_emb_res,
-                "share_of_raw_C5_r2_surviving_type_mean_removal": surv_share,
+                "i_raw_by_stratum": raw_by_stratum,
+                "ii_word_type_mean_removed_by_stratum": rem_by_stratum,
+                "iii_a_heldout_own_word_type_mean_r2_frob_by_stratum": own_type_by_stratum,
+                "iii_b_frozen_static_embedding_map_by_stratum": static_emb_by_stratum,
+                "share_of_raw_C5_r2_surviving_type_mean_removal_by_stratum": surv_by_stratum,
             }
+            ge20_raw_r = raw_by_stratum["ge20_identity_controlled"]["ridge"]["by_source"]["C5"]["mean_r2_frob"]
+            ge20_rem_r = rem_by_stratum["ge20_identity_controlled"]["ridge"]["by_source"]["C5"]["mean_r2_frob"]
+            ge20_diff = rem_by_stratum["ge20_identity_controlled"]["ridge"]["C5_minus_best_single"]
             print(
                 f"  [SPEC8 {var_name:7s} d={dep:2d}%] ({time.time()-td:.1f}s) "
-                f"Ridge C5 raw={raw_block['ridge']['by_source']['C5']['mean_r2_frob']:.4f} "
-                f"rem={rem_block['ridge']['by_source']['C5']['mean_r2_frob']:.4f} "
-                f"(C5-best={rem_block['ridge']['C5_minus_best_single']['delta_r2_frob']:+.4f} CI={rem_block['ridge']['C5_minus_best_single']['r2_boot_ci95']})",
+                f"ge20(n={strata_counts['ge20_identity_controlled']['n_tokens']}) Ridge C5 raw={ge20_raw_r:.4f} rem={ge20_rem_r:.4f} "
+                f"(C5-best={ge20_diff['delta_r2_frob']:+.4f} CI={ge20_diff['r2_boot_ci95']})",
                 flush=True,
             )
             gc.collect()
         results["by_variant"][var_name] = var_node
 
-    # Pre-stated primary endpoint reading: C5 -> heldout, R2_frob at 30% depth, W_last after word-type-mean removal
-    p30 = results["by_variant"]["W_last"]["by_depth"]["depth_30"]
-    rem_proc = p30["ii_word_type_mean_removed"]["procrustes"]
-    raw_proc = p30["i_raw"]["procrustes"]
-    rem_ridge = p30["ii_word_type_mean_removed"]["ridge"]
-    raw_ridge = p30["i_raw"]["ridge"]
+    # Item 1c & 1f: LOCKED PRIMARY ENDPOINT restated on ge20_identity_controlled tokens (W_last, 30%, type-mean removed)
+    wlast_node = results["by_variant"]["W_last"]
+    p30 = wlast_node["by_depth"]["depth_30"]
+    rem_ge20 = p30["ii_word_type_mean_removed_by_stratum"]["ge20_identity_controlled"]
+    raw_ge20 = p30["i_raw_by_stratum"]["ge20_identity_controlled"]
+    rem_proc = rem_ge20["procrustes"]
+    raw_proc = raw_ge20["procrustes"]
+    rem_ridge = rem_ge20["ridge"]
+    raw_ridge = raw_ge20["ridge"]
 
     def _classify_reading(rem_m, raw_m):
         surv = bool(
@@ -702,18 +987,38 @@ def score_spec8_cpu(cache_dir: Path, out_json: Path):
         "status": "EXPLORATORY_UNREGISTERED",
         "exploratory_only": True,
         "registered_before_any_word_position_agreement_seen": True,
+        "lexical_control_amended_pre_run_full_train_type_means": True,
         "test": "SPEC8_SEC41_WORD_POSITIONS_REANALYSIS",
         "manifest_meta": meta,
         "primary_endpoint_locked": {
-            "endpoint": "C5 -> held-out families (Phi-4-mini, OLMo 3 7B), R2_frob at 30% depth, W_last AFTER word-type-mean removal",
+            "endpoint": (
+                "C5 -> held-out families (Phi-4-mini, OLMo 3 7B), R2_frob at 30% depth, W_last AFTER full-train "
+                "word-type-mean removal, restricted strictly to identity-controlled eval tokens (types with >= 20 "
+                "occurrences across all 3,598 training passages)"
+            ),
+            "stratum": "ge20_identity_controlled",
+            "n_tokens": rem_ge20["n_tokens"],
+            "n_types": rem_ge20["n_types"],
+            "frac_eval_in_frequent_types_ge5": wlast_node["lexical_strata_meta"]["frac_eval_in_frequent_types_ge5"],
+            "frac_eval_in_identity_controlled_ge20": wlast_node["lexical_strata_meta"]["frac_eval_in_identity_controlled_ge20"],
             "procrustes_C5_minus_best_single": rem_proc["C5_minus_best_single"],
             "procrustes_C5_minus_all_shuffled_null": rem_proc["C5_minus_all_shuffled_null"],
             "ridge_C5_minus_best_single": rem_ridge["C5_minus_best_single"],
             "ridge_C5_minus_all_shuffled_null": rem_ridge["C5_minus_all_shuffled_null"],
-            "share_surviving_type_mean_removal": p30["share_of_raw_C5_r2_surviving_type_mean_removal"],
+            "share_surviving_type_mean_removal_ge20": p30["share_of_raw_C5_r2_surviving_type_mean_removal_by_stratum"]["ge20_identity_controlled"],
             "pre_stated_reading": reading,
             "pre_stated_reading_ridge": reading_ridge,
             "pre_stated_reading_procrustes": reading_procrustes,
+        },
+        "secondary_strata_W_last_30_summary": {
+            "freq_5_to_19": p30["ii_word_type_mean_removed_by_stratum"]["freq_5_to_19"],
+            "rare_lt5_no_identity_control": {
+                "raw": p30["i_raw_by_stratum"]["rare_lt5_no_identity_control"],
+                "rare_pooled_mean_removed_no_identity_control": p30["ii_word_type_mean_removed_by_stratum"]["rare_lt5_no_identity_control"],
+                "iii_a_heldout_own_word_type_mean_r2_frob": p30["iii_a_heldout_own_word_type_mean_r2_frob_by_stratum"]["rare_lt5_no_identity_control"],
+                "iii_b_frozen_static_embedding_map": p30["iii_b_frozen_static_embedding_map_by_stratum"]["rare_lt5_no_identity_control"],
+                "note": "No identity control applies on rare (< 5) tokens; no claim that agreement survives may rest on this stratum.",
+            },
         },
         "results": results,
         "elapsed_sec": round(time.time() - t0, 1),
