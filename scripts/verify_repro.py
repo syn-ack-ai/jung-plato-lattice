@@ -1580,9 +1580,9 @@ def check_sec4_1_three_map_sync():
     for label, doc in [("paper.md", paper_md), ("main.tex", main_tex), ("notes", notes_md)]:
         assert "not a pure depth comparison" in doc, f"C5 vs C3_50 line-up caveat missing from {label}!"
         assert "ahead at 30/50/70/85" in doc or "ahead at `30/50/70/85%`" in doc, f"Fixed-lineup 30/50/70/85% prose qualifier missing from {label}!"
-        assert "text type, not line-up" in doc, f"Text-type vs line-up statement missing from {label}!"
+        assert "text type, not line-up" not in doc.lower(), f"Contradicted 'text type, not line-up' claim still in {label}!"
 
-    # Verify fixed-line-up 30/50/70/85% JSON parity (C4 & C3_rival ridge range + C4 3-way depth shares)
+    # Verify fixed-line-up 30/50/70/85% JSON parity (C4 & C3_rival ridge range)
     fix_p = sec41_p.parent / "paper_sec4_1_fixed_lineup_depth_30_50_70_85_report.json"
     assert fix_p.exists(), f"Missing fixed-line-up Section 4.1 JSON: {fix_p}"
     fd = json.loads(fix_p.read_text(encoding="utf-8"))
@@ -1593,7 +1593,24 @@ def check_sec4_1_three_map_sync():
     lo_pts, hi_pts = f"+{min(all_best_r):.1f}", f"+{max(all_best_r):.1f}"
     for label, doc in [("paper.md", paper_md), ("main.tex", main_tex), ("notes", notes_md)]:
         assert lo_pts in doc and hi_pts in doc, f"Fixed-lineup ridge range {lo_pts}..{hi_pts} missing from {label}!"
-    print("[PASS] Section 4.1 3-map (30/50/70/85% fixed-lineup & C5/C3_50) figures, CIs, 3-way shares, & text-type statement verified across JSON, paper.md, main.tex, and notes.")
+
+    # Verify unified ladder JSON parity for GPA_5Fam & GPA_3Fam myth/code ridge deltas (follows numbers, not phrasing)
+    uni_p = sec41_p.parent / "unified_ridge_procrustes_ladder_report.json"
+    assert uni_p.exists(), f"Missing unified ladder JSON: {uni_p}"
+    ud = json.loads(uni_p.read_text(encoding="utf-8"))
+    ladder_checks = [
+        ("exp264_world_myth_5fam_6depth", "GPA_5Fam", (70, 85, 90)),
+        ("exp264_world_myth_5fam_6depth", "GPA_3Fam", (70, 85, 90)),
+        ("exp267_code_5fam_6depth", "GPA_5Fam", (70, 85, 90)),
+        ("exp258_code_3fam", "GPA_3Fam", (30, 50, 70)),
+    ]
+    for ds_k, cons_k, deps in ladder_checks:
+        for dep in deps:
+            val = ud[ds_k]["by_depth"][f"depth_{dep}"]["consensus_minus_single_two_versions"][cons_k]["a_best_per_depth_in_sample_max_favors_single_teacher"]["ridge_contrast"]["delta_r2_frob"]
+            val_s = f"{val:+.4f}"
+            for label, doc in [("paper.md", paper_md), ("main.tex", main_tex), ("notes", notes_md)]:
+                assert val_s in doc, f"Unified ladder {ds_k} {cons_k} d={dep}% ridge {val_s} missing from {label}!"
+    print("[PASS] Section 4.1 3-map (30/50/70/85% fixed-lineup & C5/C3_50) + unified ladder GPA_5Fam/GPA_3Fam myth & code deltas verified across JSON, paper.md, main.tex, and notes.")
 
 
 if __name__ == "__main__":
