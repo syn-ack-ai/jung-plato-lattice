@@ -252,8 +252,11 @@ def run_mlx_teachers(manifest: dict, out_path: Path):
     import mlx.core as mx
     from mlx_lm import load as mlx_load
 
-    res = {"host": "mlx", "teachers": {}}
+    res = json.loads(out_path.read_text()) if out_path.exists() else {"host": "mlx", "teachers": {}}
     for tname, mid in MLX_TEACHERS:
+        if tname in res.get("teachers", {}):
+            print(f"[MLX] Skipping already-saved {tname}", flush=True)
+            continue
         t0 = time.time()
         print(f"[MLX] Loading {tname} ({mid})...", flush=True)
         model, tok = mlx_load(mid)
@@ -305,10 +308,11 @@ def run_mlx_teachers(manifest: dict, out_path: Path):
                 flush=True,
             )
         res["teachers"][tname] = t_res
+        out_path.write_text(json.dumps(res, separators=(",", ":")))
         del model
         gc.collect()
         mx.clear_cache()
-        print(f"[MLX] Finished {tname} in {time.time() - t0:.1f}s", flush=True)
+        print(f"[MLX] Finished {tname} in {time.time() - t0:.1f}s (checkpointed to {out_path})", flush=True)
 
     out_path.write_text(json.dumps(res, separators=(",", ":")))
     print(f"[MLX] Saved {out_path}", flush=True)
