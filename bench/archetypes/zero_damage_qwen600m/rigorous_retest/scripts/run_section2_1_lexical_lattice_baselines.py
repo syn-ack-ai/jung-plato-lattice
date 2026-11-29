@@ -150,15 +150,16 @@ def select_alpha_inner_cv(G_tr, Y_tr, grps_tr, alphas=ALPHAS):
     return best_a
 
 
-def eval_dataset(name: str, npz_path: Path, depths: tuple, W_emb: np.ndarray, tok, consensus_ref: dict):
+def eval_dataset(name: str, npz_path: Path, depths: tuple, W_emb: np.ndarray, tok, consensus_ref: dict, student_states: dict | None = None):
     t0 = time.time()
     d = np.load(npz_path, allow_pickle=True)
     ev_if, ev_io = d["ev_ids_flat"], d["ev_ids_off"]
     ev_pf, ev_po = d["ev_pts_flat"], d["ev_pts_off"]
     grps = [str(x) for x in d["ev_pt_groups"].tolist()]
 
-    # Build per-checkpoint raw features: 8D pos/len, prefix texts, prefix emb means, last-clause emb means
-    pos_list, pref_texts, emb_pref_list, emb_clause_list = [], [], [], []
+    # Build per-checkpoint raw features: 8D pos/len, prefix texts, prefix emb means, last-clause emb means,
+    # and order-preserving last-k token IDs (k=1..16, -1 = left pad -> zero vector)
+    pos_list, pref_texts, emb_pref_list, emb_clause_list, last16_ids_list = [], [], [], [], []
     for i in range(len(ev_io) - 1):
         ids = ev_if[int(ev_io[i]):int(ev_io[i + 1])].astype(np.int64)
         seq_len = len(ids)
@@ -180,10 +181,14 @@ def eval_dataset(name: str, npz_path: Path, depths: tuple, W_emb: np.ndarray, to
             pref_texts.append(tok.decode(pref_ids.tolist(), skip_special_tokens=True))
             emb_pref_list.append(W_emb[pref_ids].mean(axis=0))
             emb_clause_list.append(W_emb[clause_ids].mean(axis=0))
+            # Order-preserving last 16 token IDs (offset m=0 is current token pt_i, m=1 is pt_i-1, ...)
+            lk = [int(ids[pt_i - m]) if (pt_i - m) >= 0 else -1 for m in range(16)]
+            last16_ids_list.append(lk)
 
     X_pos_raw = np.array(pos_list, dtype=np.float64)
     X_emb_pref = np.stack(emb_pref_list, axis=0).astype(np.float64)
     X_emb_clause = np.stack(emb_clause_list, axis=0).astype(np.float64)
+    last16_ids = np.array(last16_ids_list, dtype=np.int64)  # (N, 16)
     N = len(grps)
 
     # Exact same 2-fold group split as `run_f7_surface_lattice_baselines.py` (`seed = 2588`)!
@@ -200,6 +205,9 @@ def eval_dataset(name: str, npz_path: Path, depths: tuple, W_emb: np.ndarray, to
         "tfidf_prefix", "tfidf_prefix+pos",
         "emb_prefix", "emb_prefix+pos",
         "emb_last_clause", "emb_last_clause+pos",
+        "last1_emb", "last1_emb+pos",
+        "last4_emb", "last4_emb+pos",
+        "last16_emb", "last16_emb+pos",
     ]
     grams = {fn: {} for fn in feat_names}
     vocab_sizes = {}
@@ -234,19 +242,49 @@ def eval_dataset(name: str, npz_path: Path, depths: tuple, W_emb: np.ndarray, to
         grams["emb_last_clause"][tf] = (Gec_tr, Gec_te)
         grams["emb_last_clause+pos"][tf] = (Gec_tr + Gp_tr, Gec_te + Gp_te)
 
+        # Order-preserving concatenated last-k token embeddings (exact identity: G([X_0..X_{k-1}]) = sum_m G(X_m)!)
+        d_emb = W_emb.shape[1]
+        W_pad = np.vstack([W_emb, np.zeros((1, d_emb), dtype=np.float32)])  # index -1 -> zero vector!
+        cum_tr = np.zeros_like(Gp_tr)
+        cum_te = np.zeros_like(Gp_te)
+        for m in range(16):
+            idx_m = last16_ids[:, m]  # -1 hits last zero row in W_pad!
+            Xm_tr = W_pad[idx_m[tr]].astype(np.float64)
+            Xm_te = W_pad[idx_m[te]].astype(np.float64)
+            Gm_tr, Gm_te = dual_gram_centered(Xm_tr, Xm_te)
+            cum_tr = cum_tr + Gm_tr
+            cum_te = cum_te + Gm_te
+            k_now = m + 1
+            if k_now in (1, 4, 16):
+                grams[f"last{k_now}_emb"][tf] = (cum_tr.copy(), cum_te.copy())
+                grams[f"last{k_now}_emb+pos"][tf] = (cum_tr + Gp_tr, cum_te + Gp_te)
+
     print(f"[2.1:{name}] Built fold Grams (N={N}, groups={len(uniq)}, vocab={vocab_sizes}) in {time.time()-t0:.1f}s", flush=True)
 
     by_depth = {}
     for dep in depths:
         by_feat = {}
-        for fn in feat_names:
+        dep_feats = list(feat_names)
+        # Optional Row (b): base Qwen3-0.6B student hidden states at matching depth under IDENTICAL Ridge protocol!
+        stu_grams = None
+        if student_states is not None and f"{name}_{dep}" in student_states:
+            H_stu = student_states[f"{name}_{dep}"].astype(np.float64)
+            assert H_stu.shape[0] == N, f"Student shape mismatch {H_stu.shape[0]} vs {N}"
+            stu_grams = {}
+            for tf in (0, 1):
+                tr, te = folds != tf, folds == tf
+                Gs_tr, Gs_te = dual_gram_centered(H_stu[tr], H_stu[te])
+                stu_grams[tf] = (Gs_tr, Gs_te)
+            dep_feats.append("student_qwen06b_hidden")
+
+        for fn in dep_feats:
             per_m, r2s, t1s, chosen_a = {}, [], [], []
             for bk in ("phi4_mini", "olmo3_7b"):
                 Y = d[f"{bk}_{dep}_ev"].astype(np.float64)
                 pred_all = np.zeros_like(Y)
                 for tf in (0, 1):
                     tr, te = folds != tf, folds == tf
-                    G_tr, G_te = grams[fn][tf]
+                    G_tr, G_te = stu_grams[tf] if fn == "student_qwen06b_hidden" else grams[fn][tf]
                     grps_tr = [grps[i] for i in np.flatnonzero(tr)]
                     a_star = select_alpha_inner_cv(G_tr, Y[tr], grps_tr)
                     chosen_a.append(a_star)
@@ -267,12 +305,16 @@ def eval_dataset(name: str, npz_path: Path, depths: tuple, W_emb: np.ndarray, to
             }
         by_feat["published_consensus_ref"] = consensus_ref[f"depth_{dep}"]
         by_depth[f"depth_{dep}"] = by_feat
+        stu_str = (
+            f" | stu={by_feat['student_qwen06b_hidden']['mean_r2_frob']:.3f}/{by_feat['student_qwen06b_hidden']['mean_top1']:.3f}"
+            if "student_qwen06b_hidden" in by_feat else ""
+        )
         print(
             f"[2.1:{name} d={dep:2d}%] pos={by_feat['pos_only']['mean_r2_frob']:.3f}/{by_feat['pos_only']['mean_top1']:.3f} | "
-            f"bow={by_feat['bow_prefix']['mean_r2_frob']:.3f}/{by_feat['bow_prefix']['mean_top1']:.3f} (+p {by_feat['bow_prefix+pos']['mean_r2_frob']:.3f}/{by_feat['bow_prefix+pos']['mean_top1']:.3f}) | "
-            f"tfidf={by_feat['tfidf_prefix']['mean_r2_frob']:.3f}/{by_feat['tfidf_prefix']['mean_top1']:.3f} (+p {by_feat['tfidf_prefix+pos']['mean_r2_frob']:.3f}/{by_feat['tfidf_prefix+pos']['mean_top1']:.3f}) | "
-            f"emb_p={by_feat['emb_prefix']['mean_r2_frob']:.3f}/{by_feat['emb_prefix']['mean_top1']:.3f} (+p {by_feat['emb_prefix+pos']['mean_r2_frob']:.3f}/{by_feat['emb_prefix+pos']['mean_top1']:.3f}) | "
-            f"emb_c={by_feat['emb_last_clause']['mean_r2_frob']:.3f}/{by_feat['emb_last_clause']['mean_top1']:.3f} (+p {by_feat['emb_last_clause+pos']['mean_r2_frob']:.3f}/{by_feat['emb_last_clause+pos']['mean_top1']:.3f})",
+            f"clause+p={by_feat['emb_last_clause+pos']['mean_r2_frob']:.3f}/{by_feat['emb_last_clause+pos']['mean_top1']:.3f} | "
+            f"k1+p={by_feat['last1_emb+pos']['mean_r2_frob']:.3f}/{by_feat['last1_emb+pos']['mean_top1']:.3f} | "
+            f"k4+p={by_feat['last4_emb+pos']['mean_r2_frob']:.3f}/{by_feat['last4_emb+pos']['mean_top1']:.3f} | "
+            f"k16+p={by_feat['last16_emb+pos']['mean_r2_frob']:.3f}/{by_feat['last16_emb+pos']['mean_top1']:.3f}{stu_str}",
             flush=True,
         )
     return {"n_pts": N, "n_groups": len(uniq), "vocab_sizes": vocab_sizes, "by_depth": by_depth}
@@ -282,42 +324,61 @@ def main():
     t0 = time.time()
     W_emb, tok = load_qwen06b_embeddings()
 
-    # Load published consensus reference rows directly from committed JSONs
+    # Optional Row (b) base Qwen3-0.6B student hidden states at matching depths
+    stu_env = os.environ.get("STUDENT_STATES_NPZ", "")
+    stu_p = Path(stu_env) if stu_env else (DATA_ROOT / "exp258_code_lattice" / "qwen06b_eval_states_code_and_myth.npz")
+    student_states = dict(np.load(stu_p, allow_pickle=True)) if stu_p.exists() else None
+    print(f"[2.1] student_states loaded={student_states is not None} ({stu_p})", flush=True)
+
+    # Load published consensus & best single teacher reference rows directly from committed JSONs
     c258 = json.loads((RIG_DIR / "code_lattice_blind_oof_report.json").read_text())
     ref258 = {}
     for dep in (30, 50, 70):
         bd = c258["by_depth"][f"depth_{dep}"]["blind_oof"]
         k_gpa = "GPA_R3_Consensus"
+        single_keys = [k for k in bd if k != k_gpa]
+        best_s = max(single_keys, key=lambda k: bd[k]["mean_r2_frob"])
         ref258[f"depth_{dep}"] = {
             "source_key": k_gpa,
             "mean_r2_frob": bd[k_gpa]["mean_r2_frob"],
             "mean_top1": bd[k_gpa]["mean_top1"],
+            "best_single_teacher": best_s,
+            "best_single_mean_r2_frob": bd[best_s]["mean_r2_frob"],
+            "best_single_mean_top1": bd[best_s]["mean_top1"],
             "llama31_8b_mean_r2_frob": bd["llama31_8b"]["mean_r2_frob"],
             "llama31_8b_mean_top1": bd["llama31_8b"]["mean_top1"],
         }
 
     c264 = json.loads((JPL_V4 / "world_myth_5fam_blind_oof_report.json").read_text())
     ref264 = {}
+    t5 = c264["teachers_5fam"]
     for dep in (15, 30, 50, 70, 85, 90):
         bd = c264["by_depth"][f"depth_{dep}"]
+        best_s = max(t5, key=lambda k: bd[k]["mean_r2_frob"])
         ref264[f"depth_{dep}"] = {
             "GPA_5Fam_mean_r2_frob": bd["GPA_5Fam"]["mean_r2_frob"],
             "GPA_5Fam_mean_top1": bd["GPA_5Fam"]["mean_top1"],
+            "GCCA_5Fam_mean_r2_frob": bd["GCCA_5Fam"]["mean_r2_frob"],
             "GCCA_5Fam_mean_top1": bd["GCCA_5Fam"]["mean_top1"],
+            "best_single_teacher": best_s,
+            "best_single_mean_r2_frob": bd[best_s]["mean_r2_frob"],
+            "best_single_mean_top1": bd[best_s]["mean_top1"],
         }
 
     report = {
         "protocol": "2-fold grouped OOF (seed=2588), Ridge alpha chosen strictly on train fold via 3-fold inner group CV, blind judges Phi-4-mini & OLMo 3 7B",
+        "includes_order_preserving_last_k": [1, 4, 16],
+        "includes_student_qwen06b_hidden": student_states is not None,
         "alphas_grid": ALPHAS,
         "exp258_code_399fns": eval_dataset(
             "exp258_code",
             DATA_ROOT / "exp258_code_lattice" / "targets_qwen600m_code_lattice_30_50_70.npz",
-            (30, 50, 70), W_emb, tok, ref258,
+            (30, 50, 70), W_emb, tok, ref258, student_states=student_states,
         ),
         "exp264_world_myth_380passages": eval_dataset(
             "exp264_myth",
             DATA_ROOT / "exp264_world_myth_jung" / "targets_world_myth_5fam_gcca_gpa.npz",
-            (15, 30, 50, 70, 85, 90), W_emb, tok, ref264,
+            (15, 30, 50, 70, 85, 90), W_emb, tok, ref264, student_states=student_states,
         ),
         "elapsed_sec": round(time.time() - t0, 1),
     }

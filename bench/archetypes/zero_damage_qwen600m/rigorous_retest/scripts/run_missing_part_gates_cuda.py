@@ -244,6 +244,17 @@ def main():
             raw85 = dict(np.load(CACHE / f"gate4k_pca256_d85_{k}.npz", allow_pickle=True))
             t_z[k][85] = raw85["z256_85"].astype(np.float64)
 
+    # Load optional blind judges (Phi-4-mini & OLMo 3 7B) on gate eval slice 3000..3999 for Gate A report-only blind r2!
+    blinds = ("phi4_mini", "olmo3_7b")
+    has_gate_blinds = all((CACHE / f"gate1k_blind_pca256_{bk}.npz").exists() for bk in blinds)
+    b_z = {bk: {} for bk in blinds}
+    if has_gate_blinds:
+        for bk in blinds:
+            bd = dict(np.load(CACHE / f"gate1k_blind_pca256_{bk}.npz", allow_pickle=True))
+            for d in active_depths:
+                if f"z256_{d}" in bd:
+                    b_z[bk][d] = bd[f"z256_{d}"].astype(np.float64)
+
     # Disjoint train (0..2999) and OOF eval (3000..3999) subsets of scaleup_train_48000 (NEVER touches vault!)
     tr_idx = list(range(0, 3000))
     ev_idx = list(range(3000, 4000))
@@ -258,14 +269,38 @@ def main():
     gate_a = {}
     gate_a_pass = False
     r_shared_tr, r_shared_ev = {}, {}
+    r_llama_tr, r_llama_ev = {}, {}
     for d in active_depths:
         R_tr, R_ev = {}, {}
+        Z_ev_by_t = {}
         for k in TEACHERS:
             Z_tr_k = slice_pts(t_z[k][d], tr_idx)
             Z_ev_k = slice_pts(t_z[k][d], ev_idx)
+            Z_ev_by_t[k] = Z_ev_k
             rm = fit_ridge(H_tr[d], Z_tr_k, lam=10.0)
             R_tr[k] = Z_tr_k - apply_ridge(H_tr[d], rm)
             R_ev[k] = Z_ev_k - apply_ridge(H_ev[d], rm)
+
+        # Report-only row (Item 6): per-teacher blind r2 (and consensus GPA blind r2) at each gate depth on gate eval data!
+        per_teacher_blind = {}
+        if has_gate_blinds and all(d in b_z[bk] for bk in blinds):
+            gpa_z_tr, gpa_z_ev = cl.gpa_consensus(
+                [slice_pts(t_z[k][d], tr_idx).astype(np.float32) for k in TEACHERS],
+                [Z_ev_by_t[k].astype(np.float32) for k in TEACHERS],
+                n_iters=10,
+            )
+            for tag, Z_pred in [(k, Z_ev_by_t[k]) for k in TEACHERS] + [("GPA_3F_consensus", gpa_z_ev.astype(np.float64))]:
+                sc_b = {bk: eval_cross_r2_oof(Z_pred, b_z[bk][d], fn_ev) for bk in blinds}
+                per_teacher_blind[tag] = {
+                    **sc_b,
+                    "mean_blind_r2": round(float(np.mean([sc_b[bk]["r2_frob"] for bk in blinds])), 5),
+                }
+            print("[GATE A:REPORT_ONLY BLIND R2] D=%d%% | " % d + " | ".join(f"{k}={v['mean_blind_r2']:.4f}" for k, v in per_teacher_blind.items()), flush=True)
+        else:
+            # Fallback if blind judge cache not extracted yet: report leave-one-teacher-out cross-teacher Z_ev r2
+            for k in TEACHERS:
+                others = [eval_cross_r2_oof(Z_ev_by_t[k], Z_ev_by_t[j], fn_ev)["r2_frob"] for j in TEACHERS if j != k]
+                per_teacher_blind[k] = {"mean_loto_r2_fallback": round(float(np.mean(others)), 5)}
 
         pairs = {}
         r2_vals = []
@@ -293,11 +328,13 @@ def main():
             "mean_within_pos_shuf_r2": round(mean_shuf, 5),
             "passes_gate_a": dep_pass,
             "pairs": pairs,
+            "report_only_per_teacher_blind_r2": per_teacher_blind,
         }
         print(f"[GATE A] D={d}% | mean leftover r2={mean_r2:+.5f} (shuf={mean_shuf:+.5f}) | PASS={dep_pass}", flush=True)
         if d in (70, 85):
             gpa_r_tr, gpa_r_ev = cl.gpa_consensus([R_tr[k].astype(np.float32) for k in TEACHERS], [R_ev[k].astype(np.float32) for k in TEACHERS], n_iters=10)
             r_shared_tr[d], r_shared_ev[d] = gpa_r_tr, gpa_r_ev
+            r_llama_tr[d], r_llama_ev[d] = R_tr["llama31_8b"].astype(np.float32), R_ev["llama31_8b"].astype(np.float32)
 
     # ================= GATE B: ORACLE CEILING WITH DIMENSION-MATCHED CONTROL (L19 70% & L23 85%) =================
     print("\n================ GATE B: ORACLE CEILING (L19 70% & L23 85%, 5 SEEDS) ================", flush=True)
@@ -311,18 +348,29 @@ def main():
     gate_b = {}
     gate_b_pass = False
     for d in [x for x in (70, 85) if x in r_shared_tr]:
-        gb_base, gb_shared, gb_shuf = [], [], []
+        gb_base, gb_shared, gb_shuf, gb_llama, gb_llama_shuf = [], [], [], [], []
         X_cat_tr = np.concatenate([H_tr[d], r_shared_tr[d]], axis=1)
         X_cat_ev = np.concatenate([H_ev[d], r_shared_ev[d]], axis=1)
+        X_ll_tr = np.concatenate([H_tr[d], r_llama_tr[d]], axis=1)
+        X_ll_ev = np.concatenate([H_ev[d], r_llama_ev[d]], axis=1)
         for sd in SEEDS:
             gb_base.append(fit_gate_b_probe(H_tr[d], y_tr, H_ev[d], y_ev, fn_ev, lm_w, dev, sd))
             gb_shared.append(fit_gate_b_probe(X_cat_tr, y_tr, X_cat_ev, y_ev, fn_ev, lm_w, dev, sd))
             X_sh_tr = np.concatenate([H_tr[d], shuf_within_pos_arr(r_shared_tr[d], pos_tr, sd + 500 + d)], axis=1)
             X_sh_ev = np.concatenate([H_ev[d], shuf_within_pos_arr(r_shared_ev[d], pos_ev, sd + 600 + d)], axis=1)
             gb_shuf.append(fit_gate_b_probe(X_sh_tr, y_tr, X_sh_ev, y_ev, fn_ev, lm_w, dev, sd))
+            # Report-only (Item 6): [h_S, r_llama_only] & its matched within-position shuffle!
+            gb_llama.append(fit_gate_b_probe(X_ll_tr, y_tr, X_ll_ev, y_ev, fn_ev, lm_w, dev, sd))
+            X_ls_tr = np.concatenate([H_tr[d], shuf_within_pos_arr(r_llama_tr[d], pos_tr, sd + 700 + d)], axis=1)
+            X_ls_ev = np.concatenate([H_ev[d], shuf_within_pos_arr(r_llama_ev[d], pos_ev, sd + 800 + d)], axis=1)
+            gb_llama_shuf.append(fit_gate_b_probe(X_ls_tr, y_tr, X_ls_ev, y_ev, fn_ev, lm_w, dev, sd))
 
         c_vs_base = st0.dual_ci_summary(gb_shared, gb_base)
         c_vs_shuf = st0.dual_ci_summary(gb_shared, gb_shuf)
+        c_ll_vs_base = st0.dual_ci_summary(gb_llama, gb_base)
+        c_ll_vs_shuf = st0.dual_ci_summary(gb_llama, gb_llama_shuf)
+        c_sh_vs_ll = st0.dual_ci_summary(gb_shared, gb_llama)
+        # Registered Gate B pass bar STRICTLY unchanged (depends on [h_S, r_shared] only!)
         d_pass = bool(
             c_vs_base["diff"] <= -0.02 and c_vs_base["dual_ci95_strictly_negative"]
             and c_vs_shuf["diff"] <= -0.02 and c_vs_shuf["dual_ci95_strictly_negative"]
@@ -332,8 +380,18 @@ def main():
             "shared_minus_student_only": c_vs_base,
             "shared_minus_within_pos_shuf": c_vs_shuf,
             "passes_gate_b": d_pass,
+            "report_only_llama_only": {
+                "llama_minus_student_only": c_ll_vs_base,
+                "llama_minus_within_pos_shuf": c_ll_vs_shuf,
+                "shared_minus_llama_only": c_sh_vs_ll,
+            },
         }
-        print(f"[GATE B] D={d}% (L{LAYER_MAP[d]}) | vs h_S={c_vs_base['diff']:+.5f} (p={c_vs_base['item_boot_p']}) | vs shuf={c_vs_shuf['diff']:+.5f} (p={c_vs_shuf['item_boot_p']}) | PASS={d_pass}", flush=True)
+        print(
+            f"[GATE B] D={d}% (L{LAYER_MAP[d]}) | shared vs h_S={c_vs_base['diff']:+.5f} (p={c_vs_base['item_boot_p']}) "
+            f"vs shuf={c_vs_shuf['diff']:+.5f} | [REPORT_ONLY] llama vs h_S={c_ll_vs_base['diff']:+.5f} "
+            f"vs shuf={c_ll_vs_shuf['diff']:+.5f} | PASS={d_pass}",
+            flush=True,
+        )
 
     # ================= GATE C: HARD-TOKEN AUDIT & DEV-100 PASS@1 HEADROOM =================
     print("\n================ GATE C: HARD-TOKEN AUDIT (val_500) & PASS@1 HEADROOM (dev_100) ================", flush=True)

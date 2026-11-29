@@ -1,5 +1,11 @@
 {
   "protocol": "2-fold grouped OOF (seed=2588), Ridge alpha chosen strictly on train fold via 3-fold inner group CV, blind judges Phi-4-mini & OLMo 3 7B",
+  "includes_order_preserving_last_k": [
+    1,
+    4,
+    16
+  ],
+  "includes_student_qwen06b_hidden": false,
   "alphas_grid": [
     0.1,
     1.0,
@@ -179,10 +185,121 @@
             0.1
           ]
         },
+        "last1_emb": {
+          "phi4_mini": {
+            "r2_frob": 0.40729,
+            "top1": 0.02338
+          },
+          "olmo3_7b": {
+            "r2_frob": 0.38024,
+            "top1": 0.01796
+          },
+          "mean_r2_frob": 0.39376,
+          "mean_top1": 0.02067,
+          "chosen_alphas": [
+            1.0,
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "last1_emb+pos": {
+          "phi4_mini": {
+            "r2_frob": 0.4331,
+            "top1": 0.04066
+          },
+          "olmo3_7b": {
+            "r2_frob": 0.39991,
+            "top1": 0.02711
+          },
+          "mean_r2_frob": 0.41651,
+          "mean_top1": 0.03389,
+          "chosen_alphas": [
+            1.0,
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "last4_emb": {
+          "phi4_mini": {
+            "r2_frob": 0.47108,
+            "top1": 0.08573
+          },
+          "olmo3_7b": {
+            "r2_frob": 0.45064,
+            "top1": 0.08336
+          },
+          "mean_r2_frob": 0.46086,
+          "mean_top1": 0.08455,
+          "chosen_alphas": [
+            1.0,
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "last4_emb+pos": {
+          "phi4_mini": {
+            "r2_frob": 0.48979,
+            "top1": 0.11217
+          },
+          "olmo3_7b": {
+            "r2_frob": 0.46407,
+            "top1": 0.10776
+          },
+          "mean_r2_frob": 0.47693,
+          "mean_top1": 0.10996,
+          "chosen_alphas": [
+            1.0,
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "last16_emb": {
+          "phi4_mini": {
+            "r2_frob": 0.45883,
+            "top1": 0.1081
+          },
+          "olmo3_7b": {
+            "r2_frob": 0.44116,
+            "top1": 0.10268
+          },
+          "mean_r2_frob": 0.44999,
+          "mean_top1": 0.10539,
+          "chosen_alphas": [
+            10.0,
+            10.0,
+            10.0,
+            10.0
+          ]
+        },
+        "last16_emb+pos": {
+          "phi4_mini": {
+            "r2_frob": 0.46996,
+            "top1": 0.12945
+          },
+          "olmo3_7b": {
+            "r2_frob": 0.44889,
+            "top1": 0.12267
+          },
+          "mean_r2_frob": 0.45943,
+          "mean_top1": 0.12606,
+          "chosen_alphas": [
+            10.0,
+            10.0,
+            10.0,
+            10.0
+          ]
+        },
         "published_consensus_ref": {
           "source_key": "GPA_R3_Consensus",
           "mean_r2_frob": 0.69593,
           "mean_top1": 0.86244,
+          "best_single_teacher": "llama31_8b",
+          "best_single_mean_r2_frob": 0.66389,
+          "best_single_mean_top1": 0.908,
           "llama31_8b_mean_r2_frob": 0.66389,
           "llama31_8b_mean_top1": 0.908
         }
@@ -350,10 +467,121 @@
             0.1
           ]
         },
+        "last1_emb": {
+          "phi4_mini": {
+            "r2_frob": 0.42636,
+            "top1": 0.02101
+          },
+          "olmo3_7b": {
+            "r2_frob": 0.36387,
+            "top1": 0.0105
+          },
+          "mean_r2_frob": 0.39511,
+          "mean_top1": 0.01576,
+          "chosen_alphas": [
+            1.0,
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "last1_emb+pos": {
+          "phi4_mini": {
+            "r2_frob": 0.45778,
+            "top1": 0.03219
+          },
+          "olmo3_7b": {
+            "r2_frob": 0.39221,
+            "top1": 0.02779
+          },
+          "mean_r2_frob": 0.42499,
+          "mean_top1": 0.02999,
+          "chosen_alphas": [
+            1.0,
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "last4_emb": {
+          "phi4_mini": {
+            "r2_frob": 0.46183,
+            "top1": 0.06472
+          },
+          "olmo3_7b": {
+            "r2_frob": 0.38809,
+            "top1": 0.03626
+          },
+          "mean_r2_frob": 0.42496,
+          "mean_top1": 0.05049,
+          "chosen_alphas": [
+            1.0,
+            1.0,
+            10.0,
+            1.0
+          ]
+        },
+        "last4_emb+pos": {
+          "phi4_mini": {
+            "r2_frob": 0.48545,
+            "top1": 0.08201
+          },
+          "olmo3_7b": {
+            "r2_frob": 0.41781,
+            "top1": 0.0532
+          },
+          "mean_r2_frob": 0.45163,
+          "mean_top1": 0.0676,
+          "chosen_alphas": [
+            1.0,
+            1.0,
+            10.0,
+            10.0
+          ]
+        },
+        "last16_emb": {
+          "phi4_mini": {
+            "r2_frob": 0.47492,
+            "top1": 0.07184
+          },
+          "olmo3_7b": {
+            "r2_frob": 0.4126,
+            "top1": 0.05524
+          },
+          "mean_r2_frob": 0.44376,
+          "mean_top1": 0.06354,
+          "chosen_alphas": [
+            10.0,
+            10.0,
+            10.0,
+            10.0
+          ]
+        },
+        "last16_emb+pos": {
+          "phi4_mini": {
+            "r2_frob": 0.48954,
+            "top1": 0.08709
+          },
+          "olmo3_7b": {
+            "r2_frob": 0.42654,
+            "top1": 0.07218
+          },
+          "mean_r2_frob": 0.45804,
+          "mean_top1": 0.07963,
+          "chosen_alphas": [
+            10.0,
+            10.0,
+            10.0,
+            10.0
+          ]
+        },
         "published_consensus_ref": {
           "source_key": "GPA_R3_Consensus",
           "mean_r2_frob": 0.66155,
           "mean_top1": 0.86087,
+          "best_single_teacher": "llama31_8b",
+          "best_single_mean_r2_frob": 0.6629,
+          "best_single_mean_top1": 0.85648,
           "llama31_8b_mean_r2_frob": 0.6629,
           "llama31_8b_mean_top1": 0.85648
         }
@@ -521,10 +749,121 @@
             0.1
           ]
         },
+        "last1_emb": {
+          "phi4_mini": {
+            "r2_frob": 0.46499,
+            "top1": 0.01965
+          },
+          "olmo3_7b": {
+            "r2_frob": 0.3637,
+            "top1": 0.00813
+          },
+          "mean_r2_frob": 0.41434,
+          "mean_top1": 0.01389,
+          "chosen_alphas": [
+            1.0,
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "last1_emb+pos": {
+          "phi4_mini": {
+            "r2_frob": 0.49628,
+            "top1": 0.03456
+          },
+          "olmo3_7b": {
+            "r2_frob": 0.39464,
+            "top1": 0.01796
+          },
+          "mean_r2_frob": 0.44546,
+          "mean_top1": 0.02626,
+          "chosen_alphas": [
+            1.0,
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "last4_emb": {
+          "phi4_mini": {
+            "r2_frob": 0.48174,
+            "top1": 0.04134
+          },
+          "olmo3_7b": {
+            "r2_frob": 0.38354,
+            "top1": 0.02508
+          },
+          "mean_r2_frob": 0.43264,
+          "mean_top1": 0.03321,
+          "chosen_alphas": [
+            1.0,
+            1.0,
+            10.0,
+            10.0
+          ]
+        },
+        "last4_emb+pos": {
+          "phi4_mini": {
+            "r2_frob": 0.50552,
+            "top1": 0.05964
+          },
+          "olmo3_7b": {
+            "r2_frob": 0.40993,
+            "top1": 0.03795
+          },
+          "mean_r2_frob": 0.45772,
+          "mean_top1": 0.0488,
+          "chosen_alphas": [
+            1.0,
+            1.0,
+            10.0,
+            10.0
+          ]
+        },
+        "last16_emb": {
+          "phi4_mini": {
+            "r2_frob": 0.50105,
+            "top1": 0.05727
+          },
+          "olmo3_7b": {
+            "r2_frob": 0.40391,
+            "top1": 0.04236
+          },
+          "mean_r2_frob": 0.45248,
+          "mean_top1": 0.04981,
+          "chosen_alphas": [
+            10.0,
+            10.0,
+            10.0,
+            10.0
+          ]
+        },
+        "last16_emb+pos": {
+          "phi4_mini": {
+            "r2_frob": 0.51675,
+            "top1": 0.07218
+          },
+          "olmo3_7b": {
+            "r2_frob": 0.41932,
+            "top1": 0.05456
+          },
+          "mean_r2_frob": 0.46804,
+          "mean_top1": 0.06337,
+          "chosen_alphas": [
+            10.0,
+            10.0,
+            10.0,
+            10.0
+          ]
+        },
         "published_consensus_ref": {
           "source_key": "GPA_R3_Consensus",
           "mean_r2_frob": 0.64743,
           "mean_top1": 0.7467,
+          "best_single_teacher": "llama31_8b",
+          "best_single_mean_r2_frob": 0.67971,
+          "best_single_mean_top1": 0.76639,
           "llama31_8b_mean_r2_frob": 0.67971,
           "llama31_8b_mean_top1": 0.76639
         }
@@ -702,10 +1041,122 @@
             0.1
           ]
         },
+        "last1_emb": {
+          "phi4_mini": {
+            "r2_frob": 0.31187,
+            "top1": 0.00327
+          },
+          "olmo3_7b": {
+            "r2_frob": 0.28865,
+            "top1": 0.00364
+          },
+          "mean_r2_frob": 0.30026,
+          "mean_top1": 0.00345,
+          "chosen_alphas": [
+            0.1,
+            0.1,
+            0.1,
+            0.1
+          ]
+        },
+        "last1_emb+pos": {
+          "phi4_mini": {
+            "r2_frob": 0.34575,
+            "top1": 0.00655
+          },
+          "olmo3_7b": {
+            "r2_frob": 0.30937,
+            "top1": 0.00655
+          },
+          "mean_r2_frob": 0.32756,
+          "mean_top1": 0.00655,
+          "chosen_alphas": [
+            1.0,
+            0.1,
+            0.1,
+            0.1
+          ]
+        },
+        "last4_emb": {
+          "phi4_mini": {
+            "r2_frob": 0.36509,
+            "top1": 0.03782
+          },
+          "olmo3_7b": {
+            "r2_frob": 0.31252,
+            "top1": 0.01927
+          },
+          "mean_r2_frob": 0.33881,
+          "mean_top1": 0.02855,
+          "chosen_alphas": [
+            10.0,
+            10.0,
+            10.0,
+            10.0
+          ]
+        },
+        "last4_emb+pos": {
+          "phi4_mini": {
+            "r2_frob": 0.3955,
+            "top1": 0.09564
+          },
+          "olmo3_7b": {
+            "r2_frob": 0.33402,
+            "top1": 0.03636
+          },
+          "mean_r2_frob": 0.36476,
+          "mean_top1": 0.066,
+          "chosen_alphas": [
+            10.0,
+            1.0,
+            10.0,
+            10.0
+          ]
+        },
+        "last16_emb": {
+          "phi4_mini": {
+            "r2_frob": 0.38088,
+            "top1": 0.08291
+          },
+          "olmo3_7b": {
+            "r2_frob": 0.32387,
+            "top1": 0.05018
+          },
+          "mean_r2_frob": 0.35238,
+          "mean_top1": 0.06655,
+          "chosen_alphas": [
+            10.0,
+            10.0,
+            10.0,
+            10.0
+          ]
+        },
+        "last16_emb+pos": {
+          "phi4_mini": {
+            "r2_frob": 0.40551,
+            "top1": 0.21709
+          },
+          "olmo3_7b": {
+            "r2_frob": 0.34504,
+            "top1": 0.08073
+          },
+          "mean_r2_frob": 0.37527,
+          "mean_top1": 0.14891,
+          "chosen_alphas": [
+            1.0,
+            1.0,
+            10.0,
+            10.0
+          ]
+        },
         "published_consensus_ref": {
           "GPA_5Fam_mean_r2_frob": 0.6436,
           "GPA_5Fam_mean_top1": 0.98348,
-          "GCCA_5Fam_mean_top1": 0.98527
+          "GCCA_5Fam_mean_r2_frob": 0.24502,
+          "GCCA_5Fam_mean_top1": 0.98527,
+          "best_single_teacher": "llama31_8b",
+          "best_single_mean_r2_frob": 0.48708,
+          "best_single_mean_top1": 0.97256
         }
       },
       "depth_30": {
@@ -871,10 +1322,122 @@
             0.1
           ]
         },
+        "last1_emb": {
+          "phi4_mini": {
+            "r2_frob": 0.16215,
+            "top1": 0.00255
+          },
+          "olmo3_7b": {
+            "r2_frob": 0.12688,
+            "top1": 0.00364
+          },
+          "mean_r2_frob": 0.14451,
+          "mean_top1": 0.00309,
+          "chosen_alphas": [
+            1.0,
+            0.1,
+            1.0,
+            1.0
+          ]
+        },
+        "last1_emb+pos": {
+          "phi4_mini": {
+            "r2_frob": 0.20339,
+            "top1": 0.00509
+          },
+          "olmo3_7b": {
+            "r2_frob": 0.15199,
+            "top1": 0.00545
+          },
+          "mean_r2_frob": 0.17769,
+          "mean_top1": 0.00527,
+          "chosen_alphas": [
+            1.0,
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "last4_emb": {
+          "phi4_mini": {
+            "r2_frob": 0.19129,
+            "top1": 0.01236
+          },
+          "olmo3_7b": {
+            "r2_frob": 0.15416,
+            "top1": 0.01164
+          },
+          "mean_r2_frob": 0.17273,
+          "mean_top1": 0.012,
+          "chosen_alphas": [
+            10.0,
+            10.0,
+            10.0,
+            10.0
+          ]
+        },
+        "last4_emb+pos": {
+          "phi4_mini": {
+            "r2_frob": 0.23263,
+            "top1": 0.02145
+          },
+          "olmo3_7b": {
+            "r2_frob": 0.18,
+            "top1": 0.02473
+          },
+          "mean_r2_frob": 0.20632,
+          "mean_top1": 0.02309,
+          "chosen_alphas": [
+            10.0,
+            10.0,
+            10.0,
+            10.0
+          ]
+        },
+        "last16_emb": {
+          "phi4_mini": {
+            "r2_frob": 0.20748,
+            "top1": 0.03418
+          },
+          "olmo3_7b": {
+            "r2_frob": 0.16942,
+            "top1": 0.04327
+          },
+          "mean_r2_frob": 0.18845,
+          "mean_top1": 0.03873,
+          "chosen_alphas": [
+            10.0,
+            10.0,
+            10.0,
+            10.0
+          ]
+        },
+        "last16_emb+pos": {
+          "phi4_mini": {
+            "r2_frob": 0.25009,
+            "top1": 0.05382
+          },
+          "olmo3_7b": {
+            "r2_frob": 0.19574,
+            "top1": 0.06691
+          },
+          "mean_r2_frob": 0.22291,
+          "mean_top1": 0.06036,
+          "chosen_alphas": [
+            10.0,
+            10.0,
+            10.0,
+            10.0
+          ]
+        },
         "published_consensus_ref": {
           "GPA_5Fam_mean_r2_frob": 0.57753,
           "GPA_5Fam_mean_top1": 0.99041,
-          "GCCA_5Fam_mean_top1": 0.99057
+          "GCCA_5Fam_mean_r2_frob": 0.3008,
+          "GCCA_5Fam_mean_top1": 0.99057,
+          "best_single_teacher": "mistral7b",
+          "best_single_mean_r2_frob": 0.46682,
+          "best_single_mean_top1": 0.98425
         }
       },
       "depth_50": {
@@ -1040,10 +1603,122 @@
             0.1
           ]
         },
+        "last1_emb": {
+          "phi4_mini": {
+            "r2_frob": 0.16795,
+            "top1": 0.00327
+          },
+          "olmo3_7b": {
+            "r2_frob": 0.13231,
+            "top1": 0.00109
+          },
+          "mean_r2_frob": 0.15013,
+          "mean_top1": 0.00218,
+          "chosen_alphas": [
+            1.0,
+            0.1,
+            1.0,
+            1.0
+          ]
+        },
+        "last1_emb+pos": {
+          "phi4_mini": {
+            "r2_frob": 0.18862,
+            "top1": 0.00436
+          },
+          "olmo3_7b": {
+            "r2_frob": 0.14943,
+            "top1": 0.00327
+          },
+          "mean_r2_frob": 0.16903,
+          "mean_top1": 0.00382,
+          "chosen_alphas": [
+            1.0,
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "last4_emb": {
+          "phi4_mini": {
+            "r2_frob": 0.19225,
+            "top1": 0.008
+          },
+          "olmo3_7b": {
+            "r2_frob": 0.14938,
+            "top1": 0.00727
+          },
+          "mean_r2_frob": 0.17082,
+          "mean_top1": 0.00764,
+          "chosen_alphas": [
+            10.0,
+            10.0,
+            10.0,
+            10.0
+          ]
+        },
+        "last4_emb+pos": {
+          "phi4_mini": {
+            "r2_frob": 0.21351,
+            "top1": 0.01927
+          },
+          "olmo3_7b": {
+            "r2_frob": 0.16717,
+            "top1": 0.016
+          },
+          "mean_r2_frob": 0.19034,
+          "mean_top1": 0.01764,
+          "chosen_alphas": [
+            10.0,
+            10.0,
+            10.0,
+            10.0
+          ]
+        },
+        "last16_emb": {
+          "phi4_mini": {
+            "r2_frob": 0.20583,
+            "top1": 0.02436
+          },
+          "olmo3_7b": {
+            "r2_frob": 0.15746,
+            "top1": 0.02218
+          },
+          "mean_r2_frob": 0.18164,
+          "mean_top1": 0.02327,
+          "chosen_alphas": [
+            10.0,
+            10.0,
+            10.0,
+            10.0
+          ]
+        },
+        "last16_emb+pos": {
+          "phi4_mini": {
+            "r2_frob": 0.22712,
+            "top1": 0.03709
+          },
+          "olmo3_7b": {
+            "r2_frob": 0.17552,
+            "top1": 0.03564
+          },
+          "mean_r2_frob": 0.20132,
+          "mean_top1": 0.03636,
+          "chosen_alphas": [
+            10.0,
+            10.0,
+            10.0,
+            10.0
+          ]
+        },
         "published_consensus_ref": {
           "GPA_5Fam_mean_r2_frob": 0.54352,
           "GPA_5Fam_mean_top1": 0.98457,
-          "GCCA_5Fam_mean_top1": 0.98855
+          "GCCA_5Fam_mean_r2_frob": 0.31265,
+          "GCCA_5Fam_mean_top1": 0.98855,
+          "best_single_teacher": "mistral7b",
+          "best_single_mean_r2_frob": 0.51021,
+          "best_single_mean_top1": 0.98128
         }
       },
       "depth_70": {
@@ -1209,10 +1884,122 @@
             0.1
           ]
         },
+        "last1_emb": {
+          "phi4_mini": {
+            "r2_frob": 0.20018,
+            "top1": 0.00255
+          },
+          "olmo3_7b": {
+            "r2_frob": 0.14707,
+            "top1": 0.00255
+          },
+          "mean_r2_frob": 0.17362,
+          "mean_top1": 0.00255,
+          "chosen_alphas": [
+            0.1,
+            0.1,
+            1.0,
+            1.0
+          ]
+        },
+        "last1_emb+pos": {
+          "phi4_mini": {
+            "r2_frob": 0.21739,
+            "top1": 0.00436
+          },
+          "olmo3_7b": {
+            "r2_frob": 0.16219,
+            "top1": 0.00364
+          },
+          "mean_r2_frob": 0.18979,
+          "mean_top1": 0.004,
+          "chosen_alphas": [
+            1.0,
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "last4_emb": {
+          "phi4_mini": {
+            "r2_frob": 0.23073,
+            "top1": 0.00727
+          },
+          "olmo3_7b": {
+            "r2_frob": 0.17187,
+            "top1": 0.00655
+          },
+          "mean_r2_frob": 0.2013,
+          "mean_top1": 0.00691,
+          "chosen_alphas": [
+            10.0,
+            10.0,
+            10.0,
+            10.0
+          ]
+        },
+        "last4_emb+pos": {
+          "phi4_mini": {
+            "r2_frob": 0.24846,
+            "top1": 0.01673
+          },
+          "olmo3_7b": {
+            "r2_frob": 0.18662,
+            "top1": 0.01018
+          },
+          "mean_r2_frob": 0.21754,
+          "mean_top1": 0.01345,
+          "chosen_alphas": [
+            10.0,
+            10.0,
+            10.0,
+            10.0
+          ]
+        },
+        "last16_emb": {
+          "phi4_mini": {
+            "r2_frob": 0.24917,
+            "top1": 0.01673
+          },
+          "olmo3_7b": {
+            "r2_frob": 0.18907,
+            "top1": 0.01018
+          },
+          "mean_r2_frob": 0.21912,
+          "mean_top1": 0.01345,
+          "chosen_alphas": [
+            10.0,
+            10.0,
+            10.0,
+            10.0
+          ]
+        },
+        "last16_emb+pos": {
+          "phi4_mini": {
+            "r2_frob": 0.26613,
+            "top1": 0.03127
+          },
+          "olmo3_7b": {
+            "r2_frob": 0.20271,
+            "top1": 0.01964
+          },
+          "mean_r2_frob": 0.23442,
+          "mean_top1": 0.02545,
+          "chosen_alphas": [
+            10.0,
+            10.0,
+            10.0,
+            10.0
+          ]
+        },
         "published_consensus_ref": {
           "GPA_5Fam_mean_r2_frob": 0.55807,
           "GPA_5Fam_mean_top1": 0.95859,
-          "GCCA_5Fam_mean_top1": 0.97142
+          "GCCA_5Fam_mean_r2_frob": 0.28798,
+          "GCCA_5Fam_mean_top1": 0.97142,
+          "best_single_teacher": "mistral7b",
+          "best_single_mean_r2_frob": 0.56608,
+          "best_single_mean_top1": 0.9299
         }
       },
       "depth_85": {
@@ -1378,10 +2165,122 @@
             0.1
           ]
         },
+        "last1_emb": {
+          "phi4_mini": {
+            "r2_frob": 0.18541,
+            "top1": 0.00255
+          },
+          "olmo3_7b": {
+            "r2_frob": 0.13988,
+            "top1": 0.00291
+          },
+          "mean_r2_frob": 0.16264,
+          "mean_top1": 0.00273,
+          "chosen_alphas": [
+            1.0,
+            0.1,
+            1.0,
+            1.0
+          ]
+        },
+        "last1_emb+pos": {
+          "phi4_mini": {
+            "r2_frob": 0.2032,
+            "top1": 0.00655
+          },
+          "olmo3_7b": {
+            "r2_frob": 0.15375,
+            "top1": 0.004
+          },
+          "mean_r2_frob": 0.17847,
+          "mean_top1": 0.00527,
+          "chosen_alphas": [
+            1.0,
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "last4_emb": {
+          "phi4_mini": {
+            "r2_frob": 0.22369,
+            "top1": 0.00873
+          },
+          "olmo3_7b": {
+            "r2_frob": 0.16512,
+            "top1": 0.00655
+          },
+          "mean_r2_frob": 0.19441,
+          "mean_top1": 0.00764,
+          "chosen_alphas": [
+            10.0,
+            10.0,
+            10.0,
+            10.0
+          ]
+        },
+        "last4_emb+pos": {
+          "phi4_mini": {
+            "r2_frob": 0.24098,
+            "top1": 0.01382
+          },
+          "olmo3_7b": {
+            "r2_frob": 0.17849,
+            "top1": 0.00909
+          },
+          "mean_r2_frob": 0.20973,
+          "mean_top1": 0.01145,
+          "chosen_alphas": [
+            10.0,
+            10.0,
+            10.0,
+            10.0
+          ]
+        },
+        "last16_emb": {
+          "phi4_mini": {
+            "r2_frob": 0.24802,
+            "top1": 0.01782
+          },
+          "olmo3_7b": {
+            "r2_frob": 0.18218,
+            "top1": 0.01309
+          },
+          "mean_r2_frob": 0.2151,
+          "mean_top1": 0.01545,
+          "chosen_alphas": [
+            10.0,
+            10.0,
+            10.0,
+            10.0
+          ]
+        },
+        "last16_emb+pos": {
+          "phi4_mini": {
+            "r2_frob": 0.26414,
+            "top1": 0.02436
+          },
+          "olmo3_7b": {
+            "r2_frob": 0.19452,
+            "top1": 0.01527
+          },
+          "mean_r2_frob": 0.22933,
+          "mean_top1": 0.01982,
+          "chosen_alphas": [
+            10.0,
+            10.0,
+            10.0,
+            10.0
+          ]
+        },
         "published_consensus_ref": {
           "GPA_5Fam_mean_r2_frob": 0.59774,
           "GPA_5Fam_mean_top1": 0.93351,
-          "GCCA_5Fam_mean_top1": 0.95778
+          "GCCA_5Fam_mean_r2_frob": 0.3411,
+          "GCCA_5Fam_mean_top1": 0.95778,
+          "best_single_teacher": "mistral7b",
+          "best_single_mean_r2_frob": 0.5627,
+          "best_single_mean_top1": 0.9026
         }
       },
       "depth_90": {
@@ -1547,13 +2446,125 @@
             0.1
           ]
         },
+        "last1_emb": {
+          "phi4_mini": {
+            "r2_frob": 0.22193,
+            "top1": 0.00291
+          },
+          "olmo3_7b": {
+            "r2_frob": 0.14649,
+            "top1": 0.00145
+          },
+          "mean_r2_frob": 0.18421,
+          "mean_top1": 0.00218,
+          "chosen_alphas": [
+            0.1,
+            0.1,
+            1.0,
+            1.0
+          ]
+        },
+        "last1_emb+pos": {
+          "phi4_mini": {
+            "r2_frob": 0.24153,
+            "top1": 0.00436
+          },
+          "olmo3_7b": {
+            "r2_frob": 0.15963,
+            "top1": 0.00364
+          },
+          "mean_r2_frob": 0.20058,
+          "mean_top1": 0.004,
+          "chosen_alphas": [
+            1.0,
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "last4_emb": {
+          "phi4_mini": {
+            "r2_frob": 0.25677,
+            "top1": 0.00764
+          },
+          "olmo3_7b": {
+            "r2_frob": 0.17131,
+            "top1": 0.00582
+          },
+          "mean_r2_frob": 0.21404,
+          "mean_top1": 0.00673,
+          "chosen_alphas": [
+            10.0,
+            10.0,
+            10.0,
+            10.0
+          ]
+        },
+        "last4_emb+pos": {
+          "phi4_mini": {
+            "r2_frob": 0.2761,
+            "top1": 0.01418
+          },
+          "olmo3_7b": {
+            "r2_frob": 0.1839,
+            "top1": 0.00836
+          },
+          "mean_r2_frob": 0.23,
+          "mean_top1": 0.01127,
+          "chosen_alphas": [
+            10.0,
+            10.0,
+            10.0,
+            10.0
+          ]
+        },
+        "last16_emb": {
+          "phi4_mini": {
+            "r2_frob": 0.28003,
+            "top1": 0.01273
+          },
+          "olmo3_7b": {
+            "r2_frob": 0.18806,
+            "top1": 0.01236
+          },
+          "mean_r2_frob": 0.23404,
+          "mean_top1": 0.01255,
+          "chosen_alphas": [
+            10.0,
+            10.0,
+            10.0,
+            10.0
+          ]
+        },
+        "last16_emb+pos": {
+          "phi4_mini": {
+            "r2_frob": 0.29821,
+            "top1": 0.02473
+          },
+          "olmo3_7b": {
+            "r2_frob": 0.19972,
+            "top1": 0.01382
+          },
+          "mean_r2_frob": 0.24897,
+          "mean_top1": 0.01927,
+          "chosen_alphas": [
+            10.0,
+            10.0,
+            10.0,
+            10.0
+          ]
+        },
         "published_consensus_ref": {
           "GPA_5Fam_mean_r2_frob": 0.60451,
           "GPA_5Fam_mean_top1": 0.92475,
-          "GCCA_5Fam_mean_top1": 0.94966
+          "GCCA_5Fam_mean_r2_frob": 0.34507,
+          "GCCA_5Fam_mean_top1": 0.94966,
+          "best_single_teacher": "mistral7b",
+          "best_single_mean_r2_frob": 0.56814,
+          "best_single_mean_top1": 0.89897
         }
       }
     }
   },
-  "elapsed_sec": 83.9
+  "elapsed_sec": 138.1
 }

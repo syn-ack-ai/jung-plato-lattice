@@ -189,7 +189,7 @@ def load_all_5_sets(tok, data_dir: Path, plato_dir: Path, d_c, d_m_eval):
             if len(ch) >= 2:
                 wt_seqs.append(ch); wt_grps.append(ai)
 
-    # 4. modern_noncanon (400 eval_passages.jsonl items3_mech)
+    # 4. modern_study_written (400 study-written eval_passages.jsonl items3_mech)
     ev_rows = [json.loads(l) for l in open(plato_dir / "eval_passages.jsonl") if l.strip()]
     mod_rows = [r for r in ev_rows if r["domain"] == "items3_mech"]
     mod_seqs, mod_grps = [], []
@@ -198,7 +198,15 @@ def load_all_5_sets(tok, data_dir: Path, plato_dir: Path, d_c, d_m_eval):
         if len(ids) >= 2:
             mod_seqs.append(ids); mod_grps.append(i)
 
-    # 5. brand_new_unfamiliar (40 Exp 262b original stories)
+    # 5. modern_natural_prose (300 recent Dec 2024 BBC News articles, first 512 tokens each; NOT WikiText-2)
+    nat_rows = [json.loads(l) for l in open(CACHE / "modern_natural_prose_bbc2024_12.jsonl") if l.strip()]
+    nat_seqs, nat_grps = [], []
+    for i, r in enumerate(nat_rows):
+        ids = tok.encode(r["text"], add_special_tokens=False)[:512]
+        if len(ids) >= 2:
+            nat_seqs.append(ids); nat_grps.append(i)
+
+    # 6. brand_new_unfamiliar (40 Exp 262b original stories)
     bn_rows = [json.loads(l) for l in open(CACHE / "brand_new_myths.jsonl") if l.strip()]
     bn_seqs, bn_grps = [], []
     for i, r in enumerate(bn_rows):
@@ -210,7 +218,8 @@ def load_all_5_sets(tok, data_dir: Path, plato_dir: Path, d_c, d_m_eval):
         "held_myth": (myth_seqs, myth_grps),
         "code_eval": (code_seqs, code_grps),
         "wikitext2": (wt_seqs, wt_grps),
-        "modern_noncanon": (mod_seqs, mod_grps),
+        "modern_study_written": (mod_seqs, mod_grps),
+        "modern_natural_prose": (nat_seqs, nat_grps),
         "brand_new_unfamiliar": (bn_seqs, bn_grps),
     }
 
@@ -255,10 +264,131 @@ def adapter_fro(state_dict, layer_filter=None):
     return round(math.sqrt(tot), 5)
 
 
+@torch.no_grad()
+def eval_prewarm_mlp_fit(model, wrappers_raw, d_jpl, jpl_tgts, jpl_mlps, jpl_depths, pad_id, dev, n_probe=128):
+    """Evaluate pre-warmed transition MLP fit (cos, r2_unit, r2_raw) on base student states (adapters OFF)."""
+    for _, _, _, w in wrappers_raw:
+        w.active = False
+    model.eval()
+    for mm in jpl_mlps.values():
+        mm.eval()
+    ids_f, ids_o = d_jpl["tr_ids_flat"], d_jpl["tr_ids_off"]
+    pts_f, pts_o = d_jpl["tr_pts_flat"], d_jpl["tr_pts_off"]
+    n_tot = len(ids_o) - 1
+    probe_idxs = np.linspace(0, n_tot - 1, min(n_probe, n_tot), dtype=np.int64).tolist()
+    preds_by_d = {dep: [] for dep in jpl_depths}
+    tgts_by_d = {dep: [] for dep in jpl_depths}
+    cap = {}
+    hks = [
+        model.model.layers[s4d.LAYERS_4D[dep]].register_forward_hook(
+            lambda _m, _i, out, idx=s4d.LAYERS_4D[dep]: cap.__setitem__(idx, out[0] if isinstance(out, tuple) else out)
+        )
+        for dep in jpl_depths
+    ]
+    try:
+        for s0 in range(0, len(probe_idxs), 8):
+            batch = []
+            for pi in probe_idxs[s0 : s0 + 8]:
+                ids = ids_f[int(ids_o[pi]):int(ids_o[pi + 1])].astype(np.int64)[:512]
+                pts = np.clip(pts_f[int(pts_o[pi]):int(pts_o[pi + 1])].astype(np.int64), 0, len(ids) - 1)
+                if len(ids) >= 8 and len(pts) >= 3:
+                    batch.append((ids, pts, {dep: jpl_tgts[dep][int(pts_o[pi]):int(pts_o[pi + 1])] for dep in jpl_depths}))
+            if not batch:
+                continue
+            ml = max(len(x[0]) for x in batch)
+            inp = torch.full((len(batch), ml), pad_id, dtype=torch.long, device=dev)
+            att = torch.zeros((len(batch), ml), dtype=torch.long, device=dev)
+            for bi, (ids, _, _) in enumerate(batch):
+                inp[bi, : len(ids)] = torch.from_numpy(ids).to(dev); att[bi, : len(ids)] = 1
+            cap.clear()
+            with torch.autocast("cuda", dtype=torch.bfloat16):
+                _ = model.model(input_ids=inp, attention_mask=att, use_cache=False)
+            for dep in jpl_depths:
+                li = s4d.LAYERS_4D[dep]
+                dh = torch.cat([cap[li][bi, pts, :].float()[1:] - cap[li][bi, pts, :].float()[:-1] for bi, (_, pts, _) in enumerate(batch)], dim=0)
+                dz = torch.cat([torch.from_numpy(ts[dep]).to(dev)[1:] - torch.from_numpy(ts[dep]).to(dev)[:-1] for _, _, ts in batch], dim=0)
+                pr = jpl_mlps[dep](dh).float()
+                preds_by_d[dep].append(pr.cpu().numpy())
+                tgts_by_d[dep].append(dz.float().cpu().numpy())
+            del inp, att
+            cap.clear()
+    finally:
+        for hk in hks:
+            hk.remove()
+        for _, _, _, w in wrappers_raw:
+            w.active = True
+        for mm in jpl_mlps.values():
+            mm.train()
+
+    by_d = {}
+    coss, r2us, r2rs = [], [], []
+    for dep in jpl_depths:
+        P = np.concatenate(preds_by_d[dep], axis=0).astype(np.float64)
+        Z = np.concatenate(tgts_by_d[dep], axis=0).astype(np.float64)
+        Pn = P / np.maximum(1e-12, np.linalg.norm(P, axis=1, keepdims=True))
+        Zn = Z / np.maximum(1e-12, np.linalg.norm(Z, axis=1, keepdims=True))
+        cos_v = float(np.sum(Pn * Zn, axis=1).mean())
+        r2_u = 1.0 - float(np.sum((Zn - Pn) ** 2)) / max(1e-12, float(np.sum((Zn - Zn.mean(0, keepdims=True)) ** 2)))
+        r2_r = 1.0 - float(np.sum((Z - P) ** 2)) / max(1e-12, float(np.sum((Z - Z.mean(0, keepdims=True)) ** 2)))
+        by_d[f"d{dep}"] = {"cos": round(cos_v, 5), "r2_unit": round(r2_u, 5), "r2_raw": round(r2_r, 5)}
+        coss.append(cos_v); r2us.append(r2_u); r2rs.append(r2_r)
+    return {
+        "by_depth": by_d,
+        "mean_cos": round(float(np.mean(coss)), 5),
+        "mean_r2_unit": round(float(np.mean(r2us)), 5),
+        "mean_r2_raw": round(float(np.mean(r2rs)), 5),
+    }
+
+
+def geo_step_with_loss(model, d_dom, tgts_dom, mlps_dom, depths, perm, cur, rng, pad_id, dev, weight):
+    """Bit-identical to `s4d.domain_delta_step_depths`, additionally returning scalar unweighted alignment loss."""
+    ids_f, ids_o = d_dom["tr_ids_flat"], d_dom["tr_ids_off"]
+    pts_f, pts_o = d_dom["tr_pts_flat"], d_dom["tr_pts_off"]
+    n_tot = len(ids_o) - 1
+    batch = []
+    while len(batch) < 4:
+        if cur >= len(perm):
+            perm, cur = rng.permutation(n_tot), 0
+        pi = int(perm[cur]); cur += 1
+        ids = ids_f[int(ids_o[pi]):int(ids_o[pi + 1])].astype(np.int64)[:512]
+        pts = np.clip(pts_f[int(pts_o[pi]):int(pts_o[pi + 1])].astype(np.int64), 0, len(ids) - 1)
+        if len(ids) >= 8 and len(pts) >= 3:
+            batch.append((ids, pts, {dep: tgts_dom[dep][int(pts_o[pi]):int(pts_o[pi + 1])] for dep in depths}))
+    ml = max(len(x[0]) for x in batch)
+    inp = torch.full((len(batch), ml), pad_id, dtype=torch.long, device=dev)
+    att = torch.zeros((len(batch), ml), dtype=torch.long, device=dev)
+    for bi, (ids, _, _) in enumerate(batch):
+        inp[bi, : len(ids)] = torch.from_numpy(ids).to(dev); att[bi, : len(ids)] = 1
+    cap = {}
+    hks = [
+        model.model.layers[s4d.LAYERS_4D[dep]].register_forward_hook(
+            lambda _m, _i, out, idx=s4d.LAYERS_4D[dep]: cap.__setitem__(idx, out[0] if isinstance(out, tuple) else out)
+        )
+        for dep in depths
+    ]
+    try:
+        with torch.autocast("cuda", dtype=torch.bfloat16):
+            _ = model.model(input_ids=inp, attention_mask=att, use_cache=False)
+        loss = inp.new_tensor(0.0, dtype=torch.float32)
+        for dep in depths:
+            li = s4d.LAYERS_4D[dep]
+            dh = torch.cat([cap[li][bi, pts, :].float()[1:] - cap[li][bi, pts, :].float()[:-1] for bi, (_, pts, _) in enumerate(batch)], dim=0)
+            dz = torch.cat([torch.from_numpy(ts[dep]).to(dev)[1:] - torch.from_numpy(ts[dep]).to(dev)[:-1] for _, _, ts in batch], dim=0)
+            pred = mlps_dom[dep](dh)
+            loss = loss + ((1.0 - F.cosine_similarity(pred, dz, dim=-1).mean()) + F.mse_loss(F.normalize(pred, dim=-1), F.normalize(dz, dim=-1))) / float(len(depths))
+        loss_val = float(loss.item())
+        (weight * loss).backward()
+    finally:
+        for hk in hks:
+            hk.remove()
+    del inp, att, cap
+    return perm, cur, loss_val
+
+
 def train_phase_a_and_save(model, tok, d_jpl, seed: int, jpl_tgts_override=None, shuffle_geo=False,
-                           steps=60, stop_fro=None, max_steps=240, n_code_tr=1596):
+                           normalize_targets: bool = True, steps=60, stop_fro=None, max_steps=240, n_code_tr=1596):
     """Exact Item 7 / Phase A pure-alignment recipe (blocks 2-27, 4 depths 30/50/70/85, rank 16).
-       Returns unmerged adapter state_dict WITHOUT mutating base model weights!"""
+       Returns (state_dict, fro, hit_step, train_diag, elapsed) WITHOUT mutating base model weights!"""
     t0 = time.time()
     torch.manual_seed(seed); np.random.seed(seed); random.seed(seed)
     dev = next(model.parameters()).device
@@ -283,7 +413,8 @@ def train_phase_a_and_save(model, tok, d_jpl, seed: int, jpl_tgts_override=None,
             am = jpl_tgts_override[dep].astype(np.float32).copy()
         else:
             am = d_jpl[f"myth5_gcca_{dep}_tr"].astype(np.float32)
-        am = (am - am.mean(0, keepdims=True)) / (am.std(0, keepdims=True) + 1e-6)
+        if normalize_targets:
+            am = (am - am.mean(0, keepdims=True)) / (am.std(0, keepdims=True) + 1e-6)
         if shuffle_geo:
             am = am[np.random.default_rng(seed + dep + 500).permutation(len(am))]
         jpl_tgts[dep] = am
@@ -291,6 +422,7 @@ def train_phase_a_and_save(model, tok, d_jpl, seed: int, jpl_tgts_override=None,
         jpl_mlps[dep] = mm
         train_params.extend(list(mm.parameters()))
     s4d.prewarm_mlps_depths(model, wrappers_raw, d_jpl, jpl_tgts, jpl_mlps, jpl_depths, pad_id, dev, seed + 888)
+    prewarm_fit = eval_prewarm_mlp_fit(model, wrappers_raw, d_jpl, jpl_tgts, jpl_mlps, jpl_depths, pad_id, dev)
 
     opt = torch.optim.AdamW(train_params, lr=lr, weight_decay=0.01, betas=(0.9, 0.95))
     rng = np.random.default_rng(seed)
@@ -300,18 +432,24 @@ def train_phase_a_and_save(model, tok, d_jpl, seed: int, jpl_tgts_override=None,
     j_perm = rng.permutation(len(d_jpl["tr_ids_off"]) - 1); j_cur = 0
     total_steps = max_steps if stop_fro is not None else steps
     hit_step = steps
+    loss_step0, loss_step60, loss_final = None, None, None
     try:
         for step in range(total_steps):
             if step < steps:
                 frac = step / max(1, steps - 1)
                 lr_mul = min(1.0, (step + 1) / 8.0) * (0.15 + 0.85 * 0.5 * (1.0 + math.cos(math.pi * frac)))
             else:
-                lr_mul = 0.50  # steady continuation past step 60 when norm-matching upward
+                lr_mul = 0.50  # steady continuation past step 60 when norm-matching upward (up to 240 steps)
             opt.param_groups[0]["lr"] = lr * lr_mul
             opt.zero_grad(set_to_none=True)
-            j_perm, j_cur = s4d.domain_delta_step_depths(
+            j_perm, j_cur, lval = geo_step_with_loss(
                 model, d_jpl, jpl_tgts, jpl_mlps, jpl_depths, j_perm, j_cur, rng, pad_id, dev, weight=jpl_w
             )
+            if step == 0:
+                loss_step0 = round(lval, 6)
+            if step == 59:
+                loss_step60 = round(lval, 6)
+            loss_final = round(lval, 6)
             torch.nn.utils.clip_grad_norm_(train_params, 1.0)
             opt.step()
             if stop_fro is not None:
@@ -338,7 +476,16 @@ def train_phase_a_and_save(model, tok, d_jpl, seed: int, jpl_tgts_override=None,
                     "scale": float(w.scale),
                 }
             setattr(parent, attr, w.base)
-        return state, round(math.sqrt(fro_sq), 5), hit_step, round(time.time() - t0, 1)
+        train_diag = {
+            "normalize_targets": bool(normalize_targets),
+            "prewarm_mlp_fit": prewarm_fit,
+            "loss_step0": loss_step0,
+            "loss_step60": loss_step60,
+            "loss_final": loss_final,
+            "hit_step": int(hit_step),
+            "max_steps_schedule": int(total_steps),
+        }
+        return state, round(math.sqrt(fro_sq), 5), hit_step, train_diag, round(time.time() - t0, 1)
     except Exception:
         for _, parent, attr, w in wrappers_raw:
             setattr(parent, attr, w.base)
@@ -367,6 +514,7 @@ def train_dose_ce_and_save(model, d_all4, pad_id, dev, seed: int, mode: str, tar
     rng = np.random.default_rng(seed)
     perm, cur = rng.permutation(n_tot), 0
     max_steps, hit_step = 60, 60
+    loss_step0, loss_final = None, None
     try:
         model.train()
         for step in range(1, max_steps + 1):
@@ -393,6 +541,9 @@ def train_dose_ce_and_save(model, d_all4, pad_id, dev, seed: int, mode: str, tar
             with torch.autocast("cuda", dtype=torch.bfloat16):
                 lg = model(input_ids=inp, attention_mask=att, use_cache=False).logits
             loss = F.cross_entropy(lg[:, :-1, :].float().reshape(-1, lg.size(-1)), lbl[:, 1:].reshape(-1), ignore_index=-100)
+            if step == 1:
+                loss_step0 = round(float(loss.item()), 6)
+            loss_final = round(float(loss.item()), 6)
             loss.backward()
             torch.nn.utils.clip_grad_norm_(train_params, 1.0)
             opt.step()
@@ -422,7 +573,8 @@ def train_dose_ce_and_save(model, d_all4, pad_id, dev, seed: int, mode: str, tar
                     "scale": float(w.scale),
                 }
             setattr(parent, attr, w.base)
-        return state, round(math.sqrt(fro_sq), 5), hit_step, round(time.time() - t0, 1)
+        ce_diag = {"loss_step0": loss_step0, "loss_final": loss_final, "hit_step": int(hit_step)}
+        return state, round(math.sqrt(fro_sq), 5), hit_step, ce_diag, round(time.time() - t0, 1)
     except Exception:
         for _, parent, attr, w in wrappers_raw:
             setattr(parent, attr, w.base)
@@ -523,6 +675,225 @@ def eval_set_multi_configs_fp32(model, wrappers, base_scales, seqs, groups, pad_
             "item_cv2_sum": [round(float(x), 6) for x in item_cv2],
             "item_tok": [int(x) for x in item_tok],
         }
+    return out
+
+
+def build_held_myth_views(tok, myth_seqs, d_m_eval):
+    """Build all 8 held_myth views (Odyssey/Phantastes split, with/without the 2 13-gram items {0, 21},
+       and capitalized-name + all-continuation-pieces masking) with zero extra forward passes!"""
+    n_seq = len(myth_seqs)
+    works = []
+    if "ev_pt_works" in d_m_eval and "ev_pts_off" in d_m_eval:
+        epw, epo = d_m_eval["ev_pt_works"], d_m_eval["ev_pts_off"]
+        for i in range(n_seq):
+            works.append(str(epw[int(epo[i])]).lower())
+    else:
+        works = ["odyssey" if i < 219 else "phantastes" for i in range(n_seq)]
+    assert sum(w == "odyssey" for w in works) == 219 and sum(w == "phantastes" for w in works) == 156, (
+        f"Unexpected Odyssey/Phantastes counts: {sum(w=='odyssey' for w in works)}/{sum(w=='phantastes' for w in works)}"
+    )
+
+    # Exact multi-piece capitalized-name + continuation subword masking per sequence!
+    # For target position pos (predicting ids[pos+1]), reconstruct full words across non-whitespace continuation pieces.
+    tok_cache = {}
+    name_keep_masks = []
+    tot_tok_all, tot_masked_all = 0, 0
+    for ids in myth_seqs:
+        L = len(ids) - 1
+        strs = []
+        for tid in ids:
+            t_i = int(tid)
+            if t_i not in tok_cache:
+                tok_cache[t_i] = tok.decode([t_i], skip_special_tokens=False)
+            strs.append(tok_cache[t_i])
+        # Group target positions 0..L-1 into words (a new word starts when s_cur begins with whitespace/punct/newline or pos==0)
+        keep = np.ones(L, dtype=bool)
+        pos = 0
+        while pos < L:
+            s_cur = strs[pos + 1]
+            s_prev = strs[pos]
+            prev_sent_end = (pos == 0) or bool(re.search(r"[.!?\n]\s*$", s_prev))
+            # Check if pos starts a word (whitespace-prefixed or pos==0)
+            if pos == 0 or (len(s_cur) > 0 and s_cur[0].isspace()):
+                # Collect this token + all following continuation subword tokens (no leading space, alpha/apostrophe)
+                end = pos + 1
+                while end < L:
+                    nxt = strs[end + 1]
+                    if len(nxt) > 0 and (not nxt[0].isspace()) and re.match(r"^[A-Za-z']+$", nxt):
+                        end += 1
+                    else:
+                        break
+                full_word = "".join(strs[k + 1] for k in range(pos, end)).strip()
+                # Strip trailing/leading punctuation from the reconstructed word before checking cap-name
+                core = re.sub(r"^[^A-Za-z]+|[^A-Za-z']+$", "", full_word)
+                if (
+                    (not prev_sent_end)
+                    and len(core) >= 3
+                    and core[0].isupper()
+                    and any(c.islower() for c in core[1:])
+                    and core not in CAP_STOP
+                ):
+                    keep[pos:end] = False
+                pos = end
+            else:
+                pos += 1
+        name_keep_masks.append(keep)
+        tot_tok_all += L
+        tot_masked_all += int((~keep).sum())
+
+    hit13_items = {0, 21}  # exact 2 items with 13-gram overlap from Stage 1 leak audit
+    all_idx = list(range(n_seq))
+    no13_idx = [i for i in all_idx if i not in hit13_items]
+    ody_idx = [i for i in all_idx if works[i] == "odyssey"]
+    ody_no13_idx = [i for i in ody_idx if i not in hit13_items]
+    pha_idx = [i for i in all_idx if works[i] == "phantastes"]
+    print(
+        f"[MYTH_VIEWS] total={n_seq} (odyssey={len(ody_idx)}, phantastes={len(pha_idx)}, no13={len(no13_idx)}) | "
+        f"name-masked tokens={tot_masked_all}/{tot_tok_all} ({100.0*tot_masked_all/max(1,tot_tok_all):.2f}%)",
+        flush=True,
+    )
+    return {
+        "name_keep_masks": name_keep_masks,
+        "views": [
+            ("held_myth", all_idx, False),
+            ("held_myth_no_13gram", no13_idx, False),
+            ("held_myth_odyssey", ody_idx, False),
+            ("held_myth_odyssey_no_13gram", ody_no13_idx, False),
+            ("held_myth_phantastes", pha_idx, False),
+            ("held_myth_name_masked", all_idx, True),
+            ("held_myth_odyssey_name_masked", ody_idx, True),
+            ("held_myth_phantastes_name_masked", pha_idx, True),
+        ],
+    }
+
+
+def _finalize_view_from_item_arrays(item_nll_sub, item_kl_sub, item_tok_sub, configs, need_kl):
+    n_items = len(item_tok_sub)
+    folds = np.array([i % 2 for i in range(n_items)], dtype=np.int32)
+    tot_tok = int(item_tok_sub.sum())
+    out = {}
+    for ci, (cname, _) in enumerate(configs):
+        tot_by_T = item_nll_sub[ci].sum(axis=0) / max(1, tot_tok)
+        cv2_T, item_cv2 = [], np.zeros(n_items, dtype=np.float64)
+        for f in (0, 1):
+            tr_m, te_m = folds != f, folds == f
+            ti = int(np.argmin(item_nll_sub[ci][tr_m].sum(axis=0) / max(1, int(item_tok_sub[tr_m].sum()))))
+            cv2_T.append(T_GRID[ti])
+            item_cv2[te_m] = item_nll_sub[ci][te_m, ti]
+        out[cname] = {
+            "nll_T1": round(float(tot_by_T[T1_IDX]), 6),
+            "cv2_nll": round(float(item_cv2.sum() / max(1, tot_tok)), 6),
+            "cv2_T": cv2_T,
+            "token_kl_from_base": round(float(item_kl_sub[ci].sum() / max(1, tot_tok)), 6) if need_kl else None,
+            "n_items": int(n_items),
+            "n_tokens": tot_tok,
+            "item_raw_sum": [round(float(x), 6) for x in item_nll_sub[ci, :, T1_IDX]],
+            "item_cv2_sum": [round(float(x), 6) for x in item_cv2],
+            "item_tok": [int(x) for x in item_tok_sub],
+        }
+    return out
+
+
+@torch.no_grad()
+def eval_held_myth_views_fp32(model, wrappers, base_scales, seqs, myth_views, pad_id, dev, configs, batch_size=4, need_kl=True):
+    """Single FP32 forward pass over held_myth computing ALL 8 views (full, no_13gram, Odyssey, Phantastes, name-masked)."""
+    model.eval()
+    n_items = len(seqs)
+    nT = len(T_GRID)
+    nC = len(configs)
+    keep_masks = myth_views["name_keep_masks"]
+
+    # Accumulate both unmasked and name-masked per-item grids in ONE pass!
+    nll_u = np.zeros((nC, n_items, nT), dtype=np.float64)
+    kl_u = np.zeros((nC, n_items), dtype=np.float64)
+    tok_u = np.zeros(n_items, dtype=np.int64)
+    nll_m = np.zeros((nC, n_items, nT), dtype=np.float64)
+    kl_m = np.zeros((nC, n_items), dtype=np.float64)
+    tok_m = np.zeros(n_items, dtype=np.int64)
+
+    for s in range(0, n_items, batch_size):
+        batch = seqs[s : s + batch_size]
+        ml = max(len(x) for x in batch)
+        inp = torch.full((len(batch), ml), pad_id, dtype=torch.long, device=dev)
+        attn = torch.zeros((len(batch), ml), dtype=torch.long, device=dev)
+        for bi, ids in enumerate(batch):
+            inp[bi, : len(ids)] = torch.tensor(ids, dtype=torch.long, device=dev)
+            attn[bi, : len(ids)] = 1
+
+        lp_b_list, p_b_list = None, None
+        if need_kl:
+            for _, _, _, _, w in wrappers:
+                w.active = False
+            lg_b = model(input_ids=inp, attention_mask=attn, use_cache=False).logits
+            lp_b_list, p_b_list = [], []
+            for bi, ids in enumerate(batch):
+                gi = s + bi
+                L = len(ids) - 1
+                tok_u[gi] = L
+                tok_m[gi] = int(keep_masks[gi].sum())
+                lpb = F.log_softmax(lg_b[bi, :L].float(), dim=-1)
+                lp_b_list.append(lpb); p_b_list.append(lpb.exp())
+            del lg_b
+        else:
+            for bi, ids in enumerate(batch):
+                gi = s + bi
+                tok_u[gi] = len(ids) - 1
+                tok_m[gi] = int(keep_masks[gi].sum())
+
+        for ci, (_cname, scale_fn) in enumerate(configs):
+            for tag, li, _, _, w in wrappers:
+                sc = float(scale_fn(li))
+                if sc == 0.0:
+                    w.active = False
+                else:
+                    w.active = True
+                    w.scale = base_scales[tag] * sc
+            lg_mod = model(input_ids=inp, attention_mask=attn, use_cache=False).logits
+            for bi, ids in enumerate(batch):
+                gi = s + bi
+                L = len(ids) - 1
+                lg = lg_mod[bi, :L].float()
+                tgt = inp[bi, 1 : L + 1]
+                km = torch.from_numpy(keep_masks[gi]).to(dev)
+                if need_kl:
+                    lpm = F.log_softmax(lg, dim=-1)
+                    kl_vec = (p_b_list[bi] * (lp_b_list[bi] - lpm)).sum(dim=-1)
+                    kl_u[ci, gi] = float(kl_vec.sum().item())
+                    kl_m[ci, gi] = float(kl_vec[km].sum().item())
+                tgt_lg = lg.gather(1, tgt.unsqueeze(1)).squeeze(1)
+                for ti, T in enumerate(T_GRID):
+                    invT = 1.0 / T
+                    nv = torch.logsumexp(lg * invT, dim=-1) - tgt_lg * invT
+                    nll_u[ci, gi, ti] = float(nv.sum().item())
+                    nll_m[ci, gi, ti] = float(nv[km].sum().item())
+            del lg_mod
+        del lp_b_list, p_b_list, inp, attn
+    torch.cuda.empty_cache()
+
+    for tag, _, _, _, w in wrappers:
+        w.scale = base_scales[tag]
+        w.active = True
+
+    res_by_view = {}
+    for vname, idx_list, use_mask in myth_views["views"]:
+        idx = np.asarray(idx_list, dtype=np.int64)
+        if use_mask:
+            res_by_view[vname] = _finalize_view_from_item_arrays(nll_m[:, idx, :], kl_m[:, idx], tok_m[idx], configs, need_kl)
+        else:
+            res_by_view[vname] = _finalize_view_from_item_arrays(nll_u[:, idx, :], kl_u[:, idx], tok_u[idx], configs, need_kl)
+    return res_by_view
+
+
+def eval_all_views_multi_configs_fp32(model, wrappers, base_scales, sets, myth_views, pad_id, dev, configs, batch_size=4, need_kl=True):
+    """Unified FP32 evaluator returning all 13 view names (8 held_myth views + 5 other sets) in minimal passes."""
+    out = {}
+    # 1. All 8 held_myth views in ONE pass
+    out.update(eval_held_myth_views_fp32(model, wrappers, base_scales, sets["held_myth"][0], myth_views, pad_id, dev, configs, batch_size=batch_size, need_kl=need_kl))
+    # 2. Remaining 5 sets
+    for sn, (sq, gr) in sets.items():
+        if sn == "held_myth":
+            continue
+        out[sn] = eval_set_multi_configs_fp32(model, wrappers, base_scales, sq, gr, pad_id, dev, configs, batch_size=batch_size, need_kl=need_kl)
     return out
 
 
@@ -731,78 +1102,87 @@ def main():
     d_all4 = dict(np.load(CACHE / "targets_all4_myth_bible_torah_logic_5fam_gcca_gpa.npz", allow_pickle=True))
     aux = dict(np.load(CACHE / "all4_phase_a_isolation_aux.npz", allow_pickle=True))
     sets = load_all_5_sets(tok, base258.EXP257_DATA, paths["plato_dir"], d_c, d_m_eval)
+    myth_views = build_held_myth_views(tok, sets["held_myth"][0], d_m_eval)
+    view_names = [vn for vn, _, _ in myth_views["views"]] + [sn for sn in sets if sn != "held_myth"]
 
-    # 1. Train & save unmerged adapters for all 4 Stage-1 arms x 5 seeds (reuse if already saved!)
+    # 1. Train & save unmerged adapters + per-arm train diagnostics (pre-warm MLP cos/r2 + step 0/60 loss)
     arms_s1 = ("pure_jpl_all4_mega_4d", "pure_shuf_all4_mega_4d", "plain_ce_all4_wt2_matched", "plain_ce_all4_norm054_matched")
     fros = {a: [] for a in arms_s1}
     steps_used = {a: [] for a in arms_s1}
+    train_diags = {a: [] for a in arms_s1}
     n_code_tr = len(d_c["tr_ids_off"]) - 1
     for sd in SEEDS:
         # True
-        p_t = ADAPTER_DIR / f"pure_jpl_all4_mega_4d_s{sd}.pt"
-        if p_t.exists():
+        p_t, dp_t = ADAPTER_DIR / f"pure_jpl_all4_mega_4d_s{sd}.pt", ADAPTER_DIR / f"pure_jpl_all4_mega_4d_s{sd}_diag.json"
+        if p_t.exists() and dp_t.exists():
             st_t = torch.load(p_t, map_location="cpu", weights_only=True)
-            fro_t = adapter_fro(st_t); stp_t = 60
+            fro_t = adapter_fro(st_t); stp_t = 60; td_t = json.loads(dp_t.read_text())
         else:
-            st_t, fro_t, stp_t, dt = train_phase_a_and_save(model, tok, d_all4, sd, shuffle_geo=False, n_code_tr=n_code_tr)
-            torch.save(st_t, p_t)
-        fros["pure_jpl_all4_mega_4d"].append(fro_t); steps_used["pure_jpl_all4_mega_4d"].append(stp_t)
+            st_t, fro_t, stp_t, td_t, dt = train_phase_a_and_save(model, tok, d_all4, sd, shuffle_geo=False, n_code_tr=n_code_tr)
+            torch.save(st_t, p_t); dp_t.write_text(json.dumps(td_t, indent=2))
+        fros["pure_jpl_all4_mega_4d"].append(fro_t); steps_used["pure_jpl_all4_mega_4d"].append(stp_t); train_diags["pure_jpl_all4_mega_4d"].append({"seed": sd, **td_t})
         del st_t
 
         # Shuf
-        p_s = ADAPTER_DIR / f"pure_shuf_all4_mega_4d_s{sd}.pt"
-        if p_s.exists():
+        p_s, dp_s = ADAPTER_DIR / f"pure_shuf_all4_mega_4d_s{sd}.pt", ADAPTER_DIR / f"pure_shuf_all4_mega_4d_s{sd}_diag.json"
+        if p_s.exists() and dp_s.exists():
             st_s = torch.load(p_s, map_location="cpu", weights_only=True)
-            fro_s = adapter_fro(st_s); stp_s = 60
+            fro_s = adapter_fro(st_s); stp_s = 60; td_s = json.loads(dp_s.read_text())
         else:
-            st_s, fro_s, stp_s, dt = train_phase_a_and_save(model, tok, d_all4, sd, shuffle_geo=True, n_code_tr=n_code_tr)
-            torch.save(st_s, p_s)
-        fros["pure_shuf_all4_mega_4d"].append(fro_s); steps_used["pure_shuf_all4_mega_4d"].append(stp_s)
+            st_s, fro_s, stp_s, td_s, dt = train_phase_a_and_save(model, tok, d_all4, sd, shuffle_geo=True, n_code_tr=n_code_tr)
+            torch.save(st_s, p_s); dp_s.write_text(json.dumps(td_s, indent=2))
+        fros["pure_shuf_all4_mega_4d"].append(fro_s); steps_used["pure_shuf_all4_mega_4d"].append(stp_s); train_diags["pure_shuf_all4_mega_4d"].append({"seed": sd, **td_s})
         del st_s
 
         # Plain CE wt2-matched (step 8) & norm-matched (exact fro_t)
         for aname, mode, tgt_f in (("plain_ce_all4_wt2_matched", "wt2_matched", 0.0), ("plain_ce_all4_norm054_matched", "norm_matched", fro_t)):
-            p_c = ADAPTER_DIR / f"{aname}_s{sd}.pt"
-            if p_c.exists():
+            p_c, dp_c = ADAPTER_DIR / f"{aname}_s{sd}.pt", ADAPTER_DIR / f"{aname}_s{sd}_diag.json"
+            if p_c.exists() and dp_c.exists():
                 st_c = torch.load(p_c, map_location="cpu", weights_only=True)
-                fro_c = adapter_fro(st_c); stp_c = -1
+                fro_c = adapter_fro(st_c); td_c = json.loads(dp_c.read_text()); stp_c = td_c.get("hit_step", -1)
             else:
-                st_c, fro_c, stp_c, dt = train_dose_ce_and_save(model, d_all4, pad_id, dev, sd, mode, tgt_f)
-                torch.save(st_c, p_c)
-            fros[aname].append(fro_c); steps_used[aname].append(stp_c)
+                st_c, fro_c, stp_c, td_c, dt = train_dose_ce_and_save(model, d_all4, pad_id, dev, sd, mode, tgt_f)
+                torch.save(st_c, p_c); dp_c.write_text(json.dumps(td_c, indent=2))
+            fros[aname].append(fro_c); steps_used[aname].append(stp_c); train_diags[aname].append({"seed": sd, **td_c})
             del st_c
-        print(f"[S1:TRAIN s={sd}] fro true={fro_t} shuf={fro_s} ce_wt2={fros['plain_ce_all4_wt2_matched'][-1]} ce_norm={fros['plain_ce_all4_norm054_matched'][-1]}", flush=True)
+        print(
+            f"[S1:TRAIN s={sd}] fro true={fro_t} (pw_cos={td_t['prewarm_mlp_fit']['mean_cos']:.3f} L0={td_t['loss_step0']:.4f}->L60={td_t['loss_step60']:.4f}) | "
+            f"shuf={fro_s} (pw_cos={td_s['prewarm_mlp_fit']['mean_cos']:.3f} L0={td_s['loss_step0']:.4f}->L60={td_s['loss_step60']:.4f})",
+            flush=True,
+        )
 
     # 2. Attach wrappers ONCE for all FP32 evaluations!
     wrappers = attach_lora_wrappers(model, rank=16)
     dummy_scales = {tag: 1.0 for tag, _, _, _, _ in wrappers}
 
     try:
-        # 2a. Base evaluation across all 5 sets + base per-token logp on held_myth & code_eval
-        base_res = {}
-        base_tok_lp = {}
-        for sn, (sq, gr) in sets.items():
-            res = eval_set_multi_configs_fp32(model, wrappers, dummy_scales, sq, gr, pad_id, dev, [("base", lambda li: 0.0)], batch_size=8, need_kl=False)["base"]
-            base_res[sn] = res
-            print(f"[S1:BASE {sn:20s}] T1={res['nll_T1']:.6f} cv2={res['cv2_nll']:.6f} T={res['cv2_T']} tok={res['n_tokens']}", flush=True)
+        # 2a. Base evaluation across all 13 views + base per-token logp on held_myth & code_eval
+        base_all = eval_all_views_multi_configs_fp32(
+            model, wrappers, dummy_scales, sets, myth_views, pad_id, dev, [("base", lambda li: 0.0)], batch_size=8, need_kl=False
+        )
+        base_res = {vn: base_all[vn]["base"] for vn in view_names}
+        for vn in view_names:
+            r = base_res[vn]
+            print(f"[S1:BASE {vn:30s}] T1={r['nll_T1']:.6f} cv2={r['cv2_nll']:.6f} T={r['cv2_T']} tok={r['n_tokens']}", flush=True)
         assert abs(base_res["wikitext2"]["nll_T1"] - 3.291073) < 2e-4
         assert abs(base_res["code_eval"]["nll_T1"] - 1.235318) < 2e-4
         assert abs(base_res["held_myth"]["nll_T1"] - 3.765457) < 2e-4
 
+        base_tok_lp = {}
         for _, _, _, _, w in wrappers:
             w.active = False
         for sn in ("held_myth", "code_eval"):
             sq, gr = sets[sn]
             base_tok_lp[sn] = collect_per_token_logp_scaled(model, sq, gr, base_res[sn]["cv2_T"], pad_id, dev, batch_size=8)
 
-        # 2b. Full arm evals + Dose curves (true & shuf) + Group ablations (true) + Per-token deltas!
-        arm_runs = {a: {sn: [] for sn in sets} for a in arms_s1}
-        dose_runs = {a: {sn: [] for sn in sets} for a in ("pure_jpl_all4_mega_4d", "pure_shuf_all4_mega_4d")}
+        # 2b. Full arm evals + Dose curves (true & shuf) + Group ablations (true) + Per-token deltas across ALL 13 views!
+        arm_runs = {a: {vn: [] for vn in view_names} for a in arms_s1}
+        dose_runs = {a: {vn: [] for vn in view_names} for a in ("pure_jpl_all4_mega_4d", "pure_shuf_all4_mega_4d")}
         grp_configs = []
         for gname, lo_l, hi_l in BLOCK_GROUPS:
             grp_configs.append((f"zero_{gname}", lambda li, lo=lo_l, hi=hi_l: 0.0 if lo <= li <= hi else 1.0))
             grp_configs.append((f"only_{gname}", lambda li, lo=lo_l, hi=hi_l: 1.0 if lo <= li <= hi else 0.0))
-        grp_runs = {cname: {sn: [] for sn in sets} for cname, _ in grp_configs}
+        grp_runs = {cname: {vn: [] for vn in view_names} for cname, _ in grp_configs}
         grp_fros = {gname: [] for gname, _, _ in BLOCK_GROUPS}
         tok_deltas = {sn: {a: [] for a in ("pure_jpl_all4_mega_4d", "pure_shuf_all4_mega_4d", "plain_ce_all4_norm054_matched")} for sn in ("held_myth", "code_eval")}
 
@@ -813,25 +1193,45 @@ def main():
                 st = torch.load(ADAPTER_DIR / f"{a}_s{sd}.pt", map_location="cpu", weights_only=True)
                 b_scales = load_adapter_into_wrappers(wrappers, st, dev)
                 if a in ("pure_jpl_all4_mega_4d", "pure_shuf_all4_mega_4d"):
-                    # Dose curve (includes a1.0 = full arm!)
-                    for sn, (sq, gr) in sets.items():
-                        dc = eval_set_multi_configs_fp32(model, wrappers, b_scales, sq, gr, pad_id, dev, dose_cfgs, batch_size=4, need_kl=True)
-                        dose_runs[a][sn].append({"seed": sd, "by_alpha": dc})
-                        arm_runs[a][sn].append({"seed": sd, **dc["a1.0"]})
-                    print(f"[S1:DOSE {a} s={sd}] myth_cv2(a0.5/1.0/1.25)={dose_runs[a]['held_myth'][-1]['by_alpha']['a0.5']['cv2_nll']:.5f}/{dose_runs[a]['held_myth'][-1]['by_alpha']['a1.0']['cv2_nll']:.5f}/{dose_runs[a]['held_myth'][-1]['by_alpha']['a1.25']['cv2_nll']:.5f} kl1={dose_runs[a]['held_myth'][-1]['by_alpha']['a1.0']['token_kl_from_base']:.5f}", flush=True)
+                    all_dc = eval_all_views_multi_configs_fp32(
+                        model, wrappers, b_scales, sets, myth_views, pad_id, dev, dose_cfgs, batch_size=4, need_kl=True
+                    )
+                    for vn in view_names:
+                        dose_runs[a][vn].append({"seed": sd, "by_alpha": all_dc[vn]})
+                        arm_runs[a][vn].append({"seed": sd, **all_dc[vn]["a1.0"]})
+                    print(
+                        f"[S1:DOSE {a} s={sd}] myth={arm_runs[a]['held_myth'][-1]['cv2_nll']:.5f} "
+                        f"ody={arm_runs[a]['held_myth_odyssey'][-1]['cv2_nll']:.5f} "
+                        f"pha={arm_runs[a]['held_myth_phantastes'][-1]['cv2_nll']:.5f} "
+                        f"nmask={arm_runs[a]['held_myth_name_masked'][-1]['cv2_nll']:.5f} "
+                        f"nat={arm_runs[a]['modern_natural_prose'][-1]['cv2_nll']:.5f} "
+                        f"bn={arm_runs[a]['brand_new_unfamiliar'][-1]['cv2_nll']:.5f}",
+                        flush=True,
+                    )
                     if a == "pure_jpl_all4_mega_4d":
                         for gname, lo_l, hi_l in BLOCK_GROUPS:
                             grp_fros[gname].append(adapter_fro(st, lambda li, lo=lo_l, hi=hi_l: lo <= li <= hi))
-                        for sn, (sq, gr) in sets.items():
-                            gr_res = eval_set_multi_configs_fp32(model, wrappers, b_scales, sq, gr, pad_id, dev, grp_configs, batch_size=8, need_kl=False)
+                        all_gr = eval_all_views_multi_configs_fp32(
+                            model, wrappers, b_scales, sets, myth_views, pad_id, dev, grp_configs, batch_size=8, need_kl=False
+                        )
+                        for vn in view_names:
                             for cname, _ in grp_configs:
-                                grp_runs[cname][sn].append({"seed": sd, **gr_res[cname]})
+                                grp_runs[cname][vn].append({"seed": sd, **all_gr[vn][cname]})
                         print(f"[S1:GRPS true s={sd}] myth only(G1..G5)=" + "/".join(f"{grp_runs[f'only_{g}']['held_myth'][-1]['cv2_nll']:.5f}" for g, _, _ in BLOCK_GROUPS), flush=True)
                 else:
-                    for sn, (sq, gr) in sets.items():
-                        r = eval_set_multi_configs_fp32(model, wrappers, b_scales, sq, gr, pad_id, dev, [("full", lambda li: 1.0)], batch_size=4, need_kl=True)["full"]
-                        arm_runs[a][sn].append({"seed": sd, **r})
-                    print(f"[S1:ARM  {a} s={sd}] myth_cv2={arm_runs[a]['held_myth'][-1]['cv2_nll']:.5f} code_cv2={arm_runs[a]['code_eval'][-1]['cv2_nll']:.5f} bn_cv2={arm_runs[a]['brand_new_unfamiliar'][-1]['cv2_nll']:.5f}", flush=True)
+                    all_r = eval_all_views_multi_configs_fp32(
+                        model, wrappers, b_scales, sets, myth_views, pad_id, dev, [("full", lambda li: 1.0)], batch_size=4, need_kl=True
+                    )
+                    for vn in view_names:
+                        arm_runs[a][vn].append({"seed": sd, **all_r[vn]["full"]})
+                    print(
+                        f"[S1:ARM  {a} s={sd}] myth={arm_runs[a]['held_myth'][-1]['cv2_nll']:.5f} "
+                        f"ody={arm_runs[a]['held_myth_odyssey'][-1]['cv2_nll']:.5f} "
+                        f"pha={arm_runs[a]['held_myth_phantastes'][-1]['cv2_nll']:.5f} "
+                        f"nmask={arm_runs[a]['held_myth_name_masked'][-1]['cv2_nll']:.5f} "
+                        f"code={arm_runs[a]['code_eval'][-1]['cv2_nll']:.5f}",
+                        flush=True,
+                    )
 
                 # Per-token scaled logp deltas for true, shuf, and plain_ce_norm054
                 if a in ("pure_jpl_all4_mega_4d", "pure_shuf_all4_mega_4d", "plain_ce_all4_norm054_matched"):
@@ -846,9 +1246,9 @@ def main():
         detach_lora_wrappers(wrappers)
         del wrappers; gc.collect(); torch.cuda.empty_cache()
 
-    # 3. Assemble unified Stage 1 tables!
+    # 3. Assemble unified Stage 1 tables across ALL 13 views!
     main_table = {}
-    for sn in sets:
+    for sn in view_names:
         bs = base_res[sn]
         tr_rs = arm_runs["pure_jpl_all4_mega_4d"][sn]
         sh_rs = arm_runs["pure_shuf_all4_mega_4d"][sn]
@@ -886,9 +1286,9 @@ def main():
             },
         }
 
-    # 3b. Dose curves + matched-KL and matched-Frobenius-norm comparisons!
+    # 3b. Dose curves + matched-KL and matched-Frobenius-norm comparisons across ALL 13 views!
     dose_tables = {}
-    for sn in sets:
+    for sn in view_names:
         bs_r, bs_c = base_res[sn]["nll_T1"], base_res[sn]["cv2_nll"]
         by_arm_d = {}
         for a in ("pure_jpl_all4_mega_4d", "pure_shuf_all4_mega_4d"):
@@ -905,7 +1305,6 @@ def main():
                     "delta_base_raw": sample_stats([x["nll_T1"] - bs_r for x in rs]),
                     "delta_base_cv2": sample_stats([x["cv2_nll"] - bs_c for x in rs]),
                 }
-        # Interpolate at matched token KL and matched Frobenius norm per seed
         kl_match_s, fro_match_s = [], []
         d_kl_raw, d_kl_cv2, d_fro_raw, d_fro_cv2 = [], [], [], []
         d_fro037_raw, d_fro037_cv2 = [], []
@@ -951,9 +1350,9 @@ def main():
             },
         }
 
-    # 3c. Adapter-group ablations table
+    # 3c. Adapter-group ablations table across ALL 13 views!
     grp_table = {"group_fros": {g: sample_stats(grp_fros[g]) for g, _, _ in BLOCK_GROUPS}, "by_set": {}}
-    for sn in sets:
+    for sn in view_names:
         bs = base_res[sn]
         tr_rs = arm_runs["pure_jpl_all4_mega_4d"][sn]
         grp_table["by_set"][sn] = {}
@@ -986,9 +1385,10 @@ def main():
     leak_p = CACHE / "phase_a_stage1_leak_audit.json"
     leak_audit = json.loads(leak_p.read_text()) if leak_p.exists() else {"status": "missing_in_cache"}
 
-    # Save ref cache (item sums for base, true, shuf) so Stage 2 Tier 1 computes exact dual-CI R_X without retraining!
+    # Save ref cache (item sums for base, true, shuf across ALL 13 views) for Stage 2 Tier 1!
     ref_cache = {
         "seeds": SEEDS,
+        "view_names": view_names,
         "fros_true": fros["pure_jpl_all4_mega_4d"],
         "fros_shuf": fros["pure_shuf_all4_mega_4d"],
         "base": base_res,
@@ -997,11 +1397,28 @@ def main():
     }
     (OUT_DIR / "stage1_ref_cache.json").write_text(json.dumps(ref_cache))
 
+    # Summarize per-arm training diagnostics (pre-warm MLP cos/r2 + step 0 / step 60 / final loss)
+    train_diag_summary = {}
+    for a in arms_s1:
+        ds = train_diags[a]
+        entry = {
+            "loss_step0": sample_stats([d["loss_step0"] for d in ds if d.get("loss_step0") is not None]),
+            "loss_final": sample_stats([d["loss_final"] for d in ds if d.get("loss_final") is not None]),
+            "per_seed": ds,
+        }
+        if "prewarm_mlp_fit" in ds[0]:
+            entry["prewarm_mlp_cos"] = sample_stats([d["prewarm_mlp_fit"]["mean_cos"] for d in ds])
+            entry["prewarm_mlp_r2_unit"] = sample_stats([d["prewarm_mlp_fit"]["mean_r2_unit"] for d in ds])
+            entry["prewarm_mlp_r2_raw"] = sample_stats([d["prewarm_mlp_fit"]["mean_r2_raw"] for d in ds])
+            entry["loss_step60"] = sample_stats([d["loss_step60"] for d in ds if d.get("loss_step60") is not None])
+        train_diag_summary[a] = entry
+
     report = {
         "stage": "phase_a_isolation_stage1",
         "evaluator_sha256": ev.evaluator_sha256(),
         "seeds": SEEDS,
-        "text_sets": list(sets.keys()),
+        "text_sets_and_views": view_names,
+        "train_diagnostics_by_arm": train_diag_summary,
         "main_table_by_set": main_table,
         "dose_curves_and_matched_comparisons": dose_tables,
         "adapter_group_ablations": grp_table,

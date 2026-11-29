@@ -292,24 +292,32 @@ def main():
     myth_ev_rows = [json.loads(l) for l in open(E262_DIR / "data" / "myth_eval.jsonl") if l.strip()]
     myth_texts = [r["text"] for r in myth_ev_rows]
 
-    # 3d. modern_noncanon (400 eval_passages.jsonl items3_mech)
+    # 3d. modern_study_written (400 eval_passages.jsonl items3_mech)
     ev_plato = [json.loads(l) for l in open(PLATO_DIR / "eval_passages.jsonl") if l.strip()]
     mod_texts = [r["text"] for r in ev_plato if r["domain"] == "items3_mech"]
 
-    # 3e. brand_new_unfamiliar (40 Exp 262b stories)
+    # 3e. modern_natural_prose (300 BBC News Dec 2024 articles, if cached)
+    nat_p = OUT_CACHE / "modern_natural_prose_bbc2024_12.jsonl"
+    nat_texts = [json.loads(l)["text"] for l in open(nat_p) if l.strip()] if nat_p.exists() else []
+
+    # 3f. brand_new_unfamiliar (40 Exp 262b stories)
     bn_texts = list(rac.BRAND_NEW_MYTHS)
 
-    leak_audit = run_leak_audit(
-        [r["text"] for r in a4_rows],
-        {
-            "wikitext2": wt_arts,
-            "code_eval": code_texts,
-            "held_myth": myth_texts,
-            "modern_noncanon": mod_texts,
-            "brand_new_unfamiliar": bn_texts,
-        },
-    )
+    held_map = {
+        "wikitext2": wt_arts,
+        "code_eval": code_texts,
+        "held_myth": myth_texts,
+        "modern_study_written": mod_texts,
+        "brand_new_unfamiliar": bn_texts,
+    }
+    if nat_texts:
+        held_map["modern_natural_prose"] = nat_texts
+
+    leak_audit = run_leak_audit([r["text"] for r in a4_rows], held_map)
     leak_audit["brand_new_myths_sha256"] = bn_sha
+    if nat_p.exists():
+        leak_audit["modern_natural_prose_source"] = "RealTimeData/bbc_news_alltime config=2024-12 (300 BBC News articles, Dec 2024)"
+        leak_audit["modern_natural_prose_sha256"] = hashlib.sha256(nat_p.read_bytes()).hexdigest()[:16]
     leak_p = V4_DIR / "phase_a_stage1_leak_audit.json"
     leak_p.write_text(json.dumps(leak_audit, indent=2))
     print(f"[LEAK] Saved {leak_p}", flush=True)
@@ -363,26 +371,26 @@ def main():
         pt_pos_idx[a:b] = np.arange(b - a, dtype=np.int32)
     print(f"[CANONS] wm={n_wm} en={n_en} he={n_he} lg={n_lg} | unique (canon,pos)={(len(set(zip(pt_canon_id.tolist(), pt_pos_idx.tolist()))))}", flush=True)
 
-    # Single-teacher best (`mistral7b` — highest blind r2 in world_myth_5fam_blind_oof_report.json: 0.52645!)
+    # Single-teacher Tier 1 targets: `mistral7b` (#1 blind r2 on myth: 0.52645) AND `llama31_8b` (#1 on code: 0.63-0.69)!
     pack = {
         "passage_canon_id": passage_canon_id,
         "pt_canon_id": pt_canon_id,
         "pt_pos_idx": pt_pos_idx,
         "canon_names": np.array(["world_myth", "bible_en", "torah_he", "formal_logic"]),
     }
-    best_t = "mistral7b"
-    for dep in (30, 50, 70, 85):
-        Xtr = np.concatenate([
-            cl._slice_keep(raw_wm[best_t][f"tr_pts_{dep}"], raw_wm[best_t]["tr_cnt"], raw_wm[best_t]["tr_ok"], k_wm),
-            cl._slice_keep(raw_tb[best_t][f"en_tr_pts_{dep}"], raw_tb[best_t]["en_tr_cnt"], raw_tb[best_t]["en_tr_ok"], k_en),
-            cl._slice_keep(raw_tb[best_t][f"he_tr_pts_{dep}"], raw_tb[best_t]["he_tr_cnt"], raw_tb[best_t]["he_tr_ok"], k_he),
-            cl._slice_keep(raw_lg[best_t][f"tr_pts_{dep}"], raw_lg[best_t]["tr_cnt"], raw_lg[best_t]["tr_ok"], k_lg),
-        ], axis=0)
-        assert Xtr.shape[0] == n_pts, f"Shape mismatch at dep {dep}: {Xtr.shape[0]} vs {n_pts}"
-        Ztr, _, var_exp = cl.pca_project(Xtr, Xtr[:10], d_out=256)
-        Ztr = ((Ztr - Ztr.mean(axis=0, keepdims=True)) / (Ztr.std(axis=0, keepdims=True) + 1e-6)).astype(np.float32)
-        pack[f"single_mistral7b_{dep}_tr"] = Ztr
-        print(f"[SINGLE:{best_t} d={dep}] shape={Ztr.shape} pca_var_exp={var_exp:.4f} std={Ztr.std(0).mean():.4f}", flush=True)
+    for tname in ("mistral7b", "llama31_8b"):
+        for dep in (30, 50, 70, 85):
+            Xtr = np.concatenate([
+                cl._slice_keep(raw_wm[tname][f"tr_pts_{dep}"], raw_wm[tname]["tr_cnt"], raw_wm[tname]["tr_ok"], k_wm),
+                cl._slice_keep(raw_tb[tname][f"en_tr_pts_{dep}"], raw_tb[tname]["en_tr_cnt"], raw_tb[tname]["en_tr_ok"], k_en),
+                cl._slice_keep(raw_tb[tname][f"he_tr_pts_{dep}"], raw_tb[tname]["he_tr_cnt"], raw_tb[tname]["he_tr_ok"], k_he),
+                cl._slice_keep(raw_lg[tname][f"tr_pts_{dep}"], raw_lg[tname]["tr_cnt"], raw_lg[tname]["tr_ok"], k_lg),
+            ], axis=0)
+            assert Xtr.shape[0] == n_pts, f"Shape mismatch at dep {dep}: {Xtr.shape[0]} vs {n_pts}"
+            Ztr, _, var_exp = cl.pca_project(Xtr, Xtr[:10], d_out=256)
+            Ztr = ((Ztr - Ztr.mean(axis=0, keepdims=True)) / (Ztr.std(axis=0, keepdims=True) + 1e-6)).astype(np.float32)
+            pack[f"single_{tname}_{dep}_tr"] = Ztr
+            print(f"[SINGLE:{tname:10s} d={dep}] shape={Ztr.shape} pca_var_exp={var_exp:.4f} std={Ztr.std(0).mean():.4f}", flush=True)
 
     # 5. Lexical TF-IDF -> 256-dim z-scored targets
     lex256, lex_V = build_tfidf_svd_256(d_all4["tr_ids_flat"], d_all4["tr_ids_off"], d_all4["tr_pts_flat"], d_all4["tr_pts_off"])
