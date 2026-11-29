@@ -378,12 +378,12 @@ def run_item3_k_sensitivity(sec41_data: dict):
             compact_summary[f"k_{kv}"] = row
             print(
                 f"[ITEM3 {cfg_name:20s} k={kv:3d}] "
-                f"Phi4 PROC={row['procrustes']['phi4_mini']['minus_best_single_r2_frob']['mean']:+.4f} "
-                f"PAS={row['procrustes_per_axis_scale']['phi4_mini']['minus_best_single_r2_frob']['mean']:+.4f} "
-                f"RIDGE={row['ridge']['phi4_mini']['minus_best_single_r2_frob']['mean']:+.4f} | "
-                f"OLMo PROC={row['procrustes']['olmo3_7b']['minus_best_single_r2_frob']['mean']:+.4f} "
-                f"PAS={row['procrustes_per_axis_scale']['olmo3_7b']['minus_best_single_r2_frob']['mean']:+.4f} "
-                f"RIDGE={row['ridge']['olmo3_7b']['minus_best_single_r2_frob']['mean']:+.4f}",
+                f"Phi4 PROC={row['procrustes']['phi4_mini']['minus_best_single_r2_frob']['diff']:+.4f} "
+                f"PAS={row['procrustes_per_axis_scale']['phi4_mini']['minus_best_single_r2_frob']['diff']:+.4f} "
+                f"RIDGE={row['ridge']['phi4_mini']['minus_best_single_r2_frob']['diff']:+.4f} | "
+                f"OLMo PROC={row['procrustes']['olmo3_7b']['minus_best_single_r2_frob']['diff']:+.4f} "
+                f"PAS={row['procrustes_per_axis_scale']['olmo3_7b']['minus_best_single_r2_frob']['diff']:+.4f} "
+                f"RIDGE={row['ridge']['olmo3_7b']['minus_best_single_r2_frob']['diff']:+.4f}",
                 flush=True,
             )
 
@@ -721,7 +721,7 @@ def make_figure10_eigenvalue_spectra(spectra_30_50: dict):
         ax_bot.set_xlim(1, 6000)
         ax_bot.set_xlabel("Principal component rank $i$ (log scale)")
         if ci == 0:
-            ax_top.set_ylabel("Normalized eigenvalue $\\lambda_i / \\sum_j \\lambda_j$")
+            ax_top.set_ylabel("Normalized eigenvalue $\\lambda_i / \\Sigma_j \\lambda_j$")
             ax_bot.set_ylabel("Cumulative variance explained (%)")
         ax_top.text(280, 0.14, "$k=256$", fontsize=7.2, color="#222222")
         ax_bot.text(280, 12.0, "$k=256$", fontsize=7.2, color="#222222")
@@ -787,16 +787,22 @@ def main():
         print(f"[ITEM2] Saved {spec_p} ({spec_p.stat().st_size / 1e6:.2f} MB)", flush=True)
         make_figure10_eigenvalue_spectra(spec_30_50)
 
-        sens = run_item3_k_sensitivity(sec41_data)
         report["item1_variance_table"] = var_tbl
         report["item2_eigenvalue_spectra_file"] = spec_p.name
+        rep_p.write_text(json.dumps(report, separators=(",", ":")))
+
+        sens = run_item3_k_sensitivity(sec41_data)
         report["item3_sec41_k_sensitivity"] = sens
 
     if args.phase in ("all", "item4-only"):
         report["item4_all4_gcca_agreement"] = run_item4_all4_gcca_agreement(tok, allow_partial=args.allow_partial_all4)
 
     report["elapsed_sec"] = round(time.time() - t0, 1)
-    rep_p.write_text(json.dumps(report, indent=2))
+    # Compact JSON if indented size would exceed 1.8 MB (staying strictly < 2 MB repo limit)
+    txt = json.dumps(report, indent=2)
+    if len(txt.encode("utf-8")) > 1_800_000:
+        txt = json.dumps(report, separators=(",", ":"))
+    rep_p.write_text(txt)
     print(f"[PCA_ROBUSTNESS DONE] ({args.phase}) in {time.time() - t0:.1f}s -> {rep_p} ({rep_p.stat().st_size / 1e6:.2f} MB)", flush=True)
 
 
