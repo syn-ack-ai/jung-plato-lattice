@@ -362,7 +362,8 @@ def eval_graft_dataset_fp32(
                 n_tok = int(tg.numel())
                 item_tok[gi] = float(n_tok)
 
-                dists_p = ev_dists_list[gi][t_start + 1 : L]
+                dists_p = ev_dists_list[gi]
+                assert len(dists_p) == n_tok, f"dist len mismatch: {len(dists_p)} vs {n_tok}"
                 bin_masks = [np.array([fn(int(d)) for d in dists_p], dtype=bool) for _, fn in ts_mod.A1_BINS]
                 for b_i, bm in enumerate(bin_masks):
                     bin_tok[b_i, gi] = float(bm.sum())

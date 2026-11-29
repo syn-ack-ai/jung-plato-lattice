@@ -624,7 +624,7 @@ def eval_patched_dataset_fp32(
                 if s0 == 0:
                     sample_logits = lg_b[:2, : min(64, ml), :].float().detach().cpu().numpy()
                 for bi, pi in enumerate(b_pis):
-                    ids = b_seqs[pi]
+                    ids = b_seqs[bi]
                     t0 = int(b_pts[bi][0])
                     L_sc = (len(ids) - 1) - t0
                     if L_sc <= 0:
