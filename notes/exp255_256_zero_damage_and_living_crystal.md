@@ -557,6 +557,33 @@ Fitting 5-family consensus (`Gemma 4 31B`, `Qwen3.8-27B`, `Inkling-2-Mini` 48-vi
       | Code `85%` | `63.6% [0.00..0.00]` | `77.7% [0.01..0.06]` | `82.8% [0.03..0.07]` | `79.8% [0.80..0.87]` | `75.7% [0.08..0.09]` |
       | Code `90%` | `59.8% [0.00..0.00]` | `74.6% [0.04..0.08]` | `81.9% [0.00..0.01]` | `78.8% [0.80..0.88]` | `75.0% [0.08..0.11]` |
 
-    - **Item 4b — World Myth & Code Ladder `k`-Sensitivity Extension (`run_pca_k_sensitivity_myth_code_ladders_cpu.py`, committed pre-run, CPU-only, registered `k = 256` unchanged):** Equal-weight `GPA_5Fam` minus best single teacher at `50/70/85/90%` depth for `k in {128, 256, 512}` under Ridge and rotation-only Procrustes (same `seed = 2588` 2-fold split & 10k paired group-bootstrap CIs as the unified ladder). Pre-stated question: *does the deep-code deficit at `k = 256` (`-0.041` to `-0.050` Ridge) move toward zero at `k = 512`?* Reports every `k`.
+    - **Item 4b — World Myth & Code Ladder `k`-Sensitivity Extension — COMMITTED (`pca_k_sensitivity_myth_code_ladders_report.json` [`0.25 MB`]; script `run_pca_k_sensitivity_myth_code_ladders_cpu.py` committed pre-run at `e0ef0a8`; CPU-only, registered `k = 256` strictly unchanged; max chosen Ridge penalty `100.0` on grid `0.1..10000`):** Exact 5-of-5 decimal parity at `k = 256` with `unified_ridge_procrustes_ladder_report.json` across all 16 `(dataset × depth × map)` cells (identical `seed = 2588` 2-fold group-aware split & 10k paired group-bootstrap CIs; raw $R^2_{\text{frob}}$ levels across `k` are not comparable because the target PCA subspace changes with `k`; registered `k = 256` unchanged). **Answer to pre-stated question (*does the deep-code equal-weight `GPA_5Fam` deficit at `k = 256` move toward zero at `k = 512`?*):** **Yes, partially** — at every deep code depth (`70 / 85 / 90%`), the deficit shrinks by `31%–41%` under Ridge (`-0.04364 -> -0.02795`, `-0.03930 -> -0.02313`, `-0.04866 -> -0.03345`) and widens at `k = 128` (`-0.06341`, `-0.06012`, `-0.06729`), while remaining strictly negative with 95% CIs excluding zero even at `k = 512` (both Ridge and Procrustes). At `50%` code and `70%` World Myth (Procrustes), equal-weight `GPA_5Fam` crosses from null/negative at `k = 128/256` to positive at `k = 512`. Full table (`GPA_5Fam − best single teacher`, pooled across `phi4_mini` + `olmo3_7b`, 10k paired group-bootstrap 95% CI):
+
+      | Ladder & Depth (Best Single) | `k` | Ridge `ΔR²_frob` `[95% CI]` | Procrustes `ΔR²_frob` `[95% CI]` | `gemma4_31b` var kept |
+      |---|---:|---|---|---:|
+      | World Myth `50%` (`mistral7b`) | `128` | `+0.00784 [+0.00619, +0.00951]` | `+0.00788 [+0.00403, +0.01181]` | `54.1%` |
+      | World Myth `50%` (`mistral7b`) | `256` | `+0.02035 [+0.01879, +0.02189]` | `+0.03331 [+0.02965, +0.03697]` | `63.8%` |
+      | World Myth `50%` (`mistral7b`) | `512` | `+0.02023 [+0.01840, +0.02209]` | `+0.06240 [+0.05844, +0.06626]` | `74.9%` |
+      | World Myth `70%` (`mistral7b`) | `128` | `-0.00544 [-0.00739, -0.00343]` | `-0.02054 [-0.02544, -0.01582]` | `45.6%` |
+      | World Myth `70%` (`mistral7b`) | `256` | `+0.00231 [+0.00046, +0.00415]` | `-0.00801 [-0.01277, -0.00332]` | `56.8%` |
+      | World Myth `70%` (`mistral7b`) | `512` | `+0.01137 [+0.00940, +0.01335]` | `+0.01032 [+0.00546, +0.01522]` | `68.9%` |
+      | World Myth `85%` (`mistral7b`) | `128` | `+0.01308 [+0.01101, +0.01515]` | `+0.01469 [+0.00888, +0.02048]` | `37.0%` |
+      | World Myth `85%` (`mistral7b`) | `256` | `+0.02100 [+0.01902, +0.02297]` | `+0.03505 [+0.02957, +0.04065]` | `46.9%` |
+      | World Myth `85%` (`mistral7b`) | `512` | `+0.02894 [+0.02708, +0.03077]` | `+0.05660 [+0.05116, +0.06195]` | `59.0%` |
+      | World Myth `90%` (`mistral7b`) | `128` | `+0.00520 [+0.00310, +0.00732]` | `+0.01867 [+0.01441, +0.02304]` | `29.2%` |
+      | World Myth `90%` (`mistral7b`) | `256` | `+0.01407 [+0.01210, +0.01606]` | `+0.03636 [+0.03205, +0.04074]` | `39.5%` |
+      | World Myth `90%` (`mistral7b`) | `512` | `+0.02104 [+0.01925, +0.02287]` | `+0.05633 [+0.05184, +0.06089]` | `52.7%` |
+      | Code `50%` (`llama31_8b`) | `128` | `-0.01360 [-0.01618, -0.01114]` | `-0.02201 [-0.02620, -0.01805]` | `62.6%` |
+      | Code `50%` (`llama31_8b`) | `256` | `+0.00005 [-0.00222, +0.00229]` | `+0.00017 [-0.00386, +0.00422]` | `71.7%` |
+      | Code `50%` (`llama31_8b`) | `512` | `+0.01556 [+0.01347, +0.01754]` | `+0.02342 [+0.01899, +0.02761]` | `81.2%` |
+      | Code `70%` (`llama31_8b`) | `128` | `-0.06341 [-0.06734, -0.05943]` | `-0.12877 [-0.13451, -0.12304]` | `66.6%` |
+      | Code `70%` (`llama31_8b`) | `256` | `-0.04364 [-0.04676, -0.04054]` | `-0.10891 [-0.11440, -0.10336]` | `74.8%` |
+      | Code `70%` (`llama31_8b`) | `512` | `-0.02795 [-0.03048, -0.02543]` | `-0.08813 [-0.09346, -0.08292]` | `82.7%` |
+      | Code `85%` (`llama31_8b`) | `128` | `-0.06012 [-0.06380, -0.05640]` | `-0.12789 [-0.13371, -0.12196]` | `54.6%` |
+      | Code `85%` (`llama31_8b`) | `256` | `-0.03930 [-0.04242, -0.03629]` | `-0.10714 [-0.11271, -0.10158]` | `63.6%` |
+      | Code `85%` (`llama31_8b`) | `512` | `-0.02313 [-0.02574, -0.02058]` | `-0.08454 [-0.08974, -0.07926]` | `73.2%` |
+      | Code `90%` (`llama31_8b`) | `128` | `-0.06729 [-0.07122, -0.06340]` | `-0.15070 [-0.15633, -0.14513]` | `50.0%` |
+      | Code `90%` (`llama31_8b`) | `256` | `-0.04866 [-0.05199, -0.04541]` | `-0.13195 [-0.13748, -0.12654]` | `59.8%` |
+      | Code `90%` (`llama31_8b`) | `512` | `-0.03345 [-0.03627, -0.03073]` | `-0.11072 [-0.11635, -0.10540]` | `70.5%` |
     - **Item 4 (All-4 GCCA 256-direction teacher agreement vs. 1-teacher-shuffled baseline):** Postponed briefly on Mac to prioritize Test S depth-22% extraction; resumes immediately after Test S `--phase prep-donors` completes (restoring the remaining 5/7 `raw_torah_bible_*.npz` files before running `--phase item4-only` on the exact full 32,107-point All-4 target; description only, no new training arm).
     - **Item 5 (Paper text):** Added explicit centered-covariance (unstandardized) PCA / Kaiser-rule inapplicability statement and inter-model Procrustes vs. interpretive rotation (varimax) distinction to `paper/paper.md` and `paper/arxiv/main.tex` (pure ASCII), and rebuilt `paper/arxiv/arxiv_submission.tar.gz` (14 allowlisted files).
