@@ -344,3 +344,9 @@ Fitting 5-family consensus (`Gemma 4 31B`, `Qwen3.8-27B`, `Inkling-2-Mini` 48-vi
      - `best single`: the best single donor's key swapped into the same held-out recipient.
    - **Controls:** self-swap ceiling, random rotation, shuffled subjects, mean key.
    - **Reporting & primary contrast:** Transfer accuracy and retention vs. self-swap, by depth, at both **256 and 512 components**, paired by fact. **Primary:** `consensus key − best single donor key` on the held-out recipient (paired bootstrap CI). **Secondary:** `hub − pairwise` and `hub-heldout − pairwise`. *(Status: proposed only; not registered and not started until Tier 1 review.)*
+4. **PROPOSED, NOT YET REGISTERED (bring to Tier 1 review — zero runs executed): Attractor-Echo Test by Iterated Retelling:**
+   - **Seeds:** `100` short stories each from three length- and valence-matched sets: (i) archetypal-motif stories, (ii) ordinary workplace/family stories, and (iii) neutral procedural texts.
+   - **Chains:** Each seed retold `20` times in sequence by the same model (`"retell this story in your own words"`), `5` independent chains per seed, `3` model families, fixed sampling temperature.
+   - **Measures per generation:** Projection onto the paper's role and completion directions (Jungian roles, workplace roles, family roles, `HOUSE`), word-content baselines, and length.
+   - **Primary contrast & controls:** Change in projection onto the Jungian role subspace across generations, minus the same change for the workplace-role subspace, on the ordinary and neutral seeds. Controls: shuffled-label subspaces and random subspaces of matched variance.
+   - **Pre-stated reading:** Differential drift toward archetypal structure beyond the controls → the statistical echo carries an attractor landscape; no differential drift → no evidence of attractors in the echo. *(Status: proposed only; not registered and not started until Tier 1 review.)*
