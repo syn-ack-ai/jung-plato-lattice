@@ -296,6 +296,9 @@ def load_teacher_eval_matrices_5fam(raw_dir: Path, pfx: str, tr_rows_path: Path,
         _, gpa5_ev = cl.gpa_consensus([Ztr[k] for k in teachers_5], [Zev[k] for k in teachers_5], n_iters=10)
         assert Zev["llama31_8b"].shape[0] == len(d_pack["ev_pts_flat"]), f"Eval pt mismatch at dep {dep}"
         by_dep[dep] = {
+            "gemma4_31b": Zev["gemma4_31b"],
+            "qwen38_27b": Zev["qwen38_27b"],
+            "inkling2_mini": Zev["inkling2_mini"],
             "llama31_8b": Zev["llama31_8b"],
             "mistral7b": Zev["mistral7b"],
             "GPA_3Fam": gpa3_ev,
@@ -333,12 +336,18 @@ def load_teacher_eval_matrices_exp258(d_pack, tok):
                 cl._slice_keep(raw[k][f"ev_pts_{dep}"], raw[k]["ev_cnt"], raw[k]["ev_ok"], ev_k), d_out=256)
         _, gpa3_ev = cl.gpa_consensus([Ztr[k] for k in teachers_3], [Zev[k] for k in teachers_3], n_iters=10)
         assert Zev["llama31_8b"].shape[0] == len(d_pack["ev_pts_flat"])
-        by_dep[dep] = {"llama31_8b": Zev["llama31_8b"], "mistral7b": Zev["mistral7b"], "GPA_3Fam": gpa3_ev}
+        by_dep[dep] = {
+            "gemma4_e4b": Zev["gemma4_e4b"],
+            "llama31_8b": Zev["llama31_8b"],
+            "mistral7b": Zev["mistral7b"],
+            "GPA_3Fam": gpa3_ev,
+        }
     return by_dep
 
 
 def run_ladder_dataset(ds_name: str, d_pack, depths: tuple, teacher_mats: dict, W_emb, tok,
-                       best_single_key_fn, student_states=None):
+                       teachers_3_keys: tuple, teachers_5_keys: tuple, named_ref_key: str,
+                       student_states=None):
     t0 = time.time()
     grps = [str(x) for x in d_pack["ev_pt_groups"].tolist()]
     folds, uniq, g_ids = make_2fold_groups(grps)
@@ -361,7 +370,7 @@ def run_ladder_dataset(ds_name: str, d_pack, depths: tuple, teacher_mats: dict, 
                 "mean_top1": round(float(np.mean([per_bk[bk]["top1"] for bk in blinds])), 5),
             }
 
-        # 2. Neural rows: student (if available) + single teachers + GPA_3Fam + GPA_5Fam under BOTH Ridge AND Procrustes!
+        # 2. Neural rows: student (if available) + ALL constituent single teachers + GPA_3Fam + GPA_5Fam under BOTH Ridge AND Procrustes!
         neural_cands = []
         if student_states is not None and f"{ds_name}_{dep}" in student_states:
             neural_cands.append(("student_qwen06b_hidden", student_states[f"{ds_name}_{dep}"].astype(np.float64)))
@@ -371,7 +380,6 @@ def run_ladder_dataset(ds_name: str, d_pack, depths: tuple, teacher_mats: dict, 
         raw_ridge_cache = {}
         raw_proc_cache = {}
         for cname, Xmat in neural_cands:
-            # Ridge Gram
             g_tf = {}
             for tf in (0, 1):
                 tr, te = folds != tf, folds == tf
@@ -383,7 +391,6 @@ def run_ladder_dataset(ds_name: str, d_pack, depths: tuple, teacher_mats: dict, 
                 "mean_r2_frob": round(float(np.mean([per_r[bk]["r2_frob"] for bk in blinds])), 5),
                 "mean_top1": round(float(np.mean([per_r[bk]["top1"] for bk in blinds])), 5),
             }
-            # Procrustes
             per_p = {bk: score_oof_procrustes(Xmat, Ys[bk], folds, g_ids, n_groups) for bk in blinds}
             raw_proc_cache[cname] = per_p
             dep_out["procrustes"][cname] = {
@@ -392,26 +399,47 @@ def run_ladder_dataset(ds_name: str, d_pack, depths: tuple, teacher_mats: dict, 
                 "mean_top1": round(float(np.mean([per_p[bk]["top1"] for bk in blinds])), 5),
             }
 
-        # 3. 10k Paired Group-Bootstrap CIs for consensus minus best single teacher under BOTH maps!
-        best_s_k = best_single_key_fn(dep, dep_out["procrustes"])
-        dep_out["best_single_teacher_key"] = best_s_k
-        for cons_k in [ck for ck in ("GPA_3Fam", "GPA_5Fam") if ck in raw_ridge_cache]:
-            dep_out["paired_boot_consensus_minus_best_single"][f"{cons_k}_minus_{best_s_k}"] = {
-                "ridge": paired_group_boot_diff(raw_ridge_cache[cons_k], raw_ridge_cache[best_s_k], seed=2026 + dep),
-                "procrustes": paired_group_boot_diff(raw_proc_cache[cons_k], raw_proc_cache[best_s_k], seed=3026 + dep),
-            }
+        # 3. True best constituent single teacher (separately for 3-Fam and 5-Fam, and under BOTH Ridge & Procrustes!)
+        best3_r = max(teachers_3_keys, key=lambda k: dep_out["ridge"][k]["mean_r2_frob"])
+        best3_p = max(teachers_3_keys, key=lambda k: dep_out["procrustes"][k]["mean_r2_frob"])
+        dep_out["best_single_3fam_ridge"] = best3_r
+        dep_out["best_single_3fam_procrustes"] = best3_p
+        dep_out["named_ref_teacher_key"] = named_ref_key
 
-        # Concise summary line
+        def add_boot(cons_k, ref_k):
+            ckey = f"{cons_k}_minus_{ref_k}"
+            if ckey not in dep_out["paired_boot_consensus_minus_best_single"]:
+                dep_out["paired_boot_consensus_minus_best_single"][ckey] = {
+                    "ridge": paired_group_boot_diff(raw_ridge_cache[cons_k], raw_ridge_cache[ref_k], seed=2026 + dep),
+                    "procrustes": paired_group_boot_diff(raw_proc_cache[cons_k], raw_proc_cache[ref_k], seed=3026 + dep),
+                }
+
+        # Compute 10k paired group-bootstrap CIs for EVERY consensus-minus-single-teacher contrast under BOTH maps!
+        for rk in teachers_3_keys:
+            add_boot("GPA_3Fam", rk)
+
+        if "GPA_5Fam" in raw_ridge_cache and teachers_5_keys:
+            best5_r = max(teachers_5_keys, key=lambda k: dep_out["ridge"][k]["mean_r2_frob"])
+            best5_p = max(teachers_5_keys, key=lambda k: dep_out["procrustes"][k]["mean_r2_frob"])
+            dep_out["best_single_5fam_ridge"] = best5_r
+            dep_out["best_single_5fam_procrustes"] = best5_p
+            for rk in teachers_5_keys:
+                add_boot("GPA_5Fam", rk)
+            c_main = "GPA_5Fam"
+            b_r_key, b_p_key = best5_r, best5_p
+        else:
+            c_main = "GPA_3Fam"
+            b_r_key, b_p_key = best3_r, best3_p
+
         r_d, p_d = dep_out["ridge"], dep_out["procrustes"]
-        c_main = "GPA_5Fam" if "GPA_5Fam" in r_d else "GPA_3Fam"
-        b_r = dep_out["paired_boot_consensus_minus_best_single"][f"{c_main}_minus_{best_s_k}"]["ridge"]
-        b_p = dep_out["paired_boot_consensus_minus_best_single"][f"{c_main}_minus_{best_s_k}"]["procrustes"]
+        b_r = dep_out["paired_boot_consensus_minus_best_single"][f"{c_main}_minus_{b_r_key}"]["ridge"]
+        b_p = dep_out["paired_boot_consensus_minus_best_single"][f"{c_main}_minus_{b_p_key}"]["procrustes"]
         stu_s = f" | stu(R/P)={r_d['student_qwen06b_hidden']['mean_r2_frob']:.3f}/{p_d['student_qwen06b_hidden']['mean_r2_frob']:.3f}" if "student_qwen06b_hidden" in r_d else ""
         print(
             f"[{ds_name:11s} d={dep:2d}%] pos={r_d['pos_only']['mean_r2_frob']:.3f} | "
             f"k4+p={r_d['last4_emb+pos']['mean_r2_frob']:.3f} | k16+p={r_d['last16_emb+pos']['mean_r2_frob']:.3f} | "
             f"k16pca+p={r_d['last16_pca1024+pos']['mean_r2_frob']:.3f}{stu_s} | "
-            f"{best_s_k[:3]}(R/P)={r_d[best_s_k]['mean_r2_frob']:.3f}/{p_d[best_s_k]['mean_r2_frob']:.3f} | "
+            f"bestR({b_r_key})={r_d[b_r_key]['mean_r2_frob']:.3f} bestP({b_p_key})={p_d[b_p_key]['mean_r2_frob']:.3f} | "
             f"{c_main}(R/P)={r_d[c_main]['mean_r2_frob']:.3f}/{p_d[c_main]['mean_r2_frob']:.3f} | "
             f"dR={b_r['delta_r2_frob']:+.4f}{b_r['r2_boot_ci95']} dP={b_p['delta_r2_frob']:+.4f}{b_p['r2_boot_ci95']}",
             flush=True,
@@ -420,8 +448,236 @@ def run_ladder_dataset(ds_name: str, d_pack, depths: tuple, teacher_mats: dict, 
     return {"n_pts": len(grps), "n_groups": n_groups, "pca_k_used": pca_k_used, "by_depth": by_depth}
 
 
-def main():
+def eval_paper_sec4_1_c5_headline():
+    """Rerun Paper Section 4.1 headline (`C5` & `C4` vs ALL 5 single teachers on excluded `Phi-4-mini` and `OLMo 3 7B`,
+    exact 3,192 clauses, 2,592 non-foil retrieval queries, exact `seed=2288` domain-stratified 2-fold group split)
+    under BOTH Orthogonal Procrustes (`r2_opt`, `r2_frob`, `cos`, `top1`) AND identical 2-fold Ridge (`r2_frob`, `cos`, `top1`)
+    with 10k paired group-bootstrap 95% CIs for EVERY consensus-minus-single-teacher contrast!"""
+    from collections import defaultdict
     t0 = time.time()
+    fluent_dir = REPO_ROOT / "bench" / "archetypes" / "fluent"
+    if str(fluent_dir) not in sys.path:
+        sys.path.insert(0, str(fluent_dir))
+    import plato_data as pd_mod
+
+    plato_dir = SYS_ROOT / "bench" / "archetypes" / "fluent" / "plato"
+    train_rows = [json.loads(l) for l in open(plato_dir / "passages.jsonl")]
+    eval_rows = [json.loads(l) for l in open(plato_dir / "eval_passages.jsonl")]
+    tk = pd_mod.load_bpe8k()
+    bpe_enc = lambda s: tk.encode(s).ids
+
+    c5_keys = list(pd_mod.CONSENSUS_KEYS)
+    c4_keys = list(pd_mod.MLX_CONSENSUS_KEYS)
+    blinds = list(pd_mod.BLIND_KEYS)
+    all_keys = c5_keys + blinds
+    raw = {k: {fld: d[fld] for fld in d.files} for k, d in ((kk, np.load(plato_dir / f"raw_{kk}.npz")) for kk in all_keys)}
+
+    tr_keep_masks = {k: [] for k in all_keys}
+    for r_i, r in enumerate(train_rows):
+        n_seg = len(r["segs"])
+        b_ids, b_pts = pd_mod.boundary_token_indices(bpe_enc, r["segs"])
+        ok = (
+            2 <= len(b_ids) <= 512 and len(b_pts) == n_seg
+            and all(bool(raw[k]["tr_ok"][r_i]) and int(raw[k]["tr_cnt"][r_i]) == n_seg for k in all_keys)
+        )
+        for k in all_keys:
+            tr_keep_masks[k].extend([ok] * int(raw[k]["tr_cnt"][r_i]))
+
+    ev_keep_masks = {k: [] for k in all_keys}
+    ev_pt_groups, ev_pt_domains, ev_pt_ret_mask = [], [], []
+    for r_i, r in enumerate(eval_rows):
+        n_seg = len(r["segs"])
+        b_ids, b_pts = pd_mod.boundary_token_indices(bpe_enc, r["segs"])
+        ok = (
+            2 <= len(b_ids) <= 512 and len(b_pts) == n_seg
+            and all(bool(raw[k]["ev_ok"][r_i]) and int(raw[k]["ev_cnt"][r_i]) == n_seg for k in all_keys)
+        )
+        for k in all_keys:
+            ev_keep_masks[k].extend([ok] * int(raw[k]["ev_cnt"][r_i]))
+        if ok:
+            is_ret = (r.get("role", "") != "foil")
+            for _ in range(n_seg):
+                ev_pt_groups.append(r.get("group_id", ""))
+                ev_pt_domains.append(r.get("domain", ""))
+                ev_pt_ret_mask.append(is_ret)
+
+    Y_tr, Y_ev = {}, {}
+    for k in all_keys:
+        m_tr = np.array(tr_keep_masks[k], dtype=bool)
+        m_ev = np.array(ev_keep_masks[k], dtype=bool)
+        Y_tr[k], Y_ev[k], _ = pd_mod.pca_project(raw[k]["tr_pts"][m_tr].astype(np.float64), raw[k]["ev_pts"][m_ev].astype(np.float64), d_out=256)
+
+    _, C4_ev, _, _, _ = pd_mod.generalized_procrustes_consensus([Y_tr[k] for k in c4_keys], [Y_ev[k] for k in c4_keys], n_iters=10)
+    _, C5_ev, _, _, _ = pd_mod.generalized_procrustes_consensus([Y_tr[k] for k in c5_keys], [Y_ev[k] for k in c5_keys], n_iters=10)
+
+    # Exact domain-stratified 2-fold group split (seed=2288) matching plato_data.eval_procrustes_transfer bit-for-bit!
+    dom_groups = defaultdict(list)
+    seen_g = set()
+    for g, dm in zip(ev_pt_groups, ev_pt_domains):
+        if g not in seen_g:
+            seen_g.add(g); dom_groups[dm].append(g)
+    g_fold = {}
+    rng = random.Random(2288)
+    for dm in sorted(dom_groups):
+        gs = list(dom_groups[dm]); rng.shuffle(gs)
+        half = len(gs) // 2
+        for i, g in enumerate(gs):
+            g_fold[g] = 0 if i < half else 1
+    folds = np.array([g_fold[g] for g in ev_pt_groups], dtype=np.int32)
+    uniq_g = sorted(set(ev_pt_groups))
+    g_to_idx = {g: i for i, g in enumerate(uniq_g)}
+    g_ids = np.array([g_to_idx[g] for g in ev_pt_groups], dtype=np.int32)
+    n_groups = len(uniq_g)
+    ret_mask = np.asarray(ev_pt_ret_mask, dtype=bool)
+
+    def eval_c5_map(X, Y, mode):
+        N = len(Y)
+        pred_all = np.zeros_like(Y)
+        pred_opt_all = np.zeros_like(Y)
+        cos_all = np.zeros(N, dtype=np.float64)
+        hits_all = np.zeros(N, dtype=np.float64)
+        ret_cnt_all = np.zeros(N, dtype=np.float64)
+        chosen_a = []
+        for tf in (0, 1):
+            tr, te = folds != tf, folds == tf
+            if mode == "procrustes":
+                params = pd_mod.fit_procrustes_map(X[tr], Y[tr])
+                pred_tr = pd_mod.apply_procrustes_map(X[tr], params)
+                pred_te = pd_mod.apply_procrustes_map(X[te], params)
+                ym_tr = Y[tr].mean(axis=0, keepdims=True)
+                pm_tr = pred_tr.mean(axis=0, keepdims=True)
+                af = float(np.sum((Y[tr] - ym_tr) * (pred_tr - pm_tr)) / max(1e-12, np.sum((pred_tr - pm_tr) ** 2)))
+                pred_opt_all[te] = ym_tr + af * (pred_te - pm_tr)
+            else:
+                G_tr, G_te = s21.dual_gram_centered(X[tr], X[te])
+                grps_tr = [ev_pt_groups[i] for i in np.flatnonzero(tr)]
+                a_star = s21.select_alpha_inner_cv(G_tr, Y[tr], grps_tr, alphas=ALPHAS)
+                chosen_a.append(a_star)
+                my = Y[tr].mean(0, keepdims=True)
+                coef = np.linalg.solve(G_tr + a_star * np.eye(G_tr.shape[0], dtype=np.float64), Y[tr] - my)
+                pred_te = my + G_te @ coef
+                pred_opt_all[te] = pred_te
+            pred_all[te] = pred_te
+            pn = pred_te / np.maximum(1e-12, np.linalg.norm(pred_te, axis=1, keepdims=True))
+            tn = Y[te] / np.maximum(1e-12, np.linalg.norm(Y[te], axis=1, keepdims=True))
+            cos_all[te] = np.sum(pn * tn, axis=1)
+            rm = ret_mask[te]
+            pn_r, tn_r = pn[rm], tn[rm]
+            sim = pn_r @ tn_r.T
+            diag = np.diag(sim)[:, None]
+            sb = (sim > diag + 1e-12).sum(axis=1)
+            tied = (np.abs(sim - diag) <= 1e-12).sum(axis=1)
+            te_idx = np.flatnonzero(te)[rm]
+            hits_all[te_idx] = np.where(sb == 0, 1.0 / np.maximum(1, tied), 0.0)
+            ret_cnt_all[te_idx] = 1.0
+
+        mu_y = Y.mean(axis=0, keepdims=True)
+        sse_frob = np.sum((Y - pred_all) ** 2, axis=1)
+        sse_opt = np.sum((Y - pred_opt_all) ** 2, axis=1)
+        sst = np.sum((Y - mu_y) ** 2, axis=1)
+        return {
+            "r2_frob": round(1.0 - float(sse_frob.sum()) / max(1e-12, float(sst.sum())), 5),
+            "r2_opt": round(1.0 - float(sse_opt.sum()) / max(1e-12, float(sst.sum())), 5),
+            "cos": round(float(cos_all.mean()), 5),
+            "top1": round(float(hits_all.sum() / max(1.0, ret_cnt_all.sum())), 5),
+            "chosen_alphas": chosen_a,
+            "g_sse_frob": np.bincount(g_ids, weights=sse_frob, minlength=n_groups),
+            "g_sse_opt": np.bincount(g_ids, weights=sse_opt, minlength=n_groups),
+            "g_sst": np.bincount(g_ids, weights=sst, minlength=n_groups),
+            "g_cos": np.bincount(g_ids, weights=cos_all, minlength=n_groups),
+            "g_cnt": np.bincount(g_ids, minlength=n_groups).astype(np.float64),
+            "g_hit": np.bincount(g_ids, weights=hits_all, minlength=n_groups),
+            "g_rcnt": np.bincount(g_ids, weights=ret_cnt_all, minlength=n_groups),
+        }
+
+    def boot_c5_pair(A, B, n_boot=10000, seed=4100):
+        rng_b = np.random.default_rng(seed)
+        idx = rng_b.integers(0, n_groups, size=(n_boot, n_groups))
+        sst_b = np.maximum(1e-12, A["g_sst"][idx].sum(axis=1))
+        cnt_b = np.maximum(1.0, A["g_cnt"][idx].sum(axis=1))
+        rcnt_b = np.maximum(1.0, A["g_rcnt"][idx].sum(axis=1))
+        out = {}
+        for nm, df_obs, df_b in [
+            ("r2_frob", A["r2_frob"] - B["r2_frob"], (B["g_sse_frob"][idx].sum(axis=1) - A["g_sse_frob"][idx].sum(axis=1)) / sst_b),
+            ("r2_opt", A["r2_opt"] - B["r2_opt"], (B["g_sse_opt"][idx].sum(axis=1) - A["g_sse_opt"][idx].sum(axis=1)) / sst_b),
+            ("cos", A["cos"] - B["cos"], (A["g_cos"][idx].sum(axis=1) - B["g_cos"][idx].sum(axis=1)) / cnt_b),
+            ("top1", A["top1"] - B["top1"], (A["g_hit"][idx].sum(axis=1) - B["g_hit"][idx].sum(axis=1)) / rcnt_b),
+        ]:
+            lo, hi = np.percentile(df_b, [2.5, 97.5])
+            p = min(1.0, 2.0 * min(float(np.mean(df_b <= 0.0)), float(np.mean(df_b >= 0.0))))
+            out[nm] = {"diff": round(float(df_obs), 5), "ci95": [round(float(lo), 5), round(float(hi), 5)], "boot_p": round(max(p, 1.0 / n_boot), 5), "excludes_zero": bool(lo > 0.0 or hi < 0.0)}
+        return out
+
+    cands = [(k, Y_ev[k]) for k in c5_keys] + [("C4", C4_ev), ("C5", C5_ev)]
+    raw_res = {"procrustes": {}, "ridge": {}}
+    pub_res = {"procrustes": {}, "ridge": {}}
+    for mode in ("procrustes", "ridge"):
+        for cname, Xmat in cands:
+            per_bk = {bk: eval_c5_map(Xmat, Y_ev[bk], mode) for bk in blinds}
+            raw_res[mode][cname] = per_bk
+            pub_res[mode][cname] = {
+                **{bk: {m: per_bk[bk][m] for m in ("r2_frob", "r2_opt", "cos", "top1")} for bk in blinds},
+                "mean_r2_frob": round(float(np.mean([per_bk[bk]["r2_frob"] for bk in blinds])), 5),
+                "mean_r2_opt": round(float(np.mean([per_bk[bk]["r2_opt"] for bk in blinds])), 5),
+                "mean_cos": round(float(np.mean([per_bk[bk]["cos"] for bk in blinds])), 5),
+                "mean_top1": round(float(np.mean([per_bk[bk]["top1"] for bk in blinds])), 5),
+            }
+
+    contrasts = {}
+    for cons_k, tlist in (("C5", c5_keys), ("C4", c4_keys)):
+        for tk_name in tlist:
+            ckey = f"{cons_k}_minus_{tk_name}"
+            contrasts[ckey] = {
+                mode: {bk: boot_c5_pair(raw_res[mode][cons_k][bk], raw_res[mode][tk_name][bk], seed=4100 + hash(ckey + bk + mode) % 10000) for bk in blinds}
+                for mode in ("procrustes", "ridge")
+            }
+
+    best_single = {
+        mode: {
+            bk: {
+                "best_r2_frob_teacher": max(c5_keys, key=lambda k: pub_res[mode][k][bk]["r2_frob"]),
+                "best_r2_opt_teacher": max(c5_keys, key=lambda k: pub_res[mode][k][bk]["r2_opt"]),
+            }
+            for bk in blinds
+        }
+        for mode in ("procrustes", "ridge")
+    }
+    for bk in blinds:
+        bp_f = best_single["procrustes"][bk]["best_r2_frob_teacher"]
+        bp_o = best_single["procrustes"][bk]["best_r2_opt_teacher"]
+        br_f = best_single["ridge"][bk]["best_r2_frob_teacher"]
+        print(
+            f"[SEC4.1 {bk:9s}] PROC C5 r2_frob={pub_res['procrustes']['C5'][bk]['r2_frob']:.4f} (vs {bp_f} {contrasts[f'C5_minus_{bp_f}']['procrustes'][bk]['r2_frob']['diff']:+.4f} {contrasts[f'C5_minus_{bp_f}']['procrustes'][bk]['r2_frob']['ci95']}) "
+            f"r2_opt={pub_res['procrustes']['C5'][bk]['r2_opt']:.4f} (vs {bp_o} {contrasts[f'C5_minus_{bp_o}']['procrustes'][bk]['r2_opt']['diff']:+.4f} {contrasts[f'C5_minus_{bp_o}']['procrustes'][bk]['r2_opt']['ci95']}) | "
+            f"RIDGE C5 r2_frob={pub_res['ridge']['C5'][bk]['r2_frob']:.4f} (vs {br_f} {contrasts[f'C5_minus_{br_f}']['ridge'][bk]['r2_frob']['diff']:+.4f} {contrasts[f'C5_minus_{br_f}']['ridge'][bk]['r2_frob']['ci95']})",
+            flush=True,
+        )
+    return {
+        "n_clauses": len(ev_pt_groups),
+        "n_groups": n_groups,
+        "n_retrieval_non_foil": int(ret_mask.sum()),
+        "teachers_c5": c5_keys,
+        "teachers_c4": c4_keys,
+        "best_single_teacher_by_map_and_target": best_single,
+        "procrustes": pub_res["procrustes"],
+        "ridge": pub_res["ridge"],
+        "paired_boot_10k_consensus_minus_single_teacher": contrasts,
+        "elapsed_sec": round(time.time() - t0, 1),
+    }
+
+
+def main():
+    import argparse
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--sec41-only", action="store_true")
+    args = ap.parse_args()
+
+    t0 = time.time()
+    sec41 = eval_paper_sec4_1_c5_headline()
+    if args.sec41_only:
+        print("[UNIFIED_LADDER] --sec41-only check complete.", flush=True)
+        return
+
     W_emb, tok = s21.load_qwen06b_embeddings()
     stu_env = os.environ.get("STUDENT_STATES_NPZ", "")
     stu_p = Path(stu_env) if stu_env else (E258_DIR / "qwen06b_eval_states_code_and_myth.npz")
@@ -430,18 +686,23 @@ def main():
 
     import extract_world_myth_5fam_mlx as e264
 
+    t3_258 = ("gemma4_e4b", "llama31_8b", "mistral7b")
+    t3_5f = ("gemma4_31b", "llama31_8b", "mistral7b")
+    t5_5f = ("gemma4_31b", "qwen38_27b", "inkling2_mini", "llama31_8b", "mistral7b")
+
     # 1. Exp 258 Code (3-Fam, 30/50/70%)
     d258 = dict(np.load(E258_DIR / "targets_qwen600m_code_lattice_30_50_70.npz", allow_pickle=True))
     m258 = load_teacher_eval_matrices_exp258(d258, tok)
-    res258 = run_ladder_dataset("exp258_code", d258, (30, 50, 70), m258, W_emb, tok, lambda dep, p: "llama31_8b", student_states)
+    res258 = run_ladder_dataset("exp258_code", d258, (30, 50, 70), m258, W_emb, tok, t3_258, (), "llama31_8b", student_states)
 
     # 2. Exp 267 Code 5-Fam 6-Depth (15/30/50/70/85/90%)
+    e261_dir = SYS_ROOT / "exp261_whole_model"
     d267 = dict(np.load(E267_DIR / "targets_code_5fam_6depth_gcca_gpa.npz", allow_pickle=True))
     m267 = load_teacher_eval_matrices_5fam(
-        E267_DIR / "cache", "raw_code5f", E258_DIR / "data" / "code_train.jsonl", E258_DIR / "data" / "code_eval.jsonl",
+        E267_DIR / "cache", "raw_code5f", e261_dir / "code_train_ast_dense.jsonl", e261_dir / "code_eval_ast_dense.jsonl",
         d267, (15, 30, 50, 70, 85, 90), tok, stratify_fn=None,
     )
-    res267 = run_ladder_dataset("exp267_code", d267, (15, 30, 50, 70, 85, 90), m267, W_emb, tok, lambda dep, p: "llama31_8b", student_states)
+    res267 = run_ladder_dataset("exp267_code", d267, (15, 30, 50, 70, 85, 90), m267, W_emb, tok, t3_5f, t5_5f, "llama31_8b", student_states)
 
     # 3. Exp 264 World Myth 5-Fam 6-Depth (15/30/50/70/85/90%)
     d264 = dict(np.load(E264_DIR / "targets_world_myth_5fam_gcca_gpa.npz", allow_pickle=True))
@@ -450,19 +711,30 @@ def main():
         d264, (15, 30, 50, 70, 85, 90), tok, stratify_fn=lambda rs: e264.stratify_balanced(rs, per_work=100),
     )
     res264 = run_ladder_dataset(
-        "exp264_myth", d264, (15, 30, 50, 70, 85, 90), m264, W_emb, tok,
-        lambda dep, p: max(("mistral7b", "llama31_8b"), key=lambda k: p[k]["mean_r2_frob"]),
-        student_states,
+        "exp264_myth", d264, (15, 30, 50, 70, 85, 90), m264, W_emb, tok, t3_5f, t5_5f, "mistral7b", student_states,
     )
 
     report = {
+        "map_questions": {
+            "procrustes": (
+                "Same geometric shape up to orthogonal rotation (and global Frobenius scale): tests whether "
+                "relative axis scales and distances match across architectures without per-axis rescaling."
+            ),
+            "ridge": (
+                "Linearly decodable information: allows arbitrary per-axis rescaling and shrinkage across "
+                "architectures via regularized linear regression (identical 2-fold grouped OOF + 3-fold inner group CV)."
+            ),
+        },
         "protocol": (
-            "Same-ruler 2-fold grouped OOF (seed=2588), identical 3-fold inner group CV for Ridge alpha, "
-            "identical within-test-fold Top-1 retrieval, side-by-side Ridge and Procrustes maps, plus 10k "
-            "paired group-bootstrap 95% CIs for consensus minus best single teacher."
+            "Same-ruler 2-fold grouped OOF (seed=2588 for code/myth ladder; exact seed=2288 domain-stratified for "
+            "Paper Sec. 4.1 C5 headline), identical 3-fold inner group CV for Ridge alpha, identical within-test-fold "
+            "Top-1 retrieval, side-by-side Ridge and Procrustes maps, plus 10k paired group-bootstrap 95% CIs for "
+            "EVERY consensus-minus-single-teacher contrast."
         ),
         "includes_last16_pca1024": True,
         "includes_student_qwen06b_hidden": student_states is not None,
+        "includes_all_constituent_teachers": True,
+        "paper_sec4_1_c5_headline": sec41,
         "exp258_code_3fam": res258,
         "exp267_code_5fam_6depth": res267,
         "exp264_world_myth_5fam_6depth": res264,

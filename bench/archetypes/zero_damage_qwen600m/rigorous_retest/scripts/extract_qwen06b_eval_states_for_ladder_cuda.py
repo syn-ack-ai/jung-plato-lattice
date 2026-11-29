@@ -19,7 +19,7 @@ CACHE = ROOT / "cache"
 EXP258_DIR = ROOT.parent / "exp258_code_lattice"
 
 MODEL_ID = "Qwen/Qwen3-0.6B"
-DEPTH_TO_LAYER = {15: 4, 30: 8, 50: 14, 70: 19, 85: 23, 90: 25}  # round(frac * 28) on 28-layer Qwen3-0.6B
+DEPTH_TO_LAYER = {15: 4, 30: 8, 50: 14, 70: 19, 85: 23, 90: 24}  # exact int(round(frac * (28 - 1))) matching teacher extraction formula
 
 
 @torch.no_grad()

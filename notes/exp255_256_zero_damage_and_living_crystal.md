@@ -309,3 +309,29 @@ Fitting 5-family consensus (`Gemma 4 31B`, `Qwen3.8-27B`, `Inkling-2-Mini` 48-vi
 5. **From-scratch `-0.20` nats attribution:** Do **not** credit the `1,000`-step `-0.20`-nat gain to consensus; that run had no single-teacher arm. The pre-registered scale-up arm `llama_only_teacher` (`-0.02`-nat bar) decides.
 6. **Phase A control & `U_jung` geometry vs. capability:** Phase A had **no ordinary-prose arm** (its non-mythic control was Formal Logic). As already shown in `paper.md` Table 3c (`M2` vs. `M3`), boosting `U_jung` raised `HOUSE`/`SELF2` alignment (`bb_cos +0.619` vs. `+0.200` ablated) with no downstream gain (`mcq_gain 0.119` vs. `0.172`): **transfers as geometry, buys no capability**.
 7. **Where neural transfer actually beat word counts (`HOUSE`):** On `HOUSE`, neural transfer (`97.4–98.9%`) beat bag-of-words (`95.5%`), ahead in `20/20` splits—the one place a margin over word counts is shown (on named roles, TF-IDF was ahead).
+
+### 12.3 Map Questions, Mechanical Gate Depths vs. Jung Depth Peaks, and Proposed Functional Hub Test (2026-11-28)
+1. **Which question each map answers (Unified Ladder & Paper Sec. 4.1):**
+   - **Orthogonal Procrustes (+ global scale):** tests **same geometric shape up to rotation** (preserving relative axis scales and distances — directly relevant to functional vector injection, where *Plato's Key* found flexible maps beat plain rotation in only ~7% of comparisons).
+   - **Ridge regression:** tests **linearly decodable information** (allowing arbitrary per-axis rescaling across architectures, which raises `r²_frob` above Procrustes and shrinks apparent Procrustes consensus margins by ~2–4×).
+   - Every `consensus − single-teacher` contrast across `exp258_code`, `exp267_code`, `exp264_world_myth`, and Paper Section 4.1 (`C5`/`C4` vs. all 5 teachers on Phi-4-mini and OLMo 3 7B) is reported under **both** maps side by side with 10k paired group-bootstrap 95% CIs (`unified_ridge_procrustes_ladder_report.json`, pending complete all-teacher + student rerun).
+2. **Why Gates A/B sit at `70%`/`85%` while Jung-related measures & *Plato's Key* peak shallow (`22–50%`):**
+   - The `70%` and `85%` gate depths were chosen **mechanically**, because Gate B's affine readout goes through the student's frozen `lm_head` (which only decodes cleanly near the output), **not** because any Jung-related signal peaks there.
+   - Observed peaks across the paper and committed reports:
+     - **Actor-intent readout across families:** **`50%`** (paper Abstract & Section 4.8, with tested drops toward `30%` and `70%`).
+     - **Published consensus `C5`:** **`30%`** (paper Sec. 4.1).
+     - **Completion and coherence probes (`HOUSE_PERP`):** **`40–60%`** (paper).
+     - **Archetype discrimination margins (`formal_logic_and_jung_5fam_report.json`):** **`30%`** on the myth set (`0.148`, vs. `0.107–0.119` from `50%` to `85%`), and **`30–50%`** on the causal set (`0.196` and `0.161`, falling to `0.110` by `85%`).
+     - **Functional key transfer (*Plato's Key*, Cheng, Liu, Yau & Ré, Hazy Research, 25 Nov 2026):** **`22–38%`** depth, with similarity-based layer choice cutting transfer to about a tenth.
+   - To test shallow consensus signal without breaking the late-layer `lm_head` readout, report-only cross-depth Gate B rows (`[h_S(L19/L23), r_shared(30%/50%)]` and `r_llama_only` + within-position shuffles) and report-only `15%`/`30%` rows are logged pre-run in `prereg_missing_part.md` with registered pass bars untouched.
+3. **PROPOSED, NOT YET REGISTERED (bring to Tier 1 review — zero runs executed): Functional Test of the Lattice as a Hub (*Plato's Key* Extension):**
+   - **Goal:** Turn passive multi-family similarity into a direct functional claim with forward passes and SVDs only (no training), addressing the shared-space open question left by *Plato's Key* (25 Nov 2026).
+   - **Setup:** Single-hop factual recall set split by subject (`train / val / test`); key = hidden state at the last subject token; swap into the recipient at a depth chosen on validation transfer within `15–40%`. Families: those inside lattice construction plus **one held-out family** excluded from lattice construction.
+   - **Arms:**
+     - `pairwise`: direct Procrustes rotation + global scale, `A → B` (replication of *Plato's Key*).
+     - `hub`: `A → lattice → B` using each model's own map to the consensus, with no direct `A–B` fit.
+     - `hub-heldout`: held-out family mapped into the lattice from a small calibration set, tested as both donor and recipient.
+     - `consensus key`: mean of `k` donors' keys in the lattice frame, swapped into a held-out recipient.
+     - `best single`: the best single donor's key swapped into the same held-out recipient.
+   - **Controls:** self-swap ceiling, random rotation, shuffled subjects, mean key.
+   - **Reporting & primary contrast:** Transfer accuracy and retention vs. self-swap, by depth, at both **256 and 512 components**, paired by fact. **Primary:** `consensus key − best single donor key` on the held-out recipient (paired bootstrap CI). **Secondary:** `hub − pairwise` and `hub-heldout − pairwise`. *(Status: proposed only; not registered and not started until Tier 1 review.)*

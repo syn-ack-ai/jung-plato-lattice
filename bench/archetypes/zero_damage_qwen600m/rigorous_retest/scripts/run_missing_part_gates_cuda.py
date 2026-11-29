@@ -344,13 +344,13 @@ def main():
             "report_only_per_teacher_blind_r2": per_teacher_blind,
         }
         print(f"[GATE A] D={d}% ({'REG' if is_reg_a else 'REPORT_ONLY'}) | mean leftover r2={mean_r2:+.5f} (shuf={mean_shuf:+.5f}) | meets_bar={dep_pass}", flush=True)
-        if d in (15, 30, 70, 85):
+        if d in (15, 30, 50, 70, 85):
             gpa_r_tr, gpa_r_ev = cl.gpa_consensus([R_tr[k].astype(np.float32) for k in TEACHERS], [R_ev[k].astype(np.float32) for k in TEACHERS], n_iters=10)
             r_shared_tr[d], r_shared_ev[d] = gpa_r_tr, gpa_r_ev
             r_llama_tr[d], r_llama_ev[d] = R_tr["llama31_8b"].astype(np.float32), R_ev["llama31_8b"].astype(np.float32)
 
-    # ================= GATE B: ORACLE CEILING (REGISTERED L19 70% & L23 85% + REPORT-ONLY L4 15% & L8 30%) =================
-    print("\n================ GATE B: ORACLE CEILING (REGISTERED 70/85% + REPORT-ONLY 15/30%, 5 SEEDS) ================", flush=True)
+    # ================= GATE B: ORACLE CEILING (REGISTERED L19 70% & L23 85% + REPORT-ONLY 15/30% & CROSS-DEPTH) =================
+    print("\n================ GATE B: ORACLE CEILING (REGISTERED 70/85% + REPORT-ONLY 15/30% & CROSS-DEPTH, 5 SEEDS) ================", flush=True)
     def shuf_within_pos_arr(arr, pos_vec, seed):
         out = arr.copy(); rng = np.random.default_rng(seed)
         for pv in set(pos_vec.tolist()):
@@ -360,6 +360,7 @@ def main():
 
     gate_b = {}
     gate_b_pass = False
+    gb_base_by_depth = {}
     for d in [x for x in (15, 30, 70, 85) if x in r_shared_tr]:
         is_reg_b = d in REGISTERED_GATE_B_DEPTHS
         gb_base, gb_shared, gb_shuf, gb_llama, gb_llama_shuf = [], [], [], [], []
@@ -378,6 +379,7 @@ def main():
             X_ls_tr = np.concatenate([H_tr[d], shuf_within_pos_arr(r_llama_tr[d], pos_tr, sd + 700 + d)], axis=1)
             X_ls_ev = np.concatenate([H_ev[d], shuf_within_pos_arr(r_llama_ev[d], pos_ev, sd + 800 + d)], axis=1)
             gb_llama_shuf.append(fit_gate_b_probe(X_ls_tr, y_tr, X_ls_ev, y_ev, fn_ev, lm_w, dev, sd))
+        gb_base_by_depth[d] = gb_base
 
         c_vs_base = st0.dual_ci_summary(gb_shared, gb_base)
         c_vs_shuf = st0.dual_ci_summary(gb_shared, gb_shuf)
@@ -409,6 +411,55 @@ def main():
             f"vs shuf={c_ll_vs_shuf['diff']:+.5f} | meets_bar={d_pass}",
             flush=True,
         )
+
+    # Report-only Cross-Depth Gate B rows (registered Gate B pass bar untouched!):
+    # Keep student state at L19 (70%) and L23 (85%), feed shallow shared / llama leftover from 30% and 50%!
+    gate_b_cross = {}
+    for d_stu in [x for x in (70, 85) if x in gb_base_by_depth]:
+        for d_res in [x for x in (30, 50) if x in r_shared_tr]:
+            gb_base = gb_base_by_depth[d_stu]
+            gb_sh, gb_sh_shuf, gb_ll, gb_ll_shuf = [], [], [], []
+            X_sh_cat_tr = np.concatenate([H_tr[d_stu], r_shared_tr[d_res]], axis=1)
+            X_sh_cat_ev = np.concatenate([H_ev[d_stu], r_shared_ev[d_res]], axis=1)
+            X_ll_cat_tr = np.concatenate([H_tr[d_stu], r_llama_tr[d_res]], axis=1)
+            X_ll_cat_ev = np.concatenate([H_ev[d_stu], r_llama_ev[d_res]], axis=1)
+            tag_off = 1000 * d_stu + d_res
+            for sd in SEEDS:
+                gb_sh.append(fit_gate_b_probe(X_sh_cat_tr, y_tr, X_sh_cat_ev, y_ev, fn_ev, lm_w, dev, sd))
+                X_ss_tr = np.concatenate([H_tr[d_stu], shuf_within_pos_arr(r_shared_tr[d_res], pos_tr, sd + tag_off + 1)], axis=1)
+                X_ss_ev = np.concatenate([H_ev[d_stu], shuf_within_pos_arr(r_shared_ev[d_res], pos_ev, sd + tag_off + 2)], axis=1)
+                gb_sh_shuf.append(fit_gate_b_probe(X_ss_tr, y_tr, X_ss_ev, y_ev, fn_ev, lm_w, dev, sd))
+                gb_ll.append(fit_gate_b_probe(X_ll_cat_tr, y_tr, X_ll_cat_ev, y_ev, fn_ev, lm_w, dev, sd))
+                X_ls_tr = np.concatenate([H_tr[d_stu], shuf_within_pos_arr(r_llama_tr[d_res], pos_tr, sd + tag_off + 3)], axis=1)
+                X_ls_ev = np.concatenate([H_ev[d_stu], shuf_within_pos_arr(r_llama_ev[d_res], pos_ev, sd + tag_off + 4)], axis=1)
+                gb_ll_shuf.append(fit_gate_b_probe(X_ls_tr, y_tr, X_ls_ev, y_ev, fn_ev, lm_w, dev, sd))
+            c_sb = st0.dual_ci_summary(gb_sh, gb_base)
+            c_ss = st0.dual_ci_summary(gb_sh, gb_sh_shuf)
+            c_lb = st0.dual_ci_summary(gb_ll, gb_base)
+            c_ls = st0.dual_ci_summary(gb_ll, gb_ll_shuf)
+            c_sl = st0.dual_ci_summary(gb_sh, gb_ll)
+            cd_pass = bool(
+                c_sb["diff"] <= -0.02 and c_sb["dual_ci95_strictly_negative"]
+                and c_ss["diff"] <= -0.02 and c_ss["dual_ci95_strictly_negative"]
+            )
+            ckey = f"hS_L{LAYER_MAP[d_stu]}_{d_stu}pct__plus__r_{d_res}pct"
+            gate_b_cross[ckey] = {
+                "report_only_cross_depth": True,
+                "student_layer": f"L{LAYER_MAP[d_stu]} ({d_stu}%)",
+                "leftover_depth": f"{d_res}%",
+                "shared_minus_student_only": c_sb,
+                "shared_minus_within_pos_shuf": c_ss,
+                "meets_bar_report_only": cd_pass,
+                "llama_minus_student_only": c_lb,
+                "llama_minus_within_pos_shuf": c_ls,
+                "shared_minus_llama_only": c_sl,
+            }
+            print(
+                f"[GATE B:CROSS_DEPTH REPORT_ONLY] {ckey} | shared vs h_S={c_sb['diff']:+.5f} (p={c_sb['item_boot_p']}) "
+                f"vs shuf={c_ss['diff']:+.5f} | llama vs h_S={c_lb['diff']:+.5f} vs shuf={c_ls['diff']:+.5f} | meets_bar={cd_pass}",
+                flush=True,
+            )
+    gate_b["report_only_cross_depth"] = gate_b_cross
 
     # ================= GATE C: HARD-TOKEN AUDIT & DEV-100 PASS@1 HEADROOM =================
     print("\n================ GATE C: HARD-TOKEN AUDIT (val_500) & PASS@1 HEADROOM (dev_100) ================", flush=True)
