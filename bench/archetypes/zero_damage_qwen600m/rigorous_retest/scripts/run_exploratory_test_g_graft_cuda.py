@@ -1,0 +1,747 @@
+"""Exploratory Method Test G — Graft: A Side Channel in the Teachers' Space With a Trained Write-Back.
+
+STATUS: EXPLORATORY_UNREGISTERED (script & dated amendment committed BEFORE running).
+Any pass is strictly a candidate for pre-registered replication; all nulls reported in full.
+
+Architecture & Setup:
+  - Base `Qwen/Qwen3-0.6B` is 100% FROZEN in exact FP32 (NO LoRA anywhere).
+  - Data: the Test S frozen donor bundle (`test_s_frozen_donors_22_30_50.npz`); training passages for
+    fitting ONLY (`2,483` World Myth / `780` Formal Logic), held-out `world_myth_eval_380` (`380` pass)
+    and `formal_logic_eval_295` (`295` pass) for scoring ONLY.
+  - Blocks `6, 8, 14` (`22 / 30 / 50%` depth), ONE block per run.
+  - Graft at block `b`: at each read position take a 256-dim side state `s`, compute `W s + c`
+    (`W: 1024 x 256` zero-initialized, `c: 1024` zero-initialized; `263,168` trainable params), and
+    add `W s + c` to the output hidden state of block `b` before running frozen blocks `b+1..27`.
+  - Fixed training budget (identical across EVERY arm and seed, locked in dated amendment):
+    5 paired seeds (`101..105`), `120` AdamW steps, batch size `8` passages/step, `lr = 3e-3` cosine
+    decay to `3e-4`, `weight_decay = 0.0`, grad norm clip `1.0`, next-token cross-entropy strictly on
+    tokens after the first read position (`t >= pts[0]`) on training passages.
+
+Five Arms (side state `s`, each RMS-1 normalized on training split for fair optimization):
+  1. `G0_oracle`: true `GPA_5Fam` 256-dim state at that read position.
+  2. `G0_single`: best single teacher chosen STRICTLY on training passages (reads Test S's
+     `train_selected_best_single_teacher` if `--test-s-report` is provided, else runs the exact
+     same internal training-passage selection — zero held-out access).
+  3. `Control_A`: the student's own top-256 PCA component at block `b` (PCA fitted strictly on
+     training passages only).
+  4. `Control_B`: `GPA_5Fam` state from a DIFFERENT passage (cross-passage derangement in both
+     training and evaluation).
+  5. `G1_learned`: output of a side-channel predictor head (`LayerNorm(1024) -> Linear(1024, 512) ->
+     GELU -> Linear(512, 256)`, `658,176` params) fitted on training passages (`400` AdamW steps,
+     batch `512` points, MSE + cosine loss) to predict `GPA_5Fam` from the student's block-`b` state,
+     then FROZEN (reporting held-out `R^2_frob` on eval passages), then training `(W, c)` with the
+     exact same 120-step budget.
+
+Locked Decision Rules:
+  - Removing the graft (and step-0 zero-init) MUST reproduce base logits to FP32 precision.
+  - Teacher information is usable through a graft iff `G0_oracle - Control_A < 0` AND
+    `G0_oracle - Control_B < 0` (10k paired group-bootstrap 95% CI excluding `0`);
+    oracle ceiling = `-(G0_oracle - Control_A)`.
+  - Consensus vs. single: `G0_oracle - G0_single` with 95% CI.
+  - Learned graft works iff `G1_learned - Control_A < 0` (CI excluding `0`); reports `G1` as a
+    fraction of the oracle ceiling `(G1 - Control_A) / (G0 - Control_A)`.
+  - If `G0_oracle` does not beat `Control_A`, states so plainly.
+  - Reports trained parameter counts and added inference cost (FLOPs/read-pt + measured ms/passage).
+"""
+import argparse
+import json
+import math
+from pathlib import Path
+import sys
+import time
+
+import numpy as np
+
+SCRIPT_DIR = Path(__file__).resolve().parent
+MODEL_ID = "Qwen/Qwen3-0.6B"
+DEPTHS = (22, 30, 50)
+DEPTH_TO_BLOCK = {22: 6, 30: 8, 50: 14}
+SEEDS = (101, 102, 103, 104, 105)
+TEACHERS_5 = ("gemma4_31b", "qwen38_27b", "inkling2_mini", "llama31_8b", "mistral7b")
+ARMS_G = ("G0_oracle", "G0_single", "Control_A", "Control_B", "G1_learned")
+
+# Locked fixed training hyperparameters (stated verbatim in dated amendment before running!)
+GRAFT_STEPS = 120
+GRAFT_BATCH_SIZE = 8
+GRAFT_LR = 3e-3
+GRAFT_LR_MIN = 3e-4
+GRAFT_HEAD_STEPS = 400
+GRAFT_HEAD_BATCH = 512
+GRAFT_HEAD_LR = 1e-3
+
+
+def five_seed_t_ci(seed_diffs: list):
+    arr = np.asarray(seed_diffs, dtype=np.float64)
+    m = float(arr.mean())
+    if len(arr) < 2:
+        return {"mean": round(m, 6), "sd": 0.0, "t_ci95": [round(m, 6), round(m, 6)], "excludes_zero": False}
+    sd = float(arr.std(ddof=1))
+    se = sd / math.sqrt(len(arr))
+    half = 2.7764451051977987 * se  # t_{0.975, df=4}
+    return {
+        "mean": round(m, 6),
+        "sd": round(sd, 6),
+        "se": round(se, 6),
+        "t_ci95": [round(m - half, 6), round(m + half, 6)],
+        "excludes_zero": bool((m - half) > 0.0 or (m + half) < 0.0),
+        "sig_improves_lt_0": bool((m + half) < 0.0),
+    }
+
+
+def make_g1_predictor_head(d_in: int = 1024, d_hid: int = 512, d_out: int = 256):
+    import torch.nn as nn
+    return nn.Sequential(
+        nn.LayerNorm(d_in),
+        nn.Linear(d_in, d_hid),
+        nn.GELU(),
+        nn.Linear(d_hid, d_out),
+    )
+
+
+def fit_g1_predictor_head_fp32(H_tr: np.ndarray, Z_tr: np.ndarray, H_ev: np.ndarray, Z_ev: np.ndarray, seed: int, dev):
+    """Fit `G1` predictor head strictly on training read-position states, freeze, and report held-out R^2_frob."""
+    import torch
+    import torch.nn.functional as F
+
+    torch.manual_seed(seed)
+    np.random.seed(seed)
+    head = make_g1_predictor_head(H_tr.shape[1], 512, Z_tr.shape[1]).to(dev, dtype=torch.float32)
+    opt = torch.optim.AdamW(head.parameters(), lr=GRAFT_HEAD_LR, weight_decay=1e-4)
+
+    H_tr_t = torch.from_numpy(H_tr).to(dev, dtype=torch.float32)
+    Z_tr_t = torch.from_numpy(Z_tr).to(dev, dtype=torch.float32)
+    N = H_tr_t.shape[0]
+    rng = np.random.default_rng(seed + 77)
+
+    head.train()
+    for _ in range(GRAFT_HEAD_STEPS):
+        idx = rng.integers(0, N, size=min(GRAFT_HEAD_BATCH, N))
+        idx_t = torch.from_numpy(idx).to(dev, dtype=torch.long)
+        pred = head(H_tr_t[idx_t])
+        tgt = Z_tr_t[idx_t]
+        mse = F.mse_loss(pred, tgt)
+        cos = 1.0 - F.cosine_similarity(pred, tgt, dim=-1).mean()
+        loss = mse + 0.25 * cos
+        opt.zero_grad(set_to_none=True)
+        loss.backward()
+        torch.nn.utils.clip_grad_norm_(head.parameters(), 1.0)
+        opt.step()
+
+    head.eval()
+    for p in head.parameters():
+        p.requires_grad_(False)
+
+    with torch.no_grad():
+        pred_tr = []
+        for i in range(0, len(H_tr), 1024):
+            pred_tr.append(head(H_tr_t[i : i + 1024]).cpu().numpy())
+        pred_tr = np.concatenate(pred_tr, axis=0).astype(np.float32)
+
+        H_ev_t = torch.from_numpy(H_ev).to(dev, dtype=torch.float32)
+        pred_ev = []
+        for i in range(0, len(H_ev), 1024):
+            pred_ev.append(head(H_ev_t[i : i + 1024]).cpu().numpy())
+        pred_ev = np.concatenate(pred_ev, axis=0).astype(np.float32)
+
+    # Held-out R^2_frob predicting GPA_5Fam on eval passages (strictly out-of-sample!)
+    z_ev64 = Z_ev.astype(np.float64)
+    p_ev64 = pred_ev.astype(np.float64)
+    sst = float(np.sum((z_ev64 - z_ev64.mean(axis=0, keepdims=True)) ** 2))
+    sse = float(np.sum((z_ev64 - p_ev64) ** 2))
+    r2_ev = 1.0 - sse / max(1e-12, sst)
+    cos_ev = float(np.mean(
+        np.sum(z_ev64 * p_ev64, axis=1)
+        / np.maximum(1e-12, np.linalg.norm(z_ev64, axis=1) * np.linalg.norm(p_ev64, axis=1))
+    ))
+    n_head_params = sum(int(p.numel()) for p in head.parameters())
+    return head, pred_tr, pred_ev, round(r2_ev, 5), round(cos_ev, 5), n_head_params
+
+
+def run_from_block_b_fp32(model, h_b, mask_4d, pos_ids, block_idx: int):
+    """Run frozen blocks `block_idx + 1 .. 27 -> RMSNorm -> lm_head` in FP32."""
+    h = h_b
+    pos_emb = model.model.rotary_emb(h, pos_ids)
+    for li in range(block_idx + 1, len(model.model.layers)):
+        out = model.model.layers[li](h, attention_mask=mask_4d, position_ids=pos_ids, position_embeddings=pos_emb)
+        h = out[0] if isinstance(out, tuple) else out
+    h = model.model.norm(h)
+    return model.lm_head(h)
+
+
+def train_graft_wc_fp32(
+    model,
+    tr_seqs: list,
+    tr_pts_list: list,
+    tr_po: np.ndarray,
+    s_tr: np.ndarray,
+    block_idx: int,
+    pad_id: int,
+    dev,
+    seed: int,
+    steps: int = GRAFT_STEPS,
+    batch_size: int = GRAFT_BATCH_SIZE,
+):
+    """Train ONLY zero-initialized linear graft `W s + c` (`W: 1024x256`, `c: 1024`) on frozen base Qwen3-0.6B
+    via next-token cross-entropy strictly on tokens after the first read position (`t >= pts[0]`)."""
+    import torch
+    import torch.nn as nn
+    import torch.nn.functional as F
+
+    d_model = model.config.hidden_size  # 1024
+    d_side = s_tr.shape[1]              # 256
+    W = nn.Parameter(torch.zeros((d_model, d_side), dtype=torch.float32, device=dev))
+    c = nn.Parameter(torch.zeros((d_model,), dtype=torch.float32, device=dev))
+    opt = torch.optim.AdamW([W, c], lr=GRAFT_LR, weight_decay=0.0)
+    sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=steps, eta_min=GRAFT_LR_MIN)
+
+    # Exact deterministic passage batch schedule shared identically across ALL arms for a given seed!
+    rng = np.random.default_rng(seed * 1009 + block_idx * 17)
+    n_tr = len(tr_seqs)
+    s_tr_t = torch.from_numpy(s_tr).to(dev, dtype=torch.float32)
+
+    t0 = time.time()
+    losses = []
+    for step in range(steps):
+        p_idxs = rng.integers(0, n_tr, size=batch_size).tolist()
+        b_seqs = [tr_seqs[pi] for pi in p_idxs]
+        b_pts = [tr_pts_list[pi] for pi in p_idxs]
+        mx = max(len(x) for x in b_seqs)
+        B = len(b_seqs)
+
+        inp = torch.full((B, mx), pad_id, dtype=torch.long, device=dev)
+        am = torch.zeros((B, mx), dtype=torch.long, device=dev)
+        for bi, seq in enumerate(b_seqs):
+            inp[bi, : len(seq)] = torch.tensor(seq, dtype=torch.long, device=dev)
+            am[bi, : len(seq)] = 1
+
+        # Forward through FROZEN blocks 0..block_idx with NO gradient graph (bit-exact & fast!)
+        with torch.no_grad():
+            h = model.model.embed_tokens(inp)
+            pos_ids = torch.arange(mx, device=dev).unsqueeze(0).expand(B, mx)
+            mask_4d = torch.triu(torch.full((mx, mx), float("-inf"), dtype=torch.float32, device=dev), diagonal=1)
+            mask_4d = mask_4d.unsqueeze(0).unsqueeze(0).expand(B, 1, mx, mx).clone()
+            pad_mask = (am == 0).unsqueeze(1).unsqueeze(2)
+            mask_4d = mask_4d.masked_fill(pad_mask, float("-inf"))
+            pos_emb = model.model.rotary_emb(h, pos_ids)
+            for li in range(block_idx + 1):
+                out = model.model.layers[li](h, attention_mask=mask_4d, position_ids=pos_ids, position_embeddings=pos_emb)
+                h = out[0] if isinstance(out, tuple) else out
+
+        # Add trainable graft `W s + c` ONLY at read positions of each passage
+        h_in = h.detach().clone()
+        delta = torch.zeros_like(h_in)
+        for bi, pi in enumerate(p_idxs):
+            pts = b_pts[bi]
+            p0, p1 = int(tr_po[pi]), int(tr_po[pi + 1])
+            s_p = s_tr_t[p0:p1]  # (K, 256)
+            w_add = F.linear(s_p, W, c)  # (K, 1024)
+            pt_t = torch.tensor(pts, dtype=torch.long, device=dev)
+            delta[bi, pt_t, :] = w_add
+        h_graft = h_in + delta
+
+        # Run frozen blocks block_idx+1..27 -> lm_head WITH grad flowing strictly into (W, c)
+        logits = run_from_block_b_fp32(model, h_graft, mask_4d, pos_ids, block_idx)
+
+        # Next-token CE strictly on tokens after first read position (`t >= pts[0]`)
+        tot_loss = 0.0
+        tot_tok = 0
+        for bi, seq in enumerate(b_seqs):
+            L = len(seq)
+            t_start = int(b_pts[bi][0])
+            if L - 1 <= t_start:
+                continue
+            lg = logits[bi, t_start : L - 1, :]
+            tg = inp[bi, t_start + 1 : L]
+            tot_loss = tot_loss + F.cross_entropy(lg, tg, reduction="sum")
+            tot_tok += int(tg.numel())
+
+        loss = tot_loss / max(1, tot_tok)
+        opt.zero_grad(set_to_none=True)
+        loss.backward()
+        torch.nn.utils.clip_grad_norm_([W, c], 1.0)
+        opt.step()
+        sched.step()
+        losses.append(float(loss.item()))
+
+    w_fro = float(torch.linalg.norm(W.detach()).item())
+    c_norm = float(torch.linalg.norm(c.detach()).item())
+    return W.detach(), c.detach(), {
+        "loss_step0": round(losses[0], 5),
+        "loss_final": round(losses[-1], 5),
+        "loss_last10_mean": round(float(np.mean(losses[-10:])), 5),
+        "W_fro": round(w_fro, 5),
+        "c_norm": round(c_norm, 5),
+        "train_wall_sec": round(time.time() - t0, 2),
+    }
+
+
+def eval_graft_dataset_fp32(
+    model,
+    ev_seqs: list,
+    ev_pts_list: list,
+    ev_po: np.ndarray,
+    ev_dists_list: list,
+    pad_id: int,
+    dev,
+    block_idx: int,
+    W=None,
+    c=None,
+    s_ev: np.ndarray = None,
+    batch_size: int = 8,
+    ts_mod=None,
+):
+    """Evaluate exact FP32 raw & cv2 NLL + A1 distance bins with optional trained graft `(W, c)` at block `block_idx`.
+    Also measures exact wall-clock ms/passage for inference cost accounting."""
+    import torch
+    import torch.nn.functional as F
+
+    t0 = time.time()
+    n_items = len(ev_seqs)
+    n_bins = len(ts_mod.A1_BINS)
+    item_tok = np.zeros(n_items, dtype=np.float64)
+    item_raw_sum = np.zeros(n_items, dtype=np.float64)
+    item_grid_sum = np.zeros((n_items, len(ts_mod.T_GRID)), dtype=np.float64)
+    bin_tok = np.zeros((n_bins, n_items), dtype=np.float64)
+    bin_grid_sum = np.zeros((n_bins, n_items, len(ts_mod.T_GRID)), dtype=np.float64)
+    sample_logits = None
+
+    s_ev_t = torch.from_numpy(s_ev).to(dev, dtype=torch.float32) if s_ev is not None else None
+
+    if torch.cuda.is_available():
+        torch.cuda.synchronize()
+    t_inf0 = time.time()
+
+    with torch.no_grad():
+        for start in range(0, n_items, batch_size):
+            end = min(n_items, start + batch_size)
+            b_seqs = ev_seqs[start:end]
+            b_pts = ev_pts_list[start:end]
+            mx = max(len(x) for x in b_seqs)
+            B = len(b_seqs)
+
+            inp = torch.full((B, mx), pad_id, dtype=torch.long, device=dev)
+            am = torch.zeros((B, mx), dtype=torch.long, device=dev)
+            for bi, seq in enumerate(b_seqs):
+                inp[bi, : len(seq)] = torch.tensor(seq, dtype=torch.long, device=dev)
+                am[bi, : len(seq)] = 1
+
+            h = model.model.embed_tokens(inp)
+            pos_ids = torch.arange(mx, device=dev).unsqueeze(0).expand(B, mx)
+            mask_4d = torch.triu(torch.full((mx, mx), float("-inf"), dtype=torch.float32, device=dev), diagonal=1)
+            mask_4d = mask_4d.unsqueeze(0).unsqueeze(0).expand(B, 1, mx, mx).clone()
+            pad_mask = (am == 0).unsqueeze(1).unsqueeze(2)
+            mask_4d = mask_4d.masked_fill(pad_mask, float("-inf"))
+            pos_emb = model.model.rotary_emb(h, pos_ids)
+
+            for li in range(block_idx + 1):
+                out = model.model.layers[li](h, attention_mask=mask_4d, position_ids=pos_ids, position_embeddings=pos_emb)
+                h = out[0] if isinstance(out, tuple) else out
+
+            if W is not None and s_ev_t is not None:
+                for bi in range(B):
+                    gi = start + bi
+                    pts = b_pts[bi]
+                    p0, p1 = int(ev_po[gi]), int(ev_po[gi + 1])
+                    s_p = s_ev_t[p0:p1]
+                    w_add = F.linear(s_p, W, c)
+                    pt_t = torch.tensor(pts, dtype=torch.long, device=dev)
+                    h[bi, pt_t, :] = h[bi, pt_t, :] + w_add
+
+            logits = run_from_block_b_fp32(model, h, mask_4d, pos_ids, block_idx)
+            if sample_logits is None:
+                sample_logits = logits[0, : min(32, len(b_seqs[0])), :64].cpu().numpy()
+
+            for bi in range(B):
+                gi = start + bi
+                L = len(b_seqs[bi])
+                t_start = int(b_pts[bi][0])
+                if L - 1 <= t_start:
+                    continue
+                lg = logits[bi, t_start : L - 1, :]
+                tg = inp[bi, t_start + 1 : L]
+                n_tok = int(tg.numel())
+                item_tok[gi] = float(n_tok)
+
+                dists_p = ev_dists_list[gi][t_start + 1 : L]
+                bin_masks = [np.array([fn(int(d)) for d in dists_p], dtype=bool) for _, fn in ts_mod.A1_BINS]
+                for b_i, bm in enumerate(bin_masks):
+                    bin_tok[b_i, gi] = float(bm.sum())
+
+                raw_l = F.cross_entropy(lg, tg, reduction="none")
+                item_raw_sum[gi] = float(raw_l.sum().item())
+
+                for ti, Tv in enumerate(ts_mod.T_GRID):
+                    if abs(Tv - 1.0) < 1e-9:
+                        lt = raw_l
+                    else:
+                        lt = F.cross_entropy(lg / float(Tv), tg, reduction="none")
+                    item_grid_sum[gi, ti] = float(lt.sum().item())
+                    lt_np = lt.cpu().numpy()
+                    for b_i, bm in enumerate(bin_masks):
+                        if bm.any():
+                            bin_grid_sum[b_i, gi, ti] = float(lt_np[bm].sum())
+
+    if torch.cuda.is_available():
+        torch.cuda.synchronize()
+    inf_ms_per_pass = 1000.0 * (time.time() - t_inf0) / max(1, n_items)
+
+    # Exact 2-fold temperature calibration (`cv2`)
+    item_cv2_sum = np.zeros(n_items, dtype=np.float64)
+    bin_cv2_sum = np.zeros((n_bins, n_items), dtype=np.float64)
+    cv2_Ts = []
+    for f in (0, 1):
+        tr_m = (np.arange(n_items) % 2) != f
+        te_m = ~tr_m
+        best_ti = int(np.argmin(item_grid_sum[tr_m].sum(axis=0)))
+        cv2_Ts.append(float(ts_mod.T_GRID[best_ti]))
+        item_cv2_sum[te_m] = item_grid_sum[te_m, best_ti]
+        bin_cv2_sum[:, te_m] = bin_grid_sum[:, te_m, best_ti]
+
+    tot_tok = float(item_tok.sum())
+    return {
+        "n_tokens": int(tot_tok),
+        "nll_T1": round(float(item_raw_sum.sum() / max(1.0, tot_tok)), 6),
+        "cv2_nll": round(float(item_cv2_sum.sum() / max(1.0, tot_tok)), 6),
+        "cv2_T": cv2_Ts,
+        "inf_ms_per_passage": round(inf_ms_per_pass, 3),
+        "item_tok": item_tok,
+        "item_raw_sum": item_raw_sum,
+        "item_cv2_sum": item_cv2_sum,
+        "bin_tok": bin_tok,
+        "bin_cv2_sum": bin_cv2_sum,
+        "sample_logits": sample_logits,
+        "wall_sec": round(time.time() - t0, 2),
+    }
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--donors-npz", type=Path, default=SCRIPT_DIR / "cache" / "test_s_frozen_donors_22_30_50.npz")
+    ap.add_argument("--test-s-report", type=Path, default=SCRIPT_DIR / "results_phase_a_isolation" / "exploratory_test_s_swap_ceiling_report.json")
+    ap.add_argument("--out-json", type=Path, default=SCRIPT_DIR / "results_phase_a_isolation" / "exploratory_test_g_graft_report.json")
+    ap.add_argument("--batch-size", type=int, default=8)
+    args = ap.parse_args()
+
+    t0 = time.time()
+    import torch
+    from transformers import AutoModelForCausalLM, AutoTokenizer
+
+    sys.path.insert(0, str(SCRIPT_DIR))
+    import run_exploratory_test_s_swap_ceiling_cuda as ts
+
+    assert args.donors_npz.exists(), f"Missing frozen donor bundle: {args.donors_npz}"
+    dt = dict(np.load(args.donors_npz, allow_pickle=True))
+    meta = json.loads(str(dt["meta_json"]))
+    test_s_data = json.loads(args.test_s_report.read_text()) if args.test_s_report.exists() else None
+
+    dev = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    gpu_name = torch.cuda.get_device_name(0) if torch.cuda.is_available() else "cpu"
+    print(f"[TEST_G] Device={dev} ({gpu_name}) | Loading FROZEN base {MODEL_ID} in exact FP32 (NO LoRA)...", flush=True)
+
+    tok = AutoTokenizer.from_pretrained(MODEL_ID)
+    pad_id = tok.pad_token_id if tok.pad_token_id is not None else tok.eos_token_id
+    model = AutoModelForCausalLM.from_pretrained(MODEL_ID, dtype=torch.float32).to(dev)
+    model.eval()
+    for p in model.parameters():
+        p.requires_grad_(False)
+
+    results_by_dataset = {}
+    any_g0_usable = False
+    any_g1_works = False
+
+    for ds_label, ds_info in meta["datasets"].items():
+        pfx = ds_info["prefix"]
+        tr_if, tr_io = dt[f"{pfx}_tr_ids_flat"], dt[f"{pfx}_tr_ids_off"]
+        tr_pf, tr_po = dt[f"{pfx}_tr_pts_flat"], dt[f"{pfx}_tr_pts_off"]
+        ev_if, ev_io = dt[f"{pfx}_ev_ids_flat"], dt[f"{pfx}_ev_ids_off"]
+        ev_pf, ev_po = dt[f"{pfx}_ev_pts_flat"], dt[f"{pfx}_ev_pts_off"]
+
+        n_tr = len(tr_io) - 1
+        n_ev = len(ev_io) - 1
+        tr_seqs = [tr_if[int(tr_io[i]) : int(tr_io[i + 1])].astype(np.int64)[:512].tolist() for i in range(n_tr)]
+        tr_pts_list = [np.clip(tr_pf[int(tr_po[i]) : int(tr_po[i + 1])].astype(np.int64), 0, len(tr_seqs[i]) - 1).tolist() for i in range(n_tr)]
+        ev_seqs = [ev_if[int(ev_io[i]) : int(ev_io[i + 1])].astype(np.int64)[:512].tolist() for i in range(n_ev)]
+        ev_pts_list = [np.clip(ev_pf[int(ev_po[i]) : int(ev_po[i + 1])].astype(np.int64), 0, len(ev_seqs[i]) - 1).tolist() for i in range(n_ev)]
+        ev_dists_list = [ts.compute_signed_distances_for_passage(len(ev_seqs[i]), ev_pts_list[i]) for i in range(n_ev)]
+
+        # Extract frozen base student states at blocks 6, 8, 14 on train & eval read positions
+        print(f"\n[TEST_G:{ds_label}] Extracting frozen base student states (train={n_tr}, eval={n_ev})...", flush=True)
+        H_tr = ts.extract_student_states_fp32(model, tr_if, tr_io, tr_pf, tr_po, pad_id, dev, batch_size=args.batch_size)
+        H_ev = ts.extract_student_states_fp32(model, ev_if, ev_io, ev_pf, ev_po, pad_id, dev, batch_size=args.batch_size)
+
+        # Unmodified base (`no_graft`) baseline
+        no_graft = eval_graft_dataset_fp32(
+            model, ev_seqs, ev_pts_list, ev_po, ev_dists_list, pad_id, dev,
+            block_idx=DEPTH_TO_BLOCK[30], W=None, c=None, s_ev=None, batch_size=args.batch_size, ts_mod=ts,
+        )
+        print(
+            f"[TEST_G:{ds_label}] Base no_graft: raw={no_graft['nll_T1']:.6f} cv2={no_graft['cv2_nll']:.6f} "
+            f"tok={no_graft['n_tokens']} ({no_graft['inf_ms_per_passage']:.2f} ms/pass)",
+            flush=True,
+        )
+
+        ds_out = {
+            "n_train_passages": n_tr,
+            "n_eval_passages": n_ev,
+            "n_scored_tokens_after_first_read": no_graft["n_tokens"],
+            "base_no_graft": {
+                "nll_T1": no_graft["nll_T1"],
+                "cv2_nll": no_graft["cv2_nll"],
+                "cv2_T": no_graft["cv2_T"],
+                "inf_ms_per_passage": no_graft["inf_ms_per_passage"],
+            },
+            "by_depth": {},
+        }
+
+        for dep in DEPTHS:
+            blk = DEPTH_TO_BLOCK[dep]
+            dk = f"d{dep}_L{blk}"
+
+            # 1. Exact base-model parity assertion when graft is zero/removed!
+            W0 = torch.zeros((model.config.hidden_size, 256), dtype=torch.float32, device=dev)
+            c0 = torch.zeros((model.config.hidden_size,), dtype=torch.float32, device=dev)
+            gpa_tr_raw = dt[f"{pfx}_d{dep}_GPA_5Fam_tr"].astype(np.float32)
+            gpa_ev_raw = dt[f"{pfx}_d{dep}_GPA_5Fam_ev"].astype(np.float32)
+            parity = eval_graft_dataset_fp32(
+                model, ev_seqs, ev_pts_list, ev_po, ev_dists_list, pad_id, dev,
+                block_idx=blk, W=W0, c=c0, s_ev=gpa_ev_raw, batch_size=args.batch_size, ts_mod=ts,
+            )
+            max_lg_diff = float(np.max(np.abs(parity["sample_logits"] - no_graft["sample_logits"])))
+            assert max_lg_diff < 1e-5 and abs(parity["nll_T1"] - no_graft["nll_T1"]) < 1e-6, (
+                f"Zero-graft parity FAILED at {dk}: max_lg_diff={max_lg_diff}"
+            )
+            print(f"[TEST_G:{ds_label} {dk}] Graft-removed/zero-init parity VERIFIED (max_logit_diff={max_lg_diff:.2e})", flush=True)
+
+            # 2. Choose G0_single teacher STRICTLY on training passages (reuse Test S train selection if available, else 3-fold train CV R^2!)
+            Ht = H_tr[dep].astype(np.float64)
+            mu_S = Ht.mean(axis=0, keepdims=True)
+            Hc = Ht - mu_S
+            vals, vecs = np.linalg.eigh((Hc.T @ Hc) / float(len(Hc)))
+            V_S = vecs[:, np.argsort(vals)[::-1][:256]]
+            U_tr = Hc @ V_S
+            U_ev = (H_ev[dep].astype(np.float64) - mu_S) @ V_S
+            u_rms = max(1e-12, float(np.sqrt(np.mean(U_tr ** 2))))
+            ctrl_a_tr = (U_tr / u_rms).astype(np.float32)
+            ctrl_a_ev = (U_ev / u_rms).astype(np.float32)
+
+            if test_s_data is not None and ds_label in test_s_data.get("results_by_dataset", {}):
+                best_single_t = test_s_data["results_by_dataset"][ds_label]["by_depth"][dk]["train_selected_best_single_teacher"]["procrustes_primary"]["selected_teacher"]
+                sel_source = "reused_from_test_s_train_val_patch_gain_selector"
+            else:
+                raw_z_tr_5 = {tn: dt[f"{pfx}_d{dep}_{tn}_tr"].astype(np.float64) for tn in TEACHERS_5}
+                best_single_t, _ = ts.select_best_single_teacher_train_cv3(raw_z_tr_5, U_tr, tr_po, "procrustes_primary")
+                sel_source = "train_cv3_r2_strictly_on_training_passages"
+
+            # Normalize each donor side state on train split to exact RMS=1.0 for identical optimization scaling
+            def _norm_tr_ev(z_tr, z_ev):
+                z_tr64 = np.asarray(z_tr, dtype=np.float64)
+                z_ev64 = np.asarray(z_ev, dtype=np.float64)
+                rms = max(1e-12, float(np.sqrt(np.mean(z_tr64 ** 2))))
+                return (z_tr64 / rms).astype(np.float32), (z_ev64 / rms).astype(np.float32)
+
+            g0_tr, g0_ev = _norm_tr_ev(gpa_tr_raw, gpa_ev_raw)
+            gs_tr, gs_ev = _norm_tr_ev(dt[f"{pfx}_d{dep}_{best_single_t}_tr"], dt[f"{pfx}_d{dep}_{best_single_t}_ev"])
+
+            # Control B: cross-passage derangement of GPA_5Fam (different passage in BOTH train & eval!)
+            perm_tr_b = ts.make_cross_passage_derangement(tr_po, seed=55000 + blk)
+            perm_ev_b = ts.make_cross_passage_derangement(ev_po, seed=66000 + blk)
+            ctrl_b_tr = g0_tr[perm_tr_b]
+            ctrl_b_ev = g0_ev[perm_ev_b]
+
+            # 3. Train & evaluate all 5 arms across all 5 seeds (G1 head refitted per seed on training passages, then frozen!)
+            arm_evals = {a: [] for a in ARMS_G}
+            arm_train_diags = {a: [] for a in ARMS_G}
+            g1_head_r2s = []
+            g1_head_coss = []
+            g1_head_params = None
+
+            for sd in SEEDS:
+                # Fit G1 predictor head strictly on training passages for this seed, freeze it, report held-out R^2
+                _, g1_tr_raw, g1_ev_raw, r2_ev_g1, cos_ev_g1, n_hp = fit_g1_predictor_head_fp32(
+                    H_tr[dep], g0_tr, H_ev[dep], g0_ev, seed=sd * 31 + blk, dev=dev
+                )
+                g1_tr, g1_ev = _norm_tr_ev(g1_tr_raw, g1_ev_raw)
+                g1_head_r2s.append(r2_ev_g1)
+                g1_head_coss.append(cos_ev_g1)
+                g1_head_params = n_hp
+
+                side_states = {
+                    "G0_oracle": (g0_tr, g0_ev),
+                    "G0_single": (gs_tr, gs_ev),
+                    "Control_A": (ctrl_a_tr, ctrl_a_ev),
+                    "Control_B": (ctrl_b_tr, ctrl_b_ev),
+                    "G1_learned": (g1_tr, g1_ev),
+                }
+
+                for arm in ARMS_G:
+                    s_tr_a, s_ev_a = side_states[arm]
+                    W_a, c_a, tdiag = train_graft_wc_fp32(
+                        model, tr_seqs, tr_pts_list, tr_po, s_tr_a,
+                        block_idx=blk, pad_id=pad_id, dev=dev, seed=sd,
+                    )
+                    ev_r = eval_graft_dataset_fp32(
+                        model, ev_seqs, ev_pts_list, ev_po, ev_dists_list, pad_id, dev,
+                        block_idx=blk, W=W_a, c=c_a, s_ev=s_ev_a, batch_size=args.batch_size, ts_mod=ts,
+                    )
+                    arm_evals[arm].append(ev_r)
+                    arm_train_diags[arm].append({"seed": sd, **tdiag})
+                    del W_a, c_a
+
+                print(
+                    f"  [TEST_G {ds_label[:10]} {dk} s={sd}] "
+                    + " | ".join(
+                        f"{a}={arm_evals[a][-1]['cv2_nll'] - no_graft['cv2_nll']:+.5f}" for a in ARMS_G
+                    )
+                    + f" | G1_head_R2={r2_ev_g1:.4f}",
+                    flush=True,
+                )
+
+            # 4. Aggregate 5-seed paired results & locked decision contrasts (10k paired group-bootstrap + 5-seed t-CI!)
+            def _paired_summary(runs_a: list, runs_b: list, seed_b: int, include_bins: bool = True):
+                mean_cv2_a = np.mean([r["item_cv2_sum"] for r in runs_a], axis=0)
+                mean_cv2_b = np.mean([r["item_cv2_sum"] for r in runs_b], axis=0)
+                mean_raw_a = np.mean([r["item_raw_sum"] for r in runs_a], axis=0)
+                mean_raw_b = np.mean([r["item_raw_sum"] for r in runs_b], axis=0)
+                boot_cv2 = ts.paired_group_boot_nll_diff(mean_cv2_a, mean_cv2_b, no_graft["item_tok"], seed=seed_b)
+                boot_raw = ts.paired_group_boot_nll_diff(mean_raw_a, mean_raw_b, no_graft["item_tok"], seed=seed_b + 1)
+                if len(runs_a) == len(runs_b) and len(runs_a) > 1:
+                    s_cv2 = [ra["cv2_nll"] - rb["cv2_nll"] for ra, rb in zip(runs_a, runs_b)]
+                    s_raw = [ra["nll_T1"] - rb["nll_T1"] for ra, rb in zip(runs_a, runs_b)]
+                else:
+                    s_cv2 = [ra["cv2_nll"] - runs_b[0]["cv2_nll"] for ra in runs_a]
+                    s_raw = [ra["nll_T1"] - runs_b[0]["nll_T1"] for ra in runs_a]
+                out = {
+                    "boot_cv2": boot_cv2,
+                    "boot_raw": boot_raw,
+                    "seed_t_cv2": five_seed_t_ci(s_cv2),
+                    "seed_t_raw": five_seed_t_ci(s_raw),
+                }
+                if include_bins:
+                    out["by_a1_bin_cv2"] = {}
+                    for bi, (bname, _) in enumerate(ts.A1_BINS):
+                        ba = np.mean([r["bin_cv2_sum"][bi] for r in runs_a], axis=0)
+                        bb = np.mean([r["bin_cv2_sum"][bi] for r in runs_b], axis=0)
+                        out["by_a1_bin_cv2"][bname] = ts.paired_group_boot_nll_diff(ba, bb, no_graft["bin_tok"][bi], seed=seed_b + 10 + bi)
+                return out
+
+            by_arm_summary = {}
+            for ai, arm in enumerate(ARMS_G):
+                by_arm_summary[arm] = {
+                    "mean_cv2_nll": round(float(np.mean([r["cv2_nll"] for r in arm_evals[arm]])), 6),
+                    "mean_raw_nll": round(float(np.mean([r["nll_T1"] for r in arm_evals[arm]])), 6),
+                    "mean_inf_ms_per_passage": round(float(np.mean([r["inf_ms_per_passage"] for r in arm_evals[arm]])), 3),
+                    "minus_no_graft": _paired_summary(arm_evals[arm], [no_graft], seed_b=1000 + blk * 100 + ai * 20),
+                    "train_diags_by_seed": arm_train_diags[arm],
+                }
+
+            g0_vs_ca = _paired_summary(arm_evals["G0_oracle"], arm_evals["Control_A"], seed_b=5000 + blk * 100)
+            g0_vs_cb = _paired_summary(arm_evals["G0_oracle"], arm_evals["Control_B"], seed_b=5100 + blk * 100)
+            g0_vs_gs = _paired_summary(arm_evals["G0_oracle"], arm_evals["G0_single"], seed_b=5200 + blk * 100)
+            g1_vs_ca = _paired_summary(arm_evals["G1_learned"], arm_evals["Control_A"], seed_b=5300 + blk * 100)
+            g1_vs_g0 = _paired_summary(arm_evals["G1_learned"], arm_evals["G0_oracle"], seed_b=5400 + blk * 100)
+
+            g0_usable_here = bool(g0_vs_ca["boot_cv2"]["sig_improves_lt_0"] and g0_vs_cb["boot_cv2"]["sig_improves_lt_0"])
+            g1_works_here = bool(g1_vs_ca["boot_cv2"]["sig_improves_lt_0"])
+            if g0_usable_here:
+                any_g0_usable = True
+            if g1_works_here:
+                any_g1_works = True
+
+            oracle_ceiling = -g0_vs_ca["boot_cv2"]["diff"]  # positive means G0 beats Control_A
+            g1_frac_ceiling = round((-g1_vs_ca["boot_cv2"]["diff"]) / oracle_ceiling, 4) if oracle_ceiling > 1e-6 else None
+
+            dep_node = {
+                "block_idx": blk,
+                "graft_removed_parity_verified": True,
+                "graft_removed_max_abs_logit_diff": float(f"{max_lg_diff:.3e}"),
+                "g0_single_teacher": best_single_t,
+                "g0_single_selection_source": sel_source,
+                "g1_predictor_head_heldout_r2_by_seed": g1_head_r2s,
+                "g1_predictor_head_heldout_r2_mean": round(float(np.mean(g1_head_r2s)), 5),
+                "g1_predictor_head_heldout_cos_mean": round(float(np.mean(g1_head_coss)), 5),
+                "by_arm": by_arm_summary,
+                "locked_contrasts": {
+                    "G0_oracle_minus_Control_A": g0_vs_ca,
+                    "G0_oracle_minus_Control_B": g0_vs_cb,
+                    "G0_oracle_minus_G0_single": g0_vs_gs,
+                    "G1_learned_minus_Control_A": g1_vs_ca,
+                    "G1_learned_minus_G0_oracle": g1_vs_g0,
+                },
+                "block_verdict": {
+                    "teacher_info_usable_through_graft": g0_usable_here,
+                    "g0_beats_control_a": bool(g0_vs_ca["boot_cv2"]["sig_improves_lt_0"]),
+                    "oracle_ceiling_nats_G0_over_Control_A": round(oracle_ceiling, 6),
+                    "g1_learned_graft_works": g1_works_here,
+                    "g1_fraction_of_oracle_ceiling": g1_frac_ceiling,
+                },
+            }
+            ds_out["by_depth"][dk] = dep_node
+            print(
+                f"  [TEST_G SUMMARY {ds_label[:10]} {dk}] G0-CtrlA={g0_vs_ca['boot_cv2']['diff']:+.5f} {g0_vs_ca['boot_cv2']['ci95']} | "
+                f"G0-CtrlB={g0_vs_cb['boot_cv2']['diff']:+.5f} | G0-Single({best_single_t[:6]})={g0_vs_gs['boot_cv2']['diff']:+.5f} | "
+                f"G1-CtrlA={g1_vs_ca['boot_cv2']['diff']:+.5f} (frac={g1_frac_ceiling}) | usable={g0_usable_here}",
+                flush=True,
+            )
+
+        results_by_dataset[ds_label] = ds_out
+
+    # Exact parameter counts & FLOPs per read position
+    wc_params = 1024 * 256 + 1024  # 263,168
+    g1_hp = g1_head_params if g1_head_params is not None else (2 * 1024 + 1024 * 512 + 512 + 512 * 256 + 256)  # 658,176
+    param_and_cost = {
+        "base_model_trainable_params": 0,
+        "graft_W_plus_c_params": wc_params,
+        "g1_predictor_head_params": g1_hp,
+        "g1_total_added_params": wc_params + g1_hp,
+        "added_flops_per_read_position_W_only": int(2 * 1024 * 256 + 1024),
+        "added_flops_per_read_position_G1_full": int(2 * (1024 * 512 + 512 * 256 + 256 * 1024)),
+        "note": "Graft runs ONLY at the ~7 read positions per passage (not every token), adding <0.05% FLOPs vs full 28-block forward.",
+    }
+
+    verdict = {
+        "any_block_teacher_info_usable_through_graft": any_g0_usable,
+        "any_block_g1_learned_graft_works": any_g1_works,
+        "plain_statement": (
+            "G0_ORACLE_BEATS_CONTROL_A_AND_B_THROUGH_GRAFT"
+            if any_g0_usable
+            else "G0_ORACLE_DOES_NOT_BEAT_CONTROL_A_AND_B_AT_ANY_TESTED_BLOCK"
+        ),
+    }
+
+    report = {
+        "status": "EXPLORATORY_UNREGISTERED",
+        "exploratory_only": True,
+        "test": "TEST_G_GRAFT_SIDE_CHANNEL_WRITE_BACK",
+        "model_id": MODEL_ID,
+        "dtype": "float32",
+        "base_model_frozen": True,
+        "lora_used": False,
+        "gpu_name": gpu_name,
+        "locked_train_budget": {
+            "seeds": list(SEEDS),
+            "steps": GRAFT_STEPS,
+            "batch_size_passages": GRAFT_BATCH_SIZE,
+            "optimizer": "AdamW",
+            "lr": GRAFT_LR,
+            "lr_min_cosine": GRAFT_LR_MIN,
+            "weight_decay": 0.0,
+            "g1_head_steps": GRAFT_HEAD_STEPS,
+            "g1_head_batch_pts": GRAFT_HEAD_BATCH,
+            "g1_head_lr": GRAFT_HEAD_LR,
+        },
+        "parameter_counts_and_inference_cost": param_and_cost,
+        "locked_verdict": verdict,
+        "results_by_dataset": results_by_dataset,
+        "elapsed_sec": round(time.time() - t0, 1),
+    }
+
+    args.out_json.parent.mkdir(parents=True, exist_ok=True)
+    txt = json.dumps(report, indent=2)
+    if len(txt.encode("utf-8")) > 1_800_000:
+        txt = json.dumps(report, separators=(",", ":"))
+    args.out_json.write_text(txt)
+    print(f"\n[TEST_G DONE] verdict={verdict['plain_statement']} | saved -> {args.out_json} ({args.out_json.stat().st_size / 1e6:.2f} MB) in {time.time()-t0:.1f}s", flush=True)
+
+
+if __name__ == "__main__":
+    main()
