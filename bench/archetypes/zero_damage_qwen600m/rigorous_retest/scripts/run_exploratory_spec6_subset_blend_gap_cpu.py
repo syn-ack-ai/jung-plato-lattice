@@ -278,7 +278,7 @@ def main():
         E264_DIR / "cache", "raw_world_myth",
         E264_DIR / "data" / "world_myth_train.jsonl",
         E264_DIR / "data" / "world_myth_eval.jsonl",
-        E264_DIR / "targets_world_myth_5fam_6depth_gcca_gpa.npz",
+        E264_DIR / "targets_world_myth_5fam_gcca_gpa.npz",
         tok, stratify_fn=lambda rows: e264.stratify_balanced(rows, per_work=100),
     )
     code_res = run_corpus(
