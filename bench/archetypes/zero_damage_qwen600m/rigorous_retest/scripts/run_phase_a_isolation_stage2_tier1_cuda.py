@@ -112,6 +112,51 @@ def make_shuf_within_canon(d_all4, cells, seed: int):
     return out
 
 
+def count_phase_a_tokens_seen(d_all4, seed: int, hit_step: int, n_code_tr: int):
+    """Exact bit-identical replay of `train_phase_a_and_save` RNG to count exact training & pre-warm tokens seen."""
+    ids_f, ids_o = d_all4["tr_ids_flat"], d_all4["tr_ids_off"]
+    pts_f, pts_o = d_all4["tr_pts_flat"], d_all4["tr_pts_off"]
+    n_tot = len(ids_o) - 1
+    # Pre-warm: exact `prewarm_mlps_depths` draw with `seed + 888`
+    sub_idx = np.random.default_rng(seed + 888).choice(n_tot, size=min(240, n_tot), replace=False)
+    prewarm_tok = int(sum(min(512, int(ids_o[i + 1]) - int(ids_o[i])) for i in sub_idx))
+    # Optimizer steps: exact `train_phase_a_and_save` RNG consumption
+    rng = np.random.default_rng(seed)
+    _ = rng.permutation(0)
+    _ = rng.permutation(n_code_tr)
+    perm = rng.permutation(n_tot)
+    cur = 0
+    optim_tok = 0
+    for _ in range(max(0, int(hit_step))):
+        got = 0
+        while got < 4:
+            if cur >= len(perm):
+                perm, cur = rng.permutation(n_tot), 0
+            pi = int(perm[cur]); cur += 1
+            n_ids = min(512, int(ids_o[pi + 1]) - int(ids_o[pi]))
+            n_pts = int(pts_o[pi + 1]) - int(pts_o[pi])
+            if n_ids >= 8 and n_pts >= 3:
+                optim_tok += n_ids
+                got += 1
+    return prewarm_tok, optim_tok
+
+
+def count_lora_params(state: dict) -> int:
+    return int(sum(st["lora_A"].numel() + st["lora_B"].numel() for st in state.values()))
+
+
+# Exact measured Apple M5 Max (MLX) one-time teacher extraction + PCA/GCCA wall-clock hours on All-4
+# (from `extract_5fam_world_myth.log`, `extract_torah_bible_5fam.log`, `extract_logic_and_jung_5fam.log`,
+# excluding one-time HuggingFace weight download; updated by `run_phase_a_cost_audit_and_merge.py` if refined).
+ALL4_TEACHER_EXTRACTION_HOURS = {
+    "consensus_5fam_full6depth_mlx_m5max": round((831.8 + 408.6 + 426.3 + 1558.2 + 1324.5) / 3600.0, 5),  # 1.26372 hr
+    "single_mistral7b_full6depth_mlx_m5max": round(426.3 / 3600.0, 5),                                    # 0.11842 hr
+    "single_llama31_8b_full6depth_mlx_m5max": round(408.6 / 3600.0, 5),                                   # 0.11350 hr
+    "consensus_5fam_depth22_lazy_mlx_m5max": round(1086.0 / 3600.0, 5),                                   # 0.30167 hr
+    "lexical_targets_cpu": 0.0,
+}
+
+
 def classify_depth_reading(r30, r50, r70, r85):
     if any(x is None for x in (r30, r50, r70, r85)):
         return "INDETERMINATE_MISSING_DEPTH"
@@ -222,22 +267,38 @@ def main():
             dp = ADAPTER_DIR / f"{aname}_s{sd}_diag.json"
             if ap.exists() and dp.exists():
                 st = torch.load(ap, map_location="cpu", weights_only=True)
-                fro_v = s1.adapter_fro(st); td = json.loads(dp.read_text()); hstep = td.get("hit_step", -1); dt = 0.0
+                fro_v = s1.adapter_fro(st); td = json.loads(dp.read_text()); hstep = td.get("hit_step", -1); dt = float(td.get("train_wall_sec", 0.0))
             else:
+                torch.cuda.empty_cache()
+                torch.cuda.reset_peak_memory_stats(dev)
                 st, fro_v, hstep, td, dt = s1.train_phase_a_and_save(
                     model, tok, d_all4, sd,
                     jpl_tgts_override=tgts_ovr, shuffle_geo=shuf_flag,
                     normalize_targets=norm_t, steps=n_steps, stop_fro=stop_f, max_steps=max_s,
                     n_code_tr=n_code_tr, active_depths=act_d,
                 )
+                peak_mb = round(float(torch.cuda.max_memory_allocated(dev) / 1e6), 2)
+                pw_tok, opt_tok = count_phase_a_tokens_seen(d_all4, sd, hstep, n_code_tr)
+                lora_p = count_lora_params(st)
+                mlp_p = int(len(act_d) * (2 * 1024 + 1024 * 512 + 512 + 512 * 256 + 256))
                 td["active_depths"] = list(act_d)
+                td["train_wall_sec"] = round(float(dt), 3)
+                td["optimizer_steps"] = int(hstep)
+                td["tokens_seen_prewarm"] = int(pw_tok)
+                td["tokens_seen_optim"] = int(opt_tok)
+                td["tokens_seen_total"] = int(pw_tok + opt_tok)
+                td["trainable_params_lora"] = int(lora_p)
+                td["trainable_params_mlp"] = int(mlp_p)
+                td["trainable_params_total"] = int(lora_p + mlp_p)
+                td["peak_gpu_mem_mb"] = peak_mb
                 torch.save(st, ap); dp.write_text(json.dumps(td, indent=2))
             fros[aname].append(fro_v); steps_used[aname].append(hstep); train_diags[aname].append({"seed": sd, **td})
             del st
             print(
                 f"[T1:TRAIN {aname:33s} s={sd}] d={act_d} fro={fro_v:.5f} step={hstep} | "
                 f"pw_cos={td['prewarm_mlp_fit']['mean_cos']:.3f} pw_r2u={td['prewarm_mlp_fit']['mean_r2_unit']:.3f} | "
-                f"L0={td['loss_step0']:.4f} L60={td['loss_step60']} Lfin={td['loss_final']:.4f} ({dt:.1f}s)",
+                f"L0={td['loss_step0']:.4f} L60={td['loss_step60']} Lfin={td['loss_final']:.4f} | "
+                f"tok={td.get('tokens_seen_optim')} peakMB={td.get('peak_gpu_mem_mb')} ({dt:.1f}s)",
                 flush=True,
             )
 
@@ -405,6 +466,62 @@ def main():
                 flush=True,
             )
 
+    # Per-arm training cost accounting + effect per unit cost (held_myth gain / train_sec & / teacher_hr amortized over N=1,10,100)
+    cost_accounting = {}
+    for aname in tier1_arms:
+        ds = train_diags[aname]
+        t_secs = [float(d.get("train_wall_sec", 0.0)) for d in ds]
+        opt_steps = [int(d.get("optimizer_steps", d.get("hit_step", 60))) for d in ds]
+        tok_opt = [int(d.get("tokens_seen_optim", 0)) for d in ds]
+        tok_pw = [int(d.get("tokens_seen_prewarm", 0)) for d in ds]
+        peak_mb = [float(d.get("peak_gpu_mem_mb", 0.0)) for d in ds]
+        # Teacher-extraction hours corresponding to this arm's target family
+        if aname in ("single_teacher_best", "depth_30_only_single_teacher_best"):
+            t_hr = ALL4_TEACHER_EXTRACTION_HOURS["single_mistral7b_full6depth_mlx_m5max"]
+        elif aname == "single_teacher_llama31_8b":
+            t_hr = ALL4_TEACHER_EXTRACTION_HOURS["single_llama31_8b_full6depth_mlx_m5max"]
+        elif aname == "lexical_targets":
+            t_hr = 0.0
+        elif aname == "depth_22_only":
+            t_hr = ALL4_TEACHER_EXTRACTION_HOURS["consensus_5fam_depth22_lazy_mlx_m5max"]
+        else:
+            t_hr = ALL4_TEACHER_EXTRACTION_HOURS["consensus_5fam_full6depth_mlx_m5max"]
+        myth_gain = -float(table_by_set["held_myth"][aname]["delta_from_base_cv2"]["seed_ci"]["mean"])
+        wt2_cost = float(table_by_set["wikitext2"][aname]["delta_from_base_cv2"]["seed_ci"]["mean"])
+        mean_sec = float(np.mean(t_secs)) if t_secs else 0.0
+        cost_accounting[aname] = {
+            "train_wall_sec": s1.sample_stats(t_secs),
+            "optimizer_steps": s1.sample_stats(opt_steps),
+            "tokens_seen_optim": s1.sample_stats(tok_opt),
+            "tokens_seen_prewarm": s1.sample_stats(tok_pw),
+            "tokens_seen_total": s1.sample_stats([a + b for a, b in zip(tok_opt, tok_pw)]),
+            "trainable_params_lora": ds[0].get("trainable_params_lora"),
+            "trainable_params_mlp": ds[0].get("trainable_params_mlp"),
+            "trainable_params_total": ds[0].get("trainable_params_total"),
+            "peak_gpu_mem_mb": s1.sample_stats(peak_mb),
+            "one_time_teacher_extraction_hours": t_hr,
+            "held_myth_gain_cv2_nats": round(myth_gain, 6),
+            "wikitext2_cost_cv2_nats": round(wt2_cost, 6),
+            "held_myth_gain_per_unit_wt2_cost": round(myth_gain / wt2_cost, 4) if wt2_cost > 1e-9 else None,
+            "held_myth_gain_per_train_sec": round(myth_gain / mean_sec, 6) if mean_sec > 1e-9 else None,
+            "held_myth_gain_per_teacher_hr_amortized_N": {
+                f"N_{N}": round(myth_gain / (t_hr / float(N)), 5) if t_hr > 1e-9 else None
+                for N in (1, 10, 100)
+            },
+            "per_seed": [
+                {
+                    "seed": d["seed"],
+                    "train_wall_sec": d.get("train_wall_sec"),
+                    "optimizer_steps": d.get("optimizer_steps", d.get("hit_step")),
+                    "tokens_seen_optim": d.get("tokens_seen_optim"),
+                    "tokens_seen_prewarm": d.get("tokens_seen_prewarm"),
+                    "trainable_params_total": d.get("trainable_params_total"),
+                    "peak_gpu_mem_mb": d.get("peak_gpu_mem_mb"),
+                }
+                for d in ds
+            ],
+        }
+
     report = {
         "stage": "phase_a_isolation_stage2_tier1",
         "stage1_module_sha256": s1_sha,
@@ -423,6 +540,8 @@ def main():
         ),
         "target_variance_decomposition_by_depth": var_decomp,
         "train_diagnostics_by_arm": train_diag_summary,
+        "one_time_teacher_extraction_hours_reference": ALL4_TEACHER_EXTRACTION_HOURS,
+        "cost_accounting_by_arm": cost_accounting,
         "evaluator_sha256": ev.evaluator_sha256(),
         "seeds": SEEDS,
         "tier1_arms": tier1_arms,

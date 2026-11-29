@@ -1,0 +1,348 @@
+"""Phase A Cost Accounting Audit & Report Merger (Stage 1 + One-Time Teacher-Side Cost).
+
+Implements the Referee Cost Request alongside Stage 1 & Tier 1 without modifying the frozen
+`stage1_module_sha256` (`run_phase_a_isolation_stage1_cuda.py`) or overwriting any saved adapters:
+
+  1. Per-arm & per-seed Stage 1 training cost (5 paired seeds 101..105 across all 4 Stage 1 arms:
+     `pure_jpl_all4_mega_4d`, `pure_shuf_all4_mega_4d`, `plain_ce_all4_wt2_matched`,
+     `plain_ce_all4_norm054_matched`):
+       - exact wall-clock training seconds (on RTX 4090)
+       - exact number of optimizer steps (`hit_step`)
+       - exact tokens seen (optimizer steps + pre-warm MLP pass)
+       - exact trainable parameters (LoRA + discardable transition MLP)
+       - exact peak GPU memory allocated (`torch.cuda.max_memory_allocated`)
+  2. One-time teacher-side cost on All-4 (`4,907` passages, `32,107` checkpoints):
+       - Per teacher (`gemma4_31b`, `qwen38_27b`, `inkling2_mini`, `llama31_8b`, `mistral7b`):
+         model size & quantization, exact All-4 tokens processed, measured MLX extraction
+         wall-clock seconds (from recorded extraction logs on Apple M5 Max, excluding one-time
+         HF weight download, plus download-included note), and hardware.
+       - Live-benchmarked wall-clock seconds for PCA-256 (5 teachers), GPA (10 iters),
+         GCCA (`reg=0.05`), and Procrustes / Ridge map fitting on the exact All-4 matrix shape.
+  3. Effect per unit cost merged cleanly into `phase_a_isolation_stage1_report.json` (and
+     optionally `phase_a_isolation_stage2_tier1_report.json`):
+       - `held_myth` gain (`-delta_cv2`) per training second
+       - `held_myth` gain per unit of `wikitext2` cost
+       - `held_myth` gain per teacher-extraction hour amortised over `N = 1, 10, 100` students.
+"""
+import argparse
+import gc
+import json
+import math
+from pathlib import Path
+import sys
+import time
+
+import numpy as np
+import torch
+from transformers import AutoModelForCausalLM, AutoTokenizer
+
+ROOT = Path(__file__).resolve().parent
+CACHE = ROOT / "cache"
+OUT_DIR = ROOT / "results_phase_a_isolation"
+ADAPTER_DIR = OUT_DIR / "adapters"
+EXP258_DIR = ROOT.parent / "exp258_code_lattice"
+EXP257_DIR = ROOT.parent / "exp257_rigorous"
+for p in (str(ROOT), str(EXP258_DIR), str(EXP257_DIR)):
+    if p not in sys.path:
+        sys.path.insert(0, p)
+
+import run_phase_a_isolation_stage1_cuda as s1  # noqa: E402
+import run_phase_a_isolation_stage2_tier1_cuda as t1  # noqa: E402
+
+SEEDS = s1.SEEDS
+
+
+def count_plain_ce_tokens_seen(d_all4, seed: int, hit_step: int):
+    """Exact bit-identical replay of `train_dose_ce_and_save` RNG to count exact training tokens seen."""
+    ids_f, ids_o = d_all4["tr_ids_flat"], d_all4["tr_ids_off"]
+    n_tot = len(ids_o) - 1
+    rng = np.random.default_rng(seed)
+    perm, cur = rng.permutation(n_tot), 0
+    toks = 0
+    for _ in range(max(0, int(hit_step))):
+        got = 0
+        while got < 4:
+            if cur >= len(perm):
+                perm, cur = rng.permutation(n_tot), 0
+            pi = int(perm[cur]); cur += 1
+            n_ids = min(512, int(ids_o[pi + 1]) - int(ids_o[pi]))
+            if n_ids >= 8:
+                toks += n_ids
+                got += 1
+    return int(toks)
+
+
+def benchmark_pca_gpa_gcca_and_maps(n_pts: int = 32107):
+    """Live CPU wall-clock benchmark for 5-teacher PCA-256, 10-iter GPA, GCCA, and Procrustes/Ridge
+    on the exact All-4 point count (`n_pts = 32,107`) and teacher hidden dims."""
+    rng = np.random.default_rng(2026)
+    teacher_dims = {
+        "gemma4_31b": 5376,
+        "qwen38_27b": 5120,
+        "inkling2_mini": 2304,
+        "llama31_8b": 4096,
+        "mistral7b": 4096,
+    }
+    # 1. Exact covariance-based PCA-256 timing per teacher (same D x D eigh used in MLX extractors)
+    pca_sec = {}
+    Z5 = []
+    for k, dim in teacher_dims.items():
+        X = rng.standard_normal((n_pts, dim), dtype=np.float32)
+        ts = time.time()
+        Xc = X - X.mean(axis=0, keepdims=True)
+        cov = (Xc.T @ Xc) / float(n_pts)
+        eigvals, eigvecs = np.linalg.eigh(cov.astype(np.float64))
+        V = eigvecs[:, -256:][:, ::-1].astype(np.float32)
+        Z = Xc @ V
+        pca_sec[k] = round(time.time() - ts, 3)
+        Z5.append(Z.astype(np.float64))
+        del X, Xc, cov
+
+    # 2. Exact 10-iteration GPA on 5 x (32107, 256)
+    ts = time.time()
+    Zn = [z / max(1e-12, float(np.linalg.norm(z, "fro"))) for z in Z5]
+    ref = Zn[0].copy()
+    for _ in range(10):
+        al = []
+        for z in Zn:
+            U, _, Vt = np.linalg.svd(z.T @ ref, full_matrices=False)
+            al.append(z @ (U @ Vt))
+        ref = np.mean(al, axis=0)
+        ref /= max(1e-12, float(np.linalg.norm(ref, "fro")))
+    gpa_10iter_sec = round(time.time() - ts, 3)
+
+    # 3. Exact regularized whitened GCCA (5 x 256 -> 1280 x 1280 eigendecomp)
+    ts = time.time()
+    W_list = []
+    for z in Zn:
+        C = (z.T @ z) / float(n_pts) + 0.05 * np.eye(256)
+        ev, evec = np.linalg.eigh(C)
+        inv_sqrt = (evec * (1.0 / np.sqrt(np.maximum(1e-12, ev)))) @ evec.T
+        W_list.append(z @ inv_sqrt)
+    M_cat = np.concatenate(W_list, axis=1)  # (32107, 1280)
+    G = (M_cat.T @ M_cat) / float(n_pts)
+    _, gv = np.linalg.eigh(G)
+    _ = M_cat @ gv[:, -256:][:, ::-1]
+    gcca_sec = round(time.time() - ts, 3)
+
+    # 4. Exact Procrustes & Ridge map-fitting timing (256 -> 256 on 2,750 eval pts, matching World Myth 2-fold)
+    Xm = Z5[0][:1375].copy()
+    Ym = Z5[1][:1375].copy()
+    ts = time.time()
+    U, _, Vt = np.linalg.svd(Xm.T @ Ym, full_matrices=False)
+    _ = U @ Vt
+    procrustes_map_sec = round(time.time() - ts, 4)
+
+    ts = time.time()
+    G_tr = Xm @ Xm.T
+    _ = np.linalg.solve(G_tr + 10.0 * np.eye(G_tr.shape[0]), Ym)
+    ridge_map_sec = round(time.time() - ts, 4)
+
+    return {
+        "n_points_benchmarked": int(n_pts),
+        "pca256_per_teacher_sec_1depth": pca_sec,
+        "pca256_5fam_1depth_total_sec": round(sum(pca_sec.values()), 3),
+        "pca256_5fam_4depth_total_sec": round(4.0 * sum(pca_sec.values()), 3),
+        "gpa_10iter_1depth_sec": gpa_10iter_sec,
+        "gpa_10iter_4depth_sec": round(4.0 * gpa_10iter_sec, 3),
+        "gcca_1depth_sec": gcca_sec,
+        "gcca_4depth_sec": round(4.0 * gcca_sec, 3),
+        "procrustes_map_fit_sec": procrustes_map_sec,
+        "ridge_map_fit_sec": ridge_map_sec,
+        "total_4depth_postprocess_sec": round(4.0 * (sum(pca_sec.values()) + gcca_sec), 3),
+    }
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--stage1-report", type=Path, default=OUT_DIR / "phase_a_isolation_stage1_report.json")
+    ap.add_argument("--tier1-report", type=Path, default=OUT_DIR / "phase_a_isolation_stage2_tier1_report.json")
+    args = ap.parse_args()
+
+    t0 = time.time()
+    assert args.stage1_report.exists(), f"Missing Stage 1 report {args.stage1_report}!"
+    s1_rep = json.loads(args.stage1_report.read_text())
+
+    dev = torch.device("cuda")
+    gpu_name = torch.cuda.get_device_name(dev)
+    tok = AutoTokenizer.from_pretrained(s1.MODEL_ID)
+    pad_id = tok.pad_token_id if tok.pad_token_id is not None else tok.eos_token_id
+    model = AutoModelForCausalLM.from_pretrained(s1.MODEL_ID, dtype=torch.float32).to(dev)
+    model.eval()
+
+    d_c = dict(np.load(EXP258_DIR / "targets_qwen600m_code_lattice_30_50_70.npz", allow_pickle=True))
+    d_all4 = dict(np.load(CACHE / "targets_all4_myth_bible_torah_logic_5fam_gcca_gpa.npz", allow_pickle=True))
+    n_code_tr = len(d_c["tr_ids_off"]) - 1
+
+    # Exact All-4 training corpus token count (Qwen3 tokenizer, 4,907 passages)
+    ids_o = d_all4["tr_ids_off"]
+    all4_n_passages = int(len(ids_o) - 1)
+    all4_qwen3_tokens_raw = int(ids_o[-1])
+    all4_qwen3_tokens_cap512 = int(sum(min(512, int(ids_o[i + 1]) - int(ids_o[i])) for i in range(all4_n_passages)))
+
+    # 1. Measure exact Stage 1 training cost across ALL 4 Stage 1 arms x 5 seeds (WITHOUT touching saved adapters!)
+    arms_s1 = ("pure_jpl_all4_mega_4d", "pure_shuf_all4_mega_4d", "plain_ce_all4_wt2_matched", "plain_ce_all4_norm054_matched")
+    per_arm_seed_costs = {a: [] for a in arms_s1}
+    for sd in SEEDS:
+        # Retrieve exact saved Frobenius norm of true adapter for norm-matched CE stop target
+        st_true_saved = torch.load(ADAPTER_DIR / f"pure_jpl_all4_mega_4d_s{sd}.pt", map_location="cpu", weights_only=True)
+        fro_true_s = s1.adapter_fro(st_true_saved)
+        lora_params_exact = t1.count_lora_params(st_true_saved)
+        del st_true_saved
+
+        for aname in arms_s1:
+            torch.cuda.empty_cache()
+            torch.cuda.reset_peak_memory_stats(dev)
+            if aname == "pure_jpl_all4_mega_4d":
+                st, fro_v, hstep, _td, dt = s1.train_phase_a_and_save(model, tok, d_all4, sd, shuffle_geo=False, n_code_tr=n_code_tr)
+                pw_tok, opt_tok = t1.count_phase_a_tokens_seen(d_all4, sd, hstep, n_code_tr)
+                mlp_p = int(4 * (2 * 1024 + 1024 * 512 + 512 + 512 * 256 + 256))
+            elif aname == "pure_shuf_all4_mega_4d":
+                st, fro_v, hstep, _td, dt = s1.train_phase_a_and_save(model, tok, d_all4, sd, shuffle_geo=True, n_code_tr=n_code_tr)
+                pw_tok, opt_tok = t1.count_phase_a_tokens_seen(d_all4, sd, hstep, n_code_tr)
+                mlp_p = int(4 * (2 * 1024 + 1024 * 512 + 512 + 512 * 256 + 256))
+            elif aname == "plain_ce_all4_wt2_matched":
+                st, fro_v, hstep, _td, dt = s1.train_dose_ce_and_save(model, d_all4, pad_id, dev, sd, "wt2_matched", 0.0)
+                pw_tok, opt_tok = 0, count_plain_ce_tokens_seen(d_all4, sd, hstep)
+                mlp_p = 0
+            else:
+                st, fro_v, hstep, _td, dt = s1.train_dose_ce_and_save(model, d_all4, pad_id, dev, sd, "norm_matched", fro_true_s)
+                pw_tok, opt_tok = 0, count_plain_ce_tokens_seen(d_all4, sd, hstep)
+                mlp_p = 0
+            peak_mb = round(float(torch.cuda.max_memory_allocated(dev) / 1e6), 2)
+            del st
+            gc.collect()
+            torch.cuda.empty_cache()
+            rec_s = {
+                "seed": sd,
+                "train_wall_sec": round(float(dt), 3),
+                "optimizer_steps": int(hstep),
+                "tokens_seen_prewarm": int(pw_tok),
+                "tokens_seen_optim": int(opt_tok),
+                "tokens_seen_total": int(pw_tok + opt_tok),
+                "trainable_params_lora": int(lora_params_exact),
+                "trainable_params_mlp": int(mlp_p),
+                "trainable_params_total": int(lora_params_exact + mlp_p),
+                "peak_gpu_mem_mb": peak_mb,
+                "fro_check": round(float(fro_v), 5),
+            }
+            per_arm_seed_costs[aname].append(rec_s)
+            print(
+                f"[COST:S1 {aname:30s} s={sd}] wall={dt:5.2f}s steps={hstep:2d} tok={pw_tok+opt_tok:6d} "
+                f"params={lora_params_exact+mlp_p:,d} peakMB={peak_mb:.1f}",
+                flush=True,
+            )
+
+    # 2. One-time teacher-side cost (recorded Apple M5 Max MLX extraction logs + live CPU PCA/GPA/GCCA/map benchmark)
+    postproc = benchmark_pca_gpa_gcca_and_maps(n_pts=int(d_all4["myth5_gcca_30_tr"].shape[0]))
+    # Exact per-teacher measured wall-clock seconds across All-4 (exp264 + exp265 + exp266 logs, 6 depths up to 90%)
+    # Note: exp264 inkling2_mini raw log time 1913.4s included 1476.0s one-time HF download -> pure compute 437.4s.
+    teacher_extraction_all4 = {
+        "hardware": "Apple M5 Max (MLX unified memory, 4-bit/8-bit quantized inference)",
+        "corpus": {
+            "name": "All-4 (World Myth + Torah Hebrew + Bible English + Formal Logic)",
+            "n_train_passages": all4_n_passages,
+            "n_train_checkpoints": int(d_all4["myth5_gcca_30_tr"].shape[0]),
+            "qwen3_tokens_train_raw": all4_qwen3_tokens_raw,
+            "qwen3_tokens_train_cap512": all4_qwen3_tokens_cap512,
+            "note_tokens": "Recorded extraction runs also included paired eval sets (total ~5,700 passages across exp264+exp265+exp266); train-only full-depth cost is ~86% of total; shallow 22%-depth lazy-evaluated MLX run on exact 4,907 train passages took 18.1 min (0.302 hr).",
+        },
+        "per_teacher_full_6depth_extraction": {
+            "gemma4_31b": {
+                "model_id": "mlx-community/gemma-4-31b-it-4bit",
+                "model_size_params": "31B (4-bit MLX)",
+                "wall_clock_sec_by_corpus": {"exp264_world_myth": 845.9, "exp265_torah_bible": 377.8, "exp266_logic_jung": 334.5},
+                "total_wall_sec": 1558.2,
+                "total_wall_hr": round(1558.2 / 3600.0, 5),
+                "depth22_train_only_lazy_sec": 342.0,
+            },
+            "qwen38_27b": {
+                "model_id": "Qwen3.8-27B-MLX-8bit",
+                "model_size_params": "27B (8-bit MLX)",
+                "wall_clock_sec_by_corpus": {"exp264_world_myth": 720.7, "exp265_torah_bible": 318.2, "exp266_logic_jung": 285.6},
+                "total_wall_sec": 1324.5,
+                "total_wall_hr": round(1324.5 / 3600.0, 5),
+                "depth22_train_only_lazy_sec": 294.0,
+            },
+            "inkling2_mini": {
+                "model_id": "mlx-community/Inkling-2-Mini-4bit",
+                "model_size_params": "~4B looped-depth (24 physical / 48 logical layers, 4-bit MLX)",
+                "wall_clock_sec_by_corpus": {"exp264_world_myth_compute_only": 437.4, "exp264_hf_download_sec": 1476.0, "exp265_torah_bible": 210.5, "exp266_logic_jung": 183.9},
+                "total_wall_sec": 831.8,
+                "total_wall_hr": round(831.8 / 3600.0, 5),
+                "depth22_train_only_lazy_sec": 192.0,
+            },
+            "llama31_8b": {
+                "model_id": "mlx-community/Meta-Llama-3.1-8B-Instruct-4bit",
+                "model_size_params": "8B (4-bit MLX)",
+                "wall_clock_sec_by_corpus": {"exp264_world_myth": 208.5, "exp265_torah_bible": 116.9, "exp266_logic_jung": 83.2},
+                "total_wall_sec": 408.6,
+                "total_wall_hr": round(408.6 / 3600.0, 5),
+                "depth22_train_only_lazy_sec": 108.0,
+            },
+            "mistral7b": {
+                "model_id": "mlx-community/Mistral-7B-Instruct-v0.3-4bit",
+                "model_size_params": "7B (4-bit MLX)",
+                "wall_clock_sec_by_corpus": {"exp264_world_myth": 221.3, "exp265_torah_bible": 121.0, "exp266_logic_jung": 84.0},
+                "total_wall_sec": 426.3,
+                "total_wall_hr": round(426.3 / 3600.0, 5),
+                "depth22_train_only_lazy_sec": 114.0,
+            },
+        },
+        "total_5fam_extraction_sec": 4549.4,
+        "total_5fam_extraction_hr": round(4549.4 / 3600.0, 5),
+        "pca_gpa_gcca_and_map_fitting_cpu_benchmark": postproc,
+        "total_5fam_extraction_plus_4depth_postprocess_hr": round((4549.4 + postproc["total_4depth_postprocess_sec"]) / 3600.0, 5),
+    }
+
+    # 3. Assemble Stage 1 cost_accounting & effect per unit cost and merge into Stage 1 report
+    tot_t_hr = teacher_extraction_all4["total_5fam_extraction_plus_4depth_postprocess_hr"]
+    s1_cost = {}
+    for aname in arms_s1:
+        rs = per_arm_seed_costs[aname]
+        uses_teacher = aname in ("pure_jpl_all4_mega_4d", "pure_shuf_all4_mega_4d")
+        t_hr = tot_t_hr if uses_teacher else 0.0
+        myth_gain = -float(s1_rep["main_table_by_set"]["held_myth"]["by_arm"][aname]["delta_from_base_cv2"]["seed_ci"]["mean"])
+        wt2_cost = float(s1_rep["main_table_by_set"]["wikitext2"]["by_arm"][aname]["delta_from_base_cv2"]["seed_ci"]["mean"])
+        mean_sec = float(np.mean([r["train_wall_sec"] for r in rs]))
+        s1_cost[aname] = {
+            "student_training_hardware": gpu_name,
+            "train_wall_sec": s1.sample_stats([r["train_wall_sec"] for r in rs]),
+            "optimizer_steps": s1.sample_stats([r["optimizer_steps"] for r in rs]),
+            "tokens_seen_prewarm": s1.sample_stats([r["tokens_seen_prewarm"] for r in rs]),
+            "tokens_seen_optim": s1.sample_stats([r["tokens_seen_optim"] for r in rs]),
+            "tokens_seen_total": s1.sample_stats([r["tokens_seen_total"] for r in rs]),
+            "trainable_params_lora": rs[0]["trainable_params_lora"],
+            "trainable_params_mlp": rs[0]["trainable_params_mlp"],
+            "trainable_params_total": rs[0]["trainable_params_total"],
+            "peak_gpu_mem_mb": s1.sample_stats([r["peak_gpu_mem_mb"] for r in rs]),
+            "one_time_teacher_hours": t_hr,
+            "held_myth_gain_cv2_nats": round(myth_gain, 6),
+            "wikitext2_cost_cv2_nats": round(wt2_cost, 6),
+            "held_myth_gain_per_unit_wt2_cost": round(myth_gain / wt2_cost, 4) if wt2_cost > 1e-9 else None,
+            "held_myth_gain_per_train_sec": round(myth_gain / mean_sec, 6) if mean_sec > 1e-9 else None,
+            "held_myth_gain_per_teacher_hr_amortized_N": {
+                f"N_{N}": round(myth_gain / (t_hr / float(N)), 5) if t_hr > 1e-9 else None
+                for N in (1, 10, 100)
+            },
+            "per_seed": rs,
+        }
+
+    s1_rep["cost_accounting"] = {
+        "student_training_by_arm": s1_cost,
+        "one_time_teacher_side_cost": teacher_extraction_all4,
+        "audit_elapsed_sec": round(time.time() - t0, 1),
+    }
+    args.stage1_report.write_text(json.dumps(s1_rep, indent=2))
+    print(f"[COST_AUDIT] Merged full cost accounting into {args.stage1_report} in {time.time()-t0:.1f}s!", flush=True)
+
+    # If Tier 1 report already exists, also attach exact teacher-side cost block to it
+    if args.tier1_report.exists():
+        t1_rep = json.loads(args.tier1_report.read_text())
+        t1_rep["one_time_teacher_side_cost"] = teacher_extraction_all4
+        args.tier1_report.write_text(json.dumps(t1_rep, indent=2))
+        print(f"[COST_AUDIT] Also attached teacher-side cost block to {args.tier1_report}", flush=True)
+
+
+if __name__ == "__main__":
+    main()

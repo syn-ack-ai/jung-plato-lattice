@@ -81,6 +81,10 @@ def train_output_kd_60steps(
     rng = np.random.default_rng(seed)
     perm, cur = rng.permutation(n_tot), 0
     loss_step1, loss_step60 = None, None
+    tokens_seen = 0
+    trainable_params_lora = int(sum(p.numel() for p in train_params))
+    torch.cuda.empty_cache()
+    torch.cuda.reset_peak_memory_stats(dev)
     try:
         student_bf16.train()
         for step in range(1, steps + 1):
@@ -101,6 +105,7 @@ def train_output_kd_60steps(
 
             step_kl = 0.0
             for ids in batch:
+                tokens_seen += len(ids)
                 inp = torch.from_numpy(ids).to(dev, dtype=torch.long).unsqueeze(0)
                 with torch.no_grad():
                     t_lg = teacher_bf16(input_ids=inp, use_cache=False).logits[0, :-1, :].float()
@@ -143,14 +148,19 @@ def train_output_kd_60steps(
                     "scale": float(w.scale),
                 }
             setattr(parent, attr, w.base)
+        peak_mb = round(float(torch.cuda.max_memory_allocated(dev) / 1e6), 2)
         diag = {
             "lr": lr,
-            "steps": steps,
+            "optimizer_steps": steps,
+            "tokens_seen": int(tokens_seen),
+            "trainable_params_lora": trainable_params_lora,
+            "peak_gpu_mem_mb": peak_mb,
             "loss_kl_step1": loss_step1,
             "loss_kl_step60": loss_step60,
             "fro_pre_scale": round(fro_pre, 5),
             "fro_scale_factor": round(scale_factor, 5),
             "fro_final": round(math.sqrt(fro_sq), 5),
+            "train_wall_sec": round(time.time() - t0, 3),
             "elapsed_sec": round(time.time() - t0, 1),
         }
         return state, round(math.sqrt(fro_sq), 5), diag
