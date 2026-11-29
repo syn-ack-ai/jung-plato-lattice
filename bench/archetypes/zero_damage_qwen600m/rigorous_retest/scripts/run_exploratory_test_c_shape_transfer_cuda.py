@@ -405,7 +405,9 @@ def evaluate_arms_on_test_c(
         }
 
         for arm_name, seed_entries in arm_specs:
-            for sd, ad_path, scale_mult in seed_entries:
+            for entry in seed_entries:
+                sd, ad_path, scale_mult = entry[0], entry[1], entry[2]
+                layer_filter = entry[3] if len(entry) > 3 else None
                 if ad_path is None:
                     for _, _, _, _, w in wrappers:
                         w.enabled = False
@@ -414,9 +416,9 @@ def evaluate_arms_on_test_c(
                     b_sc = s1.load_adapter_into_wrappers(wrappers, st, dev)
                     tg = s1.verify_lora_toggle_guard(model, wrappers, b_sc, guard_tuple, dev, label=f"C:{set_label}:{arm_name}_s{sd}")
                     toggle_guards.append(tg)
-                    for tag, _, _, _, w in wrappers:
+                    for tag, li, _, _, w in wrappers:
                         w.scale = b_sc[tag] * float(scale_mult)
-                        w.enabled = True
+                        w.enabled = True if layer_filter is None else bool(layer_filter(li))
                     del st
 
                 H_by_d = extract_student_read_states_fp32(model, ids_f, ids_o, pts_f, pts_o, pad_id, dev, batch_size=8)
@@ -549,14 +551,23 @@ def main():
     guard_tuple = s1.capture_unwrapped_guard_logits(model, guard_seqs, pad_id, dev)
     wrappers = s1.attach_lora_wrappers(model, rank=16)
 
-    arm_specs = [("base", [(0, None, 0.0)])]
+    arm_specs = [("base", [(0, None, 0.0, None)])]
     for aname in STAGE1_ARMS:
         entries = []
         for sd in SEEDS:
             ap_pt = s1.ADAPTER_DIR / f"{aname}_s{sd}.pt"
             assert ap_pt.exists(), f"Missing Stage 1 adapter: {ap_pt}"
-            entries.append((sd, ap_pt, 1.0))
+            entries.append((sd, ap_pt, 1.0, None))
         arm_specs.append((aname, entries))
+    # Pre-run Referee Item 3 (evaluation only, POST HOC SWITCHING, no new training):
+    # pure_jpl and pure_shuf with ONLY G1_L2_8 active (blocks 2..8 on, blocks 9..27 switched off).
+    g1_only_filter = lambda li: 2 <= li <= 8
+    for base_arm, ph_name in (
+        ("pure_jpl_all4_mega_4d", "pure_jpl_post_hoc_only_G1_L2_8"),
+        ("pure_shuf_all4_mega_4d", "pure_shuf_post_hoc_only_G1_L2_8"),
+    ):
+        entries = [(sd, s1.ADAPTER_DIR / f"{base_arm}_s{sd}.pt", 1.0, g1_only_filter) for sd in SEEDS]
+        arm_specs.append((ph_name, entries))
 
     try:
         raw_scores, toggle_guards = evaluate_arms_on_test_c(
@@ -573,9 +584,19 @@ def main():
         ("true_minus_ce_norm054", "pure_jpl_all4_mega_4d", "plain_ce_all4_norm054_matched"),
         ("true_minus_ce_wt2", "pure_jpl_all4_mega_4d", "plain_ce_all4_wt2_matched"),
         ("ce_norm054_minus_shuf", "plain_ce_all4_norm054_matched", "pure_shuf_all4_mega_4d"),
+        # Post hoc switching contrasts (secondary; primary locked verdict stays on all-on above)
+        ("post_hoc_only_G1_true_minus_shuf", "pure_jpl_post_hoc_only_G1_L2_8", "pure_shuf_post_hoc_only_G1_L2_8"),
+        ("post_hoc_only_G1_true_minus_all_on_true", "pure_jpl_post_hoc_only_G1_L2_8", "pure_jpl_all4_mega_4d"),
+        ("post_hoc_only_G1_true_minus_ce_norm054", "pure_jpl_post_hoc_only_G1_L2_8", "plain_ce_all4_norm054_matched"),
+        ("post_hoc_only_G1_true_minus_ce_wt2", "pure_jpl_post_hoc_only_G1_L2_8", "plain_ce_all4_wt2_matched"),
     ]
     summary = summarize_test_c(raw_scores, pair_specs, s1)
     verdict = compute_locked_test_c_verdict(summary)
+    verdict_post_hoc_g1 = compute_locked_test_c_verdict(
+        summary,
+        true_arm="pure_jpl_post_hoc_only_G1_L2_8",
+        ts_key="post_hoc_only_G1_true_minus_shuf",
+    )
 
     report = {
         "status": "EXPLORATORY_UNREGISTERED",
@@ -587,7 +608,13 @@ def main():
         "targets_meta": json.loads(str(dt["meta_json"])),
         "toggle_guards_verified_count": len(toggle_guards),
         "all_toggle_guards_passed": all(g["verified"] for g in toggle_guards),
+        "post_hoc_switching_note": (
+            "pure_jpl_post_hoc_only_G1_L2_8 and pure_shuf_post_hoc_only_G1_L2_8 are POST HOC SWITCHING "
+            "configurations (blocks 9..27 switched off on saved Stage 1 adapters; no new training). "
+            "The primary locked Test C verdict stays strictly on the all-on configuration."
+        ),
         "locked_verdict": verdict,
+        "post_hoc_only_G1_L2_8_secondary_verdict": verdict_post_hoc_g1,
         "results_by_set": summary,
     }
     args.out_json.parent.mkdir(parents=True, exist_ok=True)

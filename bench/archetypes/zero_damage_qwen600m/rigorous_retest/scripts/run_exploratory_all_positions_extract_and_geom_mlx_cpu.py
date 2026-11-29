@@ -94,6 +94,24 @@ PUNCT_CLASS_MAP = {
 PUNCT_CLASSES = ("none", "period", "comma", "quote", "dash", "other_punct")
 PUNCT_TO_ID = {k: i for i, k in enumerate(PUNCT_CLASSES)}
 
+# Pre-registered closed-class English stop-word list (127 words, committed verbatim BEFORE scoring
+# in `prereg_missing_part.md` and `notes/` for Item 6c "content words only" pooling).
+CONTENT_STOPWORDS = frozenset({
+    "a", "about", "above", "after", "again", "against", "all", "am", "an", "and", "any", "are", "as", "at",
+    "be", "because", "been", "before", "being", "below", "between", "both", "but", "by",
+    "can", "could", "did", "do", "does", "doing", "down", "during",
+    "each", "few", "for", "from", "further",
+    "had", "has", "have", "having", "he", "her", "here", "hers", "herself", "him", "himself", "his", "how",
+    "i", "if", "in", "into", "is", "it", "its", "itself",
+    "just", "me", "might", "more", "most", "must", "my", "myself",
+    "no", "nor", "not", "now", "of", "off", "on", "once", "only", "or", "other", "our", "ours", "ourselves", "out", "over", "own",
+    "same", "shall", "she", "should", "so", "some", "such",
+    "than", "that", "the", "their", "theirs", "them", "themselves", "then", "there", "these", "they", "this", "those", "through", "to", "too",
+    "under", "until", "up", "very",
+    "was", "we", "were", "what", "when", "where", "which", "while", "who", "whom", "why", "will", "with", "would",
+    "you", "your", "yours", "yourself", "yourselves",
+})
+
 
 def classify_punct_char(ch: str) -> str:
     if ch in PUNCT_CLASS_MAP:
@@ -105,10 +123,10 @@ def classify_punct_char(ch: str) -> str:
 
 def extract_char_positions_for_passage(text: str, segs: list):
     """Define exact character-end positions on `text` for:
-      - every whitespace-delimited word end (stripping trailing punctuation)
+      - every whitespace-delimited word end (stripping trailing punctuation), tagged with `is_content_word`
       - every punctuation mark
       - every clause end (`segs` cumulative end offsets)
-    Returns sorted list of dicts: `{char_end, is_word_end, is_punct, punct_class_id, is_clause_end}`."""
+    Returns sorted list of dicts: `{char_end, is_word_end, is_content_word, is_punct, punct_class_id, is_clause_end}`."""
     pos_map = {}
 
     def _ensure(ce: int):
@@ -116,22 +134,28 @@ def extract_char_positions_for_passage(text: str, segs: list):
             pos_map[ce] = {
                 "char_end": int(ce),
                 "is_word_end": False,
+                "is_content_word": False,
                 "is_punct": False,
                 "punct_class_id": 0,
                 "is_clause_end": False,
             }
         return pos_map[ce]
 
-    # 1. Whitespace-delimited tokens -> word ends & every punctuation mark
+    # 1. Whitespace-delimited tokens -> word ends (+ content-word tag) & every punctuation mark
     for m in re.finditer(r"\S+", text):
         s, e = m.start(), m.end()
-        tok_s = m.group(0)
-        # Strip trailing non-alnum chars to find word-core end
+        w_start = s
+        while w_start < e and not text[w_start].isalnum():
+            w_start += 1
         w_end = e
-        while w_end > s and not text[w_end - 1].isalnum():
+        while w_end > w_start and not text[w_end - 1].isalnum():
             w_end -= 1
-        if w_end > s and any(ch.isalnum() for ch in text[s:w_end]):
-            _ensure(w_end)["is_word_end"] = True
+        if w_end > w_start and any(ch.isalnum() for ch in text[w_start:w_end]):
+            word_core = re.sub(r"[^a-z0-9']+", "", text[w_start:w_end].lower().replace("\u2019", "'"))
+            rec_w = _ensure(w_end)
+            rec_w["is_word_end"] = True
+            if word_core and (word_core not in CONTENT_STOPWORDS) and any(ch.isalpha() for ch in word_core):
+                rec_w["is_content_word"] = True
         for ci in range(s, e):
             ch = text[ci]
             if not ch.isalnum() and not ch.isspace():
@@ -239,10 +263,104 @@ def build_stratified_1200_all4_passages():
     return _pick(wm, 480, "world_myth") + _pick(en, 300, "bible_en") + _pick(he, 180, "torah_he") + _pick(lg, 240, "formal_logic")
 
 
-def run_extract_mlx(out_dir: Path):
-    """Spec 4a & 4b: Native Mac M5 Max MLX extraction across all 7 models, train-only top-512 PCA, zero raw states saved."""
+def build_item5_extra_sets(folktales_json: Path = None):
+    """Build all Item 5 & Jungian-retest extra text sets (same 7 models, 4 depths, train-only top-512 PCA):
+      - `neutral_1200`: stratified 1,200 neutral passages (`600 gut + 300 proc + 300 chat`) from `passages.jsonl`
+        (for Item 6b neutral-only word-position C5 consensus, ZERO myth/scripture/archetype text!)
+      - `jung_320`: 320 Jung-inspired stories (`named_arch235_data.json`)
+      - `jobs_320`: 320 workplace role stories (`nonjung_roles237_data.json`)
+      - `fam_320`: 320 family role stories (`family_roles239_data.json`)
+      - `folktales_500`: 500 historical ATU folktale excerpts (covering exact 480/476/477/473 subsets, local uncommitted!)
+      - `items60_triplets`: 60 analogy items from `bench/archetypes/items.py` (`anchor`, `true`, `surface` = 180 texts)
+      - `arch229_texts` & `val234_texts`: HOUSE & VAL2/VAL3 control texts for exact double-projection in word space."""
+    repo_arch = REPO_ROOT / "bench" / "archetypes"
+    for p in (str(repo_arch), str(repo_arch / "fluent")):
+        if p not in sys.path:
+            sys.path.insert(0, p)
+    import plato_data as PD
+    import arch_rot229 as AR
+    import valence_ctrl234 as V234
+    import items as items_mod
+
+    extra = {}
+
+    # 1. Neutral-only 1,200-passage subset from passages.jsonl (600 gut + 300 proc + 300 chat, exact 2:1:1 neutral mix)
+    p_jsonl = PLATO_DIR / "passages.jsonl"
+    if p_jsonl.exists():
+        all_p = [json.loads(l) for l in open(p_jsonl) if l.strip()]
+        rng = np.random.default_rng(20260405)
+        n1200 = []
+        for dom, cnt in (("gut", 600), ("proc", 300), ("chat", 300)):
+            sub = [r for r in all_p if r.get("domain") == dom]
+            idxs = sorted(rng.choice(len(sub), size=min(cnt, len(sub)), replace=False).tolist())
+            for i in idxs:
+                n1200.append({"id": sub[i].get("id", f"{dom}_{i}"), "domain": dom, "text": sub[i]["text"], "segs": sub[i]["segs"]})
+        extra["neutral_1200"] = n1200
+
+    # 2. 320 Jung-inspired stories (named_arch235_data.json)
+    jung_rows = json.loads((repo_arch / "selfshape" / "named_arch235_data.json").read_text())
+    extra["jung_320"] = [
+        {"id": f"jung_{r['setting_id']}_{r['archetype']}", "domain": "jung_320", "text": r["text"].strip(), "segs": PD.segment_passage(r["text"].strip(), n_pts=6)}
+        for r in jung_rows
+    ]
+
+    # 3. 320 workplace role stories (nonjung_roles237_data.json)
+    jobs_rows = json.loads((repo_arch / "selfshape" / "nonjung_roles237_data.json").read_text())
+    extra["jobs_320"] = [
+        {"id": f"jobs_{r['setting_id']}_{r['role']}", "domain": "jobs_320", "text": r["text"].strip(), "segs": PD.segment_passage(r["text"].strip(), n_pts=6)}
+        for r in jobs_rows
+    ]
+
+    # 4. 320 family role stories (family_roles239_data.json)
+    fam_rows = json.loads((repo_arch / "selfshape" / "family_roles239_data.json").read_text())
+    extra["fam_320"] = [
+        {"id": f"fam_{r['setting_id']}_{r['role']}", "domain": "fam_320", "text": r["text"].strip(), "segs": PD.segment_passage(r["text"].strip(), n_pts=6)}
+        for r in fam_rows
+    ]
+
+    # 5. Historical ATU folktale excerpts (local uncommitted JSON covering 480/476/477/473 subsets)
+    if folktales_json is not None and folktales_json.exists():
+        aft_rows = json.loads(folktales_json.read_text())
+        extra["folktales_500"] = [
+            {"id": f"aft_{r['aft_idx']}", "domain": r["division"], "text": r["text"].strip(), "segs": PD.segment_passage(r["text"].strip(), n_pts=6)}
+            for r in aft_rows
+        ]
+
+    # 6. 60 analogy items of bench/archetypes/items.py (anchor, true, surface = 180 passages)
+    it_rows = []
+    for set_lbl, lst in (("A", items_mod.A), ("B", items_mod.B)):
+        for idx, (anc, tru, sur) in enumerate(lst):
+            for role, txt in (("anchor", anc), ("true", tru), ("surface", sur)):
+                t_clean = txt.strip()
+                it_rows.append({"id": f"items_{set_lbl}_{idx:02d}_{role}", "domain": f"items_{set_lbl}", "text": t_clean, "segs": PD.segment_passage(t_clean, n_pts=6)})
+    extra["items60_triplets"] = it_rows
+
+    # 7. HOUSE/SELF2 pairs (arch_rot229) & VAL2/VAL3 valence pairs (valence_ctrl234) for double-projection in word space
+    a_rows = []
+    for p in AR.load_arch_pairs():
+        for side in ("done", "neglected"):
+            t_clean = p[side].strip()
+            a_rows.append({"id": f"{p['id']}_{side}", "domain": p["cat"], "text": t_clean, "segs": PD.segment_passage(t_clean, n_pts=6)})
+    extra["arch229_texts"] = a_rows
+
+    sg, ov, _ = V234.load_valence_data()
+    v_rows = []
+    for grp_lbl, lst in (("sentiment_gen", sg), ("outcome_valence", ov)):
+        for idx, r in enumerate(lst):
+            for side in ("pos", "neg"):
+                t_clean = r[side].strip()
+                v_rows.append({"id": f"{grp_lbl}_{idx:03d}_{side}", "domain": grp_lbl, "text": t_clean, "segs": PD.segment_passage(t_clean, n_pts=6)})
+    extra["val234_texts"] = v_rows
+
+    return extra
+
+
+def run_extract_mlx(out_dir: Path, folktales_json: Path = None):
+    """Spec 4a & 4b (+ Item 5 extra sets): Native Mac M5 Max MLX extraction across all 7 models,
+    using exact `extract_world_myth_5fam_mlx.py` layer-call hooks, train-only top-512 PCA, zero raw states saved."""
     import mlx.core as mx
     import mlx_lm
+    import extract_and_align_code_lattice as cl
     import extract_world_myth_5fam_mlx as e264
     from transformers import AutoTokenizer
 
@@ -251,31 +369,44 @@ def run_extract_mlx(out_dir: Path):
 
     tr_rows = build_stratified_1200_all4_passages()
     ev_rows = [json.loads(l) for l in open(PLATO_DIR / "eval_passages.jsonl") if l.strip()]
-    print(f"[SPEC4:EXTRACT] Loaded tr_all4_1200={len(tr_rows)} | ev_sec41={len(ev_rows)}", flush=True)
+    extra_sets = build_item5_extra_sets(folktales_json=folktales_json)
+    all_splits = [("tr", tr_rows), ("ev", ev_rows)] + list(extra_sets.items())
+    print(
+        "[SPEC4:EXTRACT] Loaded splits: "
+        + ", ".join(f"{k}={len(v)}" for k, v in all_splits),
+        flush=True,
+    )
 
     # Precompute exact character-offset positions & tags ONCE (shared identically across all 7 models!)
-    tr_pos_lists = [extract_char_positions_for_passage(r["text"], r["segs"]) for r in tr_rows]
-    ev_pos_lists = [extract_char_positions_for_passage(r["text"], r["segs"]) for r in ev_rows]
+    pos_lists_by_split = {
+        k: [extract_char_positions_for_passage(r["text"], r["segs"]) for r in rows]
+        for k, rows in all_splits
+    }
 
-    # Intersect kept positions across all 7 tokenizers (strictly positions within 512-token cap of EVERY model!)
+    # Intersect kept positions across all 7 tokenizers (within 512-token cap for tr/ev/neutral, 768 for folktales!)
     model_specs = dict(e264.MODEL_SPECS)
-    tok_map_cache = {}
-    tr_keep_all = [np.ones(len(pl), dtype=bool) for pl in tr_pos_lists]
-    ev_keep_all = [np.ones(len(pl), dtype=bool) for pl in ev_pos_lists]
+    tok_map_cache = {mk: {} for mk in ALL_7}
+    keep_all_by_split = {
+        k: [np.ones(len(pl), dtype=bool) for pl in plists]
+        for k, plists in pos_lists_by_split.items()
+    }
     offset_audit = {}
 
     for mk in ALL_7:
         mpath = model_specs[mk]
-        # Load fast HuggingFace tokenizer for exact `offset_mapping`
         hf_tok = AutoTokenizer.from_pretrained(mpath, use_fast=True)
-        tok_map_cache[mk] = {"tr": [], "ev": []}
         n_tot, n_exact = 0, 0
-        for split_lbl, rows, plists, keep_all in (("tr", tr_rows, tr_pos_lists, tr_keep_all), ("ev", ev_rows, ev_pos_lists, ev_keep_all)):
+        for split_lbl, rows in all_splits:
+            max_tok = 768 if split_lbl == "folktales_500" else 512
+            plists = pos_lists_by_split[split_lbl]
+            keep_all = keep_all_by_split[split_lbl]
+            tok_map_cache[mk][split_lbl] = []
             for pi, (r, pl) in enumerate(zip(rows, plists)):
                 ces = [p["char_end"] for p in pl]
-                ids, tidxs, eflags, km = map_char_ends_to_tokens(hf_tok, r["text"], ces, max_tokens=512)
-                n_tot += len(eflags)
-                n_exact += sum(1 for f in eflags if f)
+                ids, tidxs, eflags, km = map_char_ends_to_tokens(hf_tok, r["text"], ces, max_tokens=max_tok)
+                if split_lbl in ("tr", "ev"):
+                    n_tot += len(eflags)
+                    n_exact += sum(1 for f in eflags if f)
                 tok_map_cache[mk][split_lbl].append((ids, tidxs, eflags, km))
                 if len(km) == len(keep_all[pi]):
                     keep_all[pi] &= np.array(km, dtype=bool)
@@ -284,29 +415,31 @@ def run_extract_mlx(out_dir: Path):
         no_exact_share = 1.0 - (n_exact / max(1, n_tot))
         offset_audit[mk] = {
             "tokenizer_is_fast": bool(getattr(hf_tok, "is_fast", False)),
-            "n_mapped_positions": int(n_tot),
-            "n_exact_token_end": int(n_exact),
-            "share_no_exact_token_end": round(no_exact_share, 6),
+            "n_mapped_positions_tr_ev": int(n_tot),
+            "n_exact_token_end_tr_ev": int(n_exact),
+            "share_no_exact_token_end_tr_ev": round(no_exact_share, 6),
             "resolution_rule": "covering_token_containing_char_end_minus_1_else_nearest_preceding",
         }
         print(
             f"[SPEC4:OFFSETS {mk:14s}] fast={offset_audit[mk]['tokenizer_is_fast']} "
-            f"mapped={n_tot} no_exact_end={100*no_exact_share:.3f}%",
+            f"mapped_tr_ev={n_tot} no_exact_end={100*no_exact_share:.3f}%",
             flush=True,
         )
 
     # Flatten canonical position metadata strictly on the common kept mask across all 7 models!
     def _flatten_meta(rows, plists, keep_all):
         pass_off = [0]
-        is_we, is_pu, pcls, is_ce, char_ends = [], [], [], [], []
-        groups, domains = [], []
+        is_we, is_cw, is_pu, pcls, is_ce, char_ends = [], [], [], [], [], []
+        groups, domains, row_ids = [], [], []
         for pi, (r, pl, km) in enumerate(zip(rows, plists, keep_all)):
             gid = r.get("group_id", r.get("id", f"p_{pi}"))
             dom = r.get("domain", r.get("corpus", "all4"))
+            row_ids.append(str(r.get("id", f"p_{pi}")))
             for j, ok in enumerate(km):
                 if ok:
                     rec = pl[j]
                     is_we.append(rec["is_word_end"])
+                    is_cw.append(rec["is_content_word"])
                     is_pu.append(rec["is_punct"])
                     pcls.append(rec["punct_class_id"])
                     is_ce.append(rec["is_clause_end"])
@@ -317,29 +450,34 @@ def run_extract_mlx(out_dir: Path):
         return {
             "pass_off": np.array(pass_off, dtype=np.int64),
             "is_word_end": np.array(is_we, dtype=bool),
+            "is_content_word": np.array(is_cw, dtype=bool),
             "is_punct": np.array(is_pu, dtype=bool),
             "punct_class_id": np.array(pcls, dtype=np.int8),
             "is_clause_end": np.array(is_ce, dtype=bool),
             "char_end": np.array(char_ends, dtype=np.int32),
             "groups": np.array(groups, dtype=object),
             "domains": np.array(domains, dtype=object),
+            "row_ids": np.array(row_ids, dtype=object),
         }
 
-    tr_meta = _flatten_meta(tr_rows, tr_pos_lists, tr_keep_all)
-    ev_meta = _flatten_meta(ev_rows, ev_pos_lists, ev_keep_all)
-    np.savez(
-        out_dir / "all_positions_metadata.npz",
-        **{f"tr_{k}": v for k, v in tr_meta.items()},
-        **{f"ev_{k}": v for k, v in ev_meta.items()},
-    )
-    print(
-        f"[SPEC4:CANONICAL] Common positions across all 7 models: tr={len(tr_meta['char_end'])} "
-        f"(word_end={int(tr_meta['is_word_end'].sum())}, punct={int(tr_meta['is_punct'].sum())}, clause_end={int(tr_meta['is_clause_end'].sum())}) | "
-        f"ev={len(ev_meta['char_end'])} (word_end={int(ev_meta['is_word_end'].sum())}, punct={int(ev_meta['is_punct'].sum())}, clause_end={int(ev_meta['is_clause_end'].sum())})",
-        flush=True,
-    )
+    meta_save = {}
+    meta_counts = {}
+    for split_lbl, rows in all_splits:
+        fm = _flatten_meta(rows, pos_lists_by_split[split_lbl], keep_all_by_split[split_lbl])
+        for fk, fv in fm.items():
+            meta_save[f"{split_lbl}_{fk}"] = fv
+        meta_counts[split_lbl] = {
+            "n_passages": len(rows),
+            "n_positions": int(len(fm["char_end"])),
+            "n_word_end": int(fm["is_word_end"].sum()),
+            "n_content_word": int(fm["is_content_word"].sum()),
+            "n_punct": int(fm["is_punct"].sum()),
+            "n_clause_end": int(fm["is_clause_end"].sum()),
+        }
+    np.savez(out_dir / "all_positions_metadata.npz", **meta_save)
+    print(f"[SPEC4:CANONICAL] Common positions saved: {json.dumps(meta_counts)}", flush=True)
 
-    # Extract each model one at a time, fit train-only top-512 PCA per depth, save ONLY 512-dim float16, free raw!
+    # Extract each model one at a time via exact `type(blk).__call__` hooks, fit train-only top-512 PCA, save ONLY float16!
     model_stats = {}
     for mk in ALL_7:
         out_npz = out_dir / f"top512_{mk}.npz"
@@ -351,22 +489,43 @@ def run_extract_mlx(out_dir: Path):
         mpath = model_specs[mk]
         print(f"\n[SPEC4:EXTRACT] Loading {mk} ({mpath})...", flush=True)
         model, _ = mlx_lm.load(mpath)
-        inner = getattr(model, "language_model", model)
-        core = getattr(inner, "model", inner)
-        layers = core.layers
+        layers = cl._find_layers(model)
         n_layers = len(layers)
-        is_looped = (mk == "inkling2_mini")
-        total_visits = 48 if is_looped else n_layers
-        depth_to_visit = {d: max(0, min(total_visits - 1, int(round(d / 100.0 * (total_visits - 1))))) for d in DEPTHS}
-        visit_targets = sorted(set(depth_to_visit.values()))
+        layer_ids = {id(blk) for blk in layers}
+        n_visits = 48 if mk == "inkling2_mini" else n_layers
+        depth_to_visit = {d: max(1, min(n_visits - 2, int(round((d / 100.0) * (n_visits - 1))))) for d in DEPTHS}
+        visit_to_depth = {v: d for d, v in depth_to_visit.items()}
 
-        def _extract_split(split_lbl, keep_all):
-            tr_d = {d: [] for d in DEPTHS}
+        rec_buf = {}
+        visit_ctr = [0]
+        patched = {}
+        for blk in layers:
+            cls = type(blk)
+            if cls not in patched:
+                orig = cls.__call__
+                patched[cls] = orig
+
+                def make_hook(orig_fn):
+                    def hooked(self, *a, **k):
+                        out = orig_fn(self, *a, **k)
+                        if id(self) in layer_ids:
+                            vi = visit_ctr[0]
+                            visit_ctr[0] = vi + 1
+                            d_hit = visit_to_depth.get(vi)
+                            if d_hit is not None:
+                                h = out[0] if isinstance(out, tuple) else out
+                                rec_buf[d_hit] = h[0]
+                        return out
+                    return hooked
+
+                cls.__call__ = make_hook(orig)
+
+        def _extract_split(split_lbl, want_alltok_mean: bool):
+            out_pos = {d: [] for d in DEPTHS}
+            out_mean = {d: [] for d in DEPTHS} if want_alltok_mean else None
             items_m = tok_map_cache[mk][split_lbl]
+            keep_all = keep_all_by_split[split_lbl]
             for pi, ((ids, tidxs, _, km), km_all) in enumerate(zip(items_m, keep_all)):
-                if not km_all.any():
-                    continue
-                # Map common kept positions -> index in `tidxs`
                 local_sel = []
                 k_ptr = 0
                 for ok_m, ok_a in zip(km, km_all):
@@ -374,49 +533,62 @@ def run_extract_mlx(out_dir: Path):
                         if ok_a:
                             local_sel.append(tidxs[k_ptr])
                         k_ptr += 1
-                if not local_sel:
-                    continue
-                x = mx.array([ids], dtype=mx.int32)
-                # Forward collecting states at exact target visits
-                h = core.embed_tokens(x)
-                mask = None
-                if hasattr(core, "make_mask"):
-                    mask = core.make_mask(h)
-                vis_states = {}
-                if not is_looped:
-                    for li, lyr in enumerate(layers):
-                        h = lyr(h, mask=mask)
-                        if li in visit_targets:
-                            vis_states[li] = np.array(h[0, local_sel, :].astype(mx.float16))
-                else:
-                    # Inkling-2-Mini 2-pass 48-visit looped forward (exact match to e264!)
-                    v_idx = 0
-                    for _lp in range(2):
-                        for lyr in layers:
-                            h = lyr(h, mask=mask)
-                            if v_idx in visit_targets:
-                                vis_states[v_idx] = np.array(h[0, local_sel, :].astype(mx.float16))
-                            v_idx += 1
-                mx.eval(h)
+                if not ids:
+                    raise RuntimeError(f"Empty token ids at {mk}/{split_lbl}/{pi}")
+                rec_buf.clear()
+                visit_ctr[0] = 0
+                _ = model(mx.array([ids], dtype=mx.int32))
+                if pi == 0 and split_lbl == "tr":
+                    assert visit_ctr[0] == n_visits, f"Expected {n_visits} visits on {mk}, got {visit_ctr[0]}"
+                    print(f"  [HOOK OK {mk}] visits={visit_ctr[0]} depth_to_visit={depth_to_visit}", flush=True)
+                sel_mx = mx.array(local_sel, dtype=mx.int32) if local_sel else None
+                eval_list = []
+                tmp_p, tmp_m = {}, {}
                 for d in DEPTHS:
-                    tr_d[d].append(vis_states[depth_to_visit[d]])
-                if (pi + 1) % 250 == 0 or (pi + 1) == len(items_m):
-                    print(f"  [{mk:14s} {split_lbl}] {pi+1}/{len(items_m)} ({time.time()-tm0:.1f}s)", flush=True)
-            return {d: np.concatenate(tr_d[d], axis=0) for d in DEPTHS}
+                    hd = rec_buf[d].astype(mx.float32)
+                    if sel_mx is not None:
+                        tmp_p[d] = hd[sel_mx]
+                        eval_list.append(tmp_p[d])
+                    if want_alltok_mean:
+                        tmp_m[d] = hd[1:].mean(axis=0) if hd.shape[0] > 1 else hd[0]
+                        eval_list.append(tmp_m[d])
+                mx.eval(*eval_list)
+                for d in DEPTHS:
+                    if sel_mx is not None:
+                        out_pos[d].append(np.array(tmp_p[d], dtype=np.float16))
+                    if want_alltok_mean:
+                        out_mean[d].append(np.array(tmp_m[d], dtype=np.float32))
+                rec_buf.clear()
+                if (pi + 1) % 300 == 0 or (pi + 1) == len(items_m):
+                    print(f"  [{mk:14s} {split_lbl:16s}] {pi+1}/{len(items_m)} ({time.time()-tm0:.1f}s)", flush=True)
+            pos_cat = {d: np.concatenate(out_pos[d], axis=0) for d in DEPTHS}
+            mean_stk = {d: np.stack(out_mean[d], axis=0) for d in DEPTHS} if want_alltok_mean else None
+            return pos_cat, mean_stk
 
-        raw_tr = _extract_split("tr", tr_keep_all)
-        raw_ev = _extract_split("ev", ev_keep_all)
-        del model, inner, core, layers
-        mx.clear_cache()
-        gc.collect()
+        raw_pos_by_split = {}
+        raw_mean_by_split = {}
+        try:
+            for split_lbl, _ in all_splits:
+                want_mean = split_lbl not in ("tr", "ev")
+                p_cat, m_stk = _extract_split(split_lbl, want_alltok_mean=want_mean)
+                raw_pos_by_split[split_lbl] = p_cat
+                if want_mean:
+                    raw_mean_by_split[split_lbl] = m_stk
+        finally:
+            for cls, orig in patched.items():
+                cls.__call__ = orig
+            rec_buf.clear()
+            del model, layers
+            mx.clear_cache()
+            gc.collect()
 
-        # Fit centered-covariance PCA STRICTLY on training-split states and save ONLY top-512 float16!
+        # Fit centered-covariance PCA STRICTLY on training-split (`tr`) states and save ONLY top-512 float16!
+        # Also fit a second strictly neutral-only PCA on `neutral_1200` (if present) for Item 6b neutral-only C5!
         save_pack = {}
         var_kept_512 = {}
         var_kept_256 = {}
         for d in DEPTHS:
-            Xtr = raw_tr[d].astype(np.float64)
-            Xev = raw_ev[d].astype(np.float64)
+            Xtr = raw_pos_by_split["tr"][d].astype(np.float64)
             mu = Xtr.mean(axis=0, keepdims=True)
             Xc = Xtr - mu
             cov = (Xc.T @ Xc) / float(len(Xc))
@@ -427,12 +599,18 @@ def run_extract_mlx(out_dir: Path):
             var_kept_512[f"d{d}"] = round(float(np.maximum(0.0, vals[order[:PCA_SAVE_K]]).sum() / max(1e-12, tot_v)), 6)
             var_kept_256[f"d{d}"] = round(float(np.maximum(0.0, vals[order[:REGISTERED_K]]).sum() / max(1e-12, tot_v)), 6)
             Ztr = Xc @ V512
-            Zev = (Xev - mu) @ V512
             rms = max(1e-12, float(np.sqrt(np.mean(Ztr[:, :REGISTERED_K] ** 2))))
             save_pack[f"tr_d{d}"] = (Ztr / rms).astype(np.float16)
-            save_pack[f"ev_d{d}"] = (Zev / rms).astype(np.float16)
-            del Xtr, Xev, Xc, Ztr, Zev
-        del raw_tr, raw_ev
+            for split_lbl, _ in all_splits:
+                if split_lbl == "tr":
+                    continue
+                Xs = raw_pos_by_split[split_lbl][d].astype(np.float64)
+                save_pack[f"{split_lbl}_d{d}"] = (((Xs - mu) @ V512) / rms).astype(np.float16)
+                if split_lbl in raw_mean_by_split:
+                    Xm = raw_mean_by_split[split_lbl][d].astype(np.float64)
+                    save_pack[f"{split_lbl}_alltok_d{d}"] = (((Xm - mu) @ V512) / rms).astype(np.float16)
+            del Xtr, Xc, Ztr
+        del raw_pos_by_split, raw_mean_by_split
         gc.collect()
 
         np.savez(out_npz, **save_pack)
@@ -449,11 +627,8 @@ def run_extract_mlx(out_dir: Path):
 
     summary = {
         "status": "EXPLORATORY_UNREGISTERED",
-        "phase": "4a_4b_extract_top512",
-        "n_tr_passages": len(tr_rows),
-        "n_ev_passages": len(ev_rows),
-        "n_tr_positions_common": int(len(tr_meta["char_end"])),
-        "n_ev_positions_common": int(len(ev_meta["char_end"])),
+        "phase": "4a_4b_extract_top512_plus_item5_jungian_and_items60",
+        "split_counts": meta_counts,
         "offset_mapping_audit": offset_audit,
         "per_model_stats": model_stats,
         "total_storage_mb": round(sum((out_dir / f"top512_{m}.npz").stat().st_size for m in ALL_7 if (out_dir / f"top512_{m}.npz").exists()) / 1e6, 2),
@@ -751,12 +926,14 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--phase", choices=("extract", "geom", "train-4d"), required=True)
     ap.add_argument("--data-dir", type=Path, default=SYS_ROOT / "exp_spec4_all_positions_cache")
+    ap.add_argument("--folktales-json", type=Path, default=None,
+                    help="Local uncommitted path to aft_real_myths_500.json (never committed to git).")
     ap.add_argument("--out-json", type=Path, default=JPL_V4 / "exploratory_spec4c_geometry_word_positions_report.json")
     ap.add_argument("--allow-4d-after-a1", action="store_true")
     args = ap.parse_args()
 
     if args.phase == "extract":
-        run_extract_mlx(args.data_dir)
+        run_extract_mlx(args.data_dir, folktales_json=args.folktales_json)
     elif args.phase == "geom":
         run_geom_4c_cpu(args.data_dir, args.out_json)
     elif args.phase == "train-4d":

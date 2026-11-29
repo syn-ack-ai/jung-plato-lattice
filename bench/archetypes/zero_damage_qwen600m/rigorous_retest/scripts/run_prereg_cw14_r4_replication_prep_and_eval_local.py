@@ -601,14 +601,61 @@ def run_step1_and_step3(
             n_total_13g_hits += hit_here
             overlapping_passage_numbers.append(int(pn))
 
+    excluded_set = set(overlapping_passage_numbers)
+
+    # --- Pre-Registration Amendment (Items 1-3, BEFORE any model sees this text): ---
+    # Exclude the 13-gram-overlapping CW 14 passages from EVERY table and freeze clean post-exclusion tables!
+    int_rows_clean = [
+        r for r in int_rows
+        if (r["citing_passage"] not in excluded_set) and (r["cited_passage"] not in excluded_set)
+    ]
+    undir_internal_clean = sorted({
+        (min(r["citing_passage"], r["cited_passage"]), max(r["citing_passage"], r["cited_passage"]))
+        for r in int_rows_clean
+    })
+    bib_rows_clean = [r for r in bib_rows if r["citing_passage"] not in excluded_set]
+
+    int_clean_p = links_out_dir / "cw14_internal_links_frozen_excl13g.jsonl"
+    bib_clean_p = links_out_dir / "cw14_bible_links_frozen_excl13g.jsonl"
+    with open(int_clean_p, "w", encoding="utf-8") as f:
+        for r in int_rows_clean:
+            f.write(json.dumps(r) + "\n")
+    with open(bib_clean_p, "w", encoding="utf-8") as f:
+        for r in bib_rows_clean:
+            f.write(json.dumps(r) + "\n")
+    int_clean_sha = hashlib.sha256(int_clean_p.read_bytes()).hexdigest()
+    bib_clean_sha = hashlib.sha256(bib_clean_p.read_bytes()).hexdigest()
+
+    int_clean_ov, int_clean_5w = [], 0
+    for (a, b) in undir_internal_clean:
+        ia, ib = pnum_to_idx[a], pnum_to_idx[b]
+        int_clean_ov.append(float(np.dot(tfidf_cw14[ia], tfidf_cw14[ib])))
+        if _has_shared_5word_phrase(p_words[ia], p_words[ib]):
+            int_clean_5w += 1
+
+    bib_clean_summary = {}
+    if kjv_packs is not None:
+        pack_pairs_all_c = {(pn, pi) for (pn, pi) in pack_pairs_all if pn not in excluded_set}
+        pack_pairs_no_tr_c = {(pn, pi) for (pn, pi) in pack_pairs_no_train_overlap if pn not in excluded_set}
+        pack_pairs_ho_c = {(pn, pi) for (pn, pi) in pack_pairs_heldout_books if pn not in excluded_set}
+        bib_clean_summary = {
+            "primary_table_1b_excluding_all4_bible_train_verse_packs": _eval_pack_set(pack_pairs_no_tr_c),
+            "secondary_table_1b_all_66_kjv_books": _eval_pack_set(pack_pairs_all_c),
+            "secondary_table_1b_heldout_exp265_books_only": _eval_pack_set(pack_pairs_ho_c),
+        }
+
     # Strict ZERO-TEXT committed audit JSON (only counts, passage numbers, distributions, SHA-256 digests!)
     report = {
         "label": EDITION_LABEL,
         "status": "PRE_REGISTERED_CONFIRMATORY_REPLICATION_OF_TEST_R4__STEP1_AND_STEP3_AUDIT_ONLY",
         "privacy_audit": "ZERO_COPYRIGHTED_TEXT_INCLUDED__COUNTS_PASSAGE_NUMBERS_AND_SHA256_ONLY",
+        "primary_pair_set_locked_pre_model": (
+            "table_1b_excluding_all4_bible_train_verse_packs (post-exclusion of the 12 13-gram-overlapping CW 14 passages); "
+            "tables 1a, 1b-all, and heldout_exp265_books_only are secondary and reported either way."
+        ),
         "edition_metadata": EDITION_METADATA,
         "source_read_only_hashes": src_hashes,
-        "step1_frozen_link_tables": {
+        "step1_frozen_link_tables_pre_exclusion": {
             "internal_links_jsonl_sha256": int_sha,
             "internal_links_directed_rows": len(int_rows),
             "internal_links_undirected_unique_pairs": len(undir_internal),
@@ -624,6 +671,21 @@ def run_step1_and_step3(
             "bible_links_unresolved_reason_counts": bib_unresolved,
             "bible_links_kjv_pack_summary": bib_pack_summary,
         },
+        "step1_frozen_link_tables_post_13gram_exclusion": {
+            "excluded_cw14_passage_numbers": overlapping_passage_numbers,
+            "n_excluded_passages": len(overlapping_passage_numbers),
+            "internal_links_excl13g_jsonl_sha256": int_clean_sha,
+            "internal_links_directed_rows": len(int_rows_clean),
+            "internal_links_undirected_unique_pairs": len(undir_internal_clean),
+            "internal_links_5plus_word_shared_phrase_count": int_clean_5w,
+            "internal_links_5plus_word_shared_phrase_share": round(int_clean_5w / max(1, len(undir_internal_clean)), 5),
+            "internal_links_tfidf_cosine_distribution": _dist_summary(int_clean_ov),
+            "internal_links_n_low_tercile_pairs_est": len(undir_internal_clean) // 3,
+            "internal_links_approx_mde_auc_low_tercile_80pct_power": round(2.8 * 0.25 / math.sqrt(max(1, len(undir_internal_clean) // 3)), 4),
+            "bible_links_excl13g_jsonl_sha256": bib_clean_sha,
+            "bible_links_resolved_rows": len(bib_rows_clean),
+            "bible_links_kjv_pack_summary": bib_clean_summary,
+        },
         "step3_leak_audit_13gram_vs_all4_train": {
             "n_cw14_numbered_passages": len(pnums),
             "n_all4_train_passages": n_all4_pass,
@@ -635,19 +697,325 @@ def run_step1_and_step3(
     }
     out_audit_json.parent.mkdir(parents=True, exist_ok=True)
     out_audit_json.write_text(json.dumps(report, indent=2))
+    p_prim = bib_clean_summary.get("primary_table_1b_excluding_all4_bible_train_verse_packs", {})
     print(
         f"[CW14 STEP 1+3 DONE | {EDITION_LABEL}] "
-        f"internal_directed={len(int_rows)} (undir={len(undir_internal)}, 5w_share={100*report['step1_frozen_link_tables']['internal_links_5plus_word_shared_phrase_share']:.2f}%) | "
-        f"bible_resolved={len(bib_rows)} (unresolved={bib_stats.get('total_unresolved_mentions', 0)}) | "
-        f"step3_13gram_overlap_passages={n_cw14_pass_overlap_13g}/{len(pnums)} | saved -> {out_audit_json}",
+        f"post_excl13g: primary_1b_excl_train={p_prim.get('n_unique_passage_pack_pairs')} (low~{p_prim.get('n_low_tercile_pairs_est')}, MDE~{p_prim.get('approx_mde_auc_low_tercile_80pct_power')}) | "
+        f"1a_internal={len(undir_internal_clean)} (pre={len(undir_internal)}) | "
+        f"1b_all={bib_clean_summary.get('secondary_table_1b_all_66_kjv_books', {}).get('n_unique_passage_pack_pairs')} | "
+        f"1b_heldout={bib_clean_summary.get('secondary_table_1b_heldout_exp265_books_only', {}).get('n_unique_passage_pack_pairs')} | "
+        f"saved -> {out_audit_json}",
+        flush=True,
+    )
+
+
+# Canonical CW Volumes 1..18 title & volume-number resolver for cross-volume feasibility count ONLY
+CW_VOL_ORDER = ("01", "02", "03", "04", "05", "06", "07", "08", "09i", "09ii", "10", "11", "12", "13", "14", "15", "16", "17", "18")
+CW_TITLE_TO_VOL = [
+    (re.compile(r"psychiatric\s+studies", re.I), "01"),
+    (re.compile(r"experimental\s+researches", re.I), "02"),
+    (re.compile(r"psychogenesis\s+of\s+mental\s+disease|dementia\s+praecox", re.I), "03"),
+    (re.compile(r"freud\s+and\s+psychoanalysis", re.I), "04"),
+    (re.compile(r"symbols\s+of\s+transformation|psychology\s+of\s+the\s+unconscious", re.I), "05"),
+    (re.compile(r"psychological\s+types", re.I), "06"),
+    (re.compile(r"two\s+essays|relations\s+between\s+the\s+ego", re.I), "07"),
+    (re.compile(r"structure\s+and\s+dynamics|psychic\s+energy|synchronicity|nature\s+of\s+the\s+psyche", re.I), "08"),
+    (re.compile(r"archetypes\s+and\s+the\s+collective|concerning\s+mandala|study\s+in\s+the\s+process\s+of\s+individuation|phenomenology\s+of\s+the\s+spirit|trickster", re.I), "09i"),
+    (re.compile(r"\baion\b", re.I), "09ii"),
+    (re.compile(r"civilization\s+in\s+transition|flying\s+saucers|undiscovered\s+self|\bwotan\b", re.I), "10"),
+    (re.compile(r"psychology\s+and\s+religion|answer\s+to\s+job|trinity|transformation\s+symbolism\s+in\s+the\s+mass|eastern\s+meditation", re.I), "11"),
+    (re.compile(r"psychology\s+and\s+alchemy", re.I), "12"),
+    (re.compile(r"alchemical\s+studies|philosophical\s+tree|spirit\s+mercurius|visions\s+of\s+zosimos|paracelsus\s+as\s+a\s+spiritual|golden\s+flower", re.I), "13"),
+    (re.compile(r"mysterium\s+coniunctionis", re.I), "14"),
+    (re.compile(r"spirit\s+in\s+man|paracelsus\s+the\s+physician|ulysses|picasso", re.I), "15"),
+    (re.compile(r"practice\s+of\s+psychotherapy|psychology\s+of\s+the\s+transference", re.I), "16"),
+    (re.compile(r"development\s+of\s+personality", re.I), "17"),
+    (re.compile(r"symbolic\s+life", re.I), "18"),
+]
+CW_VOL_NUM_RE = re.compile(
+    r"(?:c\.?\s*w\.?,?\s*(?:vol\.?\s*)?|vol\.?\s*|volume\s+)(1[0-8]|0?[1-9])(?:\s*,?\s*(?:part\s+|pt\.?\s*)?(ii|i|1|2)\b)?",
+    re.I,
+)
+IBID_RE = re.compile(r"\b(?:ibid\.?|loc\.\s*cit\.?|op\.\s*cit\.?)\b", re.I)
+
+
+def _norm_cw_vol(num_s: str, part_s: str = None):
+    n = int(num_s)
+    if n == 9:
+        if part_s and part_s.lower() in ("ii", "2"):
+            return "09ii"
+        if part_s and part_s.lower() in ("i", "1"):
+            return "09i"
+        return None  # ambiguous Vol. 9 without part i/ii!
+    if 1 <= n <= 18:
+        return f"{n:02d}"
+    return None
+
+
+def run_cw1_18_feasibility_count(cw_root_dir: Path, cw14_dir: Path, out_json: Path):
+    """Feasibility count for CW Vols 1-18 cross-volume link graph (CPU ONLY, NO MODEL, COUNTS ONLY, ZERO TEXT).
+    Uses dedicated CW 14 extraction for volume 14 (NOT top-level vol 14).
+    FREEZES NOTHING and builds NO evaluation."""
+    t0 = time.time()
+    p_top = cw_root_dir / "paragraphs.jsonl"
+    n_top = cw_root_dir / "notes.jsonl"
+    p_14 = cw14_dir / "paragraphs.jsonl"
+    n_14 = cw14_dir / "notes.jsonl"
+    assert p_top.exists() and n_top.exists() and p_14.exists() and n_14.exists()
+
+    source_hashes = {
+        "top_paragraphs_jsonl_sha256": hashlib.sha256(p_top.read_bytes()).hexdigest(),
+        "top_notes_jsonl_sha256": hashlib.sha256(n_top.read_bytes()).hexdigest(),
+        "dedicated_cw14_paragraphs_jsonl_sha256": hashlib.sha256(p_14.read_bytes()).hexdigest(),
+        "dedicated_cw14_notes_jsonl_sha256": hashlib.sha256(n_14.read_bytes()).hexdigest(),
+    }
+
+    # 1. Load passages per volume (substituting dedicated CW 14 for vol '14') and compute coverage
+    passages_present = defaultdict(set)  # vol -> set(int passage)
+    body_rows = []
+    for line in open(p_top, encoding="utf-8"):
+        if not line.strip():
+            continue
+        r = json.loads(line)
+        v = str(r.get("vol", ""))
+        if v == "14":
+            continue  # use dedicated CW 14 extraction instead!
+        pn = r.get("passage")
+        if isinstance(pn, str) and pn.isdigit():
+            pn = int(pn)
+        if isinstance(pn, int) and pn > 0:
+            passages_present[v].add(pn)
+            body_rows.append((v, pn, r.get("text", ""), "body"))
+    for line in open(p_14, encoding="utf-8"):
+        if not line.strip():
+            continue
+        r = json.loads(line)
+        pn = r.get("passage")
+        if isinstance(pn, int) and pn > 0:
+            passages_present["14"].add(pn)
+            body_rows.append(("14", pn, r.get("text", ""), "body"))
+
+    note_rows = []
+    for line in open(n_top, encoding="utf-8"):
+        if not line.strip():
+            continue
+        r = json.loads(line)
+        v = str(r.get("vol", ""))
+        if v == "14":
+            continue
+        pn = r.get("passage")
+        if isinstance(pn, str) and pn.isdigit():
+            pn = int(pn)
+        if isinstance(pn, int) and pn > 0:
+            note_rows.append((v, pn, r.get("text", ""), "notes"))
+    for line in open(n_14, encoding="utf-8"):
+        if not line.strip():
+            continue
+        r = json.loads(line)
+        pn = r.get("passage")
+        if isinstance(pn, int) and pn > 0:
+            note_rows.append(("14", pn, r.get("text", ""), "notes"))
+
+    vol_coverage = {}
+    for v in CW_VOL_ORDER:
+        ps = passages_present.get(v, set())
+        mx = max(ps) if ps else 0
+        vol_coverage[v] = {
+            "n_unique_passages_found": len(ps),
+            "highest_passage_number": mx,
+            "missing_count_up_to_highest": max(0, mx - len(ps)),
+            "coverage_share": round(len(ps) / max(1, mx), 5),
+            "source": "dedicated_cw14_extraction" if v == "14" else "top_level_cw_extraction",
+        }
+
+    # 2. Parse every "par." / "pars." mention across notes and body -> (citing_vol, citing_p, cited_vol, cited_p)
+    par_expr = re.compile(
+        r"\b(pars?)\.\s*(\d{1,4}(?:\s*(?:[-\u2013\u2014]\s*\d{1,4}|ff?\.?|"
+        r",\s*(?:and\s+)?\d{1,4}|\s+and\s+\d{1,4}))*)",
+        re.I,
+    )
+
+    total_stats = Counter()
+    unresolved_by_reason = Counter()
+    # Per volume pair (`citing_vol -> cited_vol`) counters
+    pair_raw_mentions = Counter()
+    pair_resolved_edges = defaultdict(set)      # (v1, v2) -> set of (p1, p2)
+    pair_unresolved_missing_target = Counter()  # (v1, v2) -> count of cited passages absent from extraction
+    pair_self_dropped = Counter()
+    citing_vol_unresolved = defaultdict(Counter)
+
+    for citing_v, citing_p, txt, src_lbl in body_rows + note_rows:
+        for m in par_expr.finditer(txt):
+            total_stats["raw_par_mentions_total"] += 1
+            total_stats[f"raw_par_mentions_{src_lbl}"] += 1
+            pre_full = txt[max(0, m.start() - 160) : m.start()]
+            clause = re.split(r"[;\n]", pre_full)[-1]
+
+            # Determine target volume strictly from immediate clause (priority: explicit CW vol# -> explicit CW title -> supra/infra internal -> ibid -> bare internal -> ambiguous)
+            cited_v = None
+            reason = None
+            has_dir = bool(INTERNAL_DIR_RE.search(clause))
+            has_ibid = bool(IBID_RE.search(clause))
+
+            # Check explicit Vol. number (take rightmost match closest to `par.`)
+            vm_all = list(CW_VOL_NUM_RE.finditer(clause))
+            title_matches = [(tm.end(), tv) for rx, tv in CW_TITLE_TO_VOL for tm in rx.finditer(clause)]
+
+            if vm_all:
+                last_vm = vm_all[-1]
+                nv = _norm_cw_vol(last_vm.group(1), last_vm.group(2))
+                if nv is not None:
+                    cited_v = nv
+                else:
+                    # Vol. 9 without part i/ii — check if title disambiguates 09i vs 09ii!
+                    t9 = [tv for _, tv in title_matches if tv in ("09i", "09ii")]
+                    if t9:
+                        cited_v = t9[-1]
+                    else:
+                        reason = "ambiguous_title_or_vol9_part"
+            elif title_matches:
+                title_matches.sort(key=lambda x: x[0])
+                cited_v = title_matches[-1][1]
+            elif has_dir:
+                cited_v = citing_v
+            elif has_ibid:
+                reason = "ibid_chain"
+            else:
+                # Bare internal (`cf. par. 123` / `see par. 123` / `(par. 123)`) vs ambiguous external title
+                bare_ok = bool(re.search(r"(?:^|[.,:(\[]\s*)(?:cf\.?|see|esp\.?|also|and|e\.g\.|i\.e\.)?\s*$", clause.strip(), re.I))
+                if bare_ok:
+                    cited_v = citing_v
+                else:
+                    reason = "ambiguous_title"
+
+            if cited_v is None:
+                unresolved_by_reason[reason] += 1
+                citing_vol_unresolved[citing_v][reason] += 1
+                continue
+
+            pair_raw_mentions[(citing_v, cited_v)] += 1
+
+            # Expand passage numbers / ranges
+            num_str = m.group(2)
+            cited_nums = []
+            for part in re.split(r",|\band\b", num_str):
+                part = part.strip()
+                if not part:
+                    continue
+                rm = re.match(r"^(\d{1,4})\s*[-\u2013\u2014]\s*(\d{1,4})$", part)
+                if rm:
+                    a, b = int(rm.group(1)), int(rm.group(2))
+                    if a <= b and (b - a) <= 25:
+                        cited_nums.extend(range(a, b + 1))
+                    else:
+                        cited_nums.append(a)
+                    continue
+                fm = re.match(r"^(\d{1,4})\s*(ff?)\.?$", part, re.I)
+                if fm:
+                    a = int(fm.group(1))
+                    cited_nums.append(a)
+                    if fm.group(2).lower() == "f":
+                        cited_nums.append(a + 1)
+                    continue
+                sm = re.match(r"^(\d{1,4})$", part)
+                if sm:
+                    cited_nums.append(int(sm.group(1)))
+
+            for cp in cited_nums:
+                if citing_v == cited_v and cp == citing_p:
+                    unresolved_by_reason["self_link_dropped"] += 1
+                    pair_self_dropped[(citing_v, cited_v)] += 1
+                    continue
+                if citing_p not in passages_present[citing_v]:
+                    unresolved_by_reason["citing_passage_missing_from_extraction"] += 1
+                    citing_vol_unresolved[citing_v]["citing_passage_missing_from_extraction"] += 1
+                    continue
+                if cp not in passages_present[cited_v]:
+                    unresolved_by_reason["cited_passage_missing_from_extraction"] += 1
+                    pair_unresolved_missing_target[(citing_v, cited_v)] += 1
+                    citing_vol_unresolved[citing_v]["cited_passage_missing_from_extraction"] += 1
+                    continue
+                pair_resolved_edges[(citing_v, cited_v)].add((citing_p, cp))
+
+    # Build clean per-volume-pair summary (ONLY counts & integer volume IDs; zero text!)
+    all_pairs_keys = sorted(set(pair_raw_mentions.keys()) | set(pair_resolved_edges.keys()))
+    per_volume_pair = {}
+    tot_directed_both_present = 0
+    tot_cross_vol_directed = 0
+    tot_within_vol_directed = 0
+    undir_all = set()
+    undir_cross = set()
+    undir_within = set()
+
+    for (v1, v2) in all_pairs_keys:
+        edges = pair_resolved_edges.get((v1, v2), set())
+        n_dir = len(edges)
+        tot_directed_both_present += n_dir
+        if v1 == v2:
+            tot_within_vol_directed += n_dir
+        else:
+            tot_cross_vol_directed += n_dir
+        for (p1, p2) in edges:
+            u = tuple(sorted([(v1, p1), (v2, p2)]))
+            undir_all.add(u)
+            if v1 == v2:
+                undir_within.add(u)
+            else:
+                undir_cross.add(u)
+        per_volume_pair[f"{v1}->{v2}"] = {
+            "raw_mentions_targeting_pair": int(pair_raw_mentions.get((v1, v2), 0)),
+            "resolved_unique_directed_links_both_ends_present": n_dir,
+            "unresolved_cited_passage_missing_from_extraction": int(pair_unresolved_missing_target.get((v1, v2), 0)),
+            "self_links_dropped": int(pair_self_dropped.get((v1, v2), 0)),
+        }
+
+    # Conservative approx 80%-power AUC MDE at low tercile (for decision point after Test R4!)
+    mde_all = round(2.8 * 0.25 / math.sqrt(max(1, len(undir_all) // 3)), 4)
+    mde_cross = round(2.8 * 0.25 / math.sqrt(max(1, len(undir_cross) // 3)), 4)
+
+    report = {
+        "label": EDITION_LABEL,
+        "status": "FEASIBILITY_COUNT_ONLY__NOTHING_FROZEN__NO_EVALUATION_BUILT",
+        "privacy_audit": "ZERO_COPYRIGHTED_TEXT_INCLUDED__COUNTS_INTEGER_IDS_AND_SHA256_ONLY",
+        "source_read_only_hashes": source_hashes,
+        "totals": {
+            "n_volumes": len(CW_VOL_ORDER),
+            "total_unique_passages_found": sum(v["n_unique_passages_found"] for v in vol_coverage.values()),
+            "raw_par_mentions_total": int(total_stats["raw_par_mentions_total"]),
+            "raw_par_mentions_body": int(total_stats["raw_par_mentions_body"]),
+            "raw_par_mentions_notes": int(total_stats["raw_par_mentions_notes"]),
+            "resolved_unique_directed_links_both_ends_present_total": tot_directed_both_present,
+            "resolved_unique_directed_within_volume": tot_within_vol_directed,
+            "resolved_unique_directed_cross_volume": tot_cross_vol_directed,
+            "resolved_unique_undirected_pairs_total": len(undir_all),
+            "resolved_unique_undirected_pairs_within_volume": len(undir_within),
+            "resolved_unique_undirected_pairs_cross_volume": len(undir_cross),
+            "approx_low_tercile_mde_auc_all_undirected": mde_all,
+            "approx_low_tercile_mde_auc_cross_volume_only": mde_cross,
+            "unresolved_counts_by_reason": dict(unresolved_by_reason),
+        },
+        "passage_number_coverage_by_volume": vol_coverage,
+        "unresolved_by_citing_volume_and_reason": {v: dict(citing_vol_unresolved[v]) for v in CW_VOL_ORDER if v in citing_vol_unresolved},
+        "per_volume_pair_counts": per_volume_pair,
+        "elapsed_sec": round(time.time() - t0, 2),
+    }
+    out_json.parent.mkdir(parents=True, exist_ok=True)
+    out_json.write_text(json.dumps(report, indent=2))
+    print(
+        f"[CW1-18 FEASIBILITY DONE | {EDITION_LABEL}] "
+        f"raw_mentions={total_stats['raw_par_mentions_total']} | "
+        f"resolved_directed={tot_directed_both_present} (within={tot_within_vol_directed}, cross={tot_cross_vol_directed}) | "
+        f"resolved_undir={len(undir_all)} (cross={len(undir_cross)}, approx_MDE_all~{mde_all}, cross~{mde_cross}) | "
+        f"unresolved={dict(unresolved_by_reason)} | saved -> {out_json}",
         flush=True,
     )
 
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--phase", choices=("step1-and-step3", "eval"), required=True)
+    ap.add_argument("--phase", choices=("step1-and-step3", "cw1-18-feasibility", "eval"), required=True)
     ap.add_argument("--cw14-dir", type=Path, default=Path(os.environ.get("CW14_LOCAL_DIR", "")))
+    ap.add_argument("--cw-root-dir", type=Path, default=Path(os.environ.get("CW_ROOT_LOCAL_DIR", "")))
     ap.add_argument("--links-out-dir", type=Path, default=Path(os.environ.get("CW14_LINKS_OUT_DIR", "")))
     ap.add_argument("--bible-data-dir", type=Path, default=None)
     ap.add_argument("--kjv-json", type=Path, default=None)
@@ -665,6 +1033,11 @@ def main():
             args.cw14_dir, args.links_out_dir, args.bible_data_dir, args.kjv_json,
             args.all4_texts_jsonl, args.out_json, args.pdf_path,
         )
+    elif args.phase == "cw1-18-feasibility":
+        assert str(args.cw_root_dir) and args.cw_root_dir.exists(), "Pass --cw-root-dir or set $CW_ROOT_LOCAL_DIR!"
+        assert str(args.cw14_dir) and args.cw14_dir.exists(), "Pass --cw14-dir or set $CW14_LOCAL_DIR!"
+        out_f = args.out_json if args.out_json.name != "prereg_cw14_step1_links_and_step3_leak_audit.json" else (JPL_V4 / "cw1_18_cross_volume_link_feasibility_counts.json")
+        run_cw1_18_feasibility_count(args.cw_root_dir, args.cw14_dir, out_f)
     elif args.phase == "eval":
         if args.r4_report is None or not args.r4_report.exists():
             raise RuntimeError(

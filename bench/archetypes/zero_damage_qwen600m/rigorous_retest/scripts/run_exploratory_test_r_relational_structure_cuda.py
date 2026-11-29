@@ -1097,32 +1097,59 @@ def main():
     print(f"[TEST_R:BASE] R3 recall control base accuracy = {base_r3_acc:.3f} (required >= 0.50) | mean_logp = {float(np.mean(base_res['r3']['logp'])):.4f}", flush=True)
     assert base_r3_acc >= 0.50, f"R3 recall control FAILED base accuracy requirement (>=0.50): got {base_r3_acc:.3f}!"
 
-    # 5. Attach LoRA wrappers and evaluate all 4 Stage 1 arms x 5 seeds with verify_lora_toggle_guard on EVERY load!
+    # 5. Attach LoRA wrappers and evaluate all 4 Stage 1 arms x 5 seeds with verify_lora_toggle_guard on EVERY load,
+    #    PLUS pre-run Referee Item 3 POST HOC SWITCHING (`only_G1_L2_8`, blocks 2..8 on / 9..27 off) for pure_jpl & pure_shuf!
     adapter_dir = args.stage1_dir / "adapters"
     wrappers = s1.attach_lora_wrappers(model, rank=16)
-    arm_runs = {a: [] for a in ARMS_STAGE1}
+    POST_HOC_MAP = {
+        "pure_jpl_all4_mega_4d": "pure_jpl_post_hoc_only_G1_L2_8",
+        "pure_shuf_all4_mega_4d": "pure_shuf_post_hoc_only_G1_L2_8",
+    }
+    ALL_EVAL_ARMS = list(ARMS_STAGE1) + list(POST_HOC_MAP.values())
+    arm_runs = {a: [] for a in ALL_EVAL_ARMS}
     toggle_guard_max_diff = 0.0
     n_guard_checks = 0
 
-    for arm in ARMS_STAGE1:
-        for sd in SEEDS:
-            ap = adapter_dir / f"{arm}_s{sd}.pt"
-            assert ap.exists(), f"Missing Stage 1 adapter: {ap}"
-            st = torch.load(ap, map_location="cpu", weights_only=True)
-            b_scales = s1.load_adapter_into_wrappers(wrappers, st, dev)
-            # Mandatory verify_lora_toggle_guard on EVERY load!
-            tg = s1.verify_lora_toggle_guard(model, wrappers, guard_tuple, dev)
-            toggle_guard_max_diff = max(toggle_guard_max_diff, float(tg["max_abs_diff_disabled_vs_unwrapped"]))
-            n_guard_checks += 1
-            s1.set_wrappers_scale(wrappers, b_scales, 1.0)
-            r = eval_all_parts_current_model()
-            arm_runs[arm].append(r)
-            print(
-                f"  [TEST_R {arm:30s} s={sd}] R3_acc={float(np.mean(r['r3']['acc'])):.3f} "
-                f"R2_A={float(np.mean(r['r2']['set_a_clean']['margin'])):+.4f} "
-                f"R4_L14_lowAUC={float(np.mean(r['r4']['L14']['aucs'][r4_low_idx])):.4f}",
-                flush=True,
-            )
+    try:
+        for arm in ARMS_STAGE1:
+            for sd in SEEDS:
+                ap = adapter_dir / f"{arm}_s{sd}.pt"
+                assert ap.exists(), f"Missing Stage 1 adapter: {ap}"
+                st = torch.load(ap, map_location="cpu", weights_only=True)
+                b_scales = s1.load_adapter_into_wrappers(wrappers, st, dev)
+                # Mandatory verify_lora_toggle_guard on EVERY load!
+                tg = s1.verify_lora_toggle_guard(model, wrappers, b_scales, guard_tuple, dev, label=f"R:{arm}_s{sd}")
+                toggle_guard_max_diff = max(toggle_guard_max_diff, float(tg["all_off_max_abs_diff_vs_unwrapped_fp32"]))
+                n_guard_checks += 1
+                # All-on (primary locked configuration)
+                for tag, _, _, _, w in wrappers:
+                    w.scale = b_scales[tag]
+                    w.enabled = True
+                r = eval_all_parts_current_model()
+                arm_runs[arm].append(r)
+                print(
+                    f"  [TEST_R {arm:32s} s={sd}] R3_acc={float(np.mean(r['r3']['acc'])):.3f} "
+                    f"R2_A={float(np.mean(r['r2']['set_a_clean']['margin'])):+.4f} "
+                    f"R4_L14_lowAUC={float(np.mean(r['r4']['L14']['aucs'][r4_low_idx])):.4f}",
+                    flush=True,
+                )
+                # Post hoc switching (evaluation only, no new training): ONLY G1_L2_8 active (blocks 2..8 on, 9..27 off)
+                if arm in POST_HOC_MAP:
+                    ph_arm = POST_HOC_MAP[arm]
+                    for tag, li, _, _, w in wrappers:
+                        w.scale = b_scales[tag]
+                        w.enabled = bool(2 <= li <= 8)
+                    r_ph = eval_all_parts_current_model()
+                    arm_runs[ph_arm].append(r_ph)
+                    print(
+                        f"  [TEST_R {ph_arm:32s} s={sd}] R3_acc={float(np.mean(r_ph['r3']['acc'])):.3f} "
+                        f"R2_A={float(np.mean(r_ph['r2']['set_a_clean']['margin'])):+.4f} "
+                        f"R4_L14_lowAUC={float(np.mean(r_ph['r4']['L14']['aucs'][r4_low_idx])):.4f} (POST HOC SWITCHING)",
+                        flush=True,
+                    )
+                del st
+    finally:
+        s1.detach_lora_wrappers(wrappers)
 
     # 6. Helper to summarize 5-seed arm arrays vs base and pure_jpl vs other arms (both paired item bootstrap AND 5-seed t-CI!)
     def _summarize_contrast(arrs_a: list, arrs_b: list, seed_base: int):
@@ -1147,8 +1174,13 @@ def main():
             "pure_jpl_minus_shuf": _summarize_contrast([getter(r) for r in arm_runs["pure_jpl_all4_mega_4d"]], [getter(r) for r in arm_runs["pure_shuf_all4_mega_4d"]], seed_base + 50),
             "pure_jpl_minus_plain_ce_norm054": _summarize_contrast([getter(r) for r in arm_runs["pure_jpl_all4_mega_4d"]], [getter(r) for r in arm_runs["plain_ce_all4_norm054_matched"]], seed_base + 60),
             "pure_jpl_minus_plain_ce_wt2": _summarize_contrast([getter(r) for r in arm_runs["pure_jpl_all4_mega_4d"]], [getter(r) for r in arm_runs["plain_ce_all4_wt2_matched"]], seed_base + 70),
+            # Post hoc switching contrasts (secondary; primary endpoints stay on all-on above)
+            "post_hoc_only_G1_true_minus_shuf": _summarize_contrast([getter(r) for r in arm_runs["pure_jpl_post_hoc_only_G1_L2_8"]], [getter(r) for r in arm_runs["pure_shuf_post_hoc_only_G1_L2_8"]], seed_base + 80),
+            "post_hoc_only_G1_true_minus_all_on_true": _summarize_contrast([getter(r) for r in arm_runs["pure_jpl_post_hoc_only_G1_L2_8"]], [getter(r) for r in arm_runs["pure_jpl_all4_mega_4d"]], seed_base + 85),
+            "post_hoc_only_G1_true_minus_plain_ce_norm054": _summarize_contrast([getter(r) for r in arm_runs["pure_jpl_post_hoc_only_G1_L2_8"]], [getter(r) for r in arm_runs["plain_ce_all4_norm054_matched"]], seed_base + 90),
+            "post_hoc_only_G1_true_minus_plain_ce_wt2": _summarize_contrast([getter(r) for r in arm_runs["pure_jpl_post_hoc_only_G1_L2_8"]], [getter(r) for r in arm_runs["plain_ce_all4_wt2_matched"]], seed_base + 95),
         }
-        for ai, arm in enumerate(ARMS_STAGE1):
+        for ai, arm in enumerate(ALL_EVAL_ARMS):
             out["minus_base"][arm] = _summarize_contrast([getter(r) for r in arm_runs[arm]], b_arr, seed_base + 10 + ai)
         return out
 
@@ -1203,49 +1235,57 @@ def main():
         bible_raw = args.bible_raw_dir if args.bible_raw_dir is not None else (sys_root / "exp265_torah_bible_myth" / "cache")
         r4_teachers = score_r4_teachers_in_own_spaces(r4_records, eval_packs, bible_npz, bible_raw)
 
-    # 8. Locked Test R Verdict!
-    def _jpl_passes(node):
-        mb = node["minus_base"]["pure_jpl_all4_mega_4d"]["item_boot"]
-        ms = node["pure_jpl_minus_shuf"]["item_boot"]
+    # 8. Locked Test R Verdict (STRICTLY on all-on primary configuration; plus secondary POST HOC SWITCHING summary!)
+    def _jpl_passes(node, arm_key="pure_jpl_all4_mega_4d", shuf_key="pure_jpl_minus_shuf"):
+        mb = node["minus_base"][arm_key]["item_boot"]
+        ms = node[shuf_key]["item_boot"]
         return bool(mb["sig_gt_0"] and ms["sig_gt_0"])
 
-    r1_pass_cells = [
-        f"{sl}:{bk}:{mk}"
-        for sl, blk_d in r1_summary.items()
-        for bk, m_d in blk_d.items()
-        for mk in ("centered_margin", "pc1_removed_margin")
-        if _jpl_passes(m_d[mk])
-    ]
-    r2_pass_cells = [sl for sl, m_d in r2_summary.items() if _jpl_passes(m_d["margin"])]
-    r4_low_pass_blocks = [bk for bk, m_d in r4_student.items() if _jpl_passes(m_d["low_tercile_auc"])]
-    r3_changed_acc = bool(r3_summary["accuracy"]["minus_base"]["pure_jpl_all4_mega_4d"]["item_boot"]["excludes_zero"])
-    r3_changed_logp = bool(r3_summary["mean_logp"]["minus_base"]["pure_jpl_all4_mega_4d"]["item_boot"]["excludes_zero"])
-    r3_no_change = bool((not r3_changed_acc) and (not r3_changed_logp))
+    def _compute_verdict(arm_key="pure_jpl_all4_mega_4d", shuf_key="pure_jpl_minus_shuf", ce_key="pure_jpl_minus_plain_ce_norm054"):
+        r1_p = [
+            f"{sl}:{bk}:{mk}"
+            for sl, blk_d in r1_summary.items()
+            for bk, m_d in blk_d.items()
+            for mk in ("centered_margin", "pc1_removed_margin")
+            if _jpl_passes(m_d[mk], arm_key, shuf_key)
+        ]
+        r2_p = [sl for sl, m_d in r2_summary.items() if _jpl_passes(m_d["margin"], arm_key, shuf_key)]
+        r4_p = [bk for bk, m_d in r4_student.items() if _jpl_passes(m_d["low_tercile_auc"], arm_key, shuf_key)]
+        r3_acc = bool(r3_summary["accuracy"]["minus_base"][arm_key]["item_boot"]["excludes_zero"])
+        r3_lp = bool(r3_summary["mean_logp"]["minus_base"][arm_key]["item_boot"]["excludes_zero"])
+        r3_nc = bool((not r3_acc) and (not r3_lp))
+        any_rel = bool(r1_p or r2_p or r4_p)
+        ce_match = any(not r4_student[bk]["low_tercile_auc"][ce_key]["item_boot"]["sig_gt_0"] for bk in r4_p)
+        best_r4_blk = max(
+            [f"L{b}" for b in BLOCKS],
+            key=lambda bk: float(r4_student[bk]["low_tercile_auc"]["minus_base"][arm_key]["mean_a"]),
+        )
+        return {
+            "r1_passing_cells": r1_p,
+            "r2_passing_sets": r2_p,
+            "r4_low_tercile_passing_blocks": r4_p,
+            "r4_best_block_low_tercile_auc": best_r4_blk,
+            "r3_recall_changed_acc": r3_acc,
+            "r3_recall_changed_logp": r3_lp,
+            "r3_no_change": r3_nc,
+            "relational_hypothesis_supported": bool(any_rel and r3_nc),
+            "plain_ce_matches_on_r4_passing_blocks": ce_match,
+        }
 
-    any_rel_signal = bool(r1_pass_cells or r2_pass_cells or r4_low_pass_blocks)
-    plain_ce_matches_r4 = False
-    for bk in r4_low_pass_blocks:
-        if not r4_student[bk]["low_tercile_auc"]["pure_jpl_minus_plain_ce_norm054"]["item_boot"]["sig_gt_0"]:
-            plain_ce_matches_r4 = True
-
-    verdict = {
-        "r1_passing_cells": r1_pass_cells,
-        "r2_passing_sets": r2_pass_cells,
-        "r4_low_tercile_passing_blocks": r4_low_pass_blocks,
-        "r3_recall_changed_acc": r3_changed_acc,
-        "r3_recall_changed_logp": r3_changed_logp,
-        "r3_no_change": r3_no_change,
-        "relational_hypothesis_supported": bool(any_rel_signal and r3_no_change),
-        "plain_ce_matches_on_r4_passing_blocks": plain_ce_matches_r4,
-        "r4_teacher_consensus_claim_by_depth": (
-            {
-                dk: dn["consensus_minus_best_single"]
-                for dk, dn in r4_teachers.get("by_depth", {}).items()
-                if "consensus_minus_best_single" in dn
-            }
-            if r4_teachers.get("available") else {}
-        ),
-    }
+    verdict = _compute_verdict("pure_jpl_all4_mega_4d", "pure_jpl_minus_shuf", "pure_jpl_minus_plain_ce_norm054")
+    verdict["r4_teacher_consensus_claim_by_depth"] = (
+        {
+            dk: dn["consensus_minus_best_single"]
+            for dk, dn in r4_teachers.get("by_depth", {}).items()
+            if "consensus_minus_best_single" in dn
+        }
+        if r4_teachers.get("available") else {}
+    )
+    verdict_post_hoc_g1 = _compute_verdict(
+        "pure_jpl_post_hoc_only_G1_L2_8",
+        "post_hoc_only_G1_true_minus_shuf",
+        "post_hoc_only_G1_true_minus_plain_ce_norm054",
+    )
 
     report = {
         "status": "EXPLORATORY_UNREGISTERED",
@@ -1259,8 +1299,14 @@ def main():
         "max_abs_toggle_guard_diff": float(f"{toggle_guard_max_diff:.3e}"),
         "r2_prompt_template": R2_PROMPT_TEMPLATE,
         "r3_source": "100_fixed_single_hop_factual_completions_committed_pre_run_capitals_elements_facts_geo",
+        "post_hoc_switching_note": (
+            "pure_jpl_post_hoc_only_G1_L2_8 and pure_shuf_post_hoc_only_G1_L2_8 are POST HOC SWITCHING "
+            "configurations (blocks 9..27 switched off on saved Stage 1 adapters; no new training). "
+            "All primary locked Test R endpoints stay strictly on the all-on configuration."
+        ),
         "leak_audit": leak_audit,
         "locked_verdict": verdict,
+        "post_hoc_only_G1_L2_8_secondary_verdict": verdict_post_hoc_g1,
         "r1_representation_analogies": r1_summary,
         "r2_behaviour_forced_choice": r2_summary,
         "r3_recall_control": r3_summary,
