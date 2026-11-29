@@ -67,6 +67,8 @@ CF_NAMES = (
     "residual_not_setwide_only",
     "passage_mean_residual_only",
     "within_passage_remainder_only",
+    "passage_mean_residual_xfit_only",
+    "within_passage_remainder_xfit_only",
     "full_edit",
 )
 SPLIT_NAMES = (
@@ -211,10 +213,16 @@ def decomp_single_split(
     sum_z0_dz = [0.0, 0.0]
     n_tok_f = [0, 0]
 
-    # For multi-chunk articles (only 62 items -> 62*V*4B = 37 MB CPU RAM!), accumulate per-item sum_dz and sum_z0
+    # For multi-chunk articles (only 62 items -> ~110 MB CPU RAM for full + 2 half-article folds!),
+    # accumulate per-item sum_dz and sum_z0 overall AND split into first-half vs second-half token positions!
     art_sum_dz = np.zeros((n_items, V), dtype=np.float64) if is_multichunk else None
     art_sum_z0 = np.zeros((n_items, V), dtype=np.float64) if is_multichunk else None
     art_tok = np.zeros(n_items, dtype=np.int64) if is_multichunk else None
+    art_sum_dz_h = [np.zeros((n_items, V), dtype=np.float64), np.zeros((n_items, V), dtype=np.float64)] if is_multichunk else None
+    art_sum_z0_h = [np.zeros((n_items, V), dtype=np.float64), np.zeros((n_items, V), dtype=np.float64)] if is_multichunk else None
+    art_tok_h = [np.zeros(n_items, dtype=np.int64), np.zeros(n_items, dtype=np.int64)] if is_multichunk else None
+    art_mid = (base_tok_arr // 2) if is_multichunk else None
+    art_cur1 = np.zeros(n_items, dtype=np.int64) if is_multichunk else None
 
     for s in range(0, len(seqs), batch_size):
         batch = seqs[s : s + batch_size]
@@ -247,6 +255,18 @@ def decomp_single_split(
                 art_sum_dz[gi] += s_dz.cpu().numpy()
                 art_sum_z0[gi] += s_z0.cpu().numpy()
                 art_tok[gi] += L
+                c0 = int(art_cur1[gi])
+                m_a = int(art_mid[gi])
+                n0 = max(0, min(L, m_a - c0))
+                if n0 > 0:
+                    art_sum_dz_h[0][gi] += dzc[:n0].double().sum(dim=0).cpu().numpy()
+                    art_sum_z0_h[0][gi] += z0c[:n0].double().sum(dim=0).cpu().numpy()
+                    art_tok_h[0][gi] += n0
+                if n0 < L:
+                    art_sum_dz_h[1][gi] += dzc[n0:].double().sum(dim=0).cpu().numpy()
+                    art_sum_z0_h[1][gi] += z0c[n0:].double().sum(dim=0).cpu().numpy()
+                    art_tok_h[1][gi] += (L - n0)
+                art_cur1[gi] += L
             del z0c, zec, dzc, s_dz, s_z0
         del lg_b, lg_e, inp, attn
     torch.cuda.empty_cache()
@@ -261,22 +281,27 @@ def decomp_single_split(
     v_bar_sq_norm = float(np.sum(v_bar_all ** 2))
     v_bar_l2_norm = math.sqrt(v_bar_sq_norm)
 
-    # Precompute exact per-article mean of dz_res for multi-chunk articles:
-    # r_bar_p = mean_{t in p} (dzc - v_bar[tr_f] - al * z0c)
+    # Precompute exact per-article in-sample AND 2-half cross-fitted r_bar_p for multi-chunk articles
     art_r_bar = None
+    art_r_bar_h = None
     if is_multichunk:
         v_np = [v_bar[0].double().cpu().numpy(), v_bar[1].double().cpu().numpy()]
         art_r_bar = np.zeros((n_items, V), dtype=np.float32)
+        art_r_bar_h = [np.zeros((n_items, V), dtype=np.float32), np.zeros((n_items, V), dtype=np.float32)]
         for gi in range(n_items):
             tr_f = 1 - int(item_fold[gi])
             L_a = max(1, int(art_tok[gi]))
             art_r_bar[gi] = ((art_sum_dz[gi] / L_a) - v_np[tr_f] - alpha_f[tr_f] * (art_sum_z0[gi] / L_a)).astype(np.float32)
-        del art_sum_dz, art_sum_z0
+            for hf in (0, 1):
+                Lh = max(1, int(art_tok_h[hf][gi]))
+                art_r_bar_h[hf][gi] = ((art_sum_dz_h[hf][gi] / Lh) - v_np[tr_f] - alpha_f[tr_f] * (art_sum_z0_h[hf][gi] / Lh)).astype(np.float32)
+        del art_sum_dz, art_sum_z0, art_sum_dz_h, art_sum_z0_h
 
-    # Pass 2: score all 7 non-base counterfactuals (reuse cached base_nll_mat!)
+    # Pass 2: score all 9 non-base counterfactuals (reuse cached base_nll_mat!)
     cf_nll = {c: np.zeros((n_items, len(T_GRID)), dtype=np.float64) for c in CF_NAMES}
     cf_nll["base"] = base_nll_mat.copy()
-    e_tot = e_mean = e_temp = e_res = e_pmean = e_within = 0.0
+    e_tot = e_mean = e_temp = e_res = e_pmean = e_within = e_pmean_xf = e_within_xf = 0.0
+    art_cur2 = np.zeros(n_items, dtype=np.int64) if is_multichunk else None
 
     for s in range(0, len(seqs), batch_size):
         batch = seqs[s : s + batch_size]
@@ -326,6 +351,7 @@ def decomp_single_split(
             del tmp
 
             # Item 6: Split residual_not_setwide into per-passage/article mean r_bar_p vs within-passage remainder
+            # (A) In-sample per-passage mean (known to bias credit from within_passage_remainder toward passage_mean_residual)
             if is_multichunk:
                 rb = torch.from_numpy(art_r_bar[gi]).to(dev).unsqueeze(0)
             else:
@@ -340,7 +366,43 @@ def decomp_single_split(
 
             tmp = z0c + dz_within
             cf_nll["within_passage_remainder_only"][gi] += score_seq(tmp, tgt)
-            del tmp, rb, dz_within, dz_res, z0c, zec, dzc
+            del tmp, rb, dz_within
+
+            # (B) 2-fold cross-fitted per-passage mean (estimate rb on opposite half of passage/article positions!)
+            if is_multichunk:
+                c0 = int(art_cur2[gi])
+                m_a = int(art_mid[gi])
+                n0 = max(0, min(L, m_a - c0))
+                art_cur2[gi] += L
+                if n0 == L:
+                    rb_xf = torch.from_numpy(art_r_bar_h[1][gi]).to(dev).unsqueeze(0).expand(L, -1)
+                elif n0 == 0:
+                    rb_xf = torch.from_numpy(art_r_bar_h[0][gi]).to(dev).unsqueeze(0).expand(L, -1)
+                else:
+                    rb_xf = torch.cat([
+                        torch.from_numpy(art_r_bar_h[1][gi]).to(dev).unsqueeze(0).expand(n0, -1),
+                        torch.from_numpy(art_r_bar_h[0][gi]).to(dev).unsqueeze(0).expand(L - n0, -1),
+                    ], dim=0)
+            else:
+                mid = max(1, L // 2)
+                if L >= 2:
+                    rb_h0 = dz_res[:mid].mean(dim=0, keepdim=True)
+                    rb_h1 = dz_res[mid:].mean(dim=0, keepdim=True)
+                    rb_xf = torch.cat([rb_h1.expand(mid, -1), rb_h0.expand(L - mid, -1)], dim=0)
+                    del rb_h0, rb_h1
+                else:
+                    rb_xf = torch.zeros_like(dz_res)
+            dz_within_xf = dz_res - rb_xf
+            e_pmean_xf += float((rb_xf.double() ** 2).sum().item())
+            e_within_xf += float((dz_within_xf.double() ** 2).sum().item())
+
+            tmp = z0c + rb_xf
+            cf_nll["passage_mean_residual_xfit_only"][gi] += score_seq(tmp, tgt)
+            del tmp
+
+            tmp = z0c + dz_within_xf
+            cf_nll["within_passage_remainder_xfit_only"][gi] += score_seq(tmp, tgt)
+            del tmp, rb_xf, dz_within_xf, dz_res, z0c, zec, dzc
         del lg_b, lg_e, inp, attn
     torch.cuda.empty_cache()
 
@@ -356,9 +418,12 @@ def decomp_single_split(
             "mean_vocab_shift": round(e_mean / max(1e-20, e_tot), 6),
             "scalar_temp": round(e_temp / max(1e-20, e_tot), 6),
             "residual_not_setwide": round(e_res / max(1e-20, e_tot), 6),
-            "passage_mean_residual": round(e_pmean / max(1e-20, e_tot), 6),
-            "within_passage_remainder": round(e_within / max(1e-20, e_tot), 6),
-            "within_share_of_residual": round(e_within / max(1e-20, e_res), 6),
+            "passage_mean_residual_insample": round(e_pmean / max(1e-20, e_tot), 6),
+            "within_passage_remainder_insample": round(e_within / max(1e-20, e_tot), 6),
+            "within_share_of_residual_insample": round(e_within / max(1e-20, e_res), 6),
+            "passage_mean_residual_xfit": round(e_pmean_xf / max(1e-20, e_tot), 6),
+            "within_passage_remainder_xfit": round(e_within_xf / max(1e-20, e_tot), 6),
+            "within_share_of_residual_xfit": round(e_within_xf / max(1e-20, e_res), 6),
         },
         "cf": cf_fin,
     }
@@ -588,9 +653,13 @@ def main():
                         "raw_T1": ordering_and_remainder_dual_ci(rs, "full_edit", "temp_plus_mean_vocab", "residual_not_setwide_only", "base", metric="raw"),
                         "temp_scaled_cv2": ordering_and_remainder_dual_ci(rs, "full_edit", "temp_plus_mean_vocab", "residual_not_setwide_only", "base", metric="cv2"),
                     },
-                    "pmean_vs_within_passage_orderings": {
+                    "pmean_vs_within_passage_orderings_insample": {
                         "raw_T1": ordering_and_remainder_dual_ci(rs, "residual_not_setwide_only", "passage_mean_residual_only", "within_passage_remainder_only", "base", metric="raw"),
                         "temp_scaled_cv2": ordering_and_remainder_dual_ci(rs, "residual_not_setwide_only", "passage_mean_residual_only", "within_passage_remainder_only", "base", metric="cv2"),
+                    },
+                    "pmean_vs_within_passage_orderings_xfit": {
+                        "raw_T1": ordering_and_remainder_dual_ci(rs, "residual_not_setwide_only", "passage_mean_residual_xfit_only", "within_passage_remainder_xfit_only", "base", metric="raw"),
+                        "temp_scaled_cv2": ordering_and_remainder_dual_ci(rs, "residual_not_setwide_only", "passage_mean_residual_xfit_only", "within_passage_remainder_xfit_only", "base", metric="cv2"),
                     },
                 }
 
@@ -657,8 +726,10 @@ def main():
                 "mean_vocab_only_a_minus_b_raw": paired_dual_ci(ra, rb, "mean_vocab_only", "mean_vocab_only", metric="raw"),
                 "mean_vocab_only_a_minus_b_cv2": paired_dual_ci(ra, rb, "mean_vocab_only", "mean_vocab_only", metric="cv2"),
                 "residual_not_setwide_a_minus_b_cv2": paired_dual_ci(ra, rb, "residual_not_setwide_only", "residual_not_setwide_only", metric="cv2"),
-                "passage_mean_residual_a_minus_b_cv2": paired_dual_ci(ra, rb, "passage_mean_residual_only", "passage_mean_residual_only", metric="cv2"),
-                "within_passage_remainder_a_minus_b_cv2": paired_dual_ci(ra, rb, "within_passage_remainder_only", "within_passage_remainder_only", metric="cv2"),
+                "passage_mean_residual_insample_a_minus_b_cv2": paired_dual_ci(ra, rb, "passage_mean_residual_only", "passage_mean_residual_only", metric="cv2"),
+                "within_passage_remainder_insample_a_minus_b_cv2": paired_dual_ci(ra, rb, "within_passage_remainder_only", "within_passage_remainder_only", metric="cv2"),
+                "passage_mean_residual_xfit_a_minus_b_cv2": paired_dual_ci(ra, rb, "passage_mean_residual_xfit_only", "passage_mean_residual_xfit_only", metric="cv2"),
+                "within_passage_remainder_xfit_a_minus_b_cv2": paired_dual_ci(ra, rb, "within_passage_remainder_xfit_only", "within_passage_remainder_xfit_only", metric="cv2"),
                 "full_edit_b_minus_a_cv2": paired_dual_ci(rb, ra, "full_edit", "full_edit", metric="cv2"),
             }
 
@@ -690,9 +761,13 @@ def main():
         "component_definition_note": (
             "`residual_not_setwide_only` is defined strictly as the logit shift not explained by a "
             "set-wide vocabulary offset or a scalar temperature change. It is split further into "
-            "`passage_mean_residual_only` (constant per passage/article mean of dz_res) and "
-            "`within_passage_remainder_only` (dz_res minus per-passage/article mean); only the "
-            "within-passage remainder supports a claim about context use."
+            "per-passage/article mean (`passage_mean_residual_*`) vs within-passage remainder "
+            "(`within_passage_remainder_*`), reported in TWO variants side by side: "
+            "(1) in-sample (`rb = dz_res.mean(dim=0)` on the same tokens it is scored on; in-sample "
+            "estimation biases credit from `within_passage_remainder` toward `passage_mean_residual`), and "
+            "(2) 2-fold cross-fitted (`_xfit_only`: `rb` estimated on the first half of each passage/article's "
+            "token positions and scored on the second half, and vice versa). Only the within-passage "
+            "remainder supports a claim about context use."
         ),
         "book_level_overlap_audit": {k: v for k, v in book_split.items() if not k.endswith("_indices")},
         "eval_sets_audit": sets_audit,

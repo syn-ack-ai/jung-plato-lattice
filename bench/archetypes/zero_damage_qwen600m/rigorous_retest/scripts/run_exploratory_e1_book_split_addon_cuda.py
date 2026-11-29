@@ -63,15 +63,20 @@ def eval_book_splits_fp32(model, enl_seqs, seen_idx, unseen_idx, myth_seqs, pad_
     }
 
 
-def make_unseen_book_prediction_call(unc_vs_base, con_vs_base, con_vs_shuf_nm, con_vs_rand, wt2_unc_abs, wt2_con_abs, code_unc_abs, code_con_abs):
-    """Apply the exact same pre-stated Prediction A / B thresholds to `held_gut_unseen_books`."""
-    u_g = unc_vs_base["held_gut_unseen_books"]["temp_scaled_cv2"]["obs_diff"]
-    c_g = con_vs_base["held_gut_unseen_books"]["temp_scaled_cv2"]["obs_diff"]
-    c_sig = bool(con_vs_base["held_gut_unseen_books"]["temp_scaled_cv2"]["excludes_zero"] and c_g < 0)
-    cs = con_vs_shuf_nm["held_gut_unseen_books"]["temp_scaled_cv2"]
-    cr = con_vs_rand["held_gut_unseen_books"]["temp_scaled_cv2"]
-    c_ctrls = bool(cs["excludes_zero"] and cs["obs_diff"] < 0 and cr["excludes_zero"] and cr["obs_diff"] < 0)
-    off_zero = (wt2_con_abs < wt2_unc_abs) and (code_con_abs < code_unc_abs)
+def make_set_prediction_call(set_key, unc_vs_base, con_vs_base, con_vs_shuf_nm, con_vs_rand, wt2_unc_abs, wt2_con_abs, code_unc_abs, code_con_abs):
+    """Apply the exact frozen `086dc91` Prediction A / B / not-decided rule to `set_key`,
+    preserving the literal call AND adding `NO_UNCONSTRAINED_GAIN_ON_THIS_SET` when the
+    unconstrained edit has no significant cv2 gain on `set_key`."""
+    ub = unc_vs_base[set_key]["temp_scaled_cv2"]
+    cb = con_vs_base[set_key]["temp_scaled_cv2"]
+    cs = con_vs_shuf_nm[set_key]["temp_scaled_cv2"]
+    cr = con_vs_rand[set_key]["temp_scaled_cv2"]
+    u_g = float(ub["obs_diff"])
+    u_sig = bool(ub["excludes_zero"] and u_g < 0.0)
+    c_g = float(cb["obs_diff"])
+    c_sig = bool(cb["excludes_zero"] and c_g < 0.0)
+    c_ctrls = bool(cs["excludes_zero"] and float(cs["obs_diff"]) < 0.0 and cr["excludes_zero"] and float(cr["obs_diff"]) < 0.0)
+    off_zero = bool((wt2_con_abs < wt2_unc_abs) and (code_con_abs < code_unc_abs))
     ret = (c_g / u_g) if u_g < -1e-6 else None
     if ret is not None and ret >= 0.70 and c_sig and c_ctrls and off_zero:
         call = "SUPPORTS_PREDICTION_A_OFFSET_IS_SIDE_EFFECT"
@@ -80,13 +85,20 @@ def make_unseen_book_prediction_call(unc_vs_base, con_vs_base, con_vs_shuf_nm, c
     else:
         call = "NOT_DECIDED_BY_PRE_STATED_RULE"
     return {
+        "set": set_key,
         "call": call,
-        "unconstrained_unseen_books_cv2_delta": round(u_g, 6),
-        "constrained_unseen_books_cv2_delta": round(c_g, 6),
-        "unseen_books_gain_retention_ratio": round(ret, 4) if ret is not None else None,
-        "constrained_beats_base_ci95": c_sig,
-        "constrained_beats_norm_matched_shuf_and_rand_ci95": c_ctrls,
-        "both_off_domain_deltas_moved_toward_zero": off_zero,
+        "flag": None if u_sig else "NO_UNCONSTRAINED_GAIN_ON_THIS_SET",
+        "unconstrained_vs_base_cv2": round(u_g, 6),
+        "unconstrained_vs_base_cv2_ci95": [round(float(ub["boot_ci95_lo"]), 6), round(float(ub["boot_ci95_hi"]), 6)],
+        "unconstrained_sig_gain_ci95": u_sig,
+        "constrained_vs_base_cv2": round(c_g, 6),
+        "constrained_vs_base_cv2_ci95": [round(float(cb["boot_ci95_lo"]), 6), round(float(cb["boot_ci95_hi"]), 6)],
+        "retention": round(ret, 4) if ret is not None else None,
+        "c_sig": c_sig,
+        "c_ctrls": c_ctrls,
+        "off_zero": off_zero,
+        "wikitext2_abs_cv2_unc_to_con": [round(wt2_unc_abs, 6), round(wt2_con_abs, 6)],
+        "dev_code_abs_cv2_unc_to_con": [round(code_unc_abs, 6), round(code_con_abs, 6)],
     }
 
 
@@ -278,19 +290,56 @@ def main():
             "true_minus_rand_norm_matched": ex.contrast_eval_pair(con_t, con_rnd, split_names),
             "constrained_true_minus_unconstrained_true": ex.contrast_eval_pair(con_t, unc_t, split_names),
         }
-        mc = main_rep["part_B_unconstrained_vs_constrained_E1"][cfg_name]["pre_stated_prediction_call"]
+        cfg_main = main_rep["part_B_unconstrained_vs_constrained_E1"][cfg_name]
+        mc = cfg_main["pre_stated_prediction_call"]
         wt_u, wt_c = mc["wikitext2_abs_cv2_delta_unc_to_con"]
         cd_u, cd_c = mc["dev_code_abs_cv2_delta_unc_to_con"]
-        unseen_call = make_unseen_book_prediction_call(
+
+        # Unified table across held_gut_enlarged, held_gut_unseen_books, held_myth_unseen_books (+ seen_books)
+        enl_call = make_set_prediction_call(
+            "held_gut_enlarged",
+            cfg_main["unconstrained"]["item_bootstrap_contrasts"]["true_minus_base"],
+            cfg_main["constrained_no_mean_no_radial"]["item_bootstrap_contrasts"]["true_minus_base"],
+            cfg_main["constrained_no_mean_no_radial"]["item_bootstrap_contrasts"]["true_minus_shuf_norm_matched"],
+            cfg_main["constrained_no_mean_no_radial"]["item_bootstrap_contrasts"]["true_minus_rand_norm_matched"],
+            wt_u, wt_c, cd_u, cd_c,
+        )
+        seen_call = make_set_prediction_call(
+            "held_gut_seen_books",
             u_con["true_minus_base"], c_con["true_minus_base"],
             c_con["true_minus_shuf_norm_matched"], c_con["true_minus_rand_norm_matched"],
             wt_u, wt_c, cd_u, cd_c,
         )
-        print(f"[ADDON:CALL {cfg_name}] {unseen_call}", flush=True)
+        unseen_call = make_set_prediction_call(
+            "held_gut_unseen_books",
+            u_con["true_minus_base"], c_con["true_minus_base"],
+            c_con["true_minus_shuf_norm_matched"], c_con["true_minus_rand_norm_matched"],
+            wt_u, wt_c, cd_u, cd_c,
+        )
+        myth_call = make_set_prediction_call(
+            "held_myth_unseen_books",
+            u_con["true_minus_base"], c_con["true_minus_base"],
+            c_con["true_minus_shuf_norm_matched"], c_con["true_minus_rand_norm_matched"],
+            wt_u, wt_c, cd_u, cd_c,
+        )
+        unified_calls = {
+            "held_gut_enlarged": enl_call,
+            "held_gut_unseen_books": unseen_call,
+            "held_myth_unseen_books": myth_call,
+            "held_gut_seen_books": seen_call,
+        }
+        for sk_c, row_c in unified_calls.items():
+            print(
+                f"[ADDON:CALL {cfg_name:9s} {sk_c:22s}] unc={row_c['unconstrained_vs_base_cv2']:+.5f} "
+                f"{row_c['unconstrained_vs_base_cv2_ci95']} | con={row_c['constrained_vs_base_cv2']:+.5f} "
+                f"{row_c['constrained_vs_base_cv2_ci95']} | ret={row_c['retention']} c_sig={row_c['c_sig']} "
+                f"c_ctrls={row_c['c_ctrls']} off_zero={row_c['off_zero']} | call={row_c['call']} flag={row_c['flag']}",
+                flush=True,
+            )
         addon_by_cfg[cfg_name] = {
             "unconstrained": {"true": ex.strip_eval_heavy(unc_t), "item_bootstrap_contrasts": u_con},
             "constrained_no_mean_no_radial": {"true": ex.strip_eval_heavy(con_t), "item_bootstrap_contrasts": c_con},
-            "unseen_books_prediction_call": unseen_call,
+            "unified_set_prediction_calls": unified_calls,
         }
 
     # Merge into main report cleanly
