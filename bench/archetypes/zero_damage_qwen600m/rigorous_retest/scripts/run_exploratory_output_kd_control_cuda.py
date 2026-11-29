@@ -237,7 +237,7 @@ def main():
     wt2_calib = {}
     wt2_sq, wt2_gr = sets["wikitext2"]
     for lr in LR_GRID:
-        b_sc = s1.load_lora_state_into_wrappers(wrappers, calib_states[lr], dev)
+        b_sc = s1.load_adapter_into_wrappers(wrappers, calib_states[lr], dev)
         r_wt2 = s1.eval_set_multi_configs_fp32(model_fp32, wrappers, b_sc, wt2_sq, wt2_gr, pad_id, dev, [("full", lambda li: 1.0)], batch_size=4, need_kl=False)["full"]
         d_wt2 = r_wt2["cv2_nll"] - base_wt2_cv2
         wt2_calib[str(lr)] = {"fro": calib_diags[lr]["fro_final"], "wt2_cv2": r_wt2["cv2_nll"], "wt2_delta_cv2": round(d_wt2, 6)}
@@ -289,9 +289,9 @@ def main():
     for sd in SEEDS:
         for aname in arms_kd:
             st = torch.load(ADAPTER_DIR / f"{aname}_s{sd}.pt", map_location="cpu", weights_only=True)
-            b_sc = s1.load_lora_state_into_wrappers(wrappers, st, dev)
+            b_sc = s1.load_adapter_into_wrappers(wrappers, st, dev)
             if toggle_guard_res is None:
-                toggle_guard_res = s1.verify_lora_toggle_guard(model_fp32, wrappers, b_sc, guard_tuple, label=f"KD:{aname}_s{sd}")
+                toggle_guard_res = s1.verify_lora_toggle_guard(model_fp32, wrappers, b_sc, guard_tuple, dev, label=f"KD:{aname}_s{sd}")
             all_r = s1.eval_all_views_multi_configs_fp32(
                 model_fp32, wrappers, b_sc, sets, myth_views, pad_id, dev, [("full", lambda li: 1.0)], batch_size=4, need_kl=True
             )
