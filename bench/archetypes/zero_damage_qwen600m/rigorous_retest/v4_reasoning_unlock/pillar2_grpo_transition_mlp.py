@@ -91,6 +91,8 @@ def set_lora_enabled(wrappers, enabled: bool):
 
 
 class ToggleLoRALinear(nn.Module):
+    _FORBIDDEN_ATTRS = frozenset({"active", "is_active", "enable"})
+
     def __init__(self, base_linear: nn.Linear, r: int = 16, alpha: float = 16.0):
         super().__init__()
         self.base = base_linear
@@ -103,6 +105,11 @@ class ToggleLoRALinear(nn.Module):
         self.lora_B = nn.Parameter(torch.zeros(out_f, r, device=dev, dtype=torch.float32))
         nn.init.kaiming_uniform_(self.lora_A, a=math.sqrt(5))
         self.enabled = True
+
+    def __setattr__(self, name, value):
+        if name in self._FORBIDDEN_ATTRS:
+            raise AttributeError(f"ToggleLoRALinear uses 'enabled', not '{name}'!")
+        super().__setattr__(name, value)
 
     def forward(self, x):
         y = self.base(x)

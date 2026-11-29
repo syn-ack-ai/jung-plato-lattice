@@ -214,12 +214,18 @@ def main():
     ] + r_ge_08_arms
     print(f"[STAGE3] Arms selected (base + core + Tier1 R>=0.8={r_ge_08_arms}): {arms_to_score}", flush=True)
 
+    s1_sha = s1.stage1_module_sha256()
+    print(f"[STAGE3:IMPORT] Loaded Stage 1 module sha256={s1_sha}", flush=True)
+    first_sk = next(iter(loaded_sets))
+    guard_seqs = [it["prefix_ids"] + it["true_ids"] for it in loaded_sets[first_sk][:2]]
+    guard_tuple = s1.capture_unwrapped_guard_logits(model, guard_seqs, pad_id, dev)
     wrappers = s1.attach_lora_wrappers(model, rank=16)
+    toggle_guard_res = None
 
     try:
         # 1. Base model
         for _, _, _, _, w in wrappers:
-            w.active = False
+            w.enabled = False
         base_raw = {sk: score_selection_set_fp32(model, items, pad_id, dev) for sk, items in loaded_sets.items()}
         for sk in loaded_sets:
             print(f"[STAGE3:BASE {sk:30s}] " + " | ".join(f"{l}={base_raw[sk][l]['acc']:.4f}" for l in FOIL_LEVELS), flush=True)
@@ -229,7 +235,9 @@ def main():
         for sd in SEEDS:
             for a in arms_to_score:
                 st = torch.load(ADAPTER_DIR / f"{a}_s{sd}.pt", map_location="cpu", weights_only=True)
-                _ = s1.load_adapter_into_wrappers(wrappers, st, dev)
+                b_scales = s1.load_adapter_into_wrappers(wrappers, st, dev)
+                if toggle_guard_res is None:
+                    toggle_guard_res = s1.verify_lora_toggle_guard(model, wrappers, b_scales, guard_tuple, dev, label=f"S3:{a}_s{sd}")
                 for sk, items in loaded_sets.items():
                     r = score_selection_set_fp32(model, items, pad_id, dev)
                     arm_raw[a][sk].append(r)
@@ -272,6 +280,8 @@ def main():
 
     report = {
         "stage": "phase_a_isolation_stage3_continuation_selection",
+        "stage1_module_sha256": s1_sha,
+        "toggle_guard": toggle_guard_res,
         "evaluator_sha256": ev.evaluator_sha256(),
         "verified_manifest_hashes": {sk: sv["sha256"] for sk, sv in manifest["sets"].items()},
         "arms_scored": arms_to_score,

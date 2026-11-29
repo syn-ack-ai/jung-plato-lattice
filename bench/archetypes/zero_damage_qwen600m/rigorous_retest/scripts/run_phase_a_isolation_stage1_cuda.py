@@ -224,6 +224,77 @@ def load_all_5_sets(tok, data_dir: Path, plato_dir: Path, d_c, d_m_eval):
     }
 
 
+def stage1_module_sha256() -> str:
+    import hashlib
+    return hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
+
+
+@torch.no_grad()
+def capture_unwrapped_guard_logits(model, seqs, pad_id, dev, n_seq=2, max_len=128):
+    """Capture exact FP32 logits from the UNWRAPPED base model on 1 small batch before attaching LoRA wrappers."""
+    model.eval()
+    batch = [s[:max_len] for s in seqs[:n_seq]]
+    ml = max(len(x) for x in batch)
+    inp = torch.full((len(batch), ml), pad_id, dtype=torch.long, device=dev)
+    attn = torch.zeros((len(batch), ml), dtype=torch.long, device=dev)
+    for bi, ids in enumerate(batch):
+        inp[bi, : len(ids)] = torch.tensor(ids, dtype=torch.long, device=dev)
+        attn[bi, : len(ids)] = 1
+    logits = model(input_ids=inp, attention_mask=attn, use_cache=False).logits.float().detach().cpu()
+    return inp.cpu(), attn.cpu(), logits
+
+
+@torch.no_grad()
+def verify_lora_toggle_guard(model, wrappers, base_scales, guard_tuple, dev, label=""):
+    """Fail-fast guard: after loading a trained adapter, assert on 1 batch in FP32 that:
+       (1) switching all adapters OFF matches the UNWRAPPED base model (max abs diff < 1e-5, KL == 0), and
+       (2) switching all adapters ON yields KL(p_base || p_on) > 0."""
+    model.eval()
+    for _, _, _, _, w in wrappers:
+        assert hasattr(w, "enabled") and not hasattr(w, "active"), "Wrapper toggle attribute mismatch!"
+    inp_cpu, attn_cpu, base_lg_cpu = guard_tuple
+    inp, attn = inp_cpu.to(dev), attn_cpu.to(dev)
+    base_lg = base_lg_cpu.to(dev)
+    mask = attn.bool()
+    lp_base = F.log_softmax(base_lg[mask], dim=-1)
+    p_base = lp_base.exp()
+
+    # 1. All-OFF check
+    for _, _, _, _, w in wrappers:
+        w.enabled = False
+    off_lg = model(input_ids=inp, attention_mask=attn, use_cache=False).logits.float()
+    max_abs_diff = float((off_lg[mask] - base_lg[mask]).abs().max().item())
+    lp_off = F.log_softmax(off_lg[mask], dim=-1)
+    kl_off = float((p_base * (lp_base - lp_off)).sum(dim=-1).mean().item())
+    assert max_abs_diff < 1e-5, f"[TOGGLE_GUARD FAIL:{label}] all-OFF max_abs_diff={max_abs_diff:.3e} >= 1e-5!"
+    assert abs(kl_off) < 1e-10, f"[TOGGLE_GUARD FAIL:{label}] all-OFF KL={kl_off:.3e} != 0!"
+
+    # 2. All-ON check
+    for tag, _, _, _, w in wrappers:
+        w.scale = base_scales[tag]
+        w.enabled = True
+    on_lg = model(input_ids=inp, attention_mask=attn, use_cache=False).logits.float()
+    lp_on = F.log_softmax(on_lg[mask], dim=-1)
+    kl_on = float((p_base * (lp_base - lp_on)).sum(dim=-1).mean().item())
+    assert kl_on > 1e-8, f"[TOGGLE_GUARD FAIL:{label}] all-ON KL={kl_on:.3e} <= 1e-8 (adapter had no effect)!"
+
+    del inp, attn, base_lg, off_lg, on_lg, lp_base, p_base, lp_off, lp_on
+    torch.cuda.empty_cache()
+    res = {
+        "verified": True,
+        "label": label,
+        "all_off_max_abs_diff_vs_unwrapped_fp32": float(f"{max_abs_diff:.3e}"),
+        "all_off_kl_from_base": float(f"{kl_off:.3e}"),
+        "all_on_kl_from_base": round(kl_on, 8),
+    }
+    print(
+        f"[TOGGLE_GUARD PASS:{label}] off_max_diff={max_abs_diff:.2e} (<1e-5) | "
+        f"kl_off={kl_off:.2e} (==0) | kl_on={kl_on:.6f} (>0)",
+        flush=True,
+    )
+    return res
+
+
 def attach_lora_wrappers(model, rank=16):
     wrappers = []
     for li in p2.ACTIVE_LAYERS:
@@ -248,7 +319,7 @@ def load_adapter_into_wrappers(wrappers, state_dict, dev):
             w.lora_A.copy_(st["lora_A"].to(dev))
             w.lora_B.copy_(st["lora_B"].to(dev))
             w.scale = float(st["scale"])
-            w.active = True
+            w.enabled = True
             base_scales[tag] = float(st["scale"])
     return base_scales
 
@@ -268,7 +339,7 @@ def adapter_fro(state_dict, layer_filter=None):
 def eval_prewarm_mlp_fit(model, wrappers_raw, d_jpl, jpl_tgts, jpl_mlps, jpl_depths, pad_id, dev, n_probe=128):
     """Evaluate pre-warmed transition MLP fit (cos, r2_unit, r2_raw) on base student states (adapters OFF)."""
     for _, _, _, w in wrappers_raw:
-        w.active = False
+        w.enabled = False
     model.eval()
     for mm in jpl_mlps.values():
         mm.eval()
@@ -316,7 +387,7 @@ def eval_prewarm_mlp_fit(model, wrappers_raw, d_jpl, jpl_tgts, jpl_mlps, jpl_dep
         for hk in hks:
             hk.remove()
         for _, _, _, w in wrappers_raw:
-            w.active = True
+            w.enabled = True
         for mm in jpl_mlps.values():
             mm.train()
 
@@ -615,7 +686,7 @@ def eval_set_multi_configs_fp32(model, wrappers, base_scales, seqs, groups, pad_
         lp_b_list, p_b_list = None, None
         if need_kl:
             for _, _, _, _, w in wrappers:
-                w.active = False
+                w.enabled = False
             lg_b = model(input_ids=inp, attention_mask=attn, use_cache=False).logits
             lp_b_list, p_b_list = [], []
             for bi, (ids, grp) in enumerate(zip(batch, b_g)):
@@ -632,9 +703,9 @@ def eval_set_multi_configs_fp32(model, wrappers, base_scales, seqs, groups, pad_
             for tag, li, _, _, w in wrappers:
                 sc = float(scale_fn(li))
                 if sc == 0.0:
-                    w.active = False
+                    w.enabled = False
                 else:
-                    w.active = True
+                    w.enabled = True
                     w.scale = base_scales[tag] * sc
             lg_m = model(input_ids=inp, attention_mask=attn, use_cache=False).logits
             for bi, (ids, grp) in enumerate(zip(batch, b_g)):
@@ -655,7 +726,7 @@ def eval_set_multi_configs_fp32(model, wrappers, base_scales, seqs, groups, pad_
 
     for tag, _, _, _, w in wrappers:
         w.scale = base_scales[tag]
-        w.active = True
+        w.enabled = True
 
     folds = np.array([i % 2 for i in range(n_items)], dtype=np.int32)
     tot_tok = int(item_tok.sum())
@@ -827,7 +898,7 @@ def eval_held_myth_views_fp32(model, wrappers, base_scales, seqs, myth_views, pa
         lp_b_list, p_b_list = None, None
         if need_kl:
             for _, _, _, _, w in wrappers:
-                w.active = False
+                w.enabled = False
             lg_b = model(input_ids=inp, attention_mask=attn, use_cache=False).logits
             lp_b_list, p_b_list = [], []
             for bi, ids in enumerate(batch):
@@ -848,9 +919,9 @@ def eval_held_myth_views_fp32(model, wrappers, base_scales, seqs, myth_views, pa
             for tag, li, _, _, w in wrappers:
                 sc = float(scale_fn(li))
                 if sc == 0.0:
-                    w.active = False
+                    w.enabled = False
                 else:
-                    w.active = True
+                    w.enabled = True
                     w.scale = base_scales[tag] * sc
             lg_mod = model(input_ids=inp, attention_mask=attn, use_cache=False).logits
             for bi, ids in enumerate(batch):
@@ -876,7 +947,7 @@ def eval_held_myth_views_fp32(model, wrappers, base_scales, seqs, myth_views, pa
 
     for tag, _, _, _, w in wrappers:
         w.scale = base_scales[tag]
-        w.active = True
+        w.enabled = True
 
     res_by_view = {}
     for vname, idx_list, use_mask in myth_views["views"]:
@@ -1155,9 +1226,11 @@ def main():
             flush=True,
         )
 
-    # 2. Attach wrappers ONCE for all FP32 evaluations!
+    # 2. Capture unwrapped base logits on 1 batch for fail-fast toggle guard, then attach wrappers ONCE!
+    guard_tuple = capture_unwrapped_guard_logits(model, sets["held_myth"][0], pad_id, dev)
     wrappers = attach_lora_wrappers(model, rank=16)
     dummy_scales = {tag: 1.0 for tag, _, _, _, _ in wrappers}
+    toggle_guard_res = None
 
     try:
         # 2a. Base evaluation across all 13 views + base per-token logp on held_myth & code_eval
@@ -1174,7 +1247,7 @@ def main():
 
         base_tok_lp = {}
         for _, _, _, _, w in wrappers:
-            w.active = False
+            w.enabled = False
         for sn in ("held_myth", "code_eval"):
             sq, gr = sets[sn]
             base_tok_lp[sn] = collect_per_token_logp_scaled(model, sq, gr, base_res[sn]["cv2_T"], pad_id, dev, batch_size=8)
@@ -1196,6 +1269,8 @@ def main():
             for a in arms_s1:
                 st = torch.load(ADAPTER_DIR / f"{a}_s{sd}.pt", map_location="cpu", weights_only=True)
                 b_scales = load_adapter_into_wrappers(wrappers, st, dev)
+                if toggle_guard_res is None:
+                    toggle_guard_res = verify_lora_toggle_guard(model, wrappers, b_scales, guard_tuple, dev, label=f"S1:{a}_s{sd}")
                 if a in ("pure_jpl_all4_mega_4d", "pure_shuf_all4_mega_4d"):
                     all_dc = eval_all_views_multi_configs_fp32(
                         model, wrappers, b_scales, sets, myth_views, pad_id, dev, dose_cfgs, batch_size=4, need_kl=True
@@ -1240,7 +1315,7 @@ def main():
                 # Per-token scaled logp deltas for true, shuf, and plain_ce_norm054
                 if a in ("pure_jpl_all4_mega_4d", "pure_shuf_all4_mega_4d", "plain_ce_all4_norm054_matched"):
                     for tag, _, _, _, w in wrappers:
-                        w.scale = b_scales[tag]; w.active = True
+                        w.scale = b_scales[tag]; w.enabled = True
                     for sn in ("held_myth", "code_eval"):
                         sq, gr = sets[sn]
                         lp_a = collect_per_token_logp_scaled(model, sq, gr, arm_runs[a][sn][-1]["cv2_T"], pad_id, dev, batch_size=8)
@@ -1419,6 +1494,8 @@ def main():
 
     report = {
         "stage": "phase_a_isolation_stage1",
+        "stage1_module_sha256": stage1_module_sha256(),
+        "toggle_guard": toggle_guard_res,
         "evaluator_sha256": ev.evaluator_sha256(),
         "seeds": SEEDS,
         "text_sets_and_views": view_names,

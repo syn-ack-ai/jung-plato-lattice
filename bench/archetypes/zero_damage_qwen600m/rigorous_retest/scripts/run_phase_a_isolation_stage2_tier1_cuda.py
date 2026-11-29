@@ -241,8 +241,12 @@ def main():
                 flush=True,
             )
 
-    # 2. Evaluate all Tier 1 saved adapters across ALL 13 views in canonical FP32 (caching each (arm, seed) eval JSON!)
+    # 2. Capture unwrapped base logits for fail-fast toggle guard, then evaluate all Tier 1 adapters across ALL 13 views!
+    s1_sha = s1.stage1_module_sha256()
+    print(f"[T1:IMPORT] Loaded Stage 1 module sha256={s1_sha}", flush=True)
+    guard_tuple = s1.capture_unwrapped_guard_logits(model, sets["held_myth"][0], pad_id, dev)
     wrappers = s1.attach_lora_wrappers(model, rank=16)
+    toggle_guard_res = None
     arm_runs = {a: {vn: [] for vn in view_names} for a in tier1_arms}
     try:
         for sd in SEEDS:
@@ -253,6 +257,8 @@ def main():
                 else:
                     st = torch.load(ADAPTER_DIR / f"{aname}_s{sd}.pt", map_location="cpu", weights_only=True)
                     b_scales = s1.load_adapter_into_wrappers(wrappers, st, dev)
+                    if toggle_guard_res is None:
+                        toggle_guard_res = s1.verify_lora_toggle_guard(model, wrappers, b_scales, guard_tuple, dev, label=f"T1:{aname}_s{sd}")
                     all_r = s1.eval_all_views_multi_configs_fp32(
                         model, wrappers, b_scales, sets, myth_views, pad_id, dev, [("full", lambda li: 1.0)], batch_size=4, need_kl=True
                     )
@@ -401,6 +407,8 @@ def main():
 
     report = {
         "stage": "phase_a_isolation_stage2_tier1",
+        "stage1_module_sha256": s1_sha,
+        "toggle_guard": toggle_guard_res,
         "stop_before_tier2_enforced": True,
         "single_teacher_best_family": "mistral7b (highest blind r2 in world_myth_5fam_blind_oof_report.json: 0.52645 across 4 depths)",
         "single_teacher_promoted_to_tier1": "llama31_8b (leads code blind r2: 0.63-0.69 vs mistral 0.40-0.56)",
