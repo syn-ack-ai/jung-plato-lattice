@@ -333,8 +333,90 @@ def main():
         "one_time_teacher_side_cost": teacher_extraction_all4,
         "audit_elapsed_sec": round(time.time() - t0, 1),
     }
+
+    # 4. Referee Item 9: Per-group Frobenius norms (G1..G5) for pure_jpl, pure_shuf, and plain_ce arms
+    #    + exact bit-equality audit verifying G5_L24_27 == 0.0 and leave-out-G5 == all-on to the bit!
+    per_arm_group_fros = {}
+    for aname in arms_s1:
+        gmap = {gname: [] for gname, _, _ in s1.BLOCK_GROUPS}
+        gmap["total"] = []
+        for sd in s1.SEEDS:
+            st = torch.load(s1.ADAPTER_DIR / f"{aname}_s{sd}.pt", map_location="cpu", weights_only=True)
+            gmap["total"].append(s1.adapter_fro(st))
+            for gname, lo_l, hi_l in s1.BLOCK_GROUPS:
+                gmap[gname].append(s1.adapter_fro(st, lambda li, lo=lo_l, hi=hi_l: lo <= li <= hi))
+            del st
+        per_arm_group_fros[aname] = {k: s1.sample_stats(v) for k, v in gmap.items()}
+
+    # Verify G5_L24_27 is identically 0.0 for pure_jpl and pure_shuf (blocks 24-27 follow last read at block 23)
+    g5_max_jpl = max(per_arm_group_fros["pure_jpl_all4_mega_4d"]["G5_L24_27"]["values"])
+    g5_max_shuf = max(per_arm_group_fros["pure_shuf_all4_mega_4d"]["G5_L24_27"]["values"])
+    # Check leave-out-G5 (`zero_G5_L24_27`) == all-on (`a1.0`) across all views in Stage 1 report
+    z5_max_diff = 0.0
+    z5_by_view = {}
+    grp_tbl = s1_rep.get("adapter_group_ablations", {})
+    main_tbl = s1_rep.get("main_table_by_set", {})
+    for vn in s1_rep.get("text_sets_and_views", []):
+        if vn in grp_tbl and "zero_G5_L24_27" in grp_tbl[vn] and vn in main_tbl:
+            z5_vals = grp_tbl[vn]["zero_G5_L24_27"]["delta_from_base_cv2"]["seed_ci"]["values"]
+            on_vals = main_tbl[vn]["by_arm"]["pure_jpl_all4_mega_4d"]["delta_from_base_cv2"]["seed_ci"]["values"]
+            md = max(abs(a - b) for a, b in zip(z5_vals, on_vals))
+            z5_max_diff = max(z5_max_diff, md)
+            z5_by_view[vn] = {"max_abs_diff_cv2": round(md, 9), "exact_match": bool(md == 0.0)}
+    s1_rep["per_group_frobenius_norms_by_arm"] = per_arm_group_fros
+    s1_rep["g5_zero_and_leave_out_bit_check"] = {
+        "pure_jpl_G5_L24_27_max_fro": g5_max_jpl,
+        "pure_shuf_G5_L24_27_max_fro": g5_max_shuf,
+        "g5_exactly_zero_both_alignment_arms": bool(g5_max_jpl == 0.0 and g5_max_shuf == 0.0),
+        "leave_out_G5_vs_all_on_max_abs_diff_cv2_all_views": round(z5_max_diff, 9),
+        "leave_out_G5_equals_all_on_exact": bool(z5_max_diff == 0.0),
+        "by_view": z5_by_view,
+    }
+
+    # 5. Referee Item 10: Tabulate held_myth gain vs wikitext2 cost across EVERY pure_jpl dose alpha
+    #    beside both plain_ce arms (no trade-off claim from a single matched point!)
+    dose_tbl = s1_rep.get("dose_curves_and_matched_comparisons", {})
+    pareto_rows = []
+    if "held_myth" in dose_tbl and "wikitext2" in dose_tbl:
+        for alpha in s1.DOSE_ALPHAS:
+            ak = f"a{alpha}"
+            dm_st = dose_tbl["held_myth"]["by_arm_alpha"]["pure_jpl_all4_mega_4d"][ak]["delta_base_cv2"]
+            dw_st = dose_tbl["wikitext2"]["by_arm_alpha"]["pure_jpl_all4_mega_4d"][ak]["delta_base_cv2"]
+            fro_st = dose_tbl["held_myth"]["by_arm_alpha"]["pure_jpl_all4_mega_4d"][ak]["fro"]
+            kl_st = dose_tbl["held_myth"]["by_arm_alpha"]["pure_jpl_all4_mega_4d"][ak]["token_kl_from_base"]
+            gain = -float(dm_st["mean"])
+            wcost = float(dw_st["mean"])
+            pareto_rows.append({
+                "arm": f"pure_jpl_alpha_{alpha}",
+                "fro_mean": fro_st["mean"],
+                "held_myth_token_kl_mean": kl_st["mean"],
+                "held_myth_delta_cv2": dm_st,
+                "wikitext2_delta_cv2": dw_st,
+                "myth_gain_per_unit_wt2_cost": round(gain / wcost, 4) if wcost > 1e-9 else None,
+            })
+        for ce_arm in ("plain_ce_all4_wt2_matched", "plain_ce_all4_norm054_matched"):
+            dm_st = main_tbl["held_myth"]["by_arm"][ce_arm]["delta_from_base_cv2"]["seed_ci"]
+            dw_st = main_tbl["wikitext2"]["by_arm"][ce_arm]["delta_from_base_cv2"]["seed_ci"]
+            fro_st = per_arm_group_fros[ce_arm]["total"]
+            kl_st = main_tbl["held_myth"]["by_arm"][ce_arm]["token_kl_from_base"]
+            gain = -float(dm_st["mean"])
+            wcost = float(dw_st["mean"])
+            pareto_rows.append({
+                "arm": ce_arm,
+                "fro_mean": fro_st["mean"],
+                "held_myth_token_kl_mean": kl_st["mean"],
+                "held_myth_delta_cv2": dm_st,
+                "wikitext2_delta_cv2": dw_st,
+                "myth_gain_per_unit_wt2_cost": round(gain / wcost, 4) if wcost > 1e-9 else None,
+            })
+    s1_rep["held_myth_vs_wikitext2_dose_table"] = pareto_rows
+
     args.stage1_report.write_text(json.dumps(s1_rep, indent=2))
-    print(f"[COST_AUDIT] Merged full cost accounting into {args.stage1_report} in {time.time()-t0:.1f}s!", flush=True)
+    print(
+        f"[COST_AUDIT] Merged cost accounting + Item 9 G5 check (jpl_G5={g5_max_jpl}, shuf_G5={g5_max_shuf}, "
+        f"z5_diff={z5_max_diff}) + Item 10 dose table into {args.stage1_report} in {time.time()-t0:.1f}s!",
+        flush=True,
+    )
 
     # If Tier 1 report already exists, also attach exact teacher-side cost block to it
     if args.tier1_report.exists():
