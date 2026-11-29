@@ -64,30 +64,25 @@ def project_simplex(v: np.ndarray) -> np.ndarray:
 
 
 def fit_gpa_rotations_train_only(X_tr_list, X_ev_list=None, n_iters=10):
-    """Fit GPA orthogonal rotations strictly on `X_tr_list` (zero test-fold access!).
+    """Exact train-fold-only GPA matching `cl.gpa_consensus` (RMS=1.0 scaling, ZERO test-fold access!).
     Returns aligned train matrices `[Z_tr_k]` and (if given) aligned eval matrices `[Z_ev_k]`."""
     K = len(X_tr_list)
-    mus = [x.mean(axis=0, keepdims=True) for x in X_tr_list]
-    Xc_tr = [x - m for x, m in zip(X_tr_list, mus)]
-    norms = [max(1e-12, float(np.linalg.norm(xc, ord="fro"))) for xc in Xc_tr]
-    Z_tr = [xc / n for xc, n in zip(Xc_tr, norms)]
-    ref = Z_tr[0].copy()
-    Rs = [np.eye(Z_tr[0].shape[1], dtype=np.float64) for _ in range(K)]
+    C = X_tr_list[0].copy()
     for _ in range(n_iters):
         aligned = []
         for k in range(K):
-            U, _, Vt = np.linalg.svd(Z_tr[k].T @ ref, full_matrices=False)
-            R = U @ Vt
-            Rs[k] = R
-            aligned.append(Z_tr[k] @ R)
-        ref = np.mean(aligned, axis=0)
-        rn = max(1e-12, float(np.linalg.norm(ref, ord="fro")))
-        ref = ref / rn
-    Z_tr_al = [Z_tr[k] @ Rs[k] for k in range(K)]
-    if X_ev_list is None:
-        return Z_tr_al, None
-    Z_ev_al = [((x - m) / n) @ R for x, m, n, R in zip(X_ev_list, mus, norms, Rs)]
-    return Z_tr_al, Z_ev_al
+            params = cl.fit_procrustes_map(X_tr_list[k], C)
+            aligned.append(cl.apply_procrustes_map(X_tr_list[k], params))
+        C = np.mean(aligned, axis=0)
+        C = C - C.mean(axis=0, keepdims=True)
+        C = C / max(1e-12, float(np.sqrt(np.mean(C ** 2))))
+    Z_tr_al, Z_ev_al = [], []
+    for k in range(K):
+        params = cl.fit_procrustes_map(X_tr_list[k], C)
+        Z_tr_al.append(cl.apply_procrustes_map(X_tr_list[k], params))
+        if X_ev_list is not None:
+            Z_ev_al.append(cl.apply_procrustes_map(X_ev_list[k], params))
+    return Z_tr_al, (Z_ev_al if X_ev_list is not None else None)
 
 
 def fit_simplex_weights_quad(Q: np.ndarray, b: np.ndarray, n_iters: int = 400) -> np.ndarray:
@@ -311,8 +306,12 @@ def run_weighted_consensus_suite(name, depths, teacher_keys, blind_keys, X_by_d_
                     else:
                         w = w_icv_global[bk][tf]
                     z_tr_list, z_te_list = Z_al[d][tf]
-                    X_tr_w = sum(w[i] * z_tr_list[i] for i in range(K))
-                    X_te_w = sum(w[i] * z_te_list[i] for i in range(K))
+                    X_tr_raw = sum(w[i] * z_tr_list[i] for i in range(K))
+                    X_te_raw = sum(w[i] * z_te_list[i] for i in range(K))
+                    tr_mu = X_tr_raw.mean(axis=0, keepdims=True)
+                    tr_rms = max(1e-12, float(np.sqrt(np.mean((X_tr_raw - tr_mu) ** 2))))
+                    X_tr_w = (X_tr_raw - tr_mu) / tr_rms
+                    X_te_w = (X_te_raw - tr_mu) / tr_rms
                     X_tf[tf] = (X_tr_w, X_te_w)
                 res_3 = eval_3maps_from_fold_features(X_tf, Y_by_d_bk[d][bk], folds, grps, g_ids, n_groups)
                 for m in modes:
@@ -468,7 +467,7 @@ def main():
     report["suites"]["world_myth_5fam_6depth"] = run_weighted_consensus_suite(
         "world_myth_5fam_6depth", depths_6, t5_5f, blinds_5f,
         {d: {k: m264[d][k] for k in t5_5f} for d in depths_6},
-        {d: {bk: m264[d][bk] for bk in blinds_5f} for d in depths_6},
+        {d: {bk: d264[f"{bk}_{d}_ev"].astype(np.float64) for bk in blinds_5f} for d in depths_6},
         folds_264, grps_264, g_ids_264, len(uniq_264), fixed_ref_teacher="mistral7b",
     )
 
@@ -484,7 +483,7 @@ def main():
     report["suites"]["code_5fam_6depth"] = run_weighted_consensus_suite(
         "code_5fam_6depth", depths_6, t5_5f, blinds_5f,
         {d: {k: m267[d][k] for k in t5_5f} for d in depths_6},
-        {d: {bk: m267[d][bk] for bk in blinds_5f} for d in depths_6},
+        {d: {bk: d267[f"{bk}_{d}_ev"].astype(np.float64) for bk in blinds_5f} for d in depths_6},
         folds_267, grps_267, g_ids_267, len(uniq_267), fixed_ref_teacher="llama31_8b",
     )
 
