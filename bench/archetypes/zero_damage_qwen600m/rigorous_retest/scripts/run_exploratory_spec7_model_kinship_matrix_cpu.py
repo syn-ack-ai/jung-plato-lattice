@@ -99,7 +99,45 @@ def _pair_r2_boot(pairs_a: list, pairs_b: list, pair_stats: dict, n_groups: int,
     }
 
 
-def run_corpus(ds_name: str, raw_dir: Path, raw_pfx: str, tr_rows_path: Path, ev_rows_path: Path, d_pack_path: Path, tok, stratify_fn=None):
+def _score_oof_ridge_with_pos_split(grams_by_tf, Y, folds, grps, g_ids, n_groups, pos_masks: dict = None):
+    """Exact same 2-fold group-aware OOF Ridge + 3-fold inner CV, ALSO decomposing OOF R2_frob by read-position
+    class (`punctuation` vs `alphanumeric`) on the exact same folds (Part B2)."""
+    N = Y.shape[0]
+    pred_all = np.zeros_like(Y)
+    chosen_a = []
+    for tf in (0, 1):
+        tr, te = folds != tf, folds == tf
+        G_tr, G_te = grams_by_tf[tf]
+        grps_tr = [grps[i] for i in np.flatnonzero(tr)]
+        a_star = s21.select_alpha_inner_cv(G_tr, Y[tr], grps_tr, alphas=ul.ALPHAS)
+        chosen_a.append(a_star)
+        my = Y[tr].mean(0, keepdims=True)
+        coef = np.linalg.solve(G_tr + a_star * np.eye(G_tr.shape[0], dtype=np.float64), Y[tr] - my)
+        pred_all[te] = my + G_te @ coef
+
+    def _agg(mask):
+        Ym = Y[mask]
+        Pm = pred_all[mask]
+        gid_m = g_ids[mask]
+        mu_m = Ym.mean(axis=0, keepdims=True)
+        sse_pt = np.sum((Ym - Pm) ** 2, axis=1)
+        sst_pt = np.sum((Ym - mu_m) ** 2, axis=1)
+        r2 = 1.0 - float(sse_pt.sum()) / max(1e-12, float(sst_pt.sum()))
+        return {
+            "r2_frob": round(r2, 5),
+            "g_sse": np.bincount(gid_m, weights=sse_pt, minlength=n_groups),
+            "g_sst": np.bincount(gid_m, weights=sst_pt, minlength=n_groups),
+        }
+
+    all_m = np.ones(N, dtype=bool)
+    out = _agg(all_m)
+    out["chosen_alphas"] = chosen_a
+    if pos_masks:
+        out["by_pos"] = {pk: _agg(pm) for pk, pm in pos_masks.items()}
+    return out
+
+
+def run_corpus(ds_name: str, raw_dir: Path, raw_pfx: str, tr_rows_path: Path, ev_rows_path: Path, d_pack_path: Path, tok, stratify_fn=None, split_code_pos_classes: bool = False):
     t0 = time.time()
     d_pack = dict(np.load(d_pack_path, allow_pickle=True))
     grps = [str(x) for x in d_pack["ev_pt_groups"].tolist()]
@@ -113,17 +151,30 @@ def run_corpus(ds_name: str, raw_dir: Path, raw_pfx: str, tr_rows_path: Path, ev
         tr_rows = stratify_fn(tr_rows)
     ev_rows = [json.loads(l) for l in open(ev_rows_path) if l.strip()]
 
-    def keep_mask(rows, split_pfx):
+    def keep_mask_and_pos(rows, split_pfx):
         ks = []
+        is_alnum_pts = []
         for i, r in enumerate(rows):
             ns = len(r["segs"])
             ok_m = all(bool(raw_files[k][f"{split_pfx}_ok"][i]) and int(raw_files[k][f"{split_pfx}_cnt"][i]) == ns for k in ALL_7)
             q_ids, q_pts = cl.boundary_token_indices(q_enc, r["segs"], allow_merge_tie=True)
-            ks.append(ok_m and (4 <= len(q_ids) <= 512) and (len(q_pts) == ns))
-        return np.array(ks, dtype=bool)
+            ok = ok_m and (4 <= len(q_ids) <= 512) and (len(q_pts) == ns)
+            ks.append(ok)
+            if ok and split_pfx == "ev" and split_code_pos_classes:
+                for pt in q_pts:
+                    s_dec = tok.decode([int(q_ids[pt])], clean_up_tokenization_spaces=False)
+                    is_alnum_pts.append(any(ch.isalnum() for ch in s_dec))
+        return np.array(ks, dtype=bool), np.array(is_alnum_pts, dtype=bool)
 
-    tr_k = keep_mask(tr_rows, "tr")
-    ev_k = keep_mask(ev_rows, "ev")
+    tr_k, _ = keep_mask_and_pos(tr_rows, "tr")
+    ev_k, ev_is_alnum = keep_mask_and_pos(ev_rows, "ev")
+    pos_masks = None
+    pos_counts = None
+    if split_code_pos_classes:
+        assert len(ev_is_alnum) == len(grps), f"pos mask length mismatch {len(ev_is_alnum)} vs {len(grps)}"
+        pos_masks = {"punctuation": ~ev_is_alnum, "alphanumeric": ev_is_alnum}
+        pos_counts = {"punctuation": int((~ev_is_alnum).sum()), "alphanumeric": int(ev_is_alnum.sum())}
+        print(f"[SPEC7:{ds_name}] Read-position class counts (Part B2): {pos_counts}", flush=True)
     print(f"[SPEC7:{ds_name}] Aligned: tr={int(tr_k.sum())}/{len(tr_k)} ev={int(ev_k.sum())}/{len(ev_k)} pts={len(grps)} groups={n_groups}", flush=True)
 
     within_text_12 = [(s, t) for s in TEXT_ONLY_4 for t in TEXT_ONLY_4 if s != t]
@@ -163,49 +214,68 @@ def run_corpus(ds_name: str, raw_dir: Path, raw_pfx: str, tr_rows_path: Path, ev
 
         matrix_r2 = {s: {} for s in ALL_7}
         pair_stats = {}
+        pos_pair_stats = {pk: {} for pk in (pos_masks or {})}
+        pos_matrix_r2 = {pk: {s: {} for s in ALL_7} for pk in (pos_masks or {})}
         for s in ALL_7:
             for t in ALL_7:
                 if s == t:
                     matrix_r2[s][t] = 1.0
+                    for pk in pos_matrix_r2:
+                        pos_matrix_r2[pk][s][t] = 1.0
                     continue
-                res = ul.score_oof_ridge_gram(grams_by_src[s], Z_ev[t], folds, grps, g_ids, n_groups)
+                res = _score_oof_ridge_with_pos_split(grams_by_src[s], Z_ev[t], folds, grps, g_ids, n_groups, pos_masks=pos_masks)
                 matrix_r2[s][t] = res["r2_frob"]
                 pair_stats[(s, t)] = res
+                if pos_masks:
+                    for pk in pos_masks:
+                        pos_matrix_r2[pk][s][t] = res["by_pos"][pk]["r2_frob"]
+                        pos_pair_stats[pk][(s, t)] = res["by_pos"][pk]
 
-        # Group kinship contrasts (10k paired group-bootstrap CIs)
-        within_vs_across = _pair_r2_boot(within_all_18, across_all_24, pair_stats, n_groups, det_seed(f"s7|{ds_name}|d{dep}|w_vs_a"))
-        within_text_vs_across = _pair_r2_boot(within_text_12, across_all_24, pair_stats, n_groups, det_seed(f"s7|{ds_name}|d{dep}|wt_vs_a"))
-        within_mm_vs_across = _pair_r2_boot(within_mm_6, across_all_24, pair_stats, n_groups, det_seed(f"s7|{ds_name}|d{dep}|wmm_vs_a"))
-        text_to_mm_vs_mm_to_text = _pair_r2_boot(text_to_mm_12, mm_to_text_12, pair_stats, n_groups, det_seed(f"s7|{ds_name}|d{dep}|t2m_vs_m2t"))
-
-        # Pre-stated llama31_8b reading: llama31_8b -> text-only heldout (phi4_mini, olmo3_7b) vs llama31_8b -> image-text 3
-        llama_to_heldout = [("llama31_8b", t) for t in HELDOUT_2]
-        llama_to_mm3 = [("llama31_8b", t) for t in IMAGE_TEXT_3]
-        llama_kinship_check = _pair_r2_boot(llama_to_heldout, llama_to_mm3, pair_stats, n_groups, det_seed(f"s7|{ds_name}|d{dep}|llama_ho_vs_mm"))
-
-        # Also check rank of llama31_8b among the 6 non-self sources predicting each target!
-        src_ranks_by_target = {}
-        for t in ALL_7:
-            ranked = sorted([(matrix_r2[s][t], s) for s in ALL_7 if s != t], reverse=True)
-            src_ranks_by_target[t] = {
-                "best_source": ranked[0][1],
-                "best_r2": ranked[0][0],
-                "second_source": ranked[1][1],
-                "second_r2": ranked[1][0],
-                "llama31_8b_rank": next((i + 1 for i, (_, sn) in enumerate(ranked) if sn == "llama31_8b"), None),
-                "llama31_8b_r2": matrix_r2["llama31_8b"][t] if t != "llama31_8b" else None,
+        def _pack_kinship_summary(mat_r2, p_stats, tag_sfx):
+            w_vs_a = _pair_r2_boot(within_all_18, across_all_24, p_stats, n_groups, det_seed(f"s7|{ds_name}|d{dep}|{tag_sfx}|w_vs_a"))
+            wt_vs_a = _pair_r2_boot(within_text_12, across_all_24, p_stats, n_groups, det_seed(f"s7|{ds_name}|d{dep}|{tag_sfx}|wt_vs_a"))
+            wmm_vs_a = _pair_r2_boot(within_mm_6, across_all_24, p_stats, n_groups, det_seed(f"s7|{ds_name}|d{dep}|{tag_sfx}|wmm_vs_a"))
+            t2m_vs_m2t = _pair_r2_boot(text_to_mm_12, mm_to_text_12, p_stats, n_groups, det_seed(f"s7|{ds_name}|d{dep}|{tag_sfx}|t2m_vs_m2t"))
+            llama_ho = [("llama31_8b", t) for t in HELDOUT_2]
+            llama_mm = [("llama31_8b", t) for t in IMAGE_TEXT_3]
+            llama_chk = _pair_r2_boot(llama_ho, llama_mm, p_stats, n_groups, det_seed(f"s7|{ds_name}|d{dep}|{tag_sfx}|llama_ho_vs_mm"))
+            src_ranks = {}
+            for t in ALL_7:
+                ranked = sorted([(mat_r2[s][t], s) for s in ALL_7 if s != t], reverse=True)
+                src_ranks[t] = {
+                    "best_source": ranked[0][1],
+                    "best_r2": ranked[0][0],
+                    "second_source": ranked[1][1],
+                    "second_r2": ranked[1][0],
+                    "llama31_8b_rank": next((i + 1 for i, (_, sn) in enumerate(ranked) if sn == "llama31_8b"), None),
+                    "llama31_8b_r2": mat_r2["llama31_8b"][t] if t != "llama31_8b" else None,
+                }
+            return {
+                "matrix_7x7_r2_frob": mat_r2,
+                "within_vs_across_all": w_vs_a,
+                "within_text_only_vs_across": wt_vs_a,
+                "within_image_text_vs_across": wmm_vs_a,
+                "text_to_image_text_vs_image_text_to_text": t2m_vs_m2t,
+                "llama31_8b_to_heldout_text_vs_to_image_text_3": llama_chk,
+                "best_source_per_target": src_ranks,
             }
 
-        by_depth[f"depth_{dep}"] = {
+        all_summ = _pack_kinship_summary(matrix_r2, pair_stats, "all")
+        within_vs_across = all_summ["within_vs_across_all"]
+        within_text_vs_across = all_summ["within_text_only_vs_across"]
+        within_mm_vs_across = all_summ["within_image_text_vs_across"]
+        llama_kinship_check = all_summ["llama31_8b_to_heldout_text_vs_to_image_text_3"]
+
+        dep_entry = {
             "depth_pct": dep,
-            "matrix_7x7_r2_frob": matrix_r2,
-            "within_vs_across_all": within_vs_across,
-            "within_text_only_vs_across": within_text_vs_across,
-            "within_image_text_vs_across": within_mm_vs_across,
-            "text_to_image_text_vs_image_text_to_text": text_to_mm_vs_mm_to_text,
-            "llama31_8b_to_heldout_text_vs_to_image_text_3": llama_kinship_check,
-            "best_source_per_target": src_ranks_by_target,
+            **all_summ,
         }
+        if pos_masks:
+            dep_entry["by_read_position_class_part_b2"] = {
+                pk: _pack_kinship_summary(pos_matrix_r2[pk], pos_pair_stats[pk], f"pos_{pk}")
+                for pk in ("punctuation", "alphanumeric")
+            }
+        by_depth[f"depth_{dep}"] = dep_entry
         print(
             f"  [SPEC7 {ds_name[:12]} d={dep:2d}%] ({time.time()-td:.1f}s) "
             f"within={within_vs_across['mean_a']:.4f} (txt={within_text_vs_across['mean_a']:.4f}, mm={within_mm_vs_across['mean_a']:.4f}) "
@@ -222,6 +292,7 @@ def run_corpus(ds_name: str, raw_dir: Path, raw_pfx: str, tr_rows_path: Path, ev
         "n_eval_passages": int(ev_k.sum()),
         "n_eval_pts": len(grps),
         "n_groups": n_groups,
+        "read_position_class_counts": pos_counts,
         "by_depth": by_depth,
         "elapsed_sec": round(time.time() - t0, 1),
     }
@@ -237,7 +308,7 @@ def main():
         E267_DIR / "code_5fam_aligned_train.jsonl",
         E267_DIR / "code_5fam_aligned_eval.jsonl",
         E267_DIR / "targets_code_5fam_6depth_gcca_gpa.npz",
-        tok, stratify_fn=None,
+        tok, stratify_fn=None, split_code_pos_classes=True,
     )
     myth_res = run_corpus(
         "exp264_world_myth_5fam_6depth",

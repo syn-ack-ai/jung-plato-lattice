@@ -63,118 +63,40 @@ def _spearman_rho_only(xs: list, ys: list) -> float:
     return round(float(r), 5) if np.isfinite(r) else 0.0
 
 
-def run_corpus(ds_name: str, raw_dir: Path, raw_pfx: str, tr_rows_path: Path, ev_rows_path: Path, d_pack_path: Path, tok, stratify_fn=None):
-    t0 = time.time()
-    d_pack = dict(np.load(d_pack_path, allow_pickle=True))
-    grps = [str(x) for x in d_pack["ev_pt_groups"].tolist()]
-    folds, uniq, g_ids = ul.make_2fold_groups(grps)
-    n_groups = len(uniq)
-    q_enc = lambda s: tok.encode(s, add_special_tokens=False)
+def _score_oof_ridge_with_pos(grams_by_tf, Y, folds, grps, pos_masks: dict = None) -> dict:
+    """Exact 2-fold group-aware OOF Ridge + 3-fold inner CV returning overall R2_frob and optional punct/alnum split (Part B2)."""
+    N = Y.shape[0]
+    pred_all = np.zeros_like(Y)
+    for tf in (0, 1):
+        tr, te = folds != tf, folds == tf
+        G_tr, G_te = grams_by_tf[tf]
+        grps_tr = [grps[i] for i in np.flatnonzero(tr)]
+        a_star = s21.select_alpha_inner_cv(G_tr, Y[tr], grps_tr, alphas=ul.ALPHAS)
+        my = Y[tr].mean(0, keepdims=True)
+        coef = np.linalg.solve(G_tr + a_star * np.eye(G_tr.shape[0], dtype=np.float64), Y[tr] - my)
+        pred_all[te] = my + G_te @ coef
 
-    raw_files = {k: np.load(raw_dir / f"{raw_pfx}_{k}.npz") for k in ALL_7}
-    tr_rows = [json.loads(l) for l in open(tr_rows_path) if l.strip()]
-    if stratify_fn is not None:
-        tr_rows = stratify_fn(tr_rows)
-    ev_rows = [json.loads(l) for l in open(ev_rows_path) if l.strip()]
+    def _r2(mask):
+        Ym, Pm = Y[mask], pred_all[mask]
+        mu_m = Ym.mean(axis=0, keepdims=True)
+        return round(1.0 - float(np.sum((Ym - Pm) ** 2)) / max(1e-12, float(np.sum((Ym - mu_m) ** 2))), 5)
 
-    def keep_mask(rows, split_pfx):
-        ks = []
-        for i, r in enumerate(rows):
-            ns = len(r["segs"])
-            ok_m = all(bool(raw_files[k][f"{split_pfx}_ok"][i]) and int(raw_files[k][f"{split_pfx}_cnt"][i]) == ns for k in ALL_7)
-            q_ids, q_pts = cl.boundary_token_indices(q_enc, r["segs"], allow_merge_tie=True)
-            ks.append(ok_m and (4 <= len(q_ids) <= 512) and (len(q_pts) == ns))
-        return np.array(ks, dtype=bool)
+    out = {"all": _r2(np.ones(N, dtype=bool))}
+    if pos_masks:
+        for pk, pm in pos_masks.items():
+            out[pk] = _r2(pm)
+    return out
 
-    tr_k = keep_mask(tr_rows, "tr")
-    ev_k = keep_mask(ev_rows, "ev")
-    print(f"[SPEC6:{ds_name}] Aligned: tr={int(tr_k.sum())}/{len(tr_k)} ev={int(ev_k.sum())}/{len(ev_k)} pts={len(grps)} groups={n_groups}", flush=True)
 
-    subsets_2_4 = [comb for sz in (2, 3, 4) for comb in combinations(TEACHERS_5, sz)]
-    scatter_2_4 = []
-    full5_ref = []
-
-    for dep in DEPTHS:
-        td = time.time()
-        Ys = {bk: d_pack[f"{bk}_{dep}_ev"].astype(np.float64) for bk in BLINDS}
-
-        Z_tr, Z_ev = {}, {}
-        for k in TEACHERS_5:
-            Xtr_k = cl._slice_keep(raw_files[k][f"tr_pts_{dep}"], raw_files[k]["tr_cnt"], raw_files[k]["tr_ok"], tr_k)
-            Xev_k = cl._slice_keep(raw_files[k][f"ev_pts_{dep}"], raw_files[k]["ev_cnt"], raw_files[k]["ev_ok"], ev_k)
-            ztr, zev, _ = cl.pca_project(Xtr_k, Xev_k, d_out=256)
-            Z_tr[k] = ztr.astype(np.float64)
-            Z_ev[k] = zev.astype(np.float64)
-            del Xtr_k, Xev_k
-
-        # Evaluate each single teacher once per depth on both blind targets
-        single_r2 = {}
-        for k in TEACHERS_5:
-            g_tf = {tf: s21.dual_gram_centered(Z_ev[k][folds != tf], Z_ev[k][folds == tf]) for tf in (0, 1)}
-            single_r2[k] = {
-                bk: ul.score_oof_ridge_gram(g_tf, Ys[bk], folds, grps, g_ids, n_groups)["r2_frob"]
-                for bk in BLINDS
-            }
-            single_r2[k]["mean"] = round(0.5 * (single_r2[k]["phi4_mini"] + single_r2[k]["olmo3_7b"]), 5)
-
-        def _eval_subset(comb):
-            _, g_ev = cl.gpa_consensus([Z_tr[k] for k in comb], [Z_ev[k] for k in comb], n_iters=10)
-            g_tf = {tf: s21.dual_gram_centered(g_ev[folds != tf], g_ev[folds == tf]) for tf in (0, 1)}
-            b_r2 = {
-                bk: ul.score_oof_ridge_gram(g_tf, Ys[bk], folds, grps, g_ids, n_groups)["r2_frob"]
-                for bk in BLINDS
-            }
-            b_r2["mean"] = round(0.5 * (b_r2["phi4_mini"] + b_r2["olmo3_7b"]), 5)
-
-            row = {
-                "depth_pct": dep,
-                "subset_size": len(comb),
-                "teachers": list(comb),
-                "by_target": {},
-            }
-            for tk in ("phi4_mini", "olmo3_7b", "mean"):
-                ranked = sorted([(single_r2[k][tk], k) for k in comb], reverse=True)
-                best_v, best_k = ranked[0]
-                sec_v, sec_k = ranked[1]
-                gap = round(best_v - sec_v, 5)
-                margin = round(b_r2[tk] - best_v, 5)
-                row["by_target"][tk] = {
-                    "blend_r2": b_r2[tk],
-                    "best_single": best_k,
-                    "best_single_r2": best_v,
-                    "second_single": sec_k,
-                    "second_single_r2": sec_v,
-                    "top_two_gap": gap,
-                    "blend_minus_best_single": margin,
-                    "blend_behind_best_single": bool(margin < 0.0),
-                }
-            return row
-
-        for comb in subsets_2_4:
-            scatter_2_4.append(_eval_subset(comb))
-        full5_ref.append(_eval_subset(TEACHERS_5))
-
-        d_rows = [r for r in scatter_2_4 if r["depth_pct"] == dep]
-        n_beh = sum(1 for r in d_rows if r["by_target"]["mean"]["blend_behind_best_single"])
-        max_g = max(r["by_target"]["mean"]["top_two_gap"] for r in d_rows)
-        min_m = min(r["by_target"]["mean"]["blend_minus_best_single"] for r in d_rows)
-        print(
-            f"  [SPEC6 {ds_name[:12]} d={dep:2d}%] ({time.time()-td:.1f}s) "
-            f"25 subsets(2..4): behind={n_beh}/25 | max_gap={max_g:.4f} | min_margin={min_m:+.4f}",
-            flush=True,
-        )
-        del Z_tr, Z_ev
-        gc.collect()
-
-    # Summaries (within-corpus Spearman rho ONLY — ZERO p-values!)
+def _summarize_scatter(scatter_rows: list) -> dict:
     summary = {}
     for tk in ("mean", "phi4_mini", "olmo3_7b"):
-        gaps = [r["by_target"][tk]["top_two_gap"] for r in scatter_2_4]
-        margins = [r["by_target"][tk]["blend_minus_best_single"] for r in scatter_2_4]
+        gaps = [r["by_target"][tk]["top_two_gap"] for r in scatter_rows]
+        margins = [r["by_target"][tk]["blend_minus_best_single"] for r in scatter_rows]
         n_beh = sum(1 for m in margins if m < 0.0)
         by_sz = {}
         for sz in (2, 3, 4):
-            sub = [r for r in scatter_2_4 if r["subset_size"] == sz]
+            sub = [r for r in scatter_rows if r["subset_size"] == sz]
             gs = [r["by_target"][tk]["top_two_gap"] for r in sub]
             ms = [r["by_target"][tk]["blend_minus_best_single"] for r in sub]
             by_sz[f"size_{sz}"] = {
@@ -185,7 +107,6 @@ def run_corpus(ds_name: str, raw_dir: Path, raw_pfx: str, tr_rows_path: Path, ev
                 "min_blend_minus_best": round(min(ms), 5),
                 "max_blend_minus_best": round(max(ms), 5),
             }
-        # Gap-threshold bins (descriptive)
         bins = {}
         for lbl, lo_g, hi_g in (
             ("gap_lt_0p02", 0.0, 0.02),
@@ -201,10 +122,9 @@ def run_corpus(ds_name: str, raw_dir: Path, raw_pfx: str, tr_rows_path: Path, ev
                 "min_margin": round(float(min(sub_m)), 5) if sub_m else None,
                 "max_margin": round(float(max(sub_m)), 5) if sub_m else None,
             }
-        # Top-10 widest-gap subsets for inspection
-        widest = sorted(scatter_2_4, key=lambda r: r["by_target"][tk]["top_two_gap"], reverse=True)[:10]
+        widest = sorted(scatter_rows, key=lambda r: r["by_target"][tk]["top_two_gap"], reverse=True)[:10]
         summary[tk] = {
-            "n_subset_cells_size_2_to_4": len(scatter_2_4),
+            "n_subset_cells_size_2_to_4": len(scatter_rows),
             "within_corpus_spearman_rho_no_p": _spearman_rho_only(gaps, margins),
             "n_blend_behind_best_single": n_beh,
             "gap_range": [round(min(gaps), 5), round(max(gaps), 5)],
@@ -212,26 +132,140 @@ def run_corpus(ds_name: str, raw_dir: Path, raw_pfx: str, tr_rows_path: Path, ev
             "by_subset_size": by_sz,
             "by_gap_bin": bins,
             "top10_widest_gap_subsets": [
-                {
-                    "depth_pct": r["depth_pct"],
-                    "subset_size": r["subset_size"],
-                    "teachers": r["teachers"],
-                    **r["by_target"][tk],
-                }
+                {"depth_pct": r["depth_pct"], "subset_size": r["subset_size"], "teachers": r["teachers"], **r["by_target"][tk]}
                 for r in widest
             ],
         }
+    return summary
 
-    return {
+
+def run_corpus(ds_name: str, raw_dir: Path, raw_pfx: str, tr_rows_path: Path, ev_rows_path: Path, d_pack_path: Path, tok, stratify_fn=None, split_code_pos_classes: bool = False):
+    t0 = time.time()
+    d_pack = dict(np.load(d_pack_path, allow_pickle=True))
+    grps = [str(x) for x in d_pack["ev_pt_groups"].tolist()]
+    folds, uniq, g_ids = ul.make_2fold_groups(grps)
+    n_groups = len(uniq)
+    q_enc = lambda s: tok.encode(s, add_special_tokens=False)
+
+    raw_files = {k: np.load(raw_dir / f"{raw_pfx}_{k}.npz") for k in ALL_7}
+    tr_rows = [json.loads(l) for l in open(tr_rows_path) if l.strip()]
+    if stratify_fn is not None:
+        tr_rows = stratify_fn(tr_rows)
+    ev_rows = [json.loads(l) for l in open(ev_rows_path) if l.strip()]
+
+    def keep_mask_and_pos(rows, split_pfx):
+        ks, is_al = [], []
+        for i, r in enumerate(rows):
+            ns = len(r["segs"])
+            ok_m = all(bool(raw_files[k][f"{split_pfx}_ok"][i]) and int(raw_files[k][f"{split_pfx}_cnt"][i]) == ns for k in ALL_7)
+            q_ids, q_pts = cl.boundary_token_indices(q_enc, r["segs"], allow_merge_tie=True)
+            ok = ok_m and (4 <= len(q_ids) <= 512) and (len(q_pts) == ns)
+            ks.append(ok)
+            if ok and split_pfx == "ev" and split_code_pos_classes:
+                for pt in q_pts:
+                    is_al.append(any(ch.isalnum() for ch in tok.decode([int(q_ids[pt])], clean_up_tokenization_spaces=False)))
+        return np.array(ks, dtype=bool), np.array(is_al, dtype=bool)
+
+    tr_k, _ = keep_mask_and_pos(tr_rows, "tr")
+    ev_k, ev_is_al = keep_mask_and_pos(ev_rows, "ev")
+    pos_masks = {"punctuation": ~ev_is_al, "alphanumeric": ev_is_al} if split_code_pos_classes else None
+    pos_counts = {"punctuation": int((~ev_is_al).sum()), "alphanumeric": int(ev_is_al.sum())} if split_code_pos_classes else None
+    slices = ("all", "punctuation", "alphanumeric") if split_code_pos_classes else ("all",)
+    print(f"[SPEC6:{ds_name}] Aligned: tr={int(tr_k.sum())}/{len(tr_k)} ev={int(ev_k.sum())}/{len(ev_k)} pts={len(grps)} pos={pos_counts}", flush=True)
+
+    subsets_2_4 = [comb for sz in (2, 3, 4) for comb in combinations(TEACHERS_5, sz)]
+    scatter_by_slice = {sl: [] for sl in slices}
+    full5_by_slice = {sl: [] for sl in slices}
+
+    for dep in DEPTHS:
+        td = time.time()
+        Ys = {bk: d_pack[f"{bk}_{dep}_ev"].astype(np.float64) for bk in BLINDS}
+
+        Z_tr, Z_ev = {}, {}
+        for k in TEACHERS_5:
+            Xtr_k = cl._slice_keep(raw_files[k][f"tr_pts_{dep}"], raw_files[k]["tr_cnt"], raw_files[k]["tr_ok"], tr_k)
+            Xev_k = cl._slice_keep(raw_files[k][f"ev_pts_{dep}"], raw_files[k]["ev_cnt"], raw_files[k]["ev_ok"], ev_k)
+            ztr, zev, _ = cl.pca_project(Xtr_k, Xev_k, d_out=256)
+            Z_tr[k] = ztr.astype(np.float64)
+            Z_ev[k] = zev.astype(np.float64)
+            del Xtr_k, Xev_k
+
+        # Evaluate each single teacher once per depth on both blind targets (and punct/alnum splits on code)
+        single_r2 = {sl: {} for sl in slices}
+        for k in TEACHERS_5:
+            g_tf = {tf: s21.dual_gram_centered(Z_ev[k][folds != tf], Z_ev[k][folds == tf]) for tf in (0, 1)}
+            by_bk = {bk: _score_oof_ridge_with_pos(g_tf, Ys[bk], folds, grps, pos_masks=pos_masks) for bk in BLINDS}
+            for sl in slices:
+                single_r2[sl][k] = {
+                    "phi4_mini": by_bk["phi4_mini"][sl],
+                    "olmo3_7b": by_bk["olmo3_7b"][sl],
+                    "mean": round(0.5 * (by_bk["phi4_mini"][sl] + by_bk["olmo3_7b"][sl]), 5),
+                }
+
+        def _eval_subset(comb):
+            _, g_ev = cl.gpa_consensus([Z_tr[k] for k in comb], [Z_ev[k] for k in comb], n_iters=10)
+            g_tf = {tf: s21.dual_gram_centered(g_ev[folds != tf], g_ev[folds == tf]) for tf in (0, 1)}
+            by_bk = {bk: _score_oof_ridge_with_pos(g_tf, Ys[bk], folds, grps, pos_masks=pos_masks) for bk in BLINDS}
+            out_sl = {}
+            for sl in slices:
+                b_r2 = {
+                    "phi4_mini": by_bk["phi4_mini"][sl],
+                    "olmo3_7b": by_bk["olmo3_7b"][sl],
+                    "mean": round(0.5 * (by_bk["phi4_mini"][sl] + by_bk["olmo3_7b"][sl]), 5),
+                }
+                row = {"depth_pct": dep, "subset_size": len(comb), "teachers": list(comb), "by_target": {}}
+                for tk in ("phi4_mini", "olmo3_7b", "mean"):
+                    ranked = sorted([(single_r2[sl][k][tk], k) for k in comb], reverse=True)
+                    best_v, best_k = ranked[0]
+                    sec_v, sec_k = ranked[1]
+                    gap = round(best_v - sec_v, 5)
+                    margin = round(b_r2[tk] - best_v, 5)
+                    row["by_target"][tk] = {
+                        "blend_r2": b_r2[tk], "best_single": best_k, "best_single_r2": best_v,
+                        "second_single": sec_k, "second_single_r2": sec_v,
+                        "top_two_gap": gap, "blend_minus_best_single": margin,
+                        "blend_behind_best_single": bool(margin < 0.0),
+                    }
+                out_sl[sl] = row
+            return out_sl
+
+        for comb in subsets_2_4:
+            res_sl = _eval_subset(comb)
+            for sl in slices:
+                scatter_by_slice[sl].append(res_sl[sl])
+        f5_sl = _eval_subset(TEACHERS_5)
+        for sl in slices:
+            full5_by_slice[sl].append(f5_sl[sl])
+
+        d_rows = [r for r in scatter_by_slice["all"] if r["depth_pct"] == dep]
+        n_beh = sum(1 for r in d_rows if r["by_target"]["mean"]["blend_behind_best_single"])
+        max_g = max(r["by_target"]["mean"]["top_two_gap"] for r in d_rows)
+        min_m = min(r["by_target"]["mean"]["blend_minus_best_single"] for r in d_rows)
+        print(f"  [SPEC6 {ds_name[:12]} d={dep:2d}%] ({time.time()-td:.1f}s) behind={n_beh}/25 max_gap={max_g:.4f} min_margin={min_m:+.4f}", flush=True)
+        del Z_tr, Z_ev
+        gc.collect()
+
+    out_node = {
         "n_train_passages": int(tr_k.sum()),
         "n_eval_passages": int(ev_k.sum()),
         "n_eval_pts": len(grps),
         "n_groups": n_groups,
-        "summary_size_2_to_4_no_pvalues": summary,
-        "scatter_size_2_to_4": scatter_2_4,
-        "reference_full_5_teachers": full5_ref,
+        "read_position_class_counts": pos_counts,
+        "summary_size_2_to_4_no_pvalues": _summarize_scatter(scatter_by_slice["all"]),
+        "scatter_size_2_to_4": scatter_by_slice["all"],
+        "reference_full_5_teachers": full5_by_slice["all"],
         "elapsed_sec": round(time.time() - t0, 1),
     }
+    if split_code_pos_classes:
+        out_node["by_read_position_class_part_b2"] = {
+            pk: {
+                "summary_size_2_to_4_no_pvalues": _summarize_scatter(scatter_by_slice[pk]),
+                "reference_full_5_teachers": full5_by_slice[pk],
+                "scatter_size_2_to_4": scatter_by_slice[pk],
+            }
+            for pk in ("punctuation", "alphanumeric")
+        }
+    return out_node
 
 
 def main():
@@ -252,7 +286,7 @@ def main():
         E267_DIR / "code_5fam_aligned_train.jsonl",
         E267_DIR / "code_5fam_aligned_eval.jsonl",
         E267_DIR / "targets_code_5fam_6depth_gcca_gpa.npz",
-        tok, stratify_fn=None,
+        tok, stratify_fn=None, split_code_pos_classes=True,
     )
 
     report = {
