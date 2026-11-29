@@ -44,6 +44,7 @@ REPO_ROOT = SCRIPT_DIR.parents[4]
 SYS_ROOT = Path(os.environ.get("SYSTEMONE_ROOT", str(REPO_ROOT.parent)))
 
 E258_DIR = SYS_ROOT / "exp258_code_lattice"
+E261_DIR = SYS_ROOT / "exp261_whole_model"
 E264_DIR = SYS_ROOT / "exp264_world_myth_jung"
 E267_DIR = SYS_ROOT / "exp267_code_5fam_6depth"
 for p in (str(SCRIPT_DIR), str(E258_DIR), str(E264_DIR)):
@@ -304,9 +305,9 @@ def main():
 
     code_res = run_corpus(
         "exp267_code_5fam_6depth",
-        E267_DIR / "cache", "raw_code_5fam",
-        E267_DIR / "code_5fam_aligned_train.jsonl",
-        E267_DIR / "code_5fam_aligned_eval.jsonl",
+        E267_DIR / "cache", "raw_code5f",
+        E261_DIR / "code_train_ast_dense.jsonl",
+        E261_DIR / "code_eval_ast_dense.jsonl",
         E267_DIR / "targets_code_5fam_6depth_gcca_gpa.npz",
         tok, stratify_fn=None, split_code_pos_classes=True,
     )
