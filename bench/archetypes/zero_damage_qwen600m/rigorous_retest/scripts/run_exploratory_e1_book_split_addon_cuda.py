@@ -40,6 +40,54 @@ SEEDS = ex.SEEDS
 OUT_DIR = ex.OUT_DIR
 
 
+@torch.no_grad()
+def compute_vbar_sq_norms_for_dw(model_base, model_edit, dw_dict, set_seqs_map, pad_id, dev, batch_size=4):
+    """Manipulation check (Item 2): exact squared L2 norm ||v_bar||_2^2 of set-wide mean logit shift
+    v_bar = E_t[dz_c(t)] on every set for a single deterministic weight edit `dw_dict`."""
+    saved = {}
+    with torch.no_grad():
+        for li, dw_np in dw_dict.items():
+            mod = model_edit.model.layers[li].mlp.down_proj
+            saved[li] = mod.weight.data.clone()
+            mod.weight.data.add_(torch.from_numpy(dw_np).to(dev, dtype=mod.weight.dtype))
+    V = int(model_base.config.vocab_size)
+    out = {}
+    try:
+        for sname, seqs in set_seqs_map.items():
+            sum_dz = torch.zeros(V, dtype=torch.float64, device=dev)
+            n_tok = 0
+            for s in range(0, len(seqs), batch_size):
+                batch = seqs[s : s + batch_size]
+                ml = max(len(x) for x in batch)
+                inp = torch.full((len(batch), ml), pad_id, dtype=torch.long, device=dev)
+                attn = torch.zeros((len(batch), ml), dtype=torch.long, device=dev)
+                for bi, ids in enumerate(batch):
+                    inp[bi, : len(ids)] = torch.tensor(ids, dtype=torch.long, device=dev)
+                    attn[bi, : len(ids)] = 1
+                lg_b = model_base(input_ids=inp, attention_mask=attn, use_cache=False).logits
+                lg_e = model_edit(input_ids=inp, attention_mask=attn, use_cache=False).logits
+                for bi, ids in enumerate(batch):
+                    L = len(ids) - 1
+                    z0 = lg_b[bi, :L].float()
+                    ze = lg_e[bi, :L].float()
+                    dzc = (ze - ze.mean(dim=-1, keepdim=True)) - (z0 - z0.mean(dim=-1, keepdim=True))
+                    sum_dz += dzc.double().sum(dim=0)
+                    n_tok += L
+                    del z0, ze, dzc
+                del lg_b, lg_e, inp, attn
+            vb = sum_dz / max(1, n_tok)
+            sq = float((vb ** 2).sum().item())
+            out[sname] = {"v_bar_sq_norm": round(sq, 6), "v_bar_l2_norm": round(float(np.sqrt(sq)), 6), "n_tokens": n_tok}
+        torch.cuda.empty_cache()
+    finally:
+        with torch.no_grad():
+            for li, wo in saved.items():
+                model_edit.model.layers[li].mlp.down_proj.weight.data.copy_(wo)
+        del saved
+        torch.cuda.empty_cache()
+    return out
+
+
 def eval_book_splits_fp32(model, enl_seqs, seen_idx, unseen_idx, myth_seqs, pad_id, dev, batch_size=8):
     """One FP32 pass over held_gut_enlarged (sliced into seen_books and unseen_books) +
     one FP32 pass over held_myth_unseen_books."""
@@ -118,6 +166,8 @@ def main():
     assert report_p.exists(), f"Missing main report to merge into: {report_p}"
     main_rep = json.loads(report_p.read_text())
 
+    model_base = AutoModelForCausalLM.from_pretrained(ev.MODEL_ID, dtype=torch.float32, attn_implementation="sdpa").to(dev)
+    model_base.eval()
     model = AutoModelForCausalLM.from_pretrained(ev.MODEL_ID, dtype=torch.float32, attn_implementation="sdpa").to(dev)
     model.eval()
 
@@ -131,6 +181,14 @@ def main():
     myth_seqs = sets["held_myth_unseen_books"][0]
     assert len(enl_seqs) == book_split["held_gut_enlarged_total"]
     split_names = ["held_gut_seen_books", "held_gut_unseen_books", "held_myth_unseen_books"]
+    vbar_set_seqs = {
+        "held_gut_enlarged": enl_seqs,
+        "held_gut_seen_books": [enl_seqs[i] for i in seen_idx],
+        "held_gut_unseen_books": [enl_seqs[i] for i in unseen_idx],
+        "held_myth_unseen_books": myth_seqs,
+        "wikitext2": sets["wikitext2"][0],
+        "dev_code": sets["dev_code"][0],
+    }
 
     base_ev = eval_book_splits_fp32(model, enl_seqs, seen_idx, unseen_idx, myth_seqs, pad_id, dev)
     for sn in split_names:
@@ -328,17 +386,100 @@ def main():
             "held_myth_unseen_books": myth_call,
             "held_gut_seen_books": seen_call,
         }
+        # Item 2 manipulation check: ||v_bar||_2^2 + mean_vocab_only delta cv2 for unc_true vs con_true
+        vb_unc = compute_vbar_sq_norms_for_dw(model_base, model, unc_dws, vbar_set_seqs, pad_id, dev)
+        vb_con = compute_vbar_sq_norms_for_dw(model_base, model, con_dws, vbar_set_seqs, pad_id, dev)
+        u_l3w = cfg_main["unconstrained"]["true_circuit_and_logit_diag"]["logit_path_3way"]
+        c_l3w = cfg_main["constrained_no_mean_no_radial"]["true_circuit_and_logit_diag"]["logit_path_3way"]
+        manip_by_set = {}
+        for sk_m in ("held_gut_enlarged", "wikitext2", "dev_code", "held_gut_seen_books", "held_gut_unseen_books", "held_myth_unseen_books"):
+            row_m = {
+                "unc_v_bar_sq_norm": vb_unc[sk_m]["v_bar_sq_norm"],
+                "con_v_bar_sq_norm": vb_con[sk_m]["v_bar_sq_norm"],
+                "v_bar_sq_norm_reduced": bool(vb_con[sk_m]["v_bar_sq_norm"] < vb_unc[sk_m]["v_bar_sq_norm"]),
+            }
+            if sk_m in u_l3w and sk_m in c_l3w:
+                um = float(u_l3w[sk_m]["counterfactuals_oof"]["mean_vocab_only"]["delta_vs_base_cv2"]["obs_diff"])
+                cm = float(c_l3w[sk_m]["counterfactuals_oof"]["mean_vocab_only"]["delta_vs_base_cv2"]["obs_diff"])
+                row_m["unc_mean_vocab_only_delta_cv2"] = round(um, 6)
+                row_m["con_mean_vocab_only_delta_cv2"] = round(cm, 6)
+                row_m["abs_mean_vocab_delta_reduced"] = bool(abs(cm) < abs(um))
+            manip_by_set[sk_m] = row_m
+        # Require output-level offset reduction on BOTH held_gut_enlarged and wikitext2 (both ||v_bar||^2 and |mean_vocab_only cv2|)
+        manip_ok = bool(
+            manip_by_set["held_gut_enlarged"]["v_bar_sq_norm_reduced"]
+            and manip_by_set["held_gut_enlarged"].get("abs_mean_vocab_delta_reduced", False)
+            and manip_by_set["wikitext2"]["v_bar_sq_norm_reduced"]
+            and manip_by_set["wikitext2"].get("abs_mean_vocab_delta_reduced", False)
+        )
+        manip_note = None if manip_ok else "source projection did not remove the output-level offset"
+        print(
+            f"[ADDON:MANIP {cfg_name:9s}] ok={manip_ok} note={manip_note} | "
+            f"gut ||v||^2 {manip_by_set['held_gut_enlarged']['unc_v_bar_sq_norm']:.2f}->{manip_by_set['held_gut_enlarged']['con_v_bar_sq_norm']:.2f} "
+            f"mv {manip_by_set['held_gut_enlarged'].get('unc_mean_vocab_only_delta_cv2')}->{manip_by_set['held_gut_enlarged'].get('con_mean_vocab_only_delta_cv2')} | "
+            f"wt2 ||v||^2 {manip_by_set['wikitext2']['unc_v_bar_sq_norm']:.2f}->{manip_by_set['wikitext2']['con_v_bar_sq_norm']:.2f} "
+            f"mv {manip_by_set['wikitext2'].get('unc_mean_vocab_only_delta_cv2')}->{manip_by_set['wikitext2'].get('con_mean_vocab_only_delta_cv2')}",
+            flush=True,
+        )
+
+        # Item 3: 2x2 table for unc_true (held_gut_100 vs held_gut_enlarged x raw T1 vs cv2)
+        u_tb_main = cfg_main["unconstrained"]["item_bootstrap_contrasts"]["true_minus_base"]
+        unc_2x2 = {
+            "held_gut_100_raw_T1": u_tb_main["held_gut_100"]["raw_T1"],
+            "held_gut_100_cv2": u_tb_main["held_gut_100"]["temp_scaled_cv2"],
+            "held_gut_enlarged_raw_T1": u_tb_main["held_gut_enlarged"]["raw_T1"],
+            "held_gut_enlarged_cv2": u_tb_main["held_gut_enlarged"]["temp_scaled_cv2"],
+        }
+
+        # Item 4: Side-by-side nats + % of each set's base loss across in-domain & off-domain sets
+        base_main = main_rep["base"]["by_set"]
+        base_all_cv2 = {
+            "held_gut_enlarged": base_main["held_gut_enlarged"]["cv2_nll"],
+            "held_gut_100": base_main["held_gut_100"]["cv2_nll"],
+            "held_gut_seen_books": base_ev["by_set"]["held_gut_seen_books"]["cv2_nll"],
+            "held_gut_unseen_books": base_ev["by_set"]["held_gut_unseen_books"]["cv2_nll"],
+            "held_myth_unseen_books": base_ev["by_set"]["held_myth_unseen_books"]["cv2_nll"],
+            "wikitext2": base_main["wikitext2"]["cv2_nll"],
+            "dev_code": base_main["dev_code"]["cv2_nll"],
+        }
+        def _pct_row(main_c, addon_c):
+            row = {}
+            for sk_p, bval in base_all_cv2.items():
+                src = main_c[sk_p]["temp_scaled_cv2"] if sk_p in main_c else addon_c[sk_p]["temp_scaled_cv2"]
+                dv = float(src["obs_diff"])
+                row[sk_p] = {
+                    "delta_cv2_nats": round(dv, 6),
+                    "delta_cv2_pct_of_base": round(100.0 * dv / max(1e-12, float(bval)), 4),
+                    "ci95_nats": [round(float(src["boot_ci95_lo"]), 6), round(float(src["boot_ci95_hi"]), 6)],
+                }
+            return row
+
+        nats_and_pct = {
+            "base_cv2": base_all_cv2,
+            "unc_true_minus_base": _pct_row(u_tb_main, u_con["true_minus_base"]),
+            "con_true_minus_base": _pct_row(cfg_main["constrained_no_mean_no_radial"]["item_bootstrap_contrasts"]["true_minus_base"], c_con["true_minus_base"]),
+        }
+
         for sk_c, row_c in unified_calls.items():
+            row_c["manipulation_check_passed"] = manip_ok
+            row_c["manipulation_check_note"] = manip_note
             print(
                 f"[ADDON:CALL {cfg_name:9s} {sk_c:22s}] unc={row_c['unconstrained_vs_base_cv2']:+.5f} "
                 f"{row_c['unconstrained_vs_base_cv2_ci95']} | con={row_c['constrained_vs_base_cv2']:+.5f} "
                 f"{row_c['constrained_vs_base_cv2_ci95']} | ret={row_c['retention']} c_sig={row_c['c_sig']} "
-                f"c_ctrls={row_c['c_ctrls']} off_zero={row_c['off_zero']} | call={row_c['call']} flag={row_c['flag']}",
+                f"c_ctrls={row_c['c_ctrls']} off_zero={row_c['off_zero']} | call={row_c['call']} flag={row_c['flag']} manip_ok={manip_ok}",
                 flush=True,
             )
         addon_by_cfg[cfg_name] = {
             "unconstrained": {"true": ex.strip_eval_heavy(unc_t), "item_bootstrap_contrasts": u_con},
             "constrained_no_mean_no_radial": {"true": ex.strip_eval_heavy(con_t), "item_bootstrap_contrasts": c_con},
+            "manipulation_check_output_offset": {
+                "passed": manip_ok,
+                "note": manip_note,
+                "by_set": manip_by_set,
+            },
+            "unc_true_2x2_held_gut_100_vs_enlarged": unc_2x2,
+            "nats_and_pct_of_base_cv2": nats_and_pct,
             "unified_set_prediction_calls": unified_calls,
         }
 
