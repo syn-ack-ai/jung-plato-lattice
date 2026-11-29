@@ -88,7 +88,10 @@ def prep_frozen_eval_targets(out_npz: Path):
     # 1. Primary set: world_myth_eval_380 (exp264_world_myth_jung)
     e264_dir = SYS_ROOT / "exp264_world_myth_jung"
     raw_wm = {k: dict(np.load(e264_dir / "cache" / f"raw_world_myth_{k}.npz", allow_pickle=True)) for k in TEACHERS_5 + ("phi4_mini", "olmo3_7b")}
-    wm_tr_rows = [json.loads(l) for l in open(e264_dir / "data" / "world_myth_train.jsonl") if l.strip()]
+    wm_tr_rows = e264.stratify_balanced(
+        [json.loads(l) for l in open(e264_dir / "data" / "world_myth_train.jsonl") if l.strip()],
+        per_work=100,
+    )
     wm_ev_rows = [json.loads(l) for l in open(e264_dir / "data" / "world_myth_eval.jsonl") if l.strip()]
     all_k_wm = list(raw_wm.keys())
 
