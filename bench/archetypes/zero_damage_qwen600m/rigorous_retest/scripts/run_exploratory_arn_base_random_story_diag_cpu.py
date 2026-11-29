@@ -220,16 +220,84 @@ def main():
                         "distractor_minus_random": _boot_mean(cos_qd - cos_qr, _det_seed(f"dmr|{st_name}|{pk}|{cat}|{b}")),
                     }
 
+    # Item 17: 5-fold stratified L2-regularized logistic regression authorship probe
+    #          (near-analogy texts [GPT-3.5 + manual edit] vs. query texts [crowd-written]), per position & block.
+    def _fit_logreg_l2_predict(X_tr: np.ndarray, y_tr: np.ndarray, X_va: np.ndarray, lam: float = 10.0) -> np.ndarray:
+        mu = X_tr.mean(axis=0, keepdims=True)
+        sd = np.maximum(1e-6, X_tr.std(axis=0, keepdims=True))
+        Ztr = (X_tr - mu) / sd
+        Zva = (X_va - mu) / sd
+        n_s, d_f = Ztr.shape
+        Xb = np.hstack([Ztr, np.ones((n_s, 1), dtype=np.float64)])
+        Xv = np.hstack([Zva, np.ones((len(Zva), 1), dtype=np.float64)])
+        w = np.zeros(d_f + 1, dtype=np.float64)
+        reg = np.full(d_f + 1, lam, dtype=np.float64)
+        reg[-1] = 0.0
+        for _ in range(15):
+            z = np.clip(Xb @ w, -30.0, 30.0)
+            p = 1.0 / (1.0 + np.exp(-z))
+            g = Xb.T @ (p - y_tr) + reg * w
+            W = np.maximum(1e-6, p * (1.0 - p))
+            H = (Xb.T * W) @ Xb + np.diag(reg)
+            step = np.linalg.solve(H, g)
+            w -= step
+            if float(np.linalg.norm(step)) < 1e-5:
+                break
+        return (Xv @ w) > 0.0
+
+    near_ana_texts = sorted({it["analogy"] for it in triples if it["category"] in ("near_vs_near", "near_vs_far")})
+    query_texts_all = sorted({it["query"] for it in triples} - set(near_ana_texts))
+    na_idx = np.array([t2i[s] for s in near_ana_texts], dtype=np.int32)
+    qu_idx = np.array([t2i[s] for s in query_texts_all], dtype=np.int32)
+    all_probe_idx = np.concatenate([na_idx, qu_idx])
+    y_probe = np.concatenate([np.ones(len(na_idx), dtype=np.float64), np.zeros(len(qu_idx), dtype=np.float64)])
+
+    # Deterministic 5-fold stratified split
+    rng_p = np.random.default_rng(_det_seed("item17_authorship_5fold"))
+    folds = np.zeros(len(y_probe), dtype=np.int32)
+    for cls_v in (0.0, 1.0):
+        pos_c = np.where(y_probe == cls_v)[0]
+        perm_c = rng_p.permutation(pos_c)
+        for ii, idx_p in enumerate(perm_c):
+            folds[idx_p] = int(ii % 5)
+
+    authorship_probe = {
+        "n_near_analogy_unique_texts": int(len(na_idx)),
+        "n_query_unique_texts": int(len(qu_idx)),
+        "pre_stated_reading": (
+            "5-fold logistic regression accuracy >= 0.90 at last_token, and lower at last_word_token, "
+            "supports authorship style as the cause of the negative near-partition margins."
+        ),
+        "by_position_block": {},
+    }
+    for pk in POS_KEYS:
+        authorship_probe["by_position_block"][pk] = {}
+        for b in BLOCKS:
+            Xp = states[pk][b][all_probe_idx]
+            preds = np.zeros(len(y_probe), dtype=bool)
+            for fv in range(5):
+                mt, mv = folds != fv, folds == fv
+                preds[mv] = _fit_logreg_l2_predict(Xp[mt], y_probe[mt], Xp[mv], lam=10.0)
+            acc_all = float(np.mean(preds == (y_probe > 0.5)))
+            bal_acc = 0.5 * (
+                float(np.mean(preds[y_probe == 1.0])) + float(np.mean(~preds[y_probe == 0.0]))
+            )
+            authorship_probe["by_position_block"][pk][f"L{b}"] = {
+                "accuracy_5fold": round(acc_all, 5),
+                "balanced_accuracy_5fold": round(bal_acc, 5),
+            }
+
     report = {
         "status": "EXPLORATORY_UNREGISTERED",
         "exploratory_only": True,
         "low_priority_no_claim": True,
         "zero_arn_text_stored": True,
-        "test": "ARN_BASE_STUDENT_RANDOM_STORY_AND_ROLE_DIAGNOSTIC",
+        "test": "ARN_BASE_STUDENT_RANDOM_STORY_ROLE_AND_AUTHORSHIP_DIAGNOSTIC",
         "arn_meta": arn_meta,
         "pre_stated_question": "Are analogies farther from the query than a random story, or are distractors closer than random?",
         "role_token_and_ending_stats": role_stats,
         "centered_cosines": cos_results,
+        "item17_authorship_probe_near_analogy_vs_query": authorship_probe,
         "elapsed_sec": round(time.time() - t0, 1),
     }
     args.out_json.parent.mkdir(parents=True, exist_ok=True)
