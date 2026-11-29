@@ -210,8 +210,8 @@ def run_part_4a(tok):
             z_all = {k_dim: {} for k_dim in KS_4A}
             var_all = {k_dim: {} for k_dim in KS_4A}
             for m in ALL_7:
-                Xtr = cl.slice_kept(raw_files[m], tr_k, "tr", f"tr_pts_{dep}")
-                Xev = cl.slice_kept(raw_files[m], ev_k, "ev", f"ev_pts_{dep}")
+                Xtr = cl._slice_keep(raw_files[m][f"tr_pts_{dep}"], raw_files[m]["tr_cnt"], raw_files[m]["tr_ok"], tr_k)
+                Xev = cl._slice_keep(raw_files[m][f"ev_pts_{dep}"], raw_files[m]["ev_cnt"], raw_files[m]["ev_ok"], ev_k)
                 zm, vm = _pca_multi_k(Xtr, Xev, KS_4A)
                 for k_dim in KS_4A:
                     z_all[k_dim][m] = zm[k_dim]
@@ -328,11 +328,11 @@ def run_part_4b(tok):
                 var_all[k_dim]["student_qwen06b"] = vm_s[k_dim]
             for tn in TEACHERS_5:
                 if dep == 22:
-                    Xtr = cl.slice_kept(raw_d22[tn], tr_k, "tr", "tr_pts_22")
-                    Xev = cl.slice_kept(raw_d22[tn], ev_k, "ev", "ev_pts_22")
+                    Xtr = cl._slice_keep(raw_d22[tn]["tr_pts"], raw_d22[tn]["tr_cnt"], raw_d22[tn]["tr_ok"], tr_k)
+                    Xev = cl._slice_keep(raw_d22[tn]["ev_pts"], raw_d22[tn]["ev_cnt"], raw_d22[tn]["ev_ok"], ev_k)
                 else:
-                    Xtr = cl.slice_kept(raw_30_50[tn], tr_k, "tr", f"tr_pts_{dep}")
-                    Xev = cl.slice_kept(raw_30_50[tn], ev_k, "ev", f"ev_pts_{dep}")
+                    Xtr = cl._slice_keep(raw_30_50[tn][f"tr_pts_{dep}"], raw_30_50[tn]["tr_cnt"], raw_30_50[tn]["tr_ok"], tr_k)
+                    Xev = cl._slice_keep(raw_30_50[tn][f"ev_pts_{dep}"], raw_30_50[tn]["ev_cnt"], raw_30_50[tn]["ev_ok"], ev_k)
                 zm_t, vm_t = _pca_multi_k(Xtr, Xev, KS_4B)
                 for k_dim in KS_4B:
                     z_all[k_dim][tn] = zm_t[k_dim]

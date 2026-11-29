@@ -32,15 +32,24 @@ Protocol (Part C2):
               (b) a frozen static-embedding map (the model's input token-embedding lookup for each word, mapped
                   via identical 2-fold Ridge & Procrustes).
       Reports all three AND the exact share of raw agreement surviving (ii).
-  - ONE LOCKED PRIMARY ENDPOINT:
+  - ONE LOCKED PRIMARY ENDPOINT (amended pre-run 2026-11-29T13:17-08:00 to full-train word-type means & ge20):
       `C5` consensus -> held-out families (`phi4_mini`, `olmo3_7b`), `R2_frob` at `30%` depth, `W_last` AFTER
-      word-type-mean removal, against the all-shuffled null AND against the best single teacher, with paired
+      full-train word-type-mean removal, restricted strictly to identity-controlled eval tokens (`>= 20` full-train
+      occurrences), against the all-shuffled null AND against the best single teacher, with paired
       group-bootstrap 95% CIs. Everything else secondary.
-  - Pre-stated readings:
-      (a) Agreement survives type-mean removal (beats all-shuffled null AND best single teacher, CIs excl. 0):
-          consensus claim holds at word positions.
-      (b) Present raw, not after type-mean removal: word-position agreement is lexical identity and reported as such.
-      (c) Neither: claim is limited to clause-end punctuation.
+  - DATED AMENDMENT BEFORE `--phase score` (2026-11-29T13:58-08:00 — written AFTER Spec 4c results were seen;
+    ZERO Spec 8 numbers exist; locked primary endpoint UNCHANGED):
+      Two verdicts reported separately on `ge20_identity_controlled` tokens AND on `PUNCT` (clause ends):
+        (A) agreement: `C5` consensus, and the best single teacher, EACH against the all-shuffled null AND
+            against the frozen static-embedding baseline AND against the own-type-mean baseline (10k paired
+            group-bootstrap 95% CIs, reported in both raw and type-mean-removed spaces);
+        (B) blend advantage: `C5` consensus minus best single teacher (10k paired group-bootstrap 95% CI).
+      Four pre-stated readings:
+        (a) A holds and B holds: consensus claim holds at word positions (agreement + blend advantage).
+        (d) A holds and B does not: "models agree at word positions; blending adds nothing over the best single model there".
+        (b) Raw agreement present, A fails after type-mean removal: word-position agreement is lexical identity and reported as such.
+        (c) Neither: claim is limited to clause-end punctuation.
+      Paper rule (C3) applies (A) and (B) separately once Spec 8 commits.
   - Queue (Part C5):
       * `--phase extract` on Mac MLX directly AFTER Spec 4 finishes.
       * `--phase score` on CPU after Spec 5a -> Spec 7 -> Spec 8 (once states exist) -> Spec 6.
@@ -505,6 +514,32 @@ def _remove_full_train_word_type_means(
     return (Xtr - mu_tr), (Xev - mu_ev), mu_ev
 
 
+def _det_seed(tag: str) -> int:
+    return int(zlib.crc32(tag.encode("utf-8")) & 0x7FFFFFFF)
+
+
+def _pca_project_with_params(X_tr: np.ndarray, X_ev: np.ndarray, d_out: int = K_DIM, min_eig: float = 0.0):
+    """Exact covariance PCA matching `cl.pca_project`, returning `(Z_tr, Z_ev, mu, V, rms, var_exp)`."""
+    X_tr = np.asarray(X_tr, dtype=np.float64)
+    X_ev = np.asarray(X_ev, dtype=np.float64)
+    mu = X_tr.mean(axis=0, keepdims=True)
+    Xc = X_tr - mu
+    cov = (Xc.T @ Xc) / float(len(Xc))
+    vals, vecs = np.linalg.eigh(cov)
+    idx = np.argsort(vals)[::-1][:d_out]
+    top_vals = vals[idx]
+    V = vecs[:, idx].copy()
+    if min_eig > 0.0:
+        dead = top_vals <= min_eig
+        if np.any(dead):
+            V[:, dead] = 0.0
+    Z_tr = Xc @ V
+    Z_ev = (X_ev - mu) @ V
+    rms = max(1e-12, float(np.sqrt(np.mean(Z_tr ** 2))))
+    var_exp = float(np.maximum(top_vals, 0.0).sum() / max(1e-12, float(np.maximum(vals, 0.0).sum())))
+    return Z_tr / rms, Z_ev / rms, mu, V, rms, var_exp
+
+
 def _score_predictions_by_strata(Y: np.ndarray, pred_all: np.ndarray, g_ids: np.ndarray, n_groups: int, strata_masks: dict):
     """Compute exact stratum-centered `R2_frob` and per-group `g_sse`/`g_sst` strictly within each stratum mask."""
     out = {}
@@ -522,25 +557,166 @@ def _score_predictions_by_strata(Y: np.ndarray, pred_all: np.ndarray, g_ids: np.
     return out
 
 
-def _oof_preds_procrustes(X: np.ndarray, Y: np.ndarray, folds: np.ndarray, per_axis_scale: bool = False):
-    """Return 2-fold OOF Procrustes predictions (rotation-only or per-axis-scale) on the unchanged eval subsample."""
+def _paired_group_boot_r2_with_targets(res_a_by_bk: dict, res_b_by_bk: dict, n_boot: int = 10000, seed: int = 2026):
+    """Exact 10k paired group-bootstrap 95% CI for `R2_frob(A) - R2_frob(B)`, averaged across blind targets AND per target."""
+    bks = list(res_a_by_bk.keys())
+    G = len(res_a_by_bk[bks[0]]["g_sst"])
+    rng = np.random.default_rng(seed)
+    idx = rng.integers(0, G, size=(n_boot, G))
+
+    dr2_mean_boot = np.zeros(n_boot, dtype=np.float64)
+    obs_dr2_l = []
+    by_target = {}
+    for bk in bks:
+        A, B = res_a_by_bk[bk], res_b_by_bk[bk]
+        sst = A["g_sst"]
+        obs_r2 = (1.0 - A["g_sse"].sum() / max(1e-12, sst.sum())) - (1.0 - B["g_sse"].sum() / max(1e-12, sst.sum()))
+        obs_dr2_l.append(obs_r2)
+        sst_b = np.maximum(1e-12, sst[idx].sum(axis=1))
+        dr2_b = (B["g_sse"][idx].sum(axis=1) - A["g_sse"][idx].sum(axis=1)) / sst_b
+        dr2_mean_boot += dr2_b
+        lo_t, hi_t = np.percentile(dr2_b, [2.5, 97.5])
+        p_t = min(1.0, 2.0 * min(float(np.mean(dr2_b <= 0.0)), float(np.mean(dr2_b >= 0.0))))
+        by_target[bk] = {
+            "delta_r2_frob": round(float(obs_r2), 5),
+            "r2_boot_ci95": [round(float(lo_t), 5), round(float(hi_t), 5)],
+            "r2_boot_p": round(max(p_t, 1.0 / n_boot), 5),
+            "r2_excludes_zero": bool(lo_t > 0.0 or hi_t < 0.0),
+        }
+    dr2_mean_boot /= float(len(bks))
+    lo, hi = np.percentile(dr2_mean_boot, [2.5, 97.5])
+    p = min(1.0, 2.0 * min(float(np.mean(dr2_mean_boot <= 0.0)), float(np.mean(dr2_mean_boot >= 0.0))))
+    return {
+        "bootstrap_seed": int(seed),
+        "n_boot": int(n_boot),
+        "n_groups": int(G),
+        "delta_r2_frob": round(float(np.mean(obs_dr2_l)), 5),
+        "r2_boot_ci95": [round(float(lo), 5), round(float(hi), 5)],
+        "r2_boot_p": round(max(p, 1.0 / n_boot), 5),
+        "r2_excludes_zero": bool(lo > 0.0 or hi < 0.0),
+        "by_target": by_target,
+    }
+
+
+def _pub_r2_per_bk(per_bk: dict):
+    return {
+        **{bk: {"r2_frob": per_bk[bk]["r2_frob"]} for bk in BLINDS},
+        "mean_r2_frob": round(float(np.mean([per_bk[bk]["r2_frob"] for bk in BLINDS])), 5),
+    }
+
+
+def _pos_sig(diff_obj: dict) -> bool:
+    return bool(diff_obj["r2_excludes_zero"] and diff_obj["delta_r2_frob"] > 0.0)
+
+
+def _compute_verdicts_A_and_B(
+    scored_by_src_mp: dict,
+    best_single_t: str,
+    static_emb_by_bk: dict,
+    own_type_by_bk: dict,
+    seed_prefix: str,
+):
+    """Compute Verdict (A) [Agreement: C5 & best_single EACH vs all_shuffled_null, static_emb, own_type_mean]
+    and Verdict (B) [Blend advantage: C5 minus best_single] with 10k paired group-bootstrap 95% CIs."""
+    c5 = scored_by_src_mp["C5"]
+    best = scored_by_src_mp[best_single_t]
+    null = scored_by_src_mp["C5_all_shuffled_null"]
+
+    c5_vs_best = _paired_group_boot_r2_with_targets(c5, best, seed=_det_seed(f"{seed_prefix}|c5-best"))
+    c5_vs_null = _paired_group_boot_r2_with_targets(c5, null, seed=_det_seed(f"{seed_prefix}|c5-null"))
+    c5_vs_stat = _paired_group_boot_r2_with_targets(c5, static_emb_by_bk, seed=_det_seed(f"{seed_prefix}|c5-stat"))
+    c5_vs_type = _paired_group_boot_r2_with_targets(c5, own_type_by_bk, seed=_det_seed(f"{seed_prefix}|c5-type"))
+
+    best_vs_null = _paired_group_boot_r2_with_targets(best, null, seed=_det_seed(f"{seed_prefix}|best-null"))
+    best_vs_stat = _paired_group_boot_r2_with_targets(best, static_emb_by_bk, seed=_det_seed(f"{seed_prefix}|best-stat"))
+    best_vs_type = _paired_group_boot_r2_with_targets(best, own_type_by_bk, seed=_det_seed(f"{seed_prefix}|best-type"))
+
+    vA_c5 = bool(_pos_sig(c5_vs_null) and _pos_sig(c5_vs_stat) and _pos_sig(c5_vs_type))
+    vA_best = bool(_pos_sig(best_vs_null) and _pos_sig(best_vs_stat) and _pos_sig(best_vs_type))
+    vA = bool(vA_c5 and vA_best)
+    vB = bool(_pos_sig(c5_vs_best))
+
+    return {
+        "best_single_teacher": best_single_t,
+        "models_r2_frob": {
+            "C5": _pub_r2_per_bk(c5),
+            "best_single": _pub_r2_per_bk(best),
+        },
+        "baselines_r2_frob": {
+            "C5_all_shuffled_null": _pub_r2_per_bk(null),
+            "static_embedding": _pub_r2_per_bk(static_emb_by_bk),
+            "own_type_mean": _pub_r2_per_bk(own_type_by_bk),
+        },
+        "verdict_A_agreement": {
+            "holds": vA,
+            "C5_beats_all_three_baselines": vA_c5,
+            "best_single_beats_all_three_baselines": vA_best,
+            "C5_minus_all_shuffled_null": c5_vs_null,
+            "C5_minus_static_embedding": c5_vs_stat,
+            "C5_minus_own_type_mean": c5_vs_type,
+            "best_single_minus_all_shuffled_null": best_vs_null,
+            "best_single_minus_static_embedding": best_vs_stat,
+            "best_single_minus_own_type_mean": best_vs_type,
+        },
+        "verdict_B_blend_advantage": {
+            "holds": vB,
+            "C5_minus_best_single": c5_vs_best,
+        },
+    }
+
+
+def _classify_reading_4way(verdicts_rem: dict, verdicts_raw: dict):
+    """Four-way pre-stated reading (2026-11-29T13:58-08:00 amendment before --phase score):
+      (a) A holds (after type-mean removal AND on raw) AND B holds -> A_HOLDS_AT_WORD_POSITIONS
+      (d) A holds AND B does NOT hold -> D_AGREEMENT_WITHOUT_BLEND_ADVANTAGE
+      (b) A fails, raw agreement above all-shuffled null exists -> B_LEXICAL_IDENTITY_ONLY
+      (c) Neither -> C_LIMITED_TO_CLAUSE_END_PUNCTUATION
+    """
+    A_rem = bool(verdicts_rem["verdict_A_agreement"]["holds"])
+    A_raw = bool(verdicts_raw["verdict_A_agreement"]["holds"])
+    A_holds = bool(A_rem and A_raw)
+    B_rem = bool(verdicts_rem["verdict_B_blend_advantage"]["holds"])
+    B_raw = bool(verdicts_raw["verdict_B_blend_advantage"]["holds"])
+    raw_above_null = bool(
+        _pos_sig(verdicts_raw["verdict_A_agreement"]["C5_minus_all_shuffled_null"])
+        or _pos_sig(verdicts_raw["verdict_A_agreement"]["best_single_minus_all_shuffled_null"])
+    )
+    if A_holds and B_rem:
+        code = "A_HOLDS_AT_WORD_POSITIONS"
+        text = "Models agree beyond lexical identity at word positions and consensus beats the best single teacher."
+    elif A_holds and (not B_rem):
+        code = "D_AGREEMENT_WITHOUT_BLEND_ADVANTAGE"
+        text = "Models agree at word positions; blending adds nothing over the best single model there."
+    elif raw_above_null:
+        code = "B_LEXICAL_IDENTITY_ONLY"
+        text = "Raw agreement is present at word positions but fails lexical-identity control."
+    else:
+        code = "C_LIMITED_TO_CLAUSE_END_PUNCTUATION"
+        text = "Neither agreement nor blend advantage holds at word positions; claim is limited to clause-end punctuation."
+    return {
+        "reading": code,
+        "reading_text": text,
+        "verdict_A_agreement_holds": A_holds,
+        "verdict_A_rem_holds": A_rem,
+        "verdict_A_raw_holds": A_raw,
+        "verdict_B_blend_advantage_holds": B_rem,
+        "verdict_B_raw_holds": B_raw,
+    }
+
+
+def _oof_preds_procrustes(X: np.ndarray, Y: np.ndarray, folds: np.ndarray, per_axis_scale: bool = False, cl=None, ul=None):
+    """Return 2-fold OOF Procrustes predictions matching Table 1 (`cl.fit_procrustes_map`) & unified ladder (`ul`)."""
     X64 = np.asarray(X, dtype=np.float64)
     Y64 = np.asarray(Y, dtype=np.float64)
     pred_all = np.zeros_like(Y64)
     for tf in (0, 1):
         tr, te = folds != tf, folds == tf
-        mx, my = X64[tr].mean(0, keepdims=True), Y64[tr].mean(0, keepdims=True)
-        Xc, Yc = X64[tr] - mx, Y64[tr] - my
-        U, _, Vt = np.linalg.svd(Xc.T @ Yc, full_matrices=False)
-        R = U @ Vt
         if per_axis_scale:
-            Xr = Xc @ R
-            num = np.sum(Xr * Yc, axis=0, keepdims=True)
-            den = np.sum(Xr ** 2, axis=0, keepdims=True) + 1e-12
-            sc = num / den
-            pred_all[te] = my + ((X64[te] - mx) @ R) * sc
+            params = ul.fit_procrustes_per_axis_scale(X64[tr], Y64[tr])
+            pred_all[te] = ul.apply_procrustes_per_axis_scale(X64[te], params)
         else:
-            pred_all[te] = my + (X64[te] - mx) @ R
+            params = cl.fit_procrustes_map(X64[tr], Y64[tr])
+            pred_all[te] = cl.apply_procrustes_map(X64[te], params)
     return pred_all
 
 
@@ -580,14 +756,23 @@ def _oof_preds_ridge_primal(X: np.ndarray, Y: np.ndarray, folds: np.ndarray, grp
     return pred_all, chosen_alphas
 
 
-def _eval_256_all_maps_by_strata(Z_ev: np.ndarray, Ys: dict, folds: np.ndarray, grps: list, g_ids: np.ndarray, n_groups: int, strata_masks: dict):
-    """Fit 2-fold OOF Procrustes / per-axis-scale / Ridge ONCE on the unchanged eval subsample, then score every
-    frequency stratum (`ge20_identity_controlled`, `freq_5_to_19`, `rare_lt5`, `all_eval_tokens`) cleanly!"""
+def _eval_256_all_maps_by_strata(
+    Z_ev: np.ndarray,
+    Ys: dict,
+    folds: np.ndarray,
+    grps: list,
+    g_ids: np.ndarray,
+    n_groups: int,
+    strata_masks: dict,
+    cl,
+    ul,
+):
+    """Fit 2-fold OOF Procrustes / per-axis-scale / Ridge ONCE on the unchanged eval subsample, then score every stratum."""
     out = {sk: {"procrustes": {}, "procrustes_per_axis_scale": {}, "ridge": {}} for sk in strata_masks}
     for bk in BLINDS:
         Y = Ys[bk]
-        p_proc = _oof_preds_procrustes(Z_ev, Y, folds, per_axis_scale=False)
-        p_pas = _oof_preds_procrustes(Z_ev, Y, folds, per_axis_scale=True)
+        p_proc = _oof_preds_procrustes(Z_ev, Y, folds, per_axis_scale=False, cl=cl, ul=ul)
+        p_pas = _oof_preds_procrustes(Z_ev, Y, folds, per_axis_scale=True, cl=cl, ul=ul)
         p_rid, _ = _oof_preds_ridge_primal(Z_ev, Y, folds, grps)
         s_proc = _score_predictions_by_strata(Y, p_proc, g_ids, n_groups, strata_masks)
         s_pas = _score_predictions_by_strata(Y, p_pas, g_ids, n_groups, strata_masks)
@@ -622,67 +807,103 @@ def _make_sec41_2fold_groups(grps: list, doms: list):
     return folds, uniq, g_ids
 
 
-def _score_oof_ridge_primal(X: np.ndarray, Y: np.ndarray, folds: np.ndarray, grps: list, g_ids: np.ndarray, n_groups: int):
-    """Exact primal Ridge 2-fold OOF with 3-fold group-aware inner CV (`O(N d^2 + d^3)` — mathematically identical to
-    dual Gram Ridge to 1e-12, scaling cleanly to N=16,000 eval words!)."""
-    X64 = np.asarray(X, dtype=np.float64)
-    Y64 = np.asarray(Y, dtype=np.float64)
-    N, D = X64.shape
-    I_d = np.eye(D, dtype=np.float64)
-    pred_all = np.zeros_like(Y64)
-    chosen_alphas = []
-    for tf in (0, 1):
-        tr, te = folds != tf, folds == tf
-        tr_idx = np.flatnonzero(tr)
-        # Exact deterministic 3-fold inner CV over sorted unique groups in tr (matching s21.select_alpha_inner_cv)
-        uniq_tr_g = sorted({grps[i] for i in tr_idx})
-        g_in_f = {g: (ii % 3) for ii, g in enumerate(uniq_tr_g)}
-        in_f = np.array([g_in_f[grps[i]] for i in tr_idx], dtype=np.int32)
-        sse_by_a = np.zeros(len(ALPHAS), dtype=np.float64)
-        for kf in (0, 1, 2):
-            i1 = tr_idx[in_f != kf]
-            i2 = tr_idx[in_f == kf]
-            if len(i1) == 0 or len(i2) == 0:
-                continue
-            mx1, my1 = X64[i1].mean(0, keepdims=True), Y64[i1].mean(0, keepdims=True)
-            Xc1, Yc1 = X64[i1] - mx1, Y64[i1] - my1
-            XtX1, XtY1 = Xc1.T @ Xc1, Xc1.T @ Yc1
-            Xv1, Yv1 = X64[i2] - mx1, Y64[i2]
-            for ai, a in enumerate(ALPHAS):
-                W1 = np.linalg.solve(XtX1 + a * I_d, XtY1)
-                sse_by_a[ai] += float(np.sum((Yv1 - (my1 + Xv1 @ W1)) ** 2))
-        best_a = ALPHAS[int(np.argmin(sse_by_a))]
-        chosen_alphas.append(best_a)
-        mx, my = X64[tr].mean(0, keepdims=True), Y64[tr].mean(0, keepdims=True)
-        Xc, Yc = X64[tr] - mx, Y64[tr] - my
-        W = np.linalg.solve(Xc.T @ Xc + best_a * I_d, Xc.T @ Yc)
-        pred_all[te] = my + (X64[te] - mx) @ W
-
-    mu_y = Y64.mean(0, keepdims=True)
-    sse_pt = np.sum((Y64 - pred_all) ** 2, axis=1)
-    sst_pt = np.sum((Y64 - mu_y) ** 2, axis=1)
-    r2 = 1.0 - float(sse_pt.sum()) / max(1e-12, float(sst_pt.sum()))
-    g_sse = np.bincount(g_ids, weights=sse_pt, minlength=n_groups)
-    g_sst = np.bincount(g_ids, weights=sst_pt, minlength=n_groups)
-    return {"r2_frob": round(r2, 5), "chosen_alphas": chosen_alphas, "g_sse": g_sse, "g_sst": g_sst}
+def _extract_punct_tail_token(seg: str) -> str:
+    s = seg.rstrip()
+    if not s:
+        return "<EMPTY>"
+    m = re.search(r"([^\w\s]+|\w+)$", s)
+    return m.group(0).lower() if m else s[-1].lower()
 
 
-def _eval_256_all_maps_primal(Z_ev: np.ndarray, Ys: dict, folds: np.ndarray, grps: list, g_ids: np.ndarray, n_groups: int, ul):
-    """Exact same Procrustes + per-axis-scale + Primal Ridge 2-fold OOF evaluation as Table 1 / loto.eval_256_all_maps."""
-    return {
-        "procrustes": {bk: ul.score_oof_procrustes(Z_ev, Ys[bk], folds, g_ids, n_groups) for bk in BLINDS},
-        "procrustes_per_axis_scale": {bk: ul.score_oof_procrustes_per_axis_scale(Z_ev, Ys[bk], folds, g_ids, n_groups) for bk in BLINDS},
-        "ridge": {bk: _score_oof_ridge_primal(Z_ev, Ys[bk], folds, grps, g_ids, n_groups) for bk in BLINDS},
-    }
+def _remove_train_type_means_direct(Xtr: np.ndarray, t_tr: list, Xev: np.ndarray, t_ev: list, min_count: int = RARE_MIN_COUNT):
+    """Fit per-type means strictly on `Xtr` (pooling types with `< min_count` train occurrences into `<RARE_TYPE>`),
+    and return `(Xtr_rem, Xev_rem, mu_ev)` for `PUNCT` clause-end type-mean removal & own-type-mean baseline."""
+    cnts = Counter(t_tr)
+    by_t = defaultdict(list)
+    rare_idx = []
+    for i, tok in enumerate(t_tr):
+        if cnts[tok] >= min_count:
+            by_t[tok].append(i)
+        else:
+            rare_idx.append(i)
+    type_mu = {tok: Xtr[idxs].mean(axis=0) for tok, idxs in by_t.items()}
+    global_mu = Xtr.mean(axis=0)
+    rare_mu = Xtr[rare_idx].mean(axis=0) if rare_idx else global_mu
+
+    def _lookup(toks):
+        out = np.empty((len(toks), Xtr.shape[1]), dtype=np.float64)
+        for i, tok in enumerate(toks):
+            out[i] = type_mu.get(tok, rare_mu)
+        return out
+
+    mu_tr = _lookup(t_tr)
+    mu_ev = _lookup(t_ev)
+    return (Xtr - mu_tr), (Xev - mu_ev), mu_ev
+
+
+def _load_or_extract_blind_punct_static_embeddings(cache_dir: Path, tr_man: list, ev_man: list, p_ok_tr: np.ndarray, p_ok_ev: np.ndarray):
+    """Extract frozen static token embeddings at `PUNCT` boundary positions for the two held-out blind targets
+    (`phi4_mini`, `olmo3_7b`), caching to `spec8_punct_static_emb_blinds.npz` (~5s once on MLX)."""
+    cache_p = cache_dir / "spec8_punct_static_emb_blinds.npz"
+    if cache_p.exists():
+        data = np.load(cache_p)
+        if all(f"{sp}_{bk}" in data for sp in ("tr", "ev") for bk in BLINDS):
+            return {bk: (data[f"tr_{bk}"].astype(np.float64), data[f"ev_{bk}"].astype(np.float64)) for bk in BLINDS}
+
+    import mlx.core as mx
+    from mlx_lm import load as mlx_load
+    import plato_data as PD
+
+    pack = {}
+    out = {}
+    for bk in BLINDS:
+        mpath = MODEL_SPECS_SEC41[bk]
+        print(f"  [SPEC8:PUNCT-EMB] Loading {bk} embed_tokens ({mpath})...", flush=True)
+        model, mlx_tok = mlx_load(mpath)
+        emb_layer = _find_embed_tokens(model)
+        assert emb_layer is not None, f"Could not locate embed_tokens on {bk}"
+        enc_fn = lambda s: PD._text_ids_mlx(mlx_tok, s)
+
+        def _collect(man, ok_m):
+            tok_ids = []
+            for i, r in enumerate(man):
+                if not ok_m[i]:
+                    continue
+                p_ids, p_pts = PD.boundary_token_indices(enc_fn, r["segs"])
+                for pt in p_pts:
+                    tok_ids.append(int(p_ids[pt]))
+            uniq_ids = sorted(set(tok_ids))
+            id_to_u = {tid: ui for ui, tid in enumerate(uniq_ids)}
+            emb_u = emb_layer(mx.array([uniq_ids], dtype=mx.int32))[0].astype(mx.float32)
+            mx.eval(emb_u)
+            emb_u_np = np.asarray(emb_u, dtype=np.float16)
+            gather_idx = np.array([id_to_u[tid] for tid in tok_ids], dtype=np.int32)
+            return emb_u_np[gather_idx]
+
+        tr_e = _collect(tr_man, p_ok_tr)
+        ev_e = _collect(ev_man, p_ok_ev)
+        pack[f"tr_{bk}"] = tr_e
+        pack[f"ev_{bk}"] = ev_e
+        out[bk] = (tr_e.astype(np.float64), ev_e.astype(np.float64))
+        del model, mlx_tok, emb_layer
+        mx.clear_cache()
+        gc.collect()
+
+    tmp_p = cache_p.with_suffix(".tmp.npz")
+    np.savez(tmp_p, **pack)
+    tmp_p.replace(cache_p)
+    print(f"  [SPEC8:PUNCT-EMB] Cached -> {cache_p}", flush=True)
+    return out
 
 
 def score_spec8_cpu(cache_dir: Path, out_json: Path):
-    """CPU-only Spec 8 scoring: PUNCT parity gate FIRST, then W_last (primary), W_mean, CONTENT with
-    lexical-identity controls (i) raw, (ii) word-type-mean removed, (iii) own word-type-mean & static-embedding baselines."""
+    """CPU-only Spec 8 scoring:
+      1. Mandatory Table 1 PARITY-FIRST GATE on PUNCT 30%, PLUS Verdicts (A) & (B) on PUNCT (Table-1 C5 & all 4 depths).
+      2. Word-position variants (W_last PRIMARY, W_mean, CONTENT) across depths (30% primary, 50/70/85% secondary)
+         with full-train word-type-mean removal, frequency strata, AND separate Verdicts (A) & (B) + 4-way reading (a/d/b/c).
+    """
     import extract_and_align_code_lattice as cl
-    import run_section2_1_lexical_lattice_baselines as s21
     import run_unified_ridge_procrustes_ladder_cpu as ul
-    import run_ladder_fairness_and_loto_cpu as loto
 
     t0 = time.time()
     meta = json.loads((cache_dir / "spec8_manifest_meta.json").read_text())
@@ -707,50 +928,195 @@ def score_spec8_cpu(cache_dir: Path, out_json: Path):
     ev_w_grps_all = [r["group_id"] for r in ev_man for _ in r["word_spans"]]
     ev_w_doms_all = [r["domain"] for r in ev_man for _ in r["word_spans"]]
 
-    # 1. MANDATORY PARITY-FIRST GATE: PUNCT at 30% depth vs published Table 1!
-    p_grps_ev, p_doms_ev = [], []
+    def _slice_p(arr, cnt, ok_m, keep_m):
+        offs = np.concatenate([[0], np.cumsum(cnt)])
+        return np.concatenate([arr[offs[i] : offs[i + 1]] for i in range(len(keep_m)) if keep_m[i]], axis=0).astype(np.float64)
+
+    def _score_static_and_own_type_baselines(
+        Zev_target: dict,
+        pca_params: dict,
+        own_type_pred_raw_space: dict,
+        static_emb_by_bk: dict,
+        folds: np.ndarray,
+        grps: list,
+        g_ids: np.ndarray,
+        n_groups: int,
+        strata_masks: dict,
+        is_rem_space: bool,
+    ):
+        """Compute exact paired `(r2_frob, g_sse, g_sst)` per stratum & map for BOTH `own_type_mean` and `static_emb`."""
+        own_res = {sk: {} for sk in strata_masks}
+        stat_res = {sk: {"procrustes": {}, "procrustes_per_axis_scale": {}, "ridge": {}} for sk in strata_masks}
+        for bk in BLINDS:
+            mu_b, Vb, rms_b = pca_params[bk]
+            Y_b = Zev_target[bk]
+            if is_rem_space:
+                # After subtracting train-fitted word/punct type means, the own-type-mean baseline predicts 0 residual.
+                zero_raw = np.zeros((Y_b.shape[0], mu_b.shape[1]), dtype=np.float64)
+                P_type_256 = ((zero_raw - mu_b) @ Vb) / rms_b
+            else:
+                P_type_256 = ((own_type_pred_raw_space[bk] - mu_b) @ Vb) / rms_b
+            s_type = _score_predictions_by_strata(Y_b, P_type_256, g_ids, n_groups, strata_masks)
+            for sk in strata_masks:
+                own_res[sk][bk] = s_type[sk]
+
+            E_tr, E_ev = static_emb_by_bk[bk]
+            _, Ze_ev, _, _, _, _ = _pca_project_with_params(E_tr, E_ev, d_out=min(K_DIM, E_tr.shape[1]), min_eig=1e-10)
+            p_ep = _oof_preds_procrustes(Ze_ev, Y_b, folds, per_axis_scale=False, cl=cl, ul=ul)
+            p_epa = _oof_preds_procrustes(Ze_ev, Y_b, folds, per_axis_scale=True, cl=cl, ul=ul)
+            p_er, _ = _oof_preds_ridge_primal(Ze_ev, Y_b, folds, grps)
+            sp = _score_predictions_by_strata(Y_b, p_ep, g_ids, n_groups, strata_masks)
+            spa = _score_predictions_by_strata(Y_b, p_epa, g_ids, n_groups, strata_masks)
+            sr = _score_predictions_by_strata(Y_b, p_er, g_ids, n_groups, strata_masks)
+            for sk in strata_masks:
+                stat_res[sk]["procrustes"][bk] = sp[sk]
+                stat_res[sk]["procrustes_per_axis_scale"][bk] = spa[sk]
+                stat_res[sk]["ridge"][bk] = sr[sk]
+        return own_res, stat_res
+
+    def _eval_block_with_verdicts(
+        Xtr_d: dict,
+        Xev_d: dict,
+        tag: str,
+        var_name: str,
+        dep: int,
+        folds: np.ndarray,
+        grps: list,
+        g_ids: np.ndarray,
+        n_groups: int,
+        strata_masks: dict,
+        strata_counts: dict,
+        strata_order: tuple,
+        own_type_pred_raw_space: dict,
+        static_emb_by_bk: dict,
+        is_rem_space: bool,
+        override_ink_pair=None,
+    ):
+        Ztr, Zev, pca_params = {}, {}, {}
+        for k in ALL_7:
+            z_tr, z_ev, mu_k, V_k, rms_k, _ = _pca_project_with_params(Xtr_d[k], Xev_d[k], d_out=K_DIM)
+            Ztr[k], Zev[k] = z_tr, z_ev
+            pca_params[k] = (mu_k, V_k, rms_k)
+        ink_tr, ink_ev = override_ink_pair if override_ink_pair is not None else (Ztr["inkling2_mini"], Zev["inkling2_mini"])
+        _, c4_ev = cl.gpa_consensus([Ztr[k] for k in TEACHERS_4], [Zev[k] for k in TEACHERS_4], n_iters=10)
+        _, c5_ev = cl.gpa_consensus(
+            [Ztr[k] for k in TEACHERS_4] + [ink_tr],
+            [Zev[k] for k in TEACHERS_4] + [ink_ev],
+            n_iters=10,
+        )
+        rng_n = np.random.default_rng(_det_seed(f"null|{var_name}|d{dep}|{tag}") % (2**31 - 1))
+        t5_tr = [Ztr[k] for k in TEACHERS_4] + [ink_tr]
+        t5_ev = [Zev[k] for k in TEACHERS_4] + [ink_ev]
+        _, c5_null_ev = cl.gpa_consensus(
+            [m[rng_n.permutation(len(m))] for m in t5_tr],
+            [m[rng_n.permutation(len(m))] for m in t5_ev],
+            n_iters=10,
+        )
+        Ys = {bk: Zev[bk] for bk in BLINDS}
+        sources = (
+            [(t, Zev[t]) for t in TEACHERS_4]
+            + [("inkling2_mini", ink_ev), ("C4", c4_ev), ("C5", c5_ev), ("C5_all_shuffled_null", c5_null_ev)]
+        )
+        scored_by_src = {
+            sname: _eval_256_all_maps_by_strata(Zm, Ys, folds, grps, g_ids, n_groups, strata_masks, cl, ul)
+            for sname, Zm in sources
+        }
+        own_res, stat_res = _score_static_and_own_type_baselines(
+            Zev, pca_params, own_type_pred_raw_space, static_emb_by_bk,
+            folds, grps, g_ids, n_groups, strata_masks, is_rem_space=is_rem_space,
+        )
+
+        out_by_stratum = {}
+        for sk in strata_order:
+            st_out = {"n_tokens": strata_counts[sk]["n_tokens"], "n_types": strata_counts[sk]["n_types"]}
+            if sk == "rare_lt5_no_identity_control":
+                st_out["identity_control_applies"] = False
+                st_out["no_survival_claim_may_rest_on_rare_stratum"] = True
+            for mp in ("procrustes", "procrustes_per_axis_scale", "ridge"):
+                scored_mp = {sn: scored_by_src[sn][sk][mp] for sn, _ in sources}
+                best_single_t = max(
+                    TEACHERS_5,
+                    key=lambda t: 0.5 * (
+                        scored_mp[t]["phi4_mini"]["r2_frob"] + scored_mp[t]["olmo3_7b"]["r2_frob"]
+                    ),
+                )
+                verdicts = _compute_verdicts_A_and_B(
+                    scored_mp,
+                    best_single_t,
+                    stat_res[sk][mp],
+                    own_res[sk],
+                    seed_prefix=f"s8|{var_name}|d{dep}|{tag}|{sk}|{mp}",
+                )
+                st_out[mp] = {
+                    "by_source": {sn: _pub_r2_per_bk(scored_mp[sn]) for sn, _ in sources},
+                    "best_single_teacher": best_single_t,
+                    "C5_minus_best_single": verdicts["verdict_B_blend_advantage"]["C5_minus_best_single"],
+                    "C5_minus_all_shuffled_null": verdicts["verdict_A_agreement"]["C5_minus_all_shuffled_null"],
+                    "verdicts": verdicts,
+                }
+            out_by_stratum[sk] = st_out
+        return out_by_stratum, own_res, stat_res
+
+    # 1. MANDATORY PARITY-FIRST GATE + VERDICTS (A) & (B) ON PUNCT (clause ends)!
+    p_grps_ev, p_doms_ev, p_toks_tr, p_toks_ev = [], [], [], []
+    for i, r in enumerate(tr_man):
+        if p_ok_tr[i]:
+            p_toks_tr.extend([_extract_punct_tail_token(seg) for seg in r["segs"]])
     for i, r in enumerate(ev_man):
         if p_ok_ev[i]:
             ns = int(raw["gemma4_e4b"]["ev_p_cnt"][i])
             p_grps_ev.extend([r["group_id"]] * ns)
             p_doms_ev.extend([r["domain"]] * ns)
+            p_toks_ev.extend([_extract_punct_tail_token(seg) for seg in r["segs"]])
     p_folds, p_uniq, p_gids = _make_sec41_2fold_groups(p_grps_ev, p_doms_ev)
+    p_n_grp = len(p_uniq)
+    p_strata_masks = {"all_punct_tokens": np.ones(len(p_toks_ev), dtype=bool)}
+    p_strata_counts = {
+        "all_punct_tokens": {
+            "n_tokens": int(len(p_toks_ev)),
+            "n_types": int(len(set(p_toks_ev))),
+            "n_groups_present": int(p_n_grp),
+        }
+    }
+    punct_static_emb_blinds = _load_or_extract_blind_punct_static_embeddings(cache_dir, tr_man, ev_man, p_ok_tr, p_ok_ev)
 
-    def _slice_p(arr, cnt, ok_m, keep_m):
-        offs = np.concatenate([[0], np.cumsum(cnt)])
-        return np.concatenate([arr[offs[i] : offs[i + 1]] for i in range(len(keep_m)) if keep_m[i]], axis=0).astype(np.float64)
-
-    Ztr_p30, Zev_p30 = {}, {}
+    # 1a. PUNCT 30% exact Table 1 parity gate & Table-1-protocol Verdicts (A) & (B)
+    Xtr_p30 = {k: _slice_p(raw[k]["tr_punct_30"], raw[k]["tr_p_cnt"], raw[k]["tr_p_ok"], p_ok_tr) for k in ALL_7}
+    Xev_p30 = {k: _slice_p(raw[k]["ev_punct_30"], raw[k]["ev_p_cnt"], raw[k]["ev_p_ok"], p_ok_ev) for k in ALL_7}
+    Xtr_p30_rem, Xev_p30_rem, p30_own_mu = {}, {}, {}
     for k in ALL_7:
-        Xtr = _slice_p(raw[k]["tr_punct_30"], raw[k]["tr_p_cnt"], raw[k]["tr_p_ok"], p_ok_tr)
-        Xev = _slice_p(raw[k]["ev_punct_30"], raw[k]["ev_p_cnt"], raw[k]["ev_p_ok"], p_ok_ev)
-        Ztr_p30[k], Zev_p30[k], _ = cl.pca_project(Xtr, Xev, d_out=K_DIM)
-    # Match exact Table 1 C5 (inkling2_mini final layer) when `tr_punct_final` is present; also score 30%-depth C5!
-    Ztr_ink_t1, Zev_ink_t1 = Ztr_p30["inkling2_mini"], Zev_p30["inkling2_mini"]
+        xr_t, xr_e, mu_e = _remove_train_type_means_direct(Xtr_p30[k], p_toks_tr, Xev_p30[k], p_toks_ev)
+        Xtr_p30_rem[k], Xev_p30_rem[k] = xr_t, xr_e
+        if k in BLINDS:
+            p30_own_mu[k] = mu_e
+
+    override_ink_t1_raw, override_ink_t1_rem = None, None
     if "tr_punct_final" in raw["inkling2_mini"]:
         Xtr_if = _slice_p(raw["inkling2_mini"]["tr_punct_final"], raw["inkling2_mini"]["tr_p_cnt"], raw["inkling2_mini"]["tr_p_ok"], p_ok_tr)
         Xev_if = _slice_p(raw["inkling2_mini"]["ev_punct_final"], raw["inkling2_mini"]["ev_p_cnt"], raw["inkling2_mini"]["ev_p_ok"], p_ok_ev)
-        Ztr_ink_t1, Zev_ink_t1, _ = cl.pca_project(Xtr_if, Xev_if, d_out=K_DIM)
-    _, c4_p30_ev = cl.gpa_consensus([Ztr_p30[k] for k in TEACHERS_4], [Zev_p30[k] for k in TEACHERS_4], n_iters=10)
-    _, c5_t1_ev = cl.gpa_consensus(
-        [Ztr_p30[k] for k in TEACHERS_4] + [Ztr_ink_t1],
-        [Zev_p30[k] for k in TEACHERS_4] + [Zev_ink_t1],
-        n_iters=10,
+        ztr_if, zev_if, _, _, _, _ = _pca_project_with_params(Xtr_if, Xev_if, d_out=K_DIM)
+        override_ink_t1_raw = (ztr_if, zev_if)
+        Xtr_if_r, Xev_if_r, _ = _remove_train_type_means_direct(Xtr_if, p_toks_tr, Xev_if, p_toks_ev)
+        ztr_ifr, zev_ifr, _, _, _, _ = _pca_project_with_params(Xtr_if_r, Xev_if_r, d_out=K_DIM)
+        override_ink_t1_rem = (ztr_ifr, zev_ifr)
+
+    punct_t1_raw, _, _ = _eval_block_with_verdicts(
+        Xtr_p30, Xev_p30, "raw_table1", "PUNCT_Table1", 30,
+        p_folds, p_grps_ev, p_gids, p_n_grp, p_strata_masks, p_strata_counts, ("all_punct_tokens",),
+        p30_own_mu, punct_static_emb_blinds, is_rem_space=False, override_ink_pair=override_ink_t1_raw,
     )
-    Ys_p30 = {bk: Zev_p30[bk] for bk in BLINDS}
+    punct_t1_rem, _, _ = _eval_block_with_verdicts(
+        Xtr_p30_rem, Xev_p30_rem, "type_mean_removed_table1", "PUNCT_Table1", 30,
+        p_folds, p_grps_ev, p_gids, p_n_grp, p_strata_masks, p_strata_counts, ("all_punct_tokens",),
+        p30_own_mu, punct_static_emb_blinds, is_rem_space=True, override_ink_pair=override_ink_t1_rem,
+    )
+
     parity_checks = {}
-    for name, Z_mat in (
-        ("C5", c5_t1_ev),
-        ("C4", c4_p30_ev),
-        ("mistral7b", Zev_p30["mistral7b"]),
-        ("qwen35_9b", Zev_p30["qwen35_9b"]),
-        ("llama31_8b", Zev_p30["llama31_8b"]),
-        ("gemma4_e4b", Zev_p30["gemma4_e4b"]),
-    ):
-        ev_res = _eval_256_all_maps_primal(Z_mat, Ys_p30, p_folds, p_grps_ev, p_gids, len(p_uniq), ul)
+    p_t1_proc_src = punct_t1_raw["all_punct_tokens"]["procrustes"]["by_source"]
+    for name in ("C5", "C4", "mistral7b", "qwen35_9b", "llama31_8b", "gemma4_e4b"):
         parity_checks[name] = {}
         for bk in BLINDS:
-            obs = ev_res["procrustes"][bk]["r2_frob"]
+            obs = p_t1_proc_src[name][bk]["r2_frob"]
             ref = TABLE1_REF_R2_FROB_30[name][bk]
             diff = round(obs - ref, 5)
             tol = 0.015 if name == "C5" else 0.008
@@ -758,9 +1124,68 @@ def score_spec8_cpu(cache_dir: Path, out_json: Path):
             assert abs(diff) <= tol, f"PARITY GATE FAILED on PUNCT 30% {name}->{bk}: obs={obs} vs ref={ref} (tol={tol})"
     print(f"[SPEC8:PARITY PASS] PUNCT 30% matches Table 1 within tolerance: {parity_checks}", flush=True)
 
+    # 1b. PUNCT depth-matched across all 4 depths (30/50/70/85%) with identical Verdicts (A) & (B)!
+    punct_by_depth = {}
+    for dep in DEPTHS:
+        Xtr_pd = {k: _slice_p(raw[k][f"tr_punct_{dep}"], raw[k]["tr_p_cnt"], raw[k]["tr_p_ok"], p_ok_tr) for k in ALL_7}
+        Xev_pd = {k: _slice_p(raw[k][f"ev_punct_{dep}"], raw[k]["ev_p_cnt"], raw[k]["ev_p_ok"], p_ok_ev) for k in ALL_7}
+        Xtr_pd_rem, Xev_pd_rem, pd_own_mu = {}, {}, {}
+        for k in ALL_7:
+            xr_t, xr_e, mu_e = _remove_train_type_means_direct(Xtr_pd[k], p_toks_tr, Xev_pd[k], p_toks_ev)
+            Xtr_pd_rem[k], Xev_pd_rem[k] = xr_t, xr_e
+            if k in BLINDS:
+                pd_own_mu[k] = mu_e
+        pr_raw, _, _ = _eval_block_with_verdicts(
+            Xtr_pd, Xev_pd, "raw", "PUNCT", dep,
+            p_folds, p_grps_ev, p_gids, p_n_grp, p_strata_masks, p_strata_counts, ("all_punct_tokens",),
+            pd_own_mu, punct_static_emb_blinds, is_rem_space=False,
+        )
+        pr_rem, _, _ = _eval_block_with_verdicts(
+            Xtr_pd_rem, Xev_pd_rem, "type_mean_removed", "PUNCT", dep,
+            p_folds, p_grps_ev, p_gids, p_n_grp, p_strata_masks, p_strata_counts, ("all_punct_tokens",),
+            pd_own_mu, punct_static_emb_blinds, is_rem_space=True,
+        )
+        punct_by_depth[f"depth_{dep}"] = {
+            "i_raw": pr_raw["all_punct_tokens"],
+            "ii_punct_type_mean_removed": pr_rem["all_punct_tokens"],
+            "reading_4way_ridge": _classify_reading_4way(
+                pr_rem["all_punct_tokens"]["ridge"]["verdicts"],
+                pr_raw["all_punct_tokens"]["ridge"]["verdicts"],
+            ),
+            "reading_4way_procrustes": _classify_reading_4way(
+                pr_rem["all_punct_tokens"]["procrustes"]["verdicts"],
+                pr_raw["all_punct_tokens"]["procrustes"]["verdicts"],
+            ),
+        }
+        v_r = punct_by_depth[f"depth_{dep}"]["reading_4way_ridge"]
+        print(
+            f"  [SPEC8 PUNCT   d={dep:2d}%] Ridge raw_C5={pr_raw['all_punct_tokens']['ridge']['by_source']['C5']['mean_r2_frob']:.4f} "
+            f"rem_C5={pr_rem['all_punct_tokens']['ridge']['by_source']['C5']['mean_r2_frob']:.4f} "
+            f"verdictA={v_r['verdict_A_agreement_holds']} verdictB={v_r['verdict_B_blend_advantage_holds']} ({v_r['reading']})",
+            flush=True,
+        )
+
     # 2. Score word-position variants (W_last PRIMARY, W_mean, CONTENT) across depths (30% primary, 50/70/85% secondary)
-    #    with Item 1b-1f full-training-corpus word-type means & frequency-stratum evaluation!
-    results = {"PUNCT_reference_30": parity_checks, "full_train_type_vocab": vocab_meta, "by_variant": {}}
+    results = {
+        "PUNCT_reference_30_parity_gate": parity_checks,
+        "PUNCT_30_Table1_C5": {
+            "n_tokens": len(p_toks_ev),
+            "n_types": len(set(p_toks_ev)),
+            "i_raw": punct_t1_raw["all_punct_tokens"],
+            "ii_punct_type_mean_removed": punct_t1_rem["all_punct_tokens"],
+            "reading_4way_ridge": _classify_reading_4way(
+                punct_t1_rem["all_punct_tokens"]["ridge"]["verdicts"],
+                punct_t1_raw["all_punct_tokens"]["ridge"]["verdicts"],
+            ),
+            "reading_4way_procrustes": _classify_reading_4way(
+                punct_t1_rem["all_punct_tokens"]["procrustes"]["verdicts"],
+                punct_t1_raw["all_punct_tokens"]["procrustes"]["verdicts"],
+            ),
+        },
+        "PUNCT_depth_matched_by_depth": punct_by_depth,
+        "full_train_type_vocab": vocab_meta,
+        "by_variant": {},
+    }
     STRATA_ORDER = ("ge20_identity_controlled", "freq_5_to_19", "rare_lt5_no_identity_control", "all_eval_tokens")
     for var_name, raw_key_pfx, content_only in (
         ("W_last", "w_last", False),
@@ -776,7 +1201,11 @@ def score_spec8_cpu(cache_dir: Path, out_json: Path):
         folds_v, uniq_v, gids_v = _make_sec41_2fold_groups(grps_v, doms_v)
         n_grp_v = len(uniq_v)
 
-        # Item 1c-1e: Exact full-training frequency strata on eval tokens
+        word_static_emb_blinds = {
+            bk: (raw[bk]["tr_emb_w_last"][mtr].astype(np.float64), raw[bk]["ev_emb_w_last"][mev].astype(np.float64))
+            for bk in BLINDS
+        }
+
         ev_tr_cnts = np.array([full_tr_counts.get(w, 0) for w in w_ev], dtype=np.int64)
         strata_masks = {
             "ge20_identity_controlled": ev_tr_cnts >= IDENTITY_CONTROLLED_MIN_COUNT,
@@ -793,7 +1222,6 @@ def score_spec8_cpu(cache_dir: Path, out_json: Path):
                 "frac_of_variant_eval": round(float(sm.mean()), 5),
                 "n_groups_present": int(len(set(gids_v[sm].tolist()))),
             }
-        # Item 1e mandatory reporting fields
         frac_ge5 = round(float(np.mean(ev_tr_cnts >= RARE_MIN_COUNT)), 5)
         frac_ge20 = round(float(np.mean(ev_tr_cnts >= IDENTITY_CONTROLLED_MIN_COUNT)), 5)
         lex_strata_meta = {
@@ -819,7 +1247,6 @@ def score_spec8_cpu(cache_dir: Path, out_json: Path):
             Xtr_raw = {k: raw[k][f"tr_{raw_key_pfx}_{dep}"][mtr].astype(np.float64) for k in ALL_7}
             Xev_raw = {k: raw[k][f"ev_{raw_key_pfx}_{dep}"][mev].astype(np.float64) for k in ALL_7}
 
-            # Item 1b: Remove per-model word-type means fitted on ALL word positions of all 3,598 training passages!
             Xtr_rem, Xev_rem, target_own_type_mu = {}, {}, {}
             for k in ALL_7:
                 xr_t, xr_e, mu_ev_k = _remove_full_train_word_type_means(
@@ -834,92 +1261,31 @@ def score_spec8_cpu(cache_dir: Path, out_json: Path):
                 if k in BLINDS:
                     target_own_type_mu[k] = mu_ev_k
 
-            def _eval_block(Xtr_d, Xev_d, tag):
-                Ztr, Zev = {}, {}
-                for k in ALL_7:
-                    Ztr[k], Zev[k], _ = cl.pca_project(Xtr_d[k], Xev_d[k], d_out=K_DIM)
-                _, c4_ev = cl.gpa_consensus([Ztr[k] for k in TEACHERS_4], [Zev[k] for k in TEACHERS_4], n_iters=10)
-                _, c5_ev = cl.gpa_consensus([Ztr[k] for k in TEACHERS_5], [Zev[k] for k in TEACHERS_5], n_iters=10)
-                rng_n = np.random.default_rng(88000 + dep)
-                _, c5_null_ev = cl.gpa_consensus(
-                    [Ztr[k][rng_n.permutation(len(Ztr[k]))] for k in TEACHERS_5],
-                    [Zev[k][rng_n.permutation(len(Zev[k]))] for k in TEACHERS_5],
-                    n_iters=10,
-                )
-                Ys = {bk: Zev[bk] for bk in BLINDS}
-                sources = list((t, Zev[t]) for t in TEACHERS_5) + [("C4", c4_ev), ("C5", c5_ev), ("C5_all_shuffled_null", c5_null_ev)]
-                scored_by_src = {
-                    sname: _eval_256_all_maps_by_strata(Zm, Ys, folds_v, grps_v, gids_v, n_grp_v, strata_masks)
-                    for sname, Zm in sources
+            raw_by_stratum, own_raw, stat_raw = _eval_block_with_verdicts(
+                Xtr_raw, Xev_raw, "raw", var_name, dep,
+                folds_v, grps_v, gids_v, n_grp_v, strata_masks, strata_counts, STRATA_ORDER,
+                target_own_type_mu, word_static_emb_blinds, is_rem_space=False,
+            )
+            rem_by_stratum, own_rem, stat_rem = _eval_block_with_verdicts(
+                Xtr_rem, Xev_rem, "type_mean_removed", var_name, dep,
+                folds_v, grps_v, gids_v, n_grp_v, strata_masks, strata_counts, STRATA_ORDER,
+                target_own_type_mu, word_static_emb_blinds, is_rem_space=True,
+            )
+
+            own_type_pub = {sk: {bk: own_raw[sk][bk]["r2_frob"] for bk in BLINDS} for sk in STRATA_ORDER}
+            static_emb_pub = {
+                sk: {
+                    bk: {
+                        "ridge_r2_frob": stat_raw[sk]["ridge"][bk]["r2_frob"],
+                        "procrustes_r2_frob": stat_raw[sk]["procrustes"][bk]["r2_frob"],
+                        "rem_ridge_r2_frob": stat_rem[sk]["ridge"][bk]["r2_frob"],
+                        "rem_procrustes_r2_frob": stat_rem[sk]["procrustes"][bk]["r2_frob"],
+                    }
+                    for bk in BLINDS
                 }
-                out_by_stratum = {}
-                for sk in STRATA_ORDER:
-                    st_out = {"n_tokens": strata_counts[sk]["n_tokens"], "n_types": strata_counts[sk]["n_types"]}
-                    if sk == "rare_lt5_no_identity_control":
-                        st_out["identity_control_applies"] = False
-                        st_out["no_survival_claim_may_rest_on_rare_stratum"] = True
-                    for mp in ("procrustes", "procrustes_per_axis_scale", "ridge"):
-                        best_single_t = max(
-                            TEACHERS_5,
-                            key=lambda t: 0.5 * (
-                                scored_by_src[t][sk][mp]["phi4_mini"]["r2_frob"]
-                                + scored_by_src[t][sk][mp]["olmo3_7b"]["r2_frob"]
-                            ),
-                        )
-                        st_out[mp] = {
-                            "by_source": {sn: loto.pub_per_bk(scored_by_src[sn][sk][mp]) for sn, _ in sources},
-                            "best_single_teacher": best_single_t,
-                            "C5_minus_best_single": loto.paired_group_boot_diff_with_targets(
-                                scored_by_src["C5"][sk][mp],
-                                scored_by_src[best_single_t][sk][mp],
-                                seed=loto.det_seed(f"s8|{var_name}|d{dep}|{tag}|{sk}|{mp}|c5-best"),
-                            ),
-                            "C5_minus_all_shuffled_null": loto.paired_group_boot_diff_with_targets(
-                                scored_by_src["C5"][sk][mp],
-                                scored_by_src["C5_all_shuffled_null"][sk][mp],
-                                seed=loto.det_seed(f"s8|{var_name}|d{dep}|{tag}|{sk}|{mp}|c5-null"),
-                            ),
-                        }
-                    out_by_stratum[sk] = st_out
-                return out_by_stratum, Zev
+                for sk in STRATA_ORDER
+            }
 
-            raw_by_stratum, Zev_raw = _eval_block(Xtr_raw, Xev_raw, "raw")
-            rem_by_stratum, _ = _eval_block(Xtr_rem, Xev_rem, "type_mean_removed")
-
-            # Baselines (iii)(a) held-out model's OWN full-train word-type means & (iii)(b) frozen static-embedding map,
-            # computed strictly within EVERY stratum (including rare <5 per Item 1d)!
-            own_type_by_stratum = {sk: {} for sk in STRATA_ORDER}
-            static_emb_by_stratum = {sk: {} for sk in STRATA_ORDER}
-            for bk in BLINDS:
-                mu_b = Xtr_raw[bk].mean(axis=0, keepdims=True)
-                Xc = Xtr_raw[bk] - mu_b
-                vals, vecs = np.linalg.eigh((Xc.T @ Xc) / float(len(Xc)))
-                Vb = vecs[:, np.argsort(vals)[::-1][:K_DIM]]
-                rms_b = max(1e-12, float(np.sqrt(np.mean((Xc @ Vb) ** 2))))
-                Y_true_256 = ((Xev_raw[bk] - mu_b) @ Vb) / rms_b
-                Y_pred_type_256 = ((target_own_type_mu[bk] - mu_b) @ Vb) / rms_b
-                for sk, sm in strata_masks.items():
-                    Ym = Y_true_256[sm]
-                    Pm = Y_pred_type_256[sm]
-                    sst = float(np.sum((Ym - Ym.mean(axis=0, keepdims=True)) ** 2))
-                    sse = float(np.sum((Ym - Pm) ** 2))
-                    own_type_by_stratum[sk][bk] = round(1.0 - sse / max(1e-12, sst), 5)
-
-                if "ev_emb_w_last" in raw[bk]:
-                    E_tr = raw[bk]["tr_emb_w_last"][mtr].astype(np.float64)
-                    E_ev = raw[bk]["ev_emb_w_last"][mev].astype(np.float64)
-                    _, Ze_ev, _ = cl.pca_project(E_tr, E_ev, d_out=min(K_DIM, E_tr.shape[1]))
-                    p_e_rid, _ = _oof_preds_ridge_primal(Ze_ev, Zev_raw[bk], folds_v, grps_v)
-                    p_e_proc = _oof_preds_procrustes(Ze_ev, Zev_raw[bk], folds_v, per_axis_scale=False)
-                    sr_e = _score_predictions_by_strata(Zev_raw[bk], p_e_rid, gids_v, n_grp_v, strata_masks)
-                    sp_e = _score_predictions_by_strata(Zev_raw[bk], p_e_proc, gids_v, n_grp_v, strata_masks)
-                    for sk in STRATA_ORDER:
-                        static_emb_by_stratum[sk][bk] = {
-                            "ridge_r2_frob": sr_e[sk]["r2_frob"],
-                            "procrustes_r2_frob": sp_e[sk]["r2_frob"],
-                        }
-
-            # Share of raw C5 agreement surviving word-type-mean removal (explicitly N/A for rare <5!)
             surv_by_stratum = {}
             for sk in STRATA_ORDER:
                 if sk == "rare_lt5_no_identity_control":
@@ -931,12 +1297,23 @@ def score_spec8_cpu(cache_dir: Path, out_json: Path):
                     r_rem = rem_by_stratum[sk][mp]["by_source"]["C5"]["mean_r2_frob"]
                     surv_by_stratum[sk][mp] = round(r_rem / r_raw, 5) if abs(r_raw) > 1e-6 else None
 
+            ge20_read_r = _classify_reading_4way(
+                rem_by_stratum["ge20_identity_controlled"]["ridge"]["verdicts"],
+                raw_by_stratum["ge20_identity_controlled"]["ridge"]["verdicts"],
+            )
+            ge20_read_p = _classify_reading_4way(
+                rem_by_stratum["ge20_identity_controlled"]["procrustes"]["verdicts"],
+                raw_by_stratum["ge20_identity_controlled"]["procrustes"]["verdicts"],
+            )
+
             var_node["by_depth"][f"depth_{dep}"] = {
                 "i_raw_by_stratum": raw_by_stratum,
                 "ii_word_type_mean_removed_by_stratum": rem_by_stratum,
-                "iii_a_heldout_own_word_type_mean_r2_frob_by_stratum": own_type_by_stratum,
-                "iii_b_frozen_static_embedding_map_by_stratum": static_emb_by_stratum,
+                "iii_a_heldout_own_word_type_mean_r2_frob_by_stratum": own_type_pub,
+                "iii_b_frozen_static_embedding_map_by_stratum": static_emb_pub,
                 "share_of_raw_C5_r2_surviving_type_mean_removal_by_stratum": surv_by_stratum,
+                "ge20_reading_4way_ridge": ge20_read_r,
+                "ge20_reading_4way_procrustes": ge20_read_p,
             }
             ge20_raw_r = raw_by_stratum["ge20_identity_controlled"]["ridge"]["by_source"]["C5"]["mean_r2_frob"]
             ge20_rem_r = rem_by_stratum["ge20_identity_controlled"]["ridge"]["by_source"]["C5"]["mean_r2_frob"]
@@ -944,50 +1321,31 @@ def score_spec8_cpu(cache_dir: Path, out_json: Path):
             print(
                 f"  [SPEC8 {var_name:7s} d={dep:2d}%] ({time.time()-td:.1f}s) "
                 f"ge20(n={strata_counts['ge20_identity_controlled']['n_tokens']}) Ridge C5 raw={ge20_raw_r:.4f} rem={ge20_rem_r:.4f} "
-                f"(C5-best={ge20_diff['delta_r2_frob']:+.4f} CI={ge20_diff['r2_boot_ci95']})",
+                f"(C5-best={ge20_diff['delta_r2_frob']:+.4f} CI={ge20_diff['r2_boot_ci95']}) "
+                f"verdictA={ge20_read_r['verdict_A_agreement_holds']} verdictB={ge20_read_r['verdict_B_blend_advantage_holds']} ({ge20_read_r['reading']})",
                 flush=True,
             )
             gc.collect()
         results["by_variant"][var_name] = var_node
 
-    # Item 1c & 1f: LOCKED PRIMARY ENDPOINT restated on ge20_identity_controlled tokens (W_last, 30%, type-mean removed)
+    # LOCKED PRIMARY ENDPOINT (UNCHANGED) + SEPARATE VERDICTS (A) & (B) + 4-WAY READING (a/d/b/c) + PUNCT (A) & (B)
     wlast_node = results["by_variant"]["W_last"]
     p30 = wlast_node["by_depth"]["depth_30"]
     rem_ge20 = p30["ii_word_type_mean_removed_by_stratum"]["ge20_identity_controlled"]
     raw_ge20 = p30["i_raw_by_stratum"]["ge20_identity_controlled"]
     rem_proc = rem_ge20["procrustes"]
-    raw_proc = raw_ge20["procrustes"]
     rem_ridge = rem_ge20["ridge"]
-    raw_ridge = raw_ge20["ridge"]
 
-    def _classify_reading(rem_m, raw_m):
-        surv = bool(
-            rem_m["C5_minus_all_shuffled_null"]["r2_excludes_zero"]
-            and rem_m["C5_minus_all_shuffled_null"]["delta_r2_frob"] > 0
-            and rem_m["C5_minus_best_single"]["r2_excludes_zero"]
-            and rem_m["C5_minus_best_single"]["delta_r2_frob"] > 0
-        )
-        pres = bool(
-            raw_m["C5_minus_all_shuffled_null"]["r2_excludes_zero"]
-            and raw_m["C5_minus_all_shuffled_null"]["delta_r2_frob"] > 0
-            and raw_m["C5_minus_best_single"]["r2_excludes_zero"]
-            and raw_m["C5_minus_best_single"]["delta_r2_frob"] > 0
-        )
-        if surv:
-            return "A_HOLDS_AT_WORD_POSITIONS"
-        if pres:
-            return "B_LEXICAL_IDENTITY_ONLY"
-        return "C_LIMITED_TO_CLAUSE_END_PUNCTUATION"
-
-    reading_ridge = _classify_reading(rem_ridge, raw_ridge)
-    reading_procrustes = _classify_reading(rem_proc, raw_proc)
-    reading = reading_ridge
+    read_ridge = p30["ge20_reading_4way_ridge"]
+    read_proc = p30["ge20_reading_4way_procrustes"]
 
     report = {
         "status": "EXPLORATORY_UNREGISTERED",
         "exploratory_only": True,
         "registered_before_any_word_position_agreement_seen": True,
         "lexical_control_amended_pre_run_full_train_type_means": True,
+        "verdicts_A_and_B_amended_before_phase_score_after_spec4c": True,
+        "zero_spec8_numbers_existed_at_verdicts_amendment": True,
         "test": "SPEC8_SEC41_WORD_POSITIONS_REANALYSIS",
         "manifest_meta": meta,
         "primary_endpoint_locked": {
@@ -1006,9 +1364,33 @@ def score_spec8_cpu(cache_dir: Path, out_json: Path):
             "ridge_C5_minus_best_single": rem_ridge["C5_minus_best_single"],
             "ridge_C5_minus_all_shuffled_null": rem_ridge["C5_minus_all_shuffled_null"],
             "share_surviving_type_mean_removal_ge20": p30["share_of_raw_C5_r2_surviving_type_mean_removal_by_stratum"]["ge20_identity_controlled"],
-            "pre_stated_reading": reading,
-            "pre_stated_reading_ridge": reading_ridge,
-            "pre_stated_reading_procrustes": reading_procrustes,
+            "verdicts_A_and_B_ridge_rem": rem_ridge["verdicts"],
+            "verdicts_A_and_B_ridge_raw": raw_ge20["ridge"]["verdicts"],
+            "verdicts_A_and_B_procrustes_rem": rem_proc["verdicts"],
+            "verdicts_A_and_B_procrustes_raw": raw_ge20["procrustes"]["verdicts"],
+            "pre_stated_reading": read_ridge["reading"],
+            "pre_stated_reading_ridge": read_ridge,
+            "pre_stated_reading_procrustes": read_proc,
+            "PUNCT_30_Table1_C5_verdicts_ridge": {
+                "raw": results["PUNCT_30_Table1_C5"]["i_raw"]["ridge"]["verdicts"],
+                "type_mean_removed": results["PUNCT_30_Table1_C5"]["ii_punct_type_mean_removed"]["ridge"]["verdicts"],
+                "reading_4way": results["PUNCT_30_Table1_C5"]["reading_4way_ridge"],
+            },
+            "PUNCT_30_Table1_C5_verdicts_procrustes": {
+                "raw": results["PUNCT_30_Table1_C5"]["i_raw"]["procrustes"]["verdicts"],
+                "type_mean_removed": results["PUNCT_30_Table1_C5"]["ii_punct_type_mean_removed"]["procrustes"]["verdicts"],
+                "reading_4way": results["PUNCT_30_Table1_C5"]["reading_4way_procrustes"],
+            },
+            "PUNCT_30_depth_matched_verdicts_ridge": {
+                "raw": punct_by_depth["depth_30"]["i_raw"]["ridge"]["verdicts"],
+                "type_mean_removed": punct_by_depth["depth_30"]["ii_punct_type_mean_removed"]["ridge"]["verdicts"],
+                "reading_4way": punct_by_depth["depth_30"]["reading_4way_ridge"],
+            },
+            "PUNCT_30_depth_matched_verdicts_procrustes": {
+                "raw": punct_by_depth["depth_30"]["i_raw"]["procrustes"]["verdicts"],
+                "type_mean_removed": punct_by_depth["depth_30"]["ii_punct_type_mean_removed"]["procrustes"]["verdicts"],
+                "reading_4way": punct_by_depth["depth_30"]["reading_4way_procrustes"],
+            },
         },
         "secondary_strata_W_last_30_summary": {
             "freq_5_to_19": p30["ii_word_type_mean_removed_by_stratum"]["freq_5_to_19"],
@@ -1025,7 +1407,11 @@ def score_spec8_cpu(cache_dir: Path, out_json: Path):
     }
     out_json.parent.mkdir(parents=True, exist_ok=True)
     out_json.write_text(json.dumps(report, indent=2))
-    print(f"\n[SPEC8 DONE] reading={reading} | saved -> {out_json} in {report['elapsed_sec']}s", flush=True)
+    print(
+        f"\n[SPEC8 DONE] reading={read_ridge['reading']} (A={read_ridge['verdict_A_agreement_holds']} B={read_ridge['verdict_B_blend_advantage_holds']}) "
+        f"| saved -> {out_json} in {report['elapsed_sec']}s",
+        flush=True,
+    )
 
 
 def main():
