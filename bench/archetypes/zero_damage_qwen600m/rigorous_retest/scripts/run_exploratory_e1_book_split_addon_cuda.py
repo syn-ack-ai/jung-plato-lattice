@@ -16,6 +16,7 @@ Merges the resulting book-split & unseen-book tables directly into
 `results_exploratory_edits/exploratory_bias_gain_radial_and_constrained_e1_report.json`.
 """
 import json
+import math
 from pathlib import Path
 import sys
 import time
@@ -86,6 +87,165 @@ def compute_vbar_sq_norms_for_dw(model_base, model_edit, dw_dict, set_seqs_map, 
         del saved
         torch.cuda.empty_cache()
     return out
+
+
+@torch.no_grad()
+def run_jvp_first_order_mean_prop(model_base, model_edit, dw_dict, seqs, dev, source_layer=8):
+    """Referee Item 2: Exact first-order Jacobian-vector product (torch.func.jvp) propagation of
+    measured dh at `source_layer` through layers (source_layer+1..27) + final norm + lm_head.
+    Reports at EVERY downstream layer m and at the vocab-centered logits:
+      (a) predicted first-order mean shift (jvp_total, split into centered input-dependent
+          sensitivity E[J(x)(dh - E[dh])] and source-mean term E[J(x)] E[dh]),
+      (b) measured nonlinear mean shift,
+      (c) share of measured mean shift explained at first order (R^2, cosine, projection share)
+          vs higher-order nonlinear remainder."""
+    model_base.eval()
+    model_edit.eval()
+    prev_b = getattr(model_base.config, "_attn_implementation", "sdpa")
+    prev_e = getattr(model_edit.config, "_attn_implementation", "sdpa")
+    model_base.set_attn_implementation("eager")
+    model_edit.set_attn_implementation("eager")
+    saved = {}
+    for li, dw_np in dw_dict.items():
+        mod = model_edit.model.layers[li].mlp.down_proj
+        saved[li] = mod.weight.data.clone()
+        mod.weight.data.add_(torch.from_numpy(dw_np).to(dev, dtype=mod.weight.dtype))
+
+    n_layers = int(model_base.config.num_hidden_layers)
+    d_model = int(model_base.config.hidden_size)
+    V = int(model_base.config.vocab_size)
+    down_layers = list(range(source_layer + 1, n_layers))
+
+    def _run_prefix(mdl, inp_1):
+        T = inp_1.shape[1]
+        pos_ids = torch.arange(T, device=dev).unsqueeze(0)
+        h = mdl.model.embed_tokens(inp_1)
+        pe = mdl.model.rotary_emb(h, pos_ids)
+        cm = torch.triu(torch.full((1, 1, T, T), float("-inf"), device=dev, dtype=h.dtype), diagonal=1)
+        for li in range(source_layer + 1):
+            h = mdl.model.layers[li](h, attention_mask=cm, position_embeddings=pe)
+            if isinstance(h, tuple):
+                h = h[0]
+        return h, cm, pe
+
+    try:
+        # Pass 1: measure exact held-out mean dh_src = E_x[dh_src(x)] over the sequences
+        sum_dh_src = torch.zeros(d_model, dtype=torch.float64, device=dev)
+        sum_dh_src_sq = 0.0
+        n_tok = 0
+        for ids in seqs:
+            inp_1 = torch.tensor(ids, dtype=torch.long, device=dev).unsqueeze(0)
+            hb, _, _ = _run_prefix(model_base, inp_1)
+            he, _, _ = _run_prefix(model_edit, inp_1)
+            dh = (he - hb)[0].float()  # (T, d)
+            sum_dh_src += dh.double().sum(dim=0)
+            sum_dh_src_sq += float((dh.double() ** 2).sum().item())
+            n_tok += int(dh.shape[0])
+            del inp_1, hb, he, dh
+        mu_dh_src = (sum_dh_src / max(1, n_tok)).float()  # (d,)
+        src_mean_share = float(((mu_dh_src.double() ** 2).sum().item() * n_tok) / max(1e-20, sum_dh_src_sq))
+
+        # Pass 2: exact JVP propagation of (i) measured dh_src and (ii) centered (dh_src - mu_dh_src)
+        sum_meas_l = {m: torch.zeros(d_model, dtype=torch.float64, device=dev) for m in down_layers}
+        sum_jvp_l = {m: torch.zeros(d_model, dtype=torch.float64, device=dev) for m in down_layers}
+        sum_jvp_c_l = {m: torch.zeros(d_model, dtype=torch.float64, device=dev) for m in down_layers}
+        sum_meas_v = torch.zeros(V, dtype=torch.float64, device=dev)
+        sum_jvp_v = torch.zeros(V, dtype=torch.float64, device=dev)
+        sum_jvp_c_v = torch.zeros(V, dtype=torch.float64, device=dev)
+        checked_parity = False
+
+        for ids in seqs:
+            inp_1 = torch.tensor(ids, dtype=torch.long, device=dev).unsqueeze(0)
+            hb, cm, pe = _run_prefix(model_base, inp_1)
+            he, _, _ = _run_prefix(model_edit, inp_1)
+            dh = he - hb
+            dh_c = dh - mu_dh_src.view(1, 1, -1)
+
+            def _fwd_tail(h_in):
+                x = h_in
+                outs = []
+                for li in down_layers:
+                    x = model_base.model.layers[li](x, attention_mask=cm, position_embeddings=pe)
+                    if isinstance(x, tuple):
+                        x = x[0]
+                    outs.append(x)
+                lg = model_base.lm_head(model_base.model.norm(x))
+                return tuple(outs) + (lg,)
+
+            prim, tang = torch.func.jvp(_fwd_tail, (hb,), (dh,))
+            _, tang_c = torch.func.jvp(_fwd_tail, (hb,), (dh_c,))
+            meas_e = _fwd_tail(he)
+
+            if not checked_parity:
+                ref_lg = model_base(input_ids=inp_1, use_cache=False).logits
+                parity_err = float((prim[-1] - ref_lg).abs().max().item())
+                assert parity_err < 1e-4, f"JVP tail parity mismatch: {parity_err:.3e}"
+                checked_parity = True
+
+            for idx_m, m in enumerate(down_layers):
+                sum_meas_l[m] += (meas_e[idx_m] - prim[idx_m])[0].double().sum(dim=0)
+                sum_jvp_l[m] += tang[idx_m][0].double().sum(dim=0)
+                sum_jvp_c_l[m] += tang_c[idx_m][0].double().sum(dim=0)
+
+            # Vocab-centered logit shift (matches v_bar definition!)
+            dz_m = (meas_e[-1] - prim[-1])[0].float()
+            dz_m = dz_m - dz_m.mean(dim=-1, keepdim=True)
+            dz_j = tang[-1][0].float()
+            dz_j = dz_j - dz_j.mean(dim=-1, keepdim=True)
+            dz_jc = tang_c[-1][0].float()
+            dz_jc = dz_jc - dz_jc.mean(dim=-1, keepdim=True)
+            sum_meas_v += dz_m.double().sum(dim=0)
+            sum_jvp_v += dz_j.double().sum(dim=0)
+            sum_jvp_c_v += dz_jc.double().sum(dim=0)
+            del inp_1, hb, he, dh, dh_c, prim, tang, tang_c, meas_e, dz_m, dz_j, dz_jc
+        torch.cuda.empty_cache()
+    finally:
+        with torch.no_grad():
+            for li, wo in saved.items():
+                model_edit.model.layers[li].mlp.down_proj.weight.data.copy_(wo)
+        model_base.set_attn_implementation(prev_b)
+        model_edit.set_attn_implementation(prev_e)
+        del saved
+        torch.cuda.empty_cache()
+
+    def _vec_stats(m_vec, j_vec, jc_vec):
+        mv = m_vec / max(1, n_tok)
+        jv = j_vec / max(1, n_tok)
+        jcv = jc_vec / max(1, n_tok)
+        jsv = jv - jcv  # source-mean propagated part E[J(x)] E[dh_src]
+        rem = mv - jv   # higher-order / curvature remainder
+        m_sq = float((mv ** 2).sum().item())
+        j_sq = float((jv ** 2).sum().item())
+        jc_sq = float((jcv ** 2).sum().item())
+        js_sq = float((jsv ** 2).sum().item())
+        rem_sq = float((rem ** 2).sum().item())
+        dot_mj = float((mv * jv).sum().item())
+        dot_mjc = float((mv * jcv).sum().item())
+        dot_mjs = float((mv * jsv).sum().item())
+        cos_mj = dot_mj / max(1e-20, math.sqrt(m_sq * j_sq))
+        return {
+            "meas_mean_sq_norm": round(m_sq, 6),
+            "jvp_total_mean_sq_norm": round(j_sq, 6),
+            "jvp_input_dep_mean_sq_norm": round(jc_sq, 6),
+            "jvp_source_mean_prop_sq_norm": round(js_sq, 6),
+            "higher_order_rem_sq_norm": round(rem_sq, 6),
+            "first_order_r2_of_meas_mean": round(1.0 - rem_sq / max(1e-20, m_sq), 6),
+            "first_order_cos_with_meas_mean": round(cos_mj, 6),
+            "first_order_proj_share_of_meas_mean": round(dot_mj / max(1e-20, m_sq), 6),
+            "input_dep_proj_share_of_meas_mean": round(dot_mjc / max(1e-20, m_sq), 6),
+            "source_mean_proj_share_of_meas_mean": round(dot_mjs / max(1e-20, m_sq), 6),
+            "higher_order_proj_share_of_meas_mean": round((m_sq - dot_mj) / max(1e-20, m_sq), 6),
+        }
+
+    per_layer = {f"L{m}": _vec_stats(sum_meas_l[m], sum_jvp_l[m], sum_jvp_c_l[m]) for m in down_layers}
+    logits_st = _vec_stats(sum_meas_v, sum_jvp_v, sum_jvp_c_v)
+    return {
+        "source_layer": source_layer,
+        "n_tokens": n_tok,
+        "source_heldout_mean_energy_share": round(src_mean_share, 6),
+        "logits_v_bar": logits_st,
+        "per_downstream_layer": per_layer,
+    }
 
 
 def eval_book_splits_fp32(model, enl_seqs, seen_idx, unseen_idx, myth_seqs, pad_id, dev, batch_size=8):
@@ -520,12 +680,33 @@ def main():
             "unified_set_prediction_calls": unified_calls,
         }
 
+    # Referee Item 2: Exact first-order JVP mean-shift propagation for block_8 (con_true & unc_true)
+    # on held_gut_enlarged and wikitext2 (tests E[J(x) dh(x)] != 0 vs higher-order curvature!)
+    jvp_gut = ex.make_diag_subset(enl_seqs, max_passages=40, max_len=256)
+    jvp_wt2 = ex.make_diag_subset(sets["wikitext2"][0], max_passages=32, max_len=256)
+    jvp_block8 = {}
+    for vtag, dw_d in (("block_8_con_true", {8: dW8_con}), ("block_8_unc_true", {8: dW8_unc})):
+        jg = run_jvp_first_order_mean_prop(model_base, model, dw_d, jvp_gut, dev, source_layer=8)
+        jw = run_jvp_first_order_mean_prop(model_base, model, dw_d, jvp_wt2, dev, source_layer=8)
+        jvp_block8[vtag] = {"held_gut_enlarged": jg, "wikitext2": jw}
+        for sname_j, jr in (("held_gut_enlarged", jg), ("wikitext2", jw)):
+            lv = jr["logits_v_bar"]
+            print(
+                f"[ADDON:JVP {vtag:16s} {sname_j:17s}] R2_1st={lv['first_order_r2_of_meas_mean']:.4f} "
+                f"cos={lv['first_order_cos_with_meas_mean']:.4f} | "
+                f"proj_shares(1st={lv['first_order_proj_share_of_meas_mean']:.3f} "
+                f"[in_dep={lv['input_dep_proj_share_of_meas_mean']:.3f}, src_mu={lv['source_mean_proj_share_of_meas_mean']:.3f}], "
+                f"higher={lv['higher_order_proj_share_of_meas_mean']:.3f})",
+                flush=True,
+            )
+
     # Merge into main report cleanly
     main_rep["pre_part_b_commit_sha"] = PRE_PART_B_COMMIT
     main_rep["book_level_overlap_audit"] = book_meta
     main_rep["item5_book_split_and_unseen_myth_addon"] = {
         "base": ex.strip_eval_heavy(base_ev),
         "by_config": addon_by_cfg,
+        "block8_jvp_first_order_mean_prop": jvp_block8,
         "elapsed_sec": round(time.time() - t0, 1),
     }
     report_p.write_text(json.dumps(main_rep, indent=2), encoding="utf-8")
