@@ -57,8 +57,11 @@ import extract_and_align_code_lattice as cl  # noqa: E402
 import run_scaleup_pillar3_cuda as sc  # noqa: E402
 import run_stage0_diagnostics_cuda as st0  # noqa: E402
 
-DEPTHS = (30, 50, 70, 85)
-LAYER_MAP = {30: 8, 50: 14, 70: 19, 85: 23}
+DEPTHS = (15, 30, 50, 70, 85)
+REGISTERED_GATE_A_DEPTHS = (30, 50, 70, 85)
+REGISTERED_GATE_B_DEPTHS = (70, 85)
+REPORT_ONLY_GATE_B_DEPTHS = (15, 30)
+LAYER_MAP = {15: 4, 30: 8, 50: 14, 70: 19, 85: 23}
 TEACHERS = ("llama31_8b", "mistral7b", "gemma4_31b")
 SEEDS = [101, 102, 103, 104, 105]
 
@@ -230,9 +233,12 @@ def main():
     pts_f, pts_o = pack["tr_pts_flat"], pack["tr_pts_off"]
     keep_mask = pack["tr_keep_mask"]
 
-    # Load individual 256D teacher projections (aligned to keep_mask; 85% from gate4k cache!)
+    # Load individual 256D teacher projections (aligned to keep_mask; 15% & 85% from gate4k cache!)
     active_depths = [30, 50, 70]
+    has_15 = all((CACHE / f"gate4k_pca256_d15_{k}.npz").exists() for k in TEACHERS)
     has_85 = all((CACHE / f"gate4k_pca256_d85_{k}.npz").exists() for k in TEACHERS)
+    if has_15:
+        active_depths = [15] + active_depths
     if has_85:
         active_depths.append(85)
     t_z = {k: {} for k in TEACHERS}
@@ -240,6 +246,9 @@ def main():
         raw = dict(np.load(CACHE / f"pca256_{k}.npz", allow_pickle=True))
         for d in (30, 50, 70):
             t_z[k][d] = cl._slice_keep(raw[f"z256_{d}"], raw["row_cnt"], raw["row_ok"], keep_mask).astype(np.float64)
+        if has_15:
+            raw15 = dict(np.load(CACHE / f"gate4k_pca256_d15_{k}.npz", allow_pickle=True))
+            t_z[k][15] = raw15["z256_15"].astype(np.float64)
         if has_85:
             raw85 = dict(np.load(CACHE / f"gate4k_pca256_d85_{k}.npz", allow_pickle=True))
             t_z[k][85] = raw85["z256_85"].astype(np.float64)
@@ -322,22 +331,26 @@ def main():
         mean_shuf = float(np.mean(shuf_r2_vals))
         all_ci_pos = all(pairs[pk]["true"]["boot_ci95"][0] > 0.0 for pk in pairs)
         dep_pass = (mean_r2 >= 0.05) and (mean_r2 > mean_shuf) and all_ci_pos
-        gate_a_pass = gate_a_pass or dep_pass
+        is_reg_a = d in REGISTERED_GATE_A_DEPTHS
+        if is_reg_a:
+            gate_a_pass = gate_a_pass or dep_pass
         gate_a[f"depth_{d}"] = {
+            "report_only_shallow": not is_reg_a,
             "mean_cross_teacher_leftover_r2": round(mean_r2, 5),
             "mean_within_pos_shuf_r2": round(mean_shuf, 5),
-            "passes_gate_a": dep_pass,
+            "passes_gate_a": dep_pass if is_reg_a else None,
+            "meets_bar_report_only": dep_pass,
             "pairs": pairs,
             "report_only_per_teacher_blind_r2": per_teacher_blind,
         }
-        print(f"[GATE A] D={d}% | mean leftover r2={mean_r2:+.5f} (shuf={mean_shuf:+.5f}) | PASS={dep_pass}", flush=True)
-        if d in (70, 85):
+        print(f"[GATE A] D={d}% ({'REG' if is_reg_a else 'REPORT_ONLY'}) | mean leftover r2={mean_r2:+.5f} (shuf={mean_shuf:+.5f}) | meets_bar={dep_pass}", flush=True)
+        if d in (15, 30, 70, 85):
             gpa_r_tr, gpa_r_ev = cl.gpa_consensus([R_tr[k].astype(np.float32) for k in TEACHERS], [R_ev[k].astype(np.float32) for k in TEACHERS], n_iters=10)
             r_shared_tr[d], r_shared_ev[d] = gpa_r_tr, gpa_r_ev
             r_llama_tr[d], r_llama_ev[d] = R_tr["llama31_8b"].astype(np.float32), R_ev["llama31_8b"].astype(np.float32)
 
-    # ================= GATE B: ORACLE CEILING WITH DIMENSION-MATCHED CONTROL (L19 70% & L23 85%) =================
-    print("\n================ GATE B: ORACLE CEILING (L19 70% & L23 85%, 5 SEEDS) ================", flush=True)
+    # ================= GATE B: ORACLE CEILING (REGISTERED L19 70% & L23 85% + REPORT-ONLY L4 15% & L8 30%) =================
+    print("\n================ GATE B: ORACLE CEILING (REGISTERED 70/85% + REPORT-ONLY 15/30%, 5 SEEDS) ================", flush=True)
     def shuf_within_pos_arr(arr, pos_vec, seed):
         out = arr.copy(); rng = np.random.default_rng(seed)
         for pv in set(pos_vec.tolist()):
@@ -347,7 +360,8 @@ def main():
 
     gate_b = {}
     gate_b_pass = False
-    for d in [x for x in (70, 85) if x in r_shared_tr]:
+    for d in [x for x in (15, 30, 70, 85) if x in r_shared_tr]:
+        is_reg_b = d in REGISTERED_GATE_B_DEPTHS
         gb_base, gb_shared, gb_shuf, gb_llama, gb_llama_shuf = [], [], [], [], []
         X_cat_tr = np.concatenate([H_tr[d], r_shared_tr[d]], axis=1)
         X_cat_ev = np.concatenate([H_ev[d], r_shared_ev[d]], axis=1)
@@ -370,16 +384,19 @@ def main():
         c_ll_vs_base = st0.dual_ci_summary(gb_llama, gb_base)
         c_ll_vs_shuf = st0.dual_ci_summary(gb_llama, gb_llama_shuf)
         c_sh_vs_ll = st0.dual_ci_summary(gb_shared, gb_llama)
-        # Registered Gate B pass bar STRICTLY unchanged (depends on [h_S, r_shared] only!)
+        # Registered Gate B pass bar STRICTLY unchanged (depends on registered 70/85% [h_S, r_shared] only!)
         d_pass = bool(
             c_vs_base["diff"] <= -0.02 and c_vs_base["dual_ci95_strictly_negative"]
             and c_vs_shuf["diff"] <= -0.02 and c_vs_shuf["dual_ci95_strictly_negative"]
         )
-        gate_b_pass = gate_b_pass or d_pass
+        if is_reg_b:
+            gate_b_pass = gate_b_pass or d_pass
         gate_b[f"depth_{d}_L{LAYER_MAP[d]}"] = {
+            "report_only_shallow": not is_reg_b,
             "shared_minus_student_only": c_vs_base,
             "shared_minus_within_pos_shuf": c_vs_shuf,
-            "passes_gate_b": d_pass,
+            "passes_gate_b": d_pass if is_reg_b else None,
+            "meets_bar_report_only": d_pass,
             "report_only_llama_only": {
                 "llama_minus_student_only": c_ll_vs_base,
                 "llama_minus_within_pos_shuf": c_ll_vs_shuf,
@@ -387,9 +404,9 @@ def main():
             },
         }
         print(
-            f"[GATE B] D={d}% (L{LAYER_MAP[d]}) | shared vs h_S={c_vs_base['diff']:+.5f} (p={c_vs_base['item_boot_p']}) "
-            f"vs shuf={c_vs_shuf['diff']:+.5f} | [REPORT_ONLY] llama vs h_S={c_ll_vs_base['diff']:+.5f} "
-            f"vs shuf={c_ll_vs_shuf['diff']:+.5f} | PASS={d_pass}",
+            f"[GATE B] D={d}% (L{LAYER_MAP[d]}, {'REG' if is_reg_b else 'REPORT_ONLY'}) | shared vs h_S={c_vs_base['diff']:+.5f} (p={c_vs_base['item_boot_p']}) "
+            f"vs shuf={c_vs_shuf['diff']:+.5f} | llama vs h_S={c_ll_vs_base['diff']:+.5f} "
+            f"vs shuf={c_ll_vs_shuf['diff']:+.5f} | meets_bar={d_pass}",
             flush=True,
         )
 

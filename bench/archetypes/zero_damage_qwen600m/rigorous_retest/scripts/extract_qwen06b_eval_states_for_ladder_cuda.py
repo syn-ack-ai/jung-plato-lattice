@@ -81,11 +81,12 @@ def main():
     model.eval()
 
     pack = {}
-    pack.update(extract_eval_npz(model, pad_id, dev, EXP258_DIR / "targets_qwen600m_code_lattice_30_50_70.npz", "exp258_code", (30, 50, 70)))
+    pack.update(extract_eval_npz(model, pad_id, dev, EXP258_DIR / "targets_qwen600m_code_lattice_30_50_70.npz", "exp258_code", (15, 30, 50, 70, 85, 90)))
+    pack.update(extract_eval_npz(model, pad_id, dev, CACHE / "targets_code_5fam_6depth_gcca_gpa.npz", "exp267_code", (15, 30, 50, 70, 85, 90)))
     pack.update(extract_eval_npz(model, pad_id, dev, CACHE / "targets_world_myth_5fam_gcca_gpa.npz", "exp264_myth", (15, 30, 50, 70, 85, 90)))
     out_p = CACHE / "qwen06b_eval_states_code_and_myth.npz"
     np.savez(out_p, **pack)
-    print(f"[QWEN06B_LADDER] Extracted all 9 depth tensors in {time.time()-t0:.1f}s -> {out_p} ({out_p.stat().st_size/1e6:.1f} MB)", flush=True)
+    print(f"[QWEN06B_LADDER] Extracted all 18 depth tensors in {time.time()-t0:.1f}s -> {out_p} ({out_p.stat().st_size/1e6:.1f} MB)", flush=True)
 
 
 if __name__ == "__main__":
