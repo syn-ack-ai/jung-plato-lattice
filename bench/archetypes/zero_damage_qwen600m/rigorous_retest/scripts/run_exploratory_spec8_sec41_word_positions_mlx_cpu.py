@@ -1266,11 +1266,15 @@ def score_spec8_cpu(cache_dir: Path, out_json: Path):
                 folds_v, grps_v, gids_v, n_grp_v, strata_masks, strata_counts, STRATA_ORDER,
                 target_own_type_mu, word_static_emb_blinds, is_rem_space=False,
             )
+            del Xtr_raw, Xev_raw
+            gc.collect()
             rem_by_stratum, own_rem, stat_rem = _eval_block_with_verdicts(
                 Xtr_rem, Xev_rem, "type_mean_removed", var_name, dep,
                 folds_v, grps_v, gids_v, n_grp_v, strata_masks, strata_counts, STRATA_ORDER,
                 target_own_type_mu, word_static_emb_blinds, is_rem_space=True,
             )
+            del Xtr_rem, Xev_rem, target_own_type_mu
+            gc.collect()
 
             own_type_pub = {sk: {bk: own_raw[sk][bk]["r2_frob"] for bk in BLINDS} for sk in STRATA_ORDER}
             static_emb_pub = {

@@ -28,24 +28,124 @@ Protocol:
       or semantic similarity.
 """
 import argparse
-import csv
+from collections import Counter
 import json
+import math
 from pathlib import Path
+import re
 import sys
 import time
 import zlib
 
 import numpy as np
-from sklearn.feature_extraction.text import TfidfVectorizer
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 RIG_DIR = SCRIPT_DIR.parent
 JPL_V4 = RIG_DIR / "v4_reasoning_unlock"
 REPO_ROOT = SCRIPT_DIR.parents[4]
 
+if str(SCRIPT_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPT_DIR))
 if str(REPO_ROOT / "bench" / "archetypes") not in sys.path:
     sys.path.insert(0, str(REPO_ROOT / "bench" / "archetypes"))
 import items as test_r_items  # noqa: E402
+from run_exploratory_test_r1_rep_arn_cuda_mlx import load_arn_csv  # noqa: E402
+
+WORD_RE = re.compile(r"(?u)\b\w+\b")
+
+# Standard English stopword list (exact scikit-learn / Glasgow ENGLISH_STOP_WORDS subset of common function words)
+ENGLISH_STOPWORDS = frozenset({
+    "a", "about", "above", "across", "after", "afterwards", "again", "against", "all", "almost", "alone",
+    "along", "already", "also", "although", "always", "am", "among", "amongst", "amoungst", "amount", "an",
+    "and", "another", "any", "anyhow", "anyone", "anything", "anyway", "anywhere", "are", "around", "as",
+    "at", "back", "be", "became", "because", "become", "becomes", "becoming", "been", "before", "beforehand",
+    "behind", "being", "below", "beside", "besides", "between", "beyond", "both", "bottom", "but", "by",
+    "call", "can", "cannot", "cant", "co", "con", "could", "couldnt", "de", "describe", "detail", "do",
+    "done", "down", "due", "during", "each", "eg", "eight", "either", "eleven", "else", "elsewhere", "empty",
+    "enough", "etc", "even", "ever", "every", "everyone", "everything", "everywhere", "except", "few",
+    "fifteen", "fifty", "fill", "find", "fire", "first", "five", "for", "former", "formerly", "forty",
+    "found", "four", "from", "front", "full", "further", "get", "give", "go", "had", "has", "hasnt", "have",
+    "he", "hence", "her", "here", "hereafter", "hereby", "herein", "hereupon", "hers", "herself", "him",
+    "himself", "his", "how", "however", "hundred", "i", "ie", "if", "in", "inc", "indeed", "interest",
+    "into", "is", "it", "its", "itself", "keep", "last", "latter", "latterly", "least", "less", "ltd",
+    "made", "many", "may", "me", "meanwhile", "might", "mill", "mine", "more", "moreover", "most", "mostly",
+    "move", "much", "must", "my", "myself", "name", "namely", "neither", "never", "nevertheless", "next",
+    "nine", "no", "nobody", "none", "noone", "nor", "not", "nothing", "now", "nowhere", "of", "off", "often",
+    "on", "once", "one", "only", "onto", "or", "other", "others", "otherwise", "our", "ours", "ourselves",
+    "out", "over", "own", "part", "per", "perhaps", "please", "put", "rather", "re", "same", "see", "seem",
+    "seemed", "seeming", "seems", "serious", "several", "she", "should", "show", "side", "since", "sincere",
+    "six", "sixty", "so", "some", "somehow", "someone", "something", "sometime", "sometimes", "somewhere",
+    "still", "such", "system", "take", "ten", "than", "that", "the", "their", "them", "themselves", "then",
+    "thence", "there", "thereafter", "thereby", "therefore", "therein", "thereupon", "these", "they",
+    "thick", "thin", "third", "this", "those", "though", "three", "through", "throughout", "thru", "thus",
+    "to", "together", "too", "top", "toward", "towards", "twelve", "twenty", "two", "un", "under", "until",
+    "up", "upon", "us", "very", "via", "was", "we", "well", "were", "what", "whatever", "when", "whence",
+    "whenever", "where", "whereafter", "whereas", "whereby", "wherein", "whereupon", "wherever", "whether",
+    "which", "while", "whither", "who", "whoever", "whole", "whom", "whose", "why", "will", "with", "within",
+    "without", "would", "yet", "you", "your", "yours", "yourself", "yourselves",
+})
+
+
+class SimpleTfidfVectorizer:
+    """Exact pure-Python/NumPy match to sklearn.feature_extraction.text.TfidfVectorizer
+    (lowercase=True, smooth_idf=True: idf(t) = log((1 + N) / (1 + df(t))) + 1, norm='l2')."""
+
+    def __init__(self, analyzer: str = "word", ngram_range=(1, 1), stop_words=None):
+        self.analyzer = analyzer
+        self.ngram_range = ngram_range
+        self.stop_words = stop_words
+        self.idf_: dict = {}
+
+    def _tokenize(self, text: str) -> list:
+        s = text.lower()
+        if self.analyzer == "word":
+            toks = WORD_RE.findall(s)
+            if self.stop_words is not None:
+                toks = [t for t in toks if t not in self.stop_words]
+            return toks
+        elif self.analyzer == "char_wb":
+            lo, hi = self.ngram_range
+            out = []
+            for w in WORD_RE.findall(s):
+                padded = f" {w} "
+                L = len(padded)
+                for n in range(lo, hi + 1):
+                    if L >= n:
+                        for i in range(L - n + 1):
+                            out.append(padded[i : i + n])
+            return out
+        raise ValueError(f"Unsupported analyzer: {self.analyzer}")
+
+    def fit(self, docs: list):
+        n_docs = len(docs)
+        df = Counter()
+        for doc in docs:
+            for tok in set(self._tokenize(doc)):
+                df[tok] += 1
+        self.idf_ = {tok: math.log((1.0 + n_docs) / (1.0 + c)) + 1.0 for tok, c in df.items()}
+        return self
+
+    def transform_one(self, doc: str) -> dict:
+        tf = Counter(self._tokenize(doc))
+        vec = {}
+        norm2 = 0.0
+        for tok, cnt in tf.items():
+            idf = self.idf_.get(tok)
+            if idf is not None:
+                w = float(cnt) * idf
+                vec[tok] = w
+                norm2 += w * w
+        if norm2 > 0.0:
+            inv = 1.0 / math.sqrt(norm2)
+            for tok in vec:
+                vec[tok] *= inv
+        return vec
+
+
+def _sparse_dot(a: dict, b: dict) -> float:
+    if len(a) > len(b):
+        a, b = b, a
+    return float(sum(v * b[k] for k, v in a.items() if k in b))
 
 
 def _det_seed(tag: str) -> int:
@@ -71,16 +171,16 @@ def _boot_mean(vals: np.ndarray, seed: int, n_boot: int = 10000) -> dict:
     }
 
 
-def _score_triples_tfidf(triples: list, vectorizer: TfidfVectorizer, tag: str) -> dict:
+def _score_triples_tfidf(triples: list, vectorizer: SimpleTfidfVectorizer, tag: str) -> dict:
     """`triples`: list of `(q_text, a_text, n_text)`."""
-    qs = [t[0] for t in triples]
-    as_ = [t[1] for t in triples]
-    ns = [t[2] for t in triples]
-    Vq = vectorizer.transform(qs)
-    Va = vectorizer.transform(as_)
-    Vn = vectorizer.transform(ns)
-    cos_qa = np.asarray(Vq.multiply(Va).sum(axis=1)).ravel()
-    cos_qn = np.asarray(Vq.multiply(Vn).sum(axis=1)).ravel()
+    cos_qa = np.empty(len(triples), dtype=np.float64)
+    cos_qn = np.empty(len(triples), dtype=np.float64)
+    for i, (q, a, n) in enumerate(triples):
+        vq = vectorizer.transform_one(q)
+        va = vectorizer.transform_one(a)
+        vn = vectorizer.transform_one(n)
+        cos_qa[i] = _sparse_dot(vq, va)
+        cos_qn[i] = _sparse_dot(vq, vn)
     diff = cos_qa - cos_qn
     return {
         "n": len(triples),
@@ -90,44 +190,6 @@ def _score_triples_tfidf(triples: list, vectorizer: TfidfVectorizer, tag: str) -
         "frac_true_gt_surface": round(float(np.mean(diff > 0.0)), 5),
         "frac_true_lt_surface": round(float(np.mean(diff < 0.0)), 5),
     }
-
-
-def _load_arn_triples(arn_csv: Path, leak_audit_json: Path):
-    audit = json.loads(leak_audit_json.read_text())
-    # Exact dropped triple indices (13-gram or proper-name) from committed leak audit
-    dropped_ids = set(audit.get("dropped_triple_ids", []))
-    rows_by_cat_all = {}
-    rows_by_cat_clean = {}
-    all_unique = []
-    seen = set()
-    with open(arn_csv, newline="", encoding="utf-8") as f:
-        reader = csv.DictReader(f)
-        for idx, row in enumerate(reader):
-            tid = str(row.get("id", f"arn_{idx}"))
-            # Exact category normalization matching run_exploratory_test_r1_rep_arn_cuda_mlx.py
-            ana_lv = str(row.get("analogy_level", row.get("type", ""))).strip().lower()
-            dis_lv = str(row.get("distractor_type", row.get("disanalogy_level", ""))).strip().lower()
-            if "far" in ana_lv and "near" in dis_lv:
-                cat = "far_vs_near"
-            elif "far" in ana_lv and "far" in dis_lv:
-                cat = "far_vs_far"
-            elif "near" in ana_lv and "near" in dis_lv:
-                cat = "near_vs_near"
-            elif "near" in ana_lv and "far" in dis_lv:
-                cat = "near_vs_far"
-            else:
-                cat = f"{ana_lv}_vs_{dis_lv}"
-            q = str(row["query_narrative"]).strip()
-            a = str(row["first_narrative"]).strip() if int(row["label"]) == 0 else str(row["second_narrative"]).strip()
-            n = str(row["second_narrative"]).strip() if int(row["label"]) == 0 else str(row["first_narrative"]).strip()
-            for s in (q, a, n):
-                if s not in seen:
-                    seen.add(s)
-                    all_unique.append(s)
-            rows_by_cat_all.setdefault(cat, []).append((q, a, n))
-            if tid not in dropped_ids and f"arn_{idx}" not in dropped_ids and idx not in dropped_ids:
-                rows_by_cat_clean.setdefault(cat, []).append((q, a, n))
-    return rows_by_cat_all, rows_by_cat_clean, all_unique
 
 
 def main():
@@ -154,52 +216,28 @@ def main():
     tr_b_all = [(anc, tru, srf) for (_iid, _pat, anc, tru, srf) in test_r_items.B]
     tr_unique = list({s for grp in (tr_a_all, tr_b_all) for t in grp for s in t})
 
-    # 2. ARN triples using exact clean flags from committed leak audit
+    # 2. ARN triples using exact loader & exact dropped IDs from committed leak audit
     audit = json.loads(leak_p.read_text())
-    # Reconstruct exact clean flags by matching clean_triple_ids or dropped_triple_ids
-    clean_arn_set = set(audit.get("clean_triple_ids", []))
-    dropped_arn_set = set(audit.get("dropped_triple_ids", []))
-    # Check exact row-level audit list if present
+    dropped_ids = {str(r["id"]) for r in audit["dropped_triples"]}
+    arn_triples, _arn_meta = load_arn_csv(args.arn_csv)
     rows_all, rows_clean, arn_unique = {}, {}, []
     seen = set()
-    with open(args.arn_csv, newline="", encoding="utf-8") as f:
-        for idx, row in enumerate(csv.DictReader(f)):
-            # Match exact logic from run_exploratory_test_r1_rep_arn_cuda_mlx.py
-            ana_lv = str(row.get("analogy_level", "")).strip().lower()
-            dis_lv = str(row.get("distractor_type", "")).strip().lower()
-            if not ana_lv or not dis_lv:
-                # Fallback to exact column names in ARN CSV
-                ana_lv = str(row.get("analogy_type", row.get("type", ""))).strip().lower()
-                dis_lv = str(row.get("disanalogy_type", row.get("distractor_level", ""))).strip().lower()
-            cat = f"{ana_lv}_vs_{dis_lv}" if (ana_lv and dis_lv) else str(row.get("category", "unknown")).strip().lower()
-            # Normalize standard ARN category names
-            for cname in ("far_vs_near", "far_vs_far", "near_vs_near", "near_vs_far"):
-                a_p, d_p = cname.split("_vs_")
-                if a_p in ana_lv and d_p in dis_lv:
-                    cat = cname
-                    break
-            q = str(row["query_narrative"]).strip()
-            lbl = int(row["label"])
-            a = str(row["first_narrative"]).strip() if lbl == 0 else str(row["second_narrative"]).strip()
-            n = str(row["second_narrative"]).strip() if lbl == 0 else str(row["first_narrative"]).strip()
-            for s in (q, a, n):
-                if s not in seen:
-                    seen.add(s)
-                    arn_unique.append(s)
-            rows_all.setdefault(cat, []).append((q, a, n))
-            tid_candidates = {idx, str(idx), f"arn_{idx}", str(row.get("id", "")), str(row.get("triple_id", ""))}
-            if clean_arn_set:
-                is_clean = bool(tid_candidates & clean_arn_set)
-            else:
-                is_clean = not bool(tid_candidates & dropped_arn_set)
-            if is_clean:
-                rows_clean.setdefault(cat, []).append((q, a, n))
+    for item in arn_triples:
+        cat = item["category"]
+        q, a, n = item["query"], item["analogy"], item["distractor"]
+        for s in (q, a, n):
+            if s not in seen:
+                seen.add(s)
+                arn_unique.append(s)
+        rows_all.setdefault(cat, []).append((q, a, n))
+        if item["id"] not in dropped_ids:
+            rows_clean.setdefault(cat, []).append((q, a, n))
 
     # Sanity check ARN clean counts match committed leak audit (394 total, 98 far_vs_near)
     n_arn_clean = sum(len(v) for v in rows_clean.values())
     assert n_arn_clean == 394 and len(rows_clean.get("far_vs_near", [])) == 98, (
         f"ARN clean count mismatch: total={n_arn_clean}, far_vs_near={len(rows_clean.get('far_vs_near', []))} "
-        f"(cats={ {k: len(v) for k, v in rows_clean.items()} }; audit keys={list(audit.keys())})"
+        f"(cats={ {k: len(v) for k, v in rows_clean.items()} })"
     )
 
     # 3. Fit vectorizers:
@@ -209,13 +247,13 @@ def main():
     #    (d) char 3-5-gram TF-IDF fitted on benchmark unique passages
     all4_texts = [json.loads(l)["text"] for l in open(args.all4_texts_jsonl) if l.strip()]
 
-    vec_tr_own = TfidfVectorizer(lowercase=True, token_pattern=r"(?u)\b\w+\b").fit(tr_unique)
-    vec_arn_own = TfidfVectorizer(lowercase=True, token_pattern=r"(?u)\b\w+\b").fit(arn_unique)
-    vec_all4 = TfidfVectorizer(lowercase=True, token_pattern=r"(?u)\b\w+\b").fit(all4_texts)
-    vec_tr_nostop = TfidfVectorizer(lowercase=True, token_pattern=r"(?u)\b\w+\b", stop_words="english").fit(tr_unique)
-    vec_arn_nostop = TfidfVectorizer(lowercase=True, token_pattern=r"(?u)\b\w+\b", stop_words="english").fit(arn_unique)
-    vec_tr_char = TfidfVectorizer(lowercase=True, analyzer="char_wb", ngram_range=(3, 5)).fit(tr_unique)
-    vec_arn_char = TfidfVectorizer(lowercase=True, analyzer="char_wb", ngram_range=(3, 5)).fit(arn_unique)
+    vec_tr_own = SimpleTfidfVectorizer(analyzer="word").fit(tr_unique)
+    vec_arn_own = SimpleTfidfVectorizer(analyzer="word").fit(arn_unique)
+    vec_all4 = SimpleTfidfVectorizer(analyzer="word").fit(all4_texts)
+    vec_tr_nostop = SimpleTfidfVectorizer(analyzer="word", stop_words=ENGLISH_STOPWORDS).fit(tr_unique)
+    vec_arn_nostop = SimpleTfidfVectorizer(analyzer="word", stop_words=ENGLISH_STOPWORDS).fit(arn_unique)
+    vec_tr_char = SimpleTfidfVectorizer(analyzer="char_wb", ngram_range=(3, 5)).fit(tr_unique)
+    vec_arn_char = SimpleTfidfVectorizer(analyzer="char_wb", ngram_range=(3, 5)).fit(arn_unique)
 
     # Committed base L19 centered margins
     base_l19_tr_a = test_r_rep["r1_representation_analogies"]["set_a_clean"]["L19"]["centered_margin"]["base"]

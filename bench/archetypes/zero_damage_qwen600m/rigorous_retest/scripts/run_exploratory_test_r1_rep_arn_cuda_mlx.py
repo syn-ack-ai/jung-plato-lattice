@@ -897,14 +897,28 @@ def run_teachers_mlx(arn_csv: Path, all4_texts_jsonl: Path, out_json: Path, save
 
     # Project into frozen train-only 256-dim PCA & GPA_5Fam spaces fitted on World Myth (exp264) train passages!
     wm_raw = {tn: np.load(e264_dir / "cache" / f"raw_world_myth_{tn}.npz") for tn in TEACHERS_5}
+    # Align all 5 teachers to the exact common valid training passages (matching exp264 build_keep)
+    n_tr_pass = len(wm_raw[TEACHERS_5[0]]["tr_ok"])
+    tr_k = np.array(
+        [
+            all(
+                bool(wm_raw[tn]["tr_ok"][i])
+                and int(wm_raw[tn]["tr_cnt"][i]) > 0
+                and int(wm_raw[tn]["tr_cnt"][i]) == int(wm_raw[TEACHERS_5[0]]["tr_cnt"][i])
+                for tn in TEACHERS_5
+            )
+            for i in range(n_tr_pass)
+        ],
+        dtype=bool,
+    )
     strata_t = {"clean": clean_by_cat, "all_13gram_only": all_by_cat, "name_dropped_only": name_dropped_by_cat}
     by_depth = {}
     for d in DEPTHS_TEACHER:
-        # Fit frozen PCA-256 & 10-iter GPA_5Fam strictly on World Myth train activations
+        # Fit frozen PCA-256 & 10-iter GPA_5Fam strictly on aligned World Myth train activations
         pca_params = {}
         Z_wm_tr = []
         for tn in TEACHERS_5:
-            Xtr = wm_raw[tn][f"tr_pts_{d}"].astype(np.float64)
+            Xtr = cl._slice_keep(wm_raw[tn][f"tr_pts_{d}"], wm_raw[tn]["tr_cnt"], wm_raw[tn]["tr_ok"], tr_k).astype(np.float64)
             mu = Xtr.mean(axis=0, keepdims=True)
             Xc = Xtr - mu
             cov = (Xc.T @ Xc) / float(len(Xc))
@@ -915,6 +929,7 @@ def run_teachers_mlx(arn_csv: Path, all4_texts_jsonl: Path, out_json: Path, save
             Ztr /= rms
             pca_params[tn] = (mu, V, rms)
             Z_wm_tr.append(Ztr)
+        assert len({z.shape[0] for z in Z_wm_tr}) == 1, f"Teacher train rows misaligned at d={d}: {[z.shape for z in Z_wm_tr]}"
 
         by_pos_out = {}
         for pk in ("last_token", "mean_all_tokens"):
