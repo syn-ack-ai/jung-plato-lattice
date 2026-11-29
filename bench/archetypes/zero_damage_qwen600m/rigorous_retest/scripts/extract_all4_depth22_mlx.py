@@ -94,7 +94,7 @@ def extract_teacher_depth22(key: str, rows: list):
             _ = model(x)
             h22 = rec_buf[22][0]  # (T, D)
             idx_mx = mx.array(pts, dtype=mx.int32)
-            v = h22[idx_mx]
+            v = h22[idx_mx].astype(mx.float32)
             mx.eval(v)
             all_pts.append(np.asarray(v, dtype=np.float32))
             if (idx + 1) % 500 == 0 or (idx + 1) == len(rows):
