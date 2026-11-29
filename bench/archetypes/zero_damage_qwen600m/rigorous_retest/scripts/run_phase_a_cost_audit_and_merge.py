@@ -33,8 +33,6 @@ import sys
 import time
 
 import numpy as np
-import torch
-from transformers import AutoModelForCausalLM, AutoTokenizer
 
 ROOT = Path(__file__).resolve().parent
 CACHE = ROOT / "cache"
@@ -46,10 +44,7 @@ for p in (str(ROOT), str(EXP258_DIR), str(EXP257_DIR)):
     if p not in sys.path:
         sys.path.insert(0, p)
 
-import run_phase_a_isolation_stage1_cuda as s1  # noqa: E402
-import run_phase_a_isolation_stage2_tier1_cuda as t1  # noqa: E402
-
-SEEDS = s1.SEEDS
+SEEDS = (101, 102, 103, 104, 105)
 
 
 def count_plain_ce_tokens_seen(d_all4, seed: int, hit_step: int):
@@ -153,15 +148,78 @@ def benchmark_pca_gpa_gcca_and_maps(n_pts: int = 32107):
     }
 
 
+def compute_g5_leave_out_check(s1_rep: dict, g5_max_jpl: float, g5_max_shuf: float) -> dict:
+    """Compare leave-out-G5 (`zero_G5_L24_27`) vs all-on (`pure_jpl_all4_mega_4d`) across ALL views
+    under `adapter_group_ablations['by_set']` (fixing prior empty-dict bug where `.get('by_set')` was omitted)."""
+    z5_max_diff = 0.0
+    z5_by_view = {}
+    grp_tbl = s1_rep.get("adapter_group_ablations", {}).get("by_set", {})
+    main_tbl = s1_rep.get("main_table_by_set", {})
+    expected_views = list(s1_rep.get("text_sets_and_views", []))
+    for vn in expected_views:
+        if vn in grp_tbl and "zero_G5_L24_27" in grp_tbl[vn] and vn in main_tbl:
+            z5_vals = grp_tbl[vn]["zero_G5_L24_27"]["delta_from_base_cv2"]["values"]
+            on_vals = main_tbl[vn]["by_arm"]["pure_jpl_all4_mega_4d"]["delta_from_base_cv2"]["seed_ci"]["values"]
+            df_vals = grp_tbl[vn]["zero_G5_L24_27"]["delta_from_full_true_cv2"]["values"]
+            md = max(abs(a - b) for a, b in zip(z5_vals, on_vals))
+            md_full = max(abs(x) for x in df_vals)
+            z5_max_diff = max(z5_max_diff, md)
+            z5_by_view[vn] = {
+                "max_abs_diff_cv2": round(md, 9),
+                "max_abs_delta_from_full_cv2": round(md_full, 9),
+                "exact_zero_at_6_decimals": bool(md == 0.0),
+                "within_1e6_rounding_ulp": bool(md <= 1.0001e-6),
+            }
+    assert len(z5_by_view) == len(expected_views) and len(z5_by_view) > 0, (
+        f"Leave-out-G5 check compared {len(z5_by_view)} views, expected {len(expected_views)}!"
+    )
+    return {
+        "pure_jpl_G5_L24_27_max_fro": g5_max_jpl,
+        "pure_shuf_G5_L24_27_max_fro": g5_max_shuf,
+        "g5_exactly_zero_both_alignment_arms": bool(g5_max_jpl == 0.0 and g5_max_shuf == 0.0),
+        "exact_zero_claim_rests_on": "g5_exactly_zero_both_alignment_arms (evaluated on unrounded FP32 adapter tensors)",
+        "stage1_json_rounding_decimals": 6,
+        "n_views_compared": len(z5_by_view),
+        "n_views_exact_zero_at_6_decimals": sum(1 for v in z5_by_view.values() if v["exact_zero_at_6_decimals"]),
+        "leave_out_G5_vs_all_on_max_abs_diff_cv2_all_views": round(z5_max_diff, 9),
+        "leave_out_G5_exact_zero_all_views": bool(z5_max_diff == 0.0),
+        "leave_out_G5_within_1e6_all_views": bool(z5_max_diff <= 1.0001e-6),
+        "by_view": z5_by_view,
+    }
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--stage1-report", type=Path, default=OUT_DIR / "phase_a_isolation_stage1_report.json")
     ap.add_argument("--tier1-report", type=Path, default=OUT_DIR / "phase_a_isolation_stage2_tier1_report.json")
+    ap.add_argument("--patch-g5-audit-only", action="store_true",
+                    help="CPU-only: recompute fixed g5_zero_and_leave_out_bit_check across all 13 views in --stage1-report (zero GPU).")
     args = ap.parse_args()
 
     t0 = time.time()
     assert args.stage1_report.exists(), f"Missing Stage 1 report {args.stage1_report}!"
     s1_rep = json.loads(args.stage1_report.read_text())
+
+    if args.patch_g5_audit_only:
+        pg = s1_rep["per_group_frobenius_norms_by_arm"]
+        g5_max_jpl = max(pg["pure_jpl_all4_mega_4d"]["G5_L24_27"]["values"])
+        g5_max_shuf = max(pg["pure_shuf_all4_mega_4d"]["G5_L24_27"]["values"])
+        chk = compute_g5_leave_out_check(s1_rep, g5_max_jpl, g5_max_shuf)
+        s1_rep["g5_zero_and_leave_out_bit_check"] = chk
+        args.stage1_report.write_text(json.dumps(s1_rep, indent=2))
+        print(
+            f"[G5_AUDIT_CPU_ONLY] views_compared={chk['n_views_compared']} "
+            f"(exact_zero={chk['n_views_exact_zero_at_6_decimals']}/{chk['n_views_compared']}) | "
+            f"max_abs_diff_cv2={chk['leave_out_G5_vs_all_on_max_abs_diff_cv2_all_views']:.9f} | "
+            f"jpl_G5_fro={g5_max_jpl} shuf_G5_fro={g5_max_shuf} | updated {args.stage1_report}",
+            flush=True,
+        )
+        return
+
+    import torch
+    from transformers import AutoModelForCausalLM, AutoTokenizer
+    import run_phase_a_isolation_stage1_cuda as s1
+    import run_phase_a_isolation_stage2_tier1_cuda as t1
 
     dev = torch.device("cuda")
     gpu_name = torch.cuda.get_device_name(dev)
@@ -351,29 +409,9 @@ def main():
     # Verify G5_L24_27 is identically 0.0 for pure_jpl and pure_shuf (blocks 24-27 follow last read at block 23)
     g5_max_jpl = max(per_arm_group_fros["pure_jpl_all4_mega_4d"]["G5_L24_27"]["values"])
     g5_max_shuf = max(per_arm_group_fros["pure_shuf_all4_mega_4d"]["G5_L24_27"]["values"])
-    # Check leave-out-G5 (`zero_G5_L24_27`) == all-on (`a1.0`) across all views in Stage 1 report
-    z5_max_diff = 0.0
-    z5_by_view = {}
-    grp_tbl = s1_rep.get("adapter_group_ablations", {})
-    main_tbl = s1_rep.get("main_table_by_set", {})
-    for vn in s1_rep.get("text_sets_and_views", []):
-        if vn in grp_tbl and "zero_G5_L24_27" in grp_tbl[vn] and vn in main_tbl:
-            z5_vals = grp_tbl[vn]["zero_G5_L24_27"]["delta_from_base_cv2"]["seed_ci"]["values"]
-            on_vals = main_tbl[vn]["by_arm"]["pure_jpl_all4_mega_4d"]["delta_from_base_cv2"]["seed_ci"]["values"]
-            md = max(abs(a - b) for a, b in zip(z5_vals, on_vals))
-            z5_max_diff = max(z5_max_diff, md)
-            z5_by_view[vn] = {"max_abs_diff_cv2": round(md, 9), "exact_match": bool(md == 0.0)}
     s1_rep["per_group_frobenius_norms_by_arm"] = per_arm_group_fros
-    s1_rep["g5_zero_and_leave_out_bit_check"] = {
-        "pure_jpl_G5_L24_27_max_fro": g5_max_jpl,
-        "pure_shuf_G5_L24_27_max_fro": g5_max_shuf,
-        "g5_exactly_zero_both_alignment_arms": bool(g5_max_jpl == 0.0 and g5_max_shuf == 0.0),
-        "exact_zero_claim_rests_on": "g5_exactly_zero_both_alignment_arms (evaluated on unrounded FP32 adapter tensors)",
-        "stage1_json_rounding_decimals": 6,
-        "leave_out_G5_vs_all_on_max_abs_diff_cv2_all_views": round(z5_max_diff, 9),
-        "leave_out_G5_equals_all_on_to_6_decimals": bool(z5_max_diff == 0.0),
-        "by_view": z5_by_view,
-    }
+    s1_rep["g5_zero_and_leave_out_bit_check"] = compute_g5_leave_out_check(s1_rep, g5_max_jpl, g5_max_shuf)
+    z5_max_diff = s1_rep["g5_zero_and_leave_out_bit_check"]["leave_out_G5_vs_all_on_max_abs_diff_cv2_all_views"]
 
     # 5. Referee Item 10: Tabulate held_myth gain vs wikitext2 cost across EVERY pure_jpl dose alpha
     #    beside both plain_ce arms (no trade-off claim from a single matched point!)
