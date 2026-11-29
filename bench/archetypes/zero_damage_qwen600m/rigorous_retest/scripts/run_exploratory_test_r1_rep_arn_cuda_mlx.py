@@ -457,7 +457,26 @@ def _summarize_stratum_diff_all_contrasts(
     }
 
 
-def run_student_gpu(arn_csv: Path, all4_texts_jsonl: Path, adapters_dir: Path, out_json: Path, batch_size: int = 8):
+def _gather_fvn_triple_states_fp16(H_table: np.ndarray, fvn_items: list, txt_to_idx: dict) -> np.ndarray:
+    """Pack `(N_fvn, 3, D)` float16 array `[query, analogy, distractor]` for Item 1 band analysis state dump."""
+    n = len(fvn_items)
+    D = H_table.shape[1]
+    out = np.empty((n, 3, D), dtype=np.float16)
+    for i, it in enumerate(fvn_items):
+        out[i, 0] = H_table[txt_to_idx[it["query"]]]
+        out[i, 1] = H_table[txt_to_idx[it["analogy"]]]
+        out[i, 2] = H_table[txt_to_idx[it["distractor"]]]
+    return out
+
+
+def run_student_gpu(
+    arn_csv: Path,
+    all4_texts_jsonl: Path,
+    adapters_dir: Path,
+    out_json: Path,
+    batch_size: int = 8,
+    save_fvn_states_npz: Path = None,
+):
     import torch
     from transformers import AutoModelForCausalLM, AutoTokenizer
     import run_phase_a_isolation_stage1_cuda as s1
@@ -552,7 +571,26 @@ def run_student_gpu(arn_csv: Path, all4_texts_jsonl: Path, adapters_dir: Path, o
     arm_fc_m_all = {ak: np.zeros((len(SEEDS), len(fc_items_fvn_all)), dtype=np.float64) for ak in arm_keys_all}
     arm_fc_h_all = {ak: np.zeros((len(SEEDS), len(fc_items_fvn_all)), dtype=np.float64) for ak in arm_keys_all}
 
+    # Pre-run band-analysis state dump (outside git, float16): ALL 254 far_vs_near last_token states at blocks 8/14/19/23/27!
+    D_stu = int(base_pos["last_token"][BLOCKS[0]].shape[1])
+    fvn_states_pack = None
+    if save_fvn_states_npz is not None:
+        fvn_states_pack = {
+            "triple_ids": np.array([it["id"] for it in fvn_all_items], dtype=object),
+            "clean_mask": fvn_clean_mask.astype(bool),
+            "name_dropped_mask": fvn_ndrop_mask.astype(bool),
+            "blocks": np.array(list(BLOCKS), dtype=np.int32),
+            "seeds": np.array(list(SEEDS), dtype=np.int32),
+        }
+        for b in BLOCKS:
+            fvn_states_pack[f"base_L{b}"] = _gather_fvn_triple_states_fp16(base_pos["last_token"][b], fvn_all_items, txt_to_idx)
+            for ak in arm_keys_all:
+                fvn_states_pack[f"{ak}_L{b}"] = np.zeros((len(SEEDS), len(fvn_all_items), 3, D_stu), dtype=np.float16)
+
     def _record_pos_all_strata(pos_dict, arm_key: str, si: int):
+        if fvn_states_pack is not None:
+            for b in BLOCKS:
+                fvn_states_pack[f"{arm_key}_L{b}"][si] = _gather_fvn_triple_states_fp16(pos_dict["last_token"][b], fvn_all_items, txt_to_idx)
         for st_k, by_cat in strata_by_cat.items():
             for pk in ("last_token", "mean_all_tokens", "last_word_token"):
                 for cat, lst in by_cat.items():
@@ -597,6 +635,17 @@ def run_student_gpu(arn_csv: Path, all4_texts_jsonl: Path, adapters_dir: Path, o
                 print(f"  [R1-REP DONE] {arm} s{sd} ({time.time()-t0:.1f}s)", flush=True)
     finally:
         s1.detach_lora_wrappers(wrappers)
+
+    if save_fvn_states_npz is not None and fvn_states_pack is not None:
+        save_fvn_states_npz.parent.mkdir(parents=True, exist_ok=True)
+        tmp_st = save_fvn_states_npz.with_suffix(".tmp.npz")
+        np.savez(tmp_st, **fvn_states_pack)
+        tmp_st.replace(save_fvn_states_npz)
+        print(
+            f"[R1-REP:STATES SAVED] {save_fvn_states_npz} ({save_fvn_states_npz.stat().st_size / 1e6:.1f} MB; "
+            f"254 far_vs_near x 3 x {D_stu} float16, blocks={list(BLOCKS)})",
+            flush=True,
+        )
 
     def _summarize_stratum(st_k: str, seed_offset: int):
         res = {}
@@ -731,7 +780,7 @@ def run_student_gpu(arn_csv: Path, all4_texts_jsonl: Path, adapters_dir: Path, o
     )
 
 
-def run_teachers_mlx(arn_csv: Path, all4_texts_jsonl: Path, out_json: Path):
+def run_teachers_mlx(arn_csv: Path, all4_texts_jsonl: Path, out_json: Path, save_teacher_raw_npz: Path = None):
     """Item 2f (Mac MLX, runs behind Spec 4): 5 teachers + GPA_5Fam in their own frozen 256-dim spaces at 30/50/70/85%."""
     import mlx.core as mx
     from mlx_lm import load as mlx_load
@@ -828,6 +877,24 @@ def run_teachers_mlx(arn_csv: Path, all4_texts_jsonl: Path, out_json: Path):
         mx.clear_cache()
         gc.collect()
 
+    # Pre-run band-analysis teacher raw state dump (outside git, float16, BEFORE any projection!)
+    if save_teacher_raw_npz is not None:
+        fvn_all_items = all_by_cat["far_vs_near"]
+        t_pack = {
+            "triple_ids": np.array([it["id"] for it in fvn_all_items], dtype=object),
+            "clean_mask": np.array([bool(it["is_clean"]) for it in fvn_all_items], dtype=bool),
+            "name_dropped_mask": np.array([bool(it["hit_proper_name"] and not it["hit_13gram"]) for it in fvn_all_items], dtype=bool),
+            "depths": np.array(list(DEPTHS_TEACHER), dtype=np.int32),
+        }
+        for tn in TEACHERS_5:
+            for d in DEPTHS_TEACHER:
+                t_pack[f"{tn}_d{d}"] = _gather_fvn_triple_states_fp16(raw_by_t[tn][d]["last_token"], fvn_all_items, txt_to_idx)
+        save_teacher_raw_npz.parent.mkdir(parents=True, exist_ok=True)
+        tmp_tp = save_teacher_raw_npz.with_suffix(".tmp.npz")
+        np.savez(tmp_tp, **t_pack)
+        tmp_tp.replace(save_teacher_raw_npz)
+        print(f"[R1-REP:TEACHER RAW STATES SAVED] {save_teacher_raw_npz} ({save_teacher_raw_npz.stat().st_size / 1e6:.1f} MB)", flush=True)
+
     # Project into frozen train-only 256-dim PCA & GPA_5Fam spaces fitted on World Myth (exp264) train passages!
     wm_raw = {tn: np.load(e264_dir / "cache" / f"raw_world_myth_{tn}.npz") for tn in TEACHERS_5}
     strata_t = {"clean": clean_by_cat, "all_13gram_only": all_by_cat, "name_dropped_only": name_dropped_by_cat}
@@ -902,14 +969,37 @@ def main():
     ap.add_argument("--adapters-dir", type=Path, default=EXP263_DIR / "results_phase_a_isolation" / "adapters")
     ap.add_argument("--out-json", type=Path, default=JPL_V4 / "exploratory_test_r1_rep_arn_student_report.json")
     ap.add_argument("--batch-size", type=int, default=8)
+    ap.add_argument(
+        "--save-fvn-states-npz",
+        type=Path,
+        default=EXP263_DIR / "cache" / "test_r1_rep_fvn_last_token_states.npz",
+        help="Outside-git float16 dump of all 254 far_vs_near last-token states for band analysis",
+    )
+    ap.add_argument(
+        "--save-teacher-raw-npz",
+        type=Path,
+        default=None,
+        help="Outside-git float16 dump of raw 5-teacher far_vs_near last-token states at 30/50/70/85% before projection",
+    )
     args = ap.parse_args()
 
     if args.phase == "leak-audit":
         run_arn_leak_audit(args.arn_csv, args.all4_texts_jsonl, out_audit_json=args.out_json)
     elif args.phase == "student-gpu":
-        run_student_gpu(args.arn_csv, args.all4_texts_jsonl, args.adapters_dir, args.out_json, batch_size=args.batch_size)
+        run_student_gpu(
+            args.arn_csv,
+            args.all4_texts_jsonl,
+            args.adapters_dir,
+            args.out_json,
+            batch_size=args.batch_size,
+            save_fvn_states_npz=args.save_fvn_states_npz,
+        )
     else:
-        run_teachers_mlx(args.arn_csv, args.all4_texts_jsonl, args.out_json)
+        t_raw = args.save_teacher_raw_npz
+        if t_raw is None:
+            sys_root = Path(os.environ.get("SYSTEMONE_ROOT", str(SCRIPT_DIR.parents[4].parent)))
+            t_raw = sys_root / "exp264_world_myth_jung" / "cache" / "test_r1_rep_fvn_teachers_raw_states.npz"
+        run_teachers_mlx(args.arn_csv, args.all4_texts_jsonl, args.out_json, save_teacher_raw_npz=t_raw)
 
 
 if __name__ == "__main__":
