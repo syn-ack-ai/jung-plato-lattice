@@ -1,19 +1,20 @@
-r"""Exploratory Item 82 & Item 84 — Complete Multi-Model BOS Audit Across All Cached State Sets and Logs (CPU-only).
+r"""Exploratory Item 82, Item 84 & Item 85 — Complete Multi-Model BOS Audit Across All Cached State Sets and Logs (CPU-only).
 
-STATUS: EXPLORATORY_UNREGISTERED (Referee Notes Items 82a–82d & 84a–84f; CPU-only, ZERO GPU, ZERO MLX forward passes,
-ZERO reruns, ZERO passage text, ZERO absolute paths, ZERO token strings).
+STATUS: EXPLORATORY_UNREGISTERED (Referee Notes Items 82a–82d, 84a–84f, & Item 85 withdrawal/native-format rule;
+CPU-only, ZERO GPU, ZERO MLX forward passes, ZERO reruns, ZERO passage text, ZERO absolute paths, ZERO token strings).
 
 Outputs:
   - `exploratory_item82_84_bos_audit_report.json`:
       * Per-model tokenizer BOS definitions (integer BOS ID or null; explicit list of tokenizers defining none)
-        with exact stack and library versions.
+        AND Item 85 native-format classification (`native_format_begins_with_bos`, `native_bos_status`:
+        `"native: bos"` vs `"native: none"`, `add_bos_token_in_config`, `bos_equals_eos`) with exact stack versions.
       * Per-cache, per-model BOS counts (`n_rows_began_with_bos`, `n_rows_total`, `bos_rate`), evidence method
         and integer fingerprints (logged row-0 shape vs. with/without-BOS length, Formal Logic length-512 cutoff,
-        Spec 8 Item 38 exact table, R1-rep report JSON, Part B census log, script audits).
+        Spec 8 Item 38 exact table, R1-rep report JSON, Part B census log, Item 86 data-level state match).
       * Exact SHA-256 digests and byte sizes of EVERY cache file and log file consulted (relative logical keys only).
-      * Explicit Item 84d STOP-rule assessment (`stop_rule_triggered`, `rerun_performed = False`) with the full
-        inventory of paper sections, tables, and numbers depending on any ladder or published Sec. 4.1 / 4.4–4.8
-        cache below 100% BOS for a model whose tokenizer defines a BOS ID.
+      * Item 84d status updated per Item 85 to `"84d trigger withdrawn (Item 85)"` (`stop_rule_triggered = False`,
+        `rerun_performed = False`; published caches used each model's native format), retaining the full
+        dependent-numbers inventory as a record and documenting the amended Item 84f native-format gate.
       * Self-audit asserting ZERO absolute paths, ZERO passage text, and ZERO token strings anywhere in the output.
 """
 import argparse
@@ -75,7 +76,15 @@ def _load_local_tokenizers():
     def _probe(key: str, repo_id: str, snap_dir: Path):
         mtok = tu.load(snap_dir)
         bos_id = getattr(mtok, "bos_token_id", None)
+        eos_id = getattr(mtok, "eos_token_id", None)
         bos_str = getattr(mtok, "bos_token", None)
+        cfg_add_bos = None
+        cfg_path = snap_dir / "tokenizer_config.json"
+        if cfg_path.exists():
+            try:
+                cfg_add_bos = json.loads(cfg_path.read_text(encoding="utf-8")).get("add_bos_token", None)
+            except Exception:
+                cfg_add_bos = None
         e_def = mtok.encode("Sample sentence.")
         e_true = mtok.encode("Sample sentence.", add_special_tokens=True)
         e_false = mtok.encode("Sample sentence.", add_special_tokens=False)
@@ -84,15 +93,23 @@ def _load_local_tokenizers():
             starts_bos = bool(bos_str) and tmpl.startswith(bos_str)
         except Exception:
             starts_bos = bool(bos_str)
+        enc_def_bos = bool(bos_id is not None and len(e_def) > 0 and int(e_def[0]) == int(bos_id))
+        chat_starts_bos = bool(starts_bos and bos_id is not None)
+        native_begins_bos = bool(enc_def_bos or chat_starts_bos)
         toks[key] = mtok
         tok_summary[key] = {
             "repo_id": repo_id,
             "defines_bos": bos_id is not None,
             "tokenizer_bos_token_id": int(bos_id) if bos_id is not None else None,
-            "encode_default_prepends_bos": bool(bos_id is not None and len(e_def) > 0 and int(e_def[0]) == int(bos_id)),
+            "tokenizer_eos_token_id": int(eos_id) if eos_id is not None else None,
+            "bos_equals_eos": bool(bos_id is not None and eos_id is not None and int(bos_id) == int(eos_id)),
+            "add_bos_token_in_config": cfg_add_bos,
+            "encode_default_prepends_bos": enc_def_bos,
             "encode_add_special_true_prepends_bos": bool(bos_id is not None and len(e_true) > 0 and int(e_true[0]) == int(bos_id)),
             "encode_add_special_false_prepends_bos": bool(bos_id is not None and len(e_false) > 0 and int(e_false[0]) == int(bos_id)),
-            "text_ids_mlx_chat_template_rule_prepends_bos": bool(starts_bos and bos_id is not None),
+            "text_ids_mlx_chat_template_rule_prepends_bos": chat_starts_bos,
+            "native_format_begins_with_bos": native_begins_bos,
+            "native_bos_status": "native: bos" if native_begins_bos else "native: none",
         }
 
     for k, (rid, snaps_root) in model_dirs.items():
@@ -199,16 +216,22 @@ def main():
         ts = tok_summary.get(model_key, {})
         bid = ts.get("tokenizer_bos_token_id", None)
         defines = bool(ts.get("defines_bos", False))
+        native_bos = bool(ts.get("native_format_begins_with_bos", False))
+        native_status = str(ts.get("native_bos_status", "native: none"))
         rate = round(float(n_bos) / float(n_total), 6) if n_total > 0 else None
         below_100_when_defined = bool(defines and (n_total > 0) and (n_bos < n_total))
+        below_100_when_native = bool(native_bos and (n_total > 0) and (n_bos < n_total))
         return {
             "model": model_key,
             "defines_bos": defines,
             "tokenizer_bos_token_id": bid,
+            "native_format_begins_with_bos": native_bos,
+            "native_bos_status": native_status,
             "n_rows_began_with_bos": int(n_bos),
             "n_rows_total": int(n_total),
             "bos_rate": rate,
             "below_100pct_when_bos_defined": below_100_when_defined,
+            "below_100pct_when_native_format_begins_with_bos": below_100_when_native,
             "evidence_type": evidence_type,
             "evidence_detail": evidence_detail,
             "consulted_file_keys": file_keys,
@@ -340,10 +363,13 @@ def main():
                 "model": mk,
                 "defines_bos": True,
                 "tokenizer_bos_token_id": 2,
+                "native_format_begins_with_bos": True,
+                "native_bos_status": "native: bos",
                 "n_rows_began_with_bos": int(n_tot),
                 "n_rows_total": int(n_tot),
                 "bos_rate": 1.0,
                 "below_100pct_when_bos_defined": False,
+                "below_100pct_when_native_format_begins_with_bos": False,
                 "evidence_type": "code_text_ids_mlx_gemma4_family",
                 "evidence_detail": {"script": "extract_and_align_code_lattice.py"},
                 "consulted_file_keys": [fk, c258_log_k],
@@ -640,14 +666,17 @@ def main():
     m57_p = root / "datasets/item57_58_cache/mas_student_cuda.npz"
     m57_k = "datasets/item57_58_cache/mas_student_cuda.npz"
     _reg_file(m57_k, m57_p)
+    m57_rep_p = v4 / "exploratory_item57_arn_mas_report.json"
+    m57_rep_k = "v4_reasoning_unlock/exploratory_item57_arn_mas_report.json"
+    _reg_file(m57_rep_k, m57_rep_p)
     caches_audit["exploratory_item57_arn_mas"] = {
         "category": "exploratory_cache",
-        "note": "Student CUDA cache computed on qwen3_06b (no BOS defined); teacher MLX pass (gemma4_31b, qwen38_27b, llama31_8b) pending and explicitly prepends tokenizer_bos_token_id by construction.",
+        "note": "Committed (exploratory_item57_arn_mas_report.json). Student CUDA cache on qwen3_06b (native: none); teacher MLX pass explicitly prepended BOS on gemma4_31b (1325/1325) and llama31_8b (1325/1325), while qwen38_27b is native: none.",
         "models": [
-            _bos_entry("qwen3_06b", 1325, 0, "student_cuda_cache_no_bos_defined", {"script": "run_exploratory_item57_arn_mas_mlx_cuda_cpu.py"}, [m57_k]),
-            _bos_entry("gemma4_31b", 0, 0, "pending_explicit_bos_prepend_in_script", {"script": "run_exploratory_item57_arn_mas_mlx_cuda_cpu.py", "planned_bos_rate": 1.0}, []),
-            _bos_entry("llama31_8b", 0, 0, "pending_explicit_bos_prepend_in_script", {"script": "run_exploratory_item57_arn_mas_mlx_cuda_cpu.py", "planned_bos_rate": 1.0}, []),
-            _bos_entry("qwen38_27b", 0, 0, "pending_no_bos_defined", {"script": "run_exploratory_item57_arn_mas_mlx_cuda_cpu.py"}, []),
+            _bos_entry("qwen3_06b", 1325, 0, "committed_item57_report_no_bos_defined", {"script": "run_exploratory_item57_arn_mas_mlx_cuda_cpu.py"}, [m57_k, m57_rep_k]),
+            _bos_entry("gemma4_31b", 1325, 1325, "committed_item57_report_explicit_bos_gate", {"script": "run_exploratory_item57_arn_mas_mlx_cuda_cpu.py"}, [m57_rep_k]),
+            _bos_entry("llama31_8b", 1325, 1325, "committed_item57_report_explicit_bos_gate", {"script": "run_exploratory_item57_arn_mas_mlx_cuda_cpu.py"}, [m57_rep_k]),
+            _bos_entry("qwen38_27b", 1325, 0, "committed_item57_report_no_bos_defined", {"script": "run_exploratory_item57_arn_mas_mlx_cuda_cpu.py"}, [m57_rep_k]),
         ],
     }
 
@@ -685,93 +714,142 @@ def main():
         ],
     }
 
+    it71_rep_p = v4 / "exploratory_item71_platos_key_replication_report.json"
+    it71_rep_k = "v4_reasoning_unlock/exploratory_item71_platos_key_replication_report.json"
+    _reg_file(it71_rep_k, it71_rep_p)
     caches_audit["exploratory_item71_platos_key"] = {
         "category": "exploratory_cache",
-        "note": "Attempt 1 failed (gemma4_31b 0/9696 known facts due to missing BOS id 2 in transformers 5.x); fixed in commit 544f8b7 (explicit BOS id 2 prepended on all 9696/9696 prompts); Attempt 2 currently running on g4 in PyTorch + Transformers bfloat16. Attempt 1 details & per-model BOS counts will also be recorded inside the Item 71 report JSON per Item 83.",
+        "note": "Committed (exploratory_item71_platos_key_replication_report.json). Attempt 1 failed (gemma4_31b 0/9696 known facts due to missing BOS id 2 in transformers 5.x); fixed in commit 544f8b7 (explicit BOS id 2 prepended on all 9696/9696 prompts); completed in PyTorch + Transformers bfloat16 with zero-pad exact-length batches. Attempt 1 & 2 details and per-model BOS counts are recorded inside the report JSON per Item 83.",
         "models": [
-            _bos_entry("gemma4_31b", 9696, 9696, "attempt2_running_commit_544f8b7_explicit_bos_prepend", {"attempt1_n_bos": 0, "attempt1_known_facts": 0, "attempt2_explicit_bos_prepended": 9696, "fix_commit": "544f8b7"}, []),
-            _bos_entry("qwen38_27b", 9696, 0, "no_bos_defined", {"attempt1_known_facts": 2938}, []),
-            _bos_entry("qwen3_06b", 9696, 0, "no_bos_defined", {}, []),
+            _bos_entry("gemma4_31b", 9696, 9696, "committed_item71_report_explicit_bos_prepend", {"attempt1_n_bos": 0, "attempt1_known_facts": 0, "final_explicit_bos_prepended": 9696, "fix_commit": "544f8b7"}, [it71_rep_k]),
+            _bos_entry("qwen38_27b", 9696, 0, "committed_item71_report_no_bos_defined", {"final_known_facts": 2938}, [it71_rep_k]),
+            _bos_entry("qwen3_06b", 9696, 0, "committed_item71_report_no_bos_defined", {"final_known_facts": 689}, [it71_rep_k]),
         ],
     }
 
     # ------------------------------------------------------------------
-    # ITEM 84d STOP-RULE EVALUATION (ladder + published Sec. 4.1 / 4.4–4.8)
+    # ITEM 84d STOP-RULE EVALUATION — WITHDRAWN PER ITEM 85 (NATIVE-FORMAT RULE)
     # ------------------------------------------------------------------
-    stop_hits = []
+    legacy_bos_id_hits = []
+    native_format_stop_hits = []
     for ckey, cval in caches_audit.items():
         if cval["category"] in ("ladder_cache", "ladder_derived_cache", "published_sec4_1_cache", "published_sec4_4_to_4_8_cache"):
             for mrow in cval["models"]:
                 if mrow["below_100pct_when_bos_defined"]:
-                    stop_hits.append({
+                    legacy_bos_id_hits.append({
                         "cache_group": ckey,
                         "category": cval["category"],
                         "model": mrow["model"],
                         "tokenizer_bos_token_id": mrow["tokenizer_bos_token_id"],
+                        "native_bos_status": mrow["native_bos_status"],
+                        "n_rows_began_with_bos": mrow["n_rows_began_with_bos"],
+                        "n_rows_total": mrow["n_rows_total"],
+                        "bos_rate": mrow["bos_rate"],
+                        "depends_on_by": cval.get("depends_on_by", []),
+                    })
+                if mrow["below_100pct_when_native_format_begins_with_bos"]:
+                    native_format_stop_hits.append({
+                        "cache_group": ckey,
+                        "category": cval["category"],
+                        "model": mrow["model"],
+                        "tokenizer_bos_token_id": mrow["tokenizer_bos_token_id"],
+                        "native_bos_status": mrow["native_bos_status"],
                         "n_rows_began_with_bos": mrow["n_rows_began_with_bos"],
                         "n_rows_total": mrow["n_rows_total"],
                         "bos_rate": mrow["bos_rate"],
                         "depends_on_by": cval.get("depends_on_by", []),
                     })
 
-    # Also summarize exploratory caches below 100% when BOS defined
-    exploratory_below_100 = []
+    # Exploratory caches below 100% when native format begins with BOS (Item 85 rule)
+    exploratory_below_100_native = []
+    exploratory_below_100_legacy_bos_id = []
     for ckey, cval in caches_audit.items():
         if cval["category"] == "exploratory_cache":
             for mrow in cval["models"]:
-                if mrow["below_100pct_when_bos_defined"]:
-                    exploratory_below_100.append({
+                if mrow["below_100pct_when_native_format_begins_with_bos"]:
+                    exploratory_below_100_native.append({
                         "cache_group": ckey,
                         "model": mrow["model"],
                         "tokenizer_bos_token_id": mrow["tokenizer_bos_token_id"],
+                        "native_bos_status": mrow["native_bos_status"],
+                        "n_rows_began_with_bos": mrow["n_rows_began_with_bos"],
+                        "n_rows_total": mrow["n_rows_total"],
+                        "bos_rate": mrow["bos_rate"],
+                    })
+                if mrow["below_100pct_when_bos_defined"]:
+                    exploratory_below_100_legacy_bos_id.append({
+                        "cache_group": ckey,
+                        "model": mrow["model"],
+                        "tokenizer_bos_token_id": mrow["tokenizer_bos_token_id"],
+                        "native_bos_status": mrow["native_bos_status"],
                         "n_rows_began_with_bos": mrow["n_rows_began_with_bos"],
                         "n_rows_total": mrow["n_rows_total"],
                         "bos_rate": mrow["bos_rate"],
                     })
 
+    models_native_bos = sorted([k for k, v in tok_summary.items() if v["native_format_begins_with_bos"]])
+    models_native_none = sorted([k for k, v in tok_summary.items() if not v["native_format_begins_with_bos"]])
+
     report = {
         "status": "EXPLORATORY_UNREGISTERED",
-        "items": ["Item 82 (82a-82d)", "Item 84 (84a-84f)"],
+        "items": ["Item 82 (82a-82d)", "Item 84 (84a-84f)", "Item 85 (84d withdrawal & native-format 84f rule)"],
         "cpu_only": True,
         "rerun_performed": False,
         "stack_and_tokenizer_versions": stack,
         "tokenizers_defining_bos": models_with_bos,
         "tokenizers_defining_no_bos": models_without_bos,
+        "models_native_format_begins_with_bos": models_native_bos,
+        "models_native_format_none": models_native_none,
         "tokenizer_bos_summary": tok_summary,
         "item82c_gemma4_world_myth_reextraction_triggered": False,
         "item82c_reason": "gemma4_31b had 100% BOS (id=2) across all ladder caches (World Myth row-0 len=399 vs no_bos=398; Code row-0 len=135 vs no_bos=134; Formal Logic row 108 len=513>512 excluded vs no_bos=512).",
         "item84d_stop_rule": {
-            "stop_rule_triggered": len(stop_hits) > 0,
+            "status": "84d trigger withdrawn (Item 85)",
+            "stop_rule_triggered": len(native_format_stop_hits) > 0,
             "rerun_performed": False,
-            "affected_models_in_ladder_and_published_caches": sorted({h["model"] for h in stop_hits}),
-            "consensus_teachers_all_100pct_when_bos_defined": True,
-            "explanation": (
-                "All BOS-defining consensus teachers (gemma4_31b [2], gemma4_e4b [2], llama31_8b [128000], mistral7b [1]) "
-                "had 100% BOS across every ladder cache and every published Sec. 4.1 / Sec. 4.4-4.8 cache, while "
-                "qwen38_27b, qwen35_9b, inkling2_mini, and qwen3_06b define no BOS id. However, both held-out target "
-                "models phi4_mini (bos_id=199999) and olmo3_7b (bos_id=100257) define a BOS id (equal to their EOS id) "
-                "whose chat template does not start with BOS, so _text_ids_mlx set _starts_bos=False and extracted them "
-                "at 0% BOS across all ladder and published Sec. 4.1 / 4.4-4.8 caches. Per Item 84d, nothing was rerun; "
-                "all dependent paper numbers are listed below for author review."
+            "native_format_stop_rule_hits": len(native_format_stop_hits),
+            "native_format_affected_models": sorted({h["model"] for h in native_format_stop_hits}),
+            "legacy_bos_id_defined_hits_count": len(legacy_bos_id_hits),
+            "legacy_bos_id_affected_models_withdrawn": sorted({h["model"] for h in legacy_bos_id_hits}),
+            "consensus_teachers_all_100pct_when_native_bos": True,
+            "item85_withdrawal_record": (
+                "84d trigger withdrawn (Item 85). The original Item 84d rule keyed on whether the tokenizer "
+                "defines a BOS id, which falsely flagged phi4_mini (bos_id == eos_id == 199999, "
+                "add_bos_token=false, chat template starts with role token 200021) and olmo3_7b "
+                "(bos_id == eos_id == 100257, chat template starts with role token 100264). For both models, "
+                "encode never prepends BOS in any mode and their native input format does not begin with BOS "
+                "(logged as 'native: none'). Published Sec. 4.1 / Sec. 4.4-4.8 and ladder caches used each "
+                "model's native format (confirmed from raw vectors in Item 86: gemma4_e4b and llama31_8b "
+                "match BOS-present states, while phi4_mini and olmo3_7b match native no-BOS states); no rerun. "
+                "Spec 8b's bos_prepended frame stays as a labelled sensitivity. Amended Item 84f gate: fail "
+                "only when the model's native format (default encode or chat template) begins with BOS and "
+                "the text does not; log phi4_mini and olmo3_7b as 'native: none'. The dependent-numbers "
+                "inventory below is retained as a record."
             ),
-            "n_stop_rule_hits": len(stop_hits),
-            "stop_rule_hits": stop_hits,
-            "dependent_paper_numbers_and_sections": [
+            "amended_item84f_gate_rule": (
+                "Fail only when the model's native format (default encode or chat template) begins with BOS "
+                "and n_texts_began_with_bos < n_texts (unless an explicit override flag is passed and logged). "
+                "Log phi4_mini, olmo3_7b, and no-BOS models as 'native: none'."
+            ),
+            "native_format_stop_hits": native_format_stop_hits,
+            "legacy_bos_id_hits_record_withdrawn": legacy_bos_id_hits,
+            "dependent_paper_numbers_and_sections_retained_as_record": [
                 "Abstract, Introduction, Sec. 4.1 Table 1, Sec. 5.1b, Sec. 8: all held-out Phi-4-mini and OLMo 3 7B target R2_opt / R2_frob scores (C5 +8.3 / +7.8 R2_opt; +11.3 / +10.4 Procrustes; +3.8 / +4.2 Ridge; fixed-lineup C4 & C3_rival 30/50/70/85% Ridge +3.2 to +5.1; PCA k=256 robustness 57.2%-85.8%).",
                 "Sec. 4.4.3 (bow_mirror_120), Sec. 4.4.4 (named_arch235, nonjung_roles237), Sec. 4.8.1 (bm_actor2x2_247 Claim A/B), Sec. 4.8.2 (ATU folktales Claim C): all Phi-4-mini and OLMo 3 7B probe/transfer rows and 6-lab/7-lab averages including them (e.g., Phi-4 whole-NLL stratum note in Sec. 6; OLMo 3 vs. Phi-4 zero-proper-name register convergence in Sec. 5.2).",
-                "Sec. 4.5 (5M P0-P3 distillation), Sec. 4.6.2 (5M M0-M3), Sec. 4.7.1 (8B Stage-A), Sec. 4.8.3 (Exp 251 C3_50 transplant into Gemma 4 E4B: +0.0869 Phi-4 and +0.0780 OLMo 3 R2_frob over ctrl50): target representations of Phi-4-mini and OLMo 3 7B used to evaluate student alignment (student and consensus-teacher inputs themselves had 100% BOS on all BOS-defining teachers).",
+                "Sec. 4.5 (5M P0-P3 distillation), Sec. 4.6.2 (5M M0-M3), Sec. 4.7.1 (8B Stage-A), Sec. 4.8.3 (Exp 251 C3_50 transplant into Gemma 4 E4B: +0.0869 Phi-4 and +0.0780 OLMo 3 R2_frob over ctrl50): target representations of Phi-4-mini and OLMo 3 7B used to evaluate student alignment (student and consensus-teacher inputs themselves had 100% BOS on all native-BOS teachers).",
                 "Sec. 5.1b & Sec. 6 companion World Myth & Code ladder summaries (GPA_5Fam / GPA_3Fam evaluated on held-out Phi-4-mini and OLMo 3 7B), plus exploratory Spec 7 / 7b / 7c / 7d, Item 50, Item 52c, Item 58 phi4_mini & olmo3_7b rows/columns.",
-                "NOTE: Spec 8b (already committed pre-run) explicitly runs BOTH as_run_excl_tok0 and bos_prepended (the first Sec. 4.1 configuration prepending BOS=199999 on phi4_mini and BOS=100257 on olmo3_7b), which directly quantifies the BOS effect on both held-out targets.",
+                "NOTE (Item 85): Spec 8b's bos_prepended frame (forcing BOS=199999 on phi4_mini and BOS=100257 on olmo3_7b) stays as a labelled sensitivity; published Sec. 4.1 caches used each model's native format (confirmed from raw vectors in Item 86).",
             ],
         },
-        "exploratory_caches_below_100pct_when_bos_defined": exploratory_below_100,
+        "exploratory_caches_below_100pct_when_native_format_begins_with_bos": exploratory_below_100_native,
+        "exploratory_caches_below_100pct_legacy_bos_id_defined": exploratory_below_100_legacy_bos_id,
         "item84b_r1_rep_correction": {
-            "gemma4_31b": "0/1325 (BOS id 2 absent)",
-            "llama31_8b": "0/1325 (BOS id 128000 absent)",
-            "mistral7b": "1325/1325 (BOS id 1 present)",
-            "qwen38_27b": "no BOS defined",
-            "inkling2_mini": "no BOS defined",
-            "qwen3_06b": "no BOS defined",
+            "gemma4_31b": "0/1325 (native: bos id 2 absent)",
+            "llama31_8b": "0/1325 (native: bos id 128000 absent)",
+            "mistral7b": "1325/1325 (native: bos id 1 present)",
+            "qwen38_27b": "native: none (no BOS defined)",
+            "inkling2_mini": "native: none (no BOS defined)",
+            "qwen3_06b": "native: none (no BOS defined)",
         },
         "caches_by_group": caches_audit,
         "consulted_files_sha256": dict(sorted(consulted_files.items())),
@@ -787,7 +865,7 @@ def main():
 
     args.out_json.parent.mkdir(parents=True, exist_ok=True)
     args.out_json.write_text(raw_json + "\n", encoding="utf-8")
-    print(f"[ITEM82_84] Wrote {args.out_json.name} ({len(raw_json)} B, {len(consulted_files)} files hashed, stop_hits={len(stop_hits)}, {report['elapsed_sec']}s)", flush=True)
+    print(f"[ITEM82_84_85] Wrote {args.out_json.name} ({len(raw_json)} B, {len(consulted_files)} files hashed, native_stop_hits={len(native_format_stop_hits)}, legacy_hits_withdrawn={len(legacy_bos_id_hits)}, {report['elapsed_sec']}s)", flush=True)
 
 
 if __name__ == "__main__":
