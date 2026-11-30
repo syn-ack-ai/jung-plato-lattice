@@ -784,7 +784,13 @@ def run_student_gpu(
     )
 
 
-def run_teachers_mlx(arn_csv: Path, all4_texts_jsonl: Path, out_json: Path, save_teacher_raw_npz: Path = None):
+def run_teachers_mlx(
+    arn_csv: Path,
+    all4_texts_jsonl: Path,
+    out_json: Path,
+    save_teacher_raw_npz: Path = None,
+    teacher_cache_dir: Path = None,
+):
     """Item 2f (Mac MLX) + Referee Notes (b5f228b Item 1; b1866ff/9df44fa/5277cfd Items 1-2; combined Items 15 & 18):
     5 teachers + GPA_5Fam at 30/50/70/85% PLUS Inkling at rule loop-exit visits (v5, v17, v29, v41, v47),
     across ALL FIVE positions (`last_token`, `mean_all_tokens`, `last_word_token`, `gist_read`, `control_read`),
@@ -972,11 +978,38 @@ def run_teachers_mlx(arn_csv: Path, all4_texts_jsonl: Path, out_json: Path, save
             "tok0_norm_over_median_norm_by_tag": tok0_stats,
         }
 
+    def _extract_or_load_model_5pos(model_path: str, tag_label: str, is_inkling: bool = False, fixed_blocks=None):
+        if teacher_cache_dir is not None:
+            teacher_cache_dir.mkdir(parents=True, exist_ok=True)
+            c_npz = teacher_cache_dir / f"r1_rep_5pos_{tag_label}.npz"
+            c_meta = teacher_cache_dir / f"r1_rep_5pos_{tag_label}_meta.json"
+            if c_npz.exists() and c_meta.exists():
+                meta_d = json.loads(c_meta.read_text())
+                if meta_d.get("n_unique_texts") == len(uniq_texts) and meta_d.get("mean_all_tokens_rule", "").startswith("arr[1:]"):
+                    print(f"[R1-REP:TEACHER CACHE HIT] {tag_label} ({c_npz.name})", flush=True)
+                    d_arr = np.load(c_npz)
+                    pkd_out = {}
+                    for k_arr in d_arr.files:
+                        tg_k, pk_k = k_arr.split("__", 1)
+                        pkd_out.setdefault(tg_k, {})[pk_k] = d_arr[k_arr].astype(np.float32)
+                    return pkd_out, meta_d
+        pkd_out, meta_d = _extract_model_5pos_mlx(model_path, tag_label, is_inkling=is_inkling, fixed_blocks=fixed_blocks)
+        if teacher_cache_dir is not None:
+            c_npz = teacher_cache_dir / f"r1_rep_5pos_{tag_label}.npz"
+            c_meta = teacher_cache_dir / f"r1_rep_5pos_{tag_label}_meta.json"
+            flat = {f"{tg_k}__{pk_k}": arr.astype(np.float32) for tg_k, d_pk in pkd_out.items() for pk_k, arr in d_pk.items()}
+            tmp_c = c_npz.with_suffix(".tmp.npz")
+            np.savez(tmp_c, **flat)
+            tmp_c.replace(c_npz)
+            c_meta.write_text(json.dumps(meta_d, indent=2))
+            print(f"[R1-REP:TEACHER CACHED] {tag_label} -> {c_npz.name} ({c_npz.stat().st_size / 1e6:.1f} MB)", flush=True)
+        return pkd_out, meta_d
+
     raw_by_t = {tn: {d: {} for d in DEPTHS_TEACHER} for tn in TEACHERS_5}
     ink_rule_raw = {v: {} for v in INKLING_RULE_VISITS_ALL}
     teacher_pos_meta = {}
     for tn in TEACHERS_5:
-        pkd, pmeta = _extract_model_5pos_mlx(e264.MODEL_SPECS[tn], tn, is_inkling=(tn == "inkling2_mini"))
+        pkd, pmeta = _extract_or_load_model_5pos(e264.MODEL_SPECS[tn], tn, is_inkling=(tn == "inkling2_mini"))
         teacher_pos_meta[tn] = pmeta
         for d in DEPTHS_TEACHER:
             raw_by_t[tn][d] = pkd[f"d{d}"]
@@ -985,7 +1018,7 @@ def run_teachers_mlx(arn_csv: Path, all4_texts_jsonl: Path, out_json: Path, save
                 ink_rule_raw[rv] = pkd[f"v{rv}"]
 
     # Base student Qwen3-0.6B gist_read & control_read at blocks 8/14/19/23/27 (Item 15)
-    stu_pkd, stu_pmeta = _extract_model_5pos_mlx("Qwen/Qwen3-0.6B", "base_student_qwen06b", is_inkling=False, fixed_blocks=BLOCKS)
+    stu_pkd, stu_pmeta = _extract_or_load_model_5pos("Qwen/Qwen3-0.6B", "base_student_qwen06b", is_inkling=False, fixed_blocks=BLOCKS)
     teacher_pos_meta["base_student_qwen06b"] = stu_pmeta
 
     # Pre-run band-analysis + loop-exit teacher raw state dump (outside git, float16, BEFORE any projection!)
@@ -1449,7 +1482,7 @@ def main():
     ap.add_argument("--arn-csv", type=Path, required=True, help="External path to ARN CSV (kept strictly outside git)")
     ap.add_argument("--all4-texts-jsonl", type=Path, default=EXP263_DIR / "cache" / "all4_train_texts.jsonl")
     ap.add_argument("--adapters-dir", type=Path, default=EXP263_DIR / "results_phase_a_isolation" / "adapters")
-    ap.add_argument("--out-json", type=Path, default=JPL_V4 / "exploratory_test_r1_rep_arn_student_report.json")
+    ap.add_argument("--out-json", type=Path, default=None)
     ap.add_argument("--batch-size", type=int, default=8)
     ap.add_argument(
         "--save-fvn-states-npz",
@@ -1463,25 +1496,40 @@ def main():
         default=None,
         help="Outside-git float16 dump of raw 5-teacher far_vs_near last-token states at 30/50/70/85%% before projection",
     )
+    ap.add_argument(
+        "--teacher-cache-dir",
+        type=Path,
+        default=None,
+        help="Optional outside-git per-model cache directory for teachers-mlx 5-position states",
+    )
     args = ap.parse_args()
 
     if args.phase == "leak-audit":
-        run_arn_leak_audit(args.arn_csv, args.all4_texts_jsonl, out_audit_json=args.out_json)
+        out_j = args.out_json or (JPL_V4 / "exploratory_test_r1_rep_arn_leak_audit.json")
+        run_arn_leak_audit(args.arn_csv, args.all4_texts_jsonl, out_audit_json=out_j)
     elif args.phase == "student-gpu":
+        out_j = args.out_json or (JPL_V4 / "exploratory_test_r1_rep_arn_student_report.json")
         run_student_gpu(
             args.arn_csv,
             args.all4_texts_jsonl,
             args.adapters_dir,
-            args.out_json,
+            out_j,
             batch_size=args.batch_size,
             save_fvn_states_npz=args.save_fvn_states_npz,
         )
     else:
+        out_j = args.out_json or (JPL_V4 / "exploratory_test_r1_rep_arn_teachers_report.json")
         t_raw = args.save_teacher_raw_npz
         if t_raw is None:
             sys_root = Path(os.environ.get("SYSTEMONE_ROOT", str(SCRIPT_DIR.parents[4].parent)))
             t_raw = sys_root / "exp264_world_myth_jung" / "cache" / "test_r1_rep_fvn_teachers_raw_states.npz"
-        run_teachers_mlx(args.arn_csv, args.all4_texts_jsonl, args.out_json, save_teacher_raw_npz=t_raw)
+        run_teachers_mlx(
+            args.arn_csv,
+            args.all4_texts_jsonl,
+            out_j,
+            save_teacher_raw_npz=t_raw,
+            teacher_cache_dir=args.teacher_cache_dir,
+        )
 
 
 if __name__ == "__main__":

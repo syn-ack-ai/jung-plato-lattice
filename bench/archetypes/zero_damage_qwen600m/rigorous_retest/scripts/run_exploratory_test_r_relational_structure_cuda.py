@@ -526,8 +526,18 @@ def score_r1_from_states(H_all: np.ndarray, n_items: int, remove_pc1: bool = Fal
     Hc = np.asarray(H_all, dtype=np.float64)
     Hc = Hc - Hc.mean(axis=0, keepdims=True)
     if remove_pc1:
-        _, _, Vt = np.linalg.svd(Hc, full_matrices=False)
-        pc1 = Vt[0:1]  # (1, D)
+        try:
+            _, _, Vt = np.linalg.svd(Hc, full_matrices=False)
+            pc1 = Vt[0:1]  # (1, D)
+        except np.linalg.LinAlgError:
+            # Exact mathematically identical top-1 right singular vector fallback when LAPACK dgesdd fails to converge
+            if Hc.shape[0] <= Hc.shape[1]:
+                _, U = np.linalg.eigh(Hc @ Hc.T)
+                v = U[:, -1:].T @ Hc
+                pc1 = v / max(1e-12, float(np.linalg.norm(v)))
+            else:
+                _, V = np.linalg.eigh(Hc.T @ Hc)
+                pc1 = V[:, -1:].T
         Hc = Hc - (Hc @ pc1.T) @ pc1
     norms = np.maximum(1e-12, np.linalg.norm(Hc, axis=1, keepdims=True))
     Hu = Hc / norms
