@@ -31,6 +31,12 @@ Conditions:
       the skill"` and B2 is NOT evaluated.
   - Truncation check (Item 8f): logs exact `n_truncated` per model & condition; no prompt is truncated (full sequence
     passed without capping).
+  - Item 44a ("Three rungs", pre-run amendment before census starts):
+      During the exact Condition 1 and Condition 1b forward passes (ZERO extra forward passes for Cond 1 / 1b),
+      captures the final prompt position hidden state (where A / B logits are read) at `30 / 50 / 70 / 85%` depth
+      (Inkling at structural rule visits `v17 / v29 / v41 / v47`; `student_qwen06b` at blocks `8 / 14 / 19 / 23 / 27`)
+      for both option orders (`AB`, `BA`), PLUS the Item 44c blanked-query control prompts (`anchor=""`) in the same
+      model load. Saved strictly outside git (`--save-rung1-states-dir`), `float16`, IDs and option order ONLY (zero text).
 """
 import argparse
 import gc
@@ -203,15 +209,80 @@ def _eval_model_mlx(
     run_cond2: bool,
     run_cond3: bool,
     cond3_reasoning_jsonl: Path = None,
+    save_rung1_states_dir: Path = None,
 ):
     import mlx.core as mx
     from mlx_lm import load as mlx_load
     from mlx_lm.models.cache import make_prompt_cache
 
+    e258_dir = SYS_ROOT / "exp258_code_lattice"
+    if str(e258_dir) not in sys.path:
+        sys.path.insert(0, str(e258_dir))
+    import extract_and_align_code_lattice as cl  # noqa: E402
+
     t0 = time.time()
     print(f"[ARN-CENSUS] Loading {model_name} ({model_path})...", flush=True)
     model, tok = mlx_load(model_path)
     hf_tok = getattr(tok, "_tokenizer", tok)
+
+    # Item 44a: Attach lightweight final-position state capture hook at 30/50/70/85% (Inkling at rule visits v17/v29/v41/v47;
+    # student_qwen06b at blocks 8/14/19/23/27). Active ONLY during Cond 1 / 1b / blanked-query passes (ZERO extra passes for Cond 1/1b!).
+    capture_enabled = [False]
+    rec_buf = {}
+    visit_ctr = [0]
+    patched_classes = {}
+    depth_tags_order = []
+    depth_layer_map = {}
+    n_visits = None
+    if save_rung1_states_dir is not None:
+        layers = cl._find_layers(model)
+        layer_ids = {id(blk) for blk in layers}
+        is_ink = (model_name == "inkling2_mini")
+        n_visits = 48 if is_ink else len(layers)
+        if is_ink:
+            # Item 44a: Inkling at structural rule loop-exit visits v17/v29/v41/v47
+            tag_to_v = {"d30": 17, "d50": 29, "d70": 41, "d85": 47}
+        elif model_name == "student_qwen06b":
+            # Blocks 8/14/19/23 (30/50/70/85%) plus block 27 matching Item 44b
+            tag_to_v = {"d30": 8, "d50": 14, "d70": 19, "d85": 23, "L27": 27}
+        else:
+            tag_to_v = {
+                f"d{dp}": max(1, min(n_visits - 2, int(round((dp / 100.0) * (n_visits - 1)))))
+                for dp in (30, 50, 70, 85)
+            }
+        depth_tags_order = list(tag_to_v.keys())
+        depth_layer_map = dict(tag_to_v)
+        v_to_tags = {}
+        for tg, vi in tag_to_v.items():
+            v_to_tags.setdefault(vi, []).append(tg)
+
+        for blk in layers:
+            cls = type(blk)
+            if cls not in patched_classes:
+                orig_fn = cls.__call__
+                patched_classes[cls] = orig_fn
+
+                def _make_hk(fn):
+                    def _hk(self, *a, **k):
+                        out = fn(self, *a, **k)
+                        if capture_enabled[0] and id(self) in layer_ids:
+                            vi = visit_ctr[0]
+                            visit_ctr[0] = vi + 1
+                            tgs = v_to_tags.get(vi)
+                            if tgs:
+                                h = out[0] if isinstance(out, tuple) else out
+                                h_last = h[0, -1]
+                                for tg in tgs:
+                                    rec_buf[tg] = h_last
+                        return out
+                    return _hk
+
+                cls.__call__ = _make_hk(orig_fn)
+
+    def _restore_hooks():
+        for cls, orig_fn in patched_classes.items():
+            cls.__call__ = orig_fn
+        patched_classes.clear()
 
     has_ct = bool(getattr(hf_tok, "chat_template", None))
     ct_str = str(getattr(hf_tok, "chat_template", "") or "")
@@ -235,12 +306,15 @@ def _eval_model_mlx(
             ids = [int(bos_id)] + ids
         return ids
 
+    rung1_state_pack = {}
+
     def _score_prompt_pair_fn(
         items_subset: list,
         make_prompts_fn,
         label: str,
         add_special: bool = True,
         force_bos: bool = False,
+        capture_key: str = None,
     ):
         n = len(items_subset)
         m1 = np.zeros(n, dtype=np.float64)
@@ -252,37 +326,72 @@ def _eval_model_mlx(
         first_tok_ids_seen = set()
         first_tok_id_sample = None
         n_began_with_bos = 0
-        for i, it in enumerate(items_subset):
-            p_ab, p_ba = make_prompts_fn(it)
-            for order_idx, ptxt in enumerate((p_ab, p_ba)):
-                ids = _encode_no_trunc(ptxt, add_special=add_special, force_bos=force_bos)
-                if ids:
-                    ft = int(ids[0])
-                    if first_tok_id_sample is None:
-                        first_tok_id_sample = ft
-                    first_tok_ids_seen.add(ft)
-                    if bos_id is not None and ft == int(bos_id):
-                        n_began_with_bos += 1
-                if len(ids) > max_len_seen:
-                    max_len_seen = len(ids)
-                logits = model(mx.array([ids], dtype=mx.int32))[0, -1].astype(mx.float32)
-                la = logits[tok_A]
-                lb = logits[tok_B]
-                mx.eval(la, lb)
-                diff_ab = float(la.item()) - float(lb.item())
-                if order_idx == 0:
-                    m1[i] = diff_ab
-                    p1[i] = 1.0 / (1.0 + np.exp(-np.clip(diff_ab, -40.0, 40.0)))
-                else:
-                    m2[i] = -diff_ab
-                    p2[i] = 1.0 / (1.0 + np.exp(-np.clip(-diff_ab, -40.0, 40.0)))
-            if (i + 1) % 250 == 0 or (i + 1) == n:
-                avg_m = 0.5 * (m1[: i + 1] + m2[: i + 1])
-                print(
-                    f"  [{model_name}:{label}] {i+1}/{n} | acc={float(np.mean(avg_m > 0)):.4f} "
-                    f"margin={float(avg_m.mean()):+.4f} max_len={max_len_seen} first_tok={first_tok_id_sample} ({time.time()-t0:.1f}s)",
-                    flush=True,
-                )
+        do_cap = bool(capture_key is not None and save_rung1_states_dir is not None and depth_tags_order)
+        cap_bufs = {tg: [None, None] for tg in depth_tags_order} if do_cap else None
+        if do_cap:
+            for tg in depth_tags_order:
+                cap_bufs[tg] = [[], []]
+        capture_enabled[0] = do_cap
+        try:
+            for i, it in enumerate(items_subset):
+                p_ab, p_ba = make_prompts_fn(it)
+                for order_idx, ptxt in enumerate((p_ab, p_ba)):
+                    ids = _encode_no_trunc(ptxt, add_special=add_special, force_bos=force_bos)
+                    if ids:
+                        ft = int(ids[0])
+                        if first_tok_id_sample is None:
+                            first_tok_id_sample = ft
+                        first_tok_ids_seen.add(ft)
+                        if bos_id is not None and ft == int(bos_id):
+                            n_began_with_bos += 1
+                    if len(ids) > max_len_seen:
+                        max_len_seen = len(ids)
+                    rec_buf.clear()
+                    visit_ctr[0] = 0
+                    logits = model(mx.array([ids], dtype=mx.int32))[0, -1].astype(mx.float32)
+                    la = logits[tok_A]
+                    lb = logits[tok_B]
+                    if do_cap:
+                        if i == 0 and order_idx == 0:
+                            assert visit_ctr[0] == n_visits, (
+                                f"[ITEM44A] Expected {n_visits} layer visits on {model_name}, got {visit_ctr[0]}"
+                            )
+                            assert len(rec_buf) == len(depth_tags_order), (
+                                f"[ITEM44A] Missing captured depths on {model_name}: got {list(rec_buf.keys())}"
+                            )
+                        cap_arrs = [rec_buf[tg].astype(mx.float32) for tg in depth_tags_order]
+                        mx.eval(la, lb, *cap_arrs)
+                        for tg, ca in zip(depth_tags_order, cap_arrs):
+                            v_np = np.asarray(ca, dtype=np.float32)
+                            if not np.isfinite(v_np).all():
+                                raise ValueError(f"[ITEM44:NON_FINITE] {model_name} {capture_key} {tg} item={i} ord={order_idx}")
+                            cap_bufs[tg][order_idx].append(v_np.astype(np.float16))
+                        rec_buf.clear()
+                    else:
+                        mx.eval(la, lb)
+                    diff_ab = float(la.item()) - float(lb.item())
+                    if order_idx == 0:
+                        m1[i] = diff_ab
+                        p1[i] = 1.0 / (1.0 + np.exp(-np.clip(diff_ab, -40.0, 40.0)))
+                    else:
+                        m2[i] = -diff_ab
+                        p2[i] = 1.0 / (1.0 + np.exp(-np.clip(-diff_ab, -40.0, 40.0)))
+                if (i + 1) % 250 == 0 or (i + 1) == n:
+                    avg_m = 0.5 * (m1[: i + 1] + m2[: i + 1])
+                    print(
+                        f"  [{model_name}:{label}] {i+1}/{n} | acc={float(np.mean(avg_m > 0)):.4f} "
+                        f"margin={float(avg_m.mean()):+.4f} max_len={max_len_seen} first_tok={first_tok_id_sample} ({time.time()-t0:.1f}s)",
+                        flush=True,
+                    )
+        finally:
+            capture_enabled[0] = False
+            rec_buf.clear()
+        if do_cap:
+            for tg in depth_tags_order:
+                arr0 = np.stack(cap_bufs[tg][0], axis=0)  # (N, D) float16
+                arr1 = np.stack(cap_bufs[tg][1], axis=0)  # (N, D) float16
+                rung1_state_pack[f"{capture_key}__{tg}"] = np.stack([arr0, arr1], axis=1)  # (N, 2, D) float16
+            rung1_state_pack[f"{capture_key}__diff_ab_orders"] = np.stack([m1, -m2], axis=1).astype(np.float32)  # raw (A-B) for AB & BA
         margins = 0.5 * (m1 + m2)
         return {
             "ids": [it["id"] for it in items_subset],
@@ -298,35 +407,95 @@ def _eval_model_mlx(
             "began_with_bos": bool(bos_id is not None and n_began_with_bos == 2 * n),
         }
 
-    # Condition 1: zero-shot raw R2 prompt (Item 30: explicit BOS where tokenizer defines one)
-    def _mk_cond1(it):
-        return (
-            R2_PROMPT_TEMPLATE.format(anchor=it["query"], cand_a=it["analogy"], cand_b=it["distractor"]),
-            R2_PROMPT_TEMPLATE.format(anchor=it["query"], cand_a=it["distractor"], cand_b=it["analogy"]),
-        )
-
-    cond1 = _score_prompt_pair_fn(triples, _mk_cond1, "cond1_raw0", add_special=True, force_bos=True)
-
-    # Condition 1b: zero-shot chat template (gets BOS from chat template, Item 30)
-    cond1b = None
-    if has_ct:
-        def _fmt_chat(anchor, ca, cb):
-            msgs = [
-                {"role": "user", "content": R2_USER_TEMPLATE.format(anchor=anchor, cand_a=ca, cand_b=cb)},
-                {"role": "assistant", "content": "Answer: Option"},
-            ]
-            kw = {"tokenize": False, "continue_final_message": True}
-            if has_think:
-                kw["enable_thinking"] = False
-            return hf_tok.apply_chat_template(msgs, **kw)
-
-        def _mk_cond1b(it):
+    # Condition 1 & 1b (plus blanked-query control when capturing Item 44a/44c states); always restore hooks via finally.
+    try:
+        # Condition 1: zero-shot raw R2 prompt (Item 30: explicit BOS where defined; Item 44a: capture 4-depth states in same pass)
+        def _mk_cond1(it):
             return (
-                _fmt_chat(it["query"], it["analogy"], it["distractor"]),
-                _fmt_chat(it["query"], it["distractor"], it["analogy"]),
+                R2_PROMPT_TEMPLATE.format(anchor=it["query"], cand_a=it["analogy"], cand_b=it["distractor"]),
+                R2_PROMPT_TEMPLATE.format(anchor=it["query"], cand_a=it["distractor"], cand_b=it["analogy"]),
             )
 
-        cond1b = _score_prompt_pair_fn(triples, _mk_cond1b, "cond1b_chat0", add_special=False, force_bos=False)
+        cond1 = _score_prompt_pair_fn(
+            triples, _mk_cond1, "cond1_raw0", add_special=True, force_bos=True, capture_key="cond1"
+        )
+
+        # Item 44c blanked-query control for Condition 1 (anchor="" with identical Option A / Option B)
+        if save_rung1_states_dir is not None:
+            def _mk_cond1_blank(it):
+                return (
+                    R2_PROMPT_TEMPLATE.format(anchor="", cand_a=it["analogy"], cand_b=it["distractor"]),
+                    R2_PROMPT_TEMPLATE.format(anchor="", cand_a=it["distractor"], cand_b=it["analogy"]),
+                )
+            _ = _score_prompt_pair_fn(
+                triples, _mk_cond1_blank, "cond1_blanked_q", add_special=True, force_bos=True, capture_key="cond1_blanked_query"
+            )
+
+        # Condition 1b: zero-shot chat template (Item 30 BOS; Item 44a: capture 4-depth states in same pass)
+        cond1b = None
+        if has_ct:
+            def _fmt_chat(anchor, ca, cb):
+                msgs = [
+                    {"role": "user", "content": R2_USER_TEMPLATE.format(anchor=anchor, cand_a=ca, cand_b=cb)},
+                    {"role": "assistant", "content": "Answer: Option"},
+                ]
+                kw = {"tokenize": False, "continue_final_message": True}
+                if has_think:
+                    kw["enable_thinking"] = False
+                return hf_tok.apply_chat_template(msgs, **kw)
+
+            def _mk_cond1b(it):
+                return (
+                    _fmt_chat(it["query"], it["analogy"], it["distractor"]),
+                    _fmt_chat(it["query"], it["distractor"], it["analogy"]),
+                )
+
+            cond1b = _score_prompt_pair_fn(
+                triples, _mk_cond1b, "cond1b_chat0", add_special=False, force_bos=False, capture_key="cond1b"
+            )
+            # Item 44c blanked-query control for Condition 1b
+            if save_rung1_states_dir is not None:
+                def _mk_cond1b_blank(it):
+                    return (
+                        _fmt_chat("", it["analogy"], it["distractor"]),
+                        _fmt_chat("", it["distractor"], it["analogy"]),
+                    )
+                _ = _score_prompt_pair_fn(
+                    triples, _mk_cond1b_blank, "cond1b_blanked_q", add_special=False, force_bos=False, capture_key="cond1b_blanked_query"
+                )
+
+        # Save Item 44a/44c float16 states strictly outside git (IDs & option orders only; ZERO text!)
+        rung1_saved_meta = None
+        if save_rung1_states_dir is not None and rung1_state_pack:
+            save_rung1_states_dir.mkdir(parents=True, exist_ok=True)
+            out_npz = save_rung1_states_dir / f"arn_census_rung1_states_{model_name}.npz"
+            rung1_state_pack["ids"] = np.array([str(it["id"]) for it in triples], dtype=object)
+            rung1_state_pack["categories"] = np.array([str(it["category"]) for it in triples], dtype=object)
+            rung1_state_pack["is_clean"] = np.array([bool(it["is_clean"]) for it in triples], dtype=bool)
+            rung1_state_pack["option_orders"] = np.array(["AB_analogy_is_A", "BA_analogy_is_B"], dtype=object)
+            rung1_state_pack["meta_json"] = np.array(json.dumps({
+                "model_name": model_name,
+                "depth_layer_or_visit_map": depth_layer_map,
+                "is_inkling_rule_visits": bool(model_name == "inkling2_mini"),
+                "n_items": len(triples),
+                "dtype": "float16",
+                "zero_arn_text_stored": True,
+            }))
+            tmp_r1 = out_npz.with_suffix(".tmp.npz")
+            np.savez(tmp_r1, **rung1_state_pack)
+            tmp_r1.replace(out_npz)
+            sz_mb = round(out_npz.stat().st_size / 1e6, 2)
+            print(f"  [ITEM44A:SAVED] {out_npz.name} ({sz_mb} MB, layers/visits={depth_layer_map})", flush=True)
+            rung1_saved_meta = {
+                "filename": out_npz.name,
+                "size_mb": sz_mb,
+                "depth_layer_or_visit_map": depth_layer_map,
+                "conditions_captured": sorted({k.split("__")[0] for k in rung1_state_pack if "__" in k and not k.endswith("diff_ab_orders")}),
+            }
+            rung1_state_pack.clear()
+    finally:
+        # Restore original layer __call__ before Cond 2 & Cond 3 generation (zero overhead!)
+        _restore_hooks()
 
     # Condition 2: 3 demonstrations, no reasoning on the test item (5 teachers only; raw format -> explicit BOS if defined)
     cond2 = None
@@ -472,6 +641,7 @@ def _eval_model_mlx(
         "cond1b_zero_shot_chat": cond1b,
         "cond2_three_demo_no_reasoning_on_test": cond2,
         "cond3_reason_then_answer": cond3,
+        "item44a_rung1_states_meta": rung1_saved_meta,
     }
 
 
@@ -481,6 +651,12 @@ def main():
     ap.add_argument("--examples-json", type=Path, required=True)
     ap.add_argument("--checkpoint-json", type=Path, required=True, help="Outside-git partial checkpoint per model (zero text)")
     ap.add_argument("--cond3-reasoning-jsonl", type=Path, required=True, help="Outside-git JSONL for Condition 3 generated reasoning")
+    ap.add_argument(
+        "--save-rung1-states-dir",
+        type=Path,
+        default=None,
+        help="Outside-git directory for Item 44a/44c float16 final-position states (Cond 1, 1b, & blanked-query control; zero text)",
+    )
     ap.add_argument("--out-json", type=Path, default=JPL_V4 / "exploratory_arn_skill_census_report.json")
     args = ap.parse_args()
 
@@ -506,16 +682,20 @@ def main():
         need2 = mname in TEACHERS_5
         need3 = mname in COND3_MODELS
         rec = ckpt.get(mname, {})
+        need_r1 = args.save_rung1_states_dir is not None
+        have_r1 = (not need_r1) or ((args.save_rung1_states_dir / f"arn_census_rung1_states_{mname}.npz").exists() and rec.get("item44a_rung1_states_meta") is not None)
         have = (
             ("cond1_zero_shot_raw" in rec)
             and ("cond1b_zero_shot_chat" in rec)
             and ((not need2) or (rec.get("cond2_three_demo_no_reasoning_on_test") is not None))
             and ((not need3) or (rec.get("cond3_reason_then_answer") is not None))
+            and have_r1
         )
         if not have:
             ckpt[mname] = _eval_model_mlx(
                 mname, model_paths[mname], triples, prefix_3shot, ex_id_set, cond3_items,
                 run_cond2=need2, run_cond3=need3, cond3_reasoning_jsonl=args.cond3_reasoning_jsonl,
+                save_rung1_states_dir=args.save_rung1_states_dir,
             )
             args.checkpoint_json.parent.mkdir(parents=True, exist_ok=True)
             tmp_c = args.checkpoint_json.with_suffix(".tmp.json")
@@ -564,6 +744,7 @@ def main():
                 "cond2_3demo": ckpt[m]["cond2_three_demo_no_reasoning_on_test"]["n_truncated"] if ckpt[m]["cond2_three_demo_no_reasoning_on_test"] else None,
                 "cond3_reason": ckpt[m]["cond3_reason_then_answer"]["n_truncated"] if ckpt[m]["cond3_reason_then_answer"] else None,
             },
+            "item44a_rung1_states_meta": ckpt[m].get("item44a_rung1_states_meta"),
         }
         for m in ALL_8
     }
@@ -668,6 +849,7 @@ def main():
         "exploratory_only": True,
         "test": "PART_B_ARN_TEACHER_SKILL_CENSUS_MLX_V2",
         "zero_arn_text_stored": True,
+        "item44a_rung1_states_captured": bool(args.save_rung1_states_dir is not None),
         "arn_meta": arn_meta,
         "model_info_and_truncation": model_info_table,
         "three_shot_examples_meta": ex_meta,
