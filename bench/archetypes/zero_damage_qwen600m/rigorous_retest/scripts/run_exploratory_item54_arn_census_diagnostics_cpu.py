@@ -404,7 +404,7 @@ def main():
     t0 = time.time()
     triples, _arn_meta = r1.load_arn_csv(args.arn_csv)
     leak = json.loads(args.leak_audit_json.read_text())
-    dirty_ids = set(str(x) for x in leak.get("dropped_ids_union", []))
+    dirty_ids = {str(r["id"]) for r in leak["dropped_triples"]}
     id_cat = {t["id"]: t["category"] for t in triples}
     id_clean = {t["id"]: (t["id"] not in dirty_ids) for t in triples}
     tfidf_len = _compute_tfidf_and_lengths(triples)
