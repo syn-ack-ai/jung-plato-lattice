@@ -3,12 +3,14 @@
   "probe_version": "v1.0",
   "status": "PRE_REGISTERED_PART_A_COMPLETE_STOPPED_AT_133o",
   "hashes": {
-    "script": "16a882f26c6219be3c1e8ace3ba1a376abda58cf532baffb987429187c8e320c",
-    "probe_module": "aa07b042a9a2e61da2e2fc3fe6a26768191eff478d1a431b0ea5c98841ab9a25",
+    "script": "4260a134efdab58acc8259ba8d04f66520090eb5e877c660447a8a7b67502ef3",
+    "probe_module": "e537f2f671193349636beb8eed6e7519bc8c633a7c0a9605f226091c87d06903",
     "item132_report": "be7c8a265efd4f58920d558a68571d33b7ee8ade2dc990a0f8b741abfeef56c7",
     "item132_addons_report": "f041d0495e8a2737648d6cea2f812d61082ba21c0b11aa0c2af088f7a4bec89b",
     "item108_report": "5b01565d9262f528fee316402ef4daee4581b2d219f61a3aab70dc3fd4e9f24a",
-    "item133m_manifest": "cff909b6e31c432c23857beffbc9a07e92709f7dbeb3dcbcf8c2c7a09e498219"
+    "item133m_manifest": "cff909b6e31c432c23857beffbc9a07e92709f7dbeb3dcbcf8c2c7a09e498219",
+    "extractor_133m_mlx": "0fc0399ab5accea4fe62e8de7d8555edca8d28294fceb3e6dba571756138e822",
+    "extractor_partb_cuda": "292b771d0ced247790b9d63773c06867d9d599985945de9a06e3594bae8eec5f"
   },
   "pilot_split_manifest_50_50": {
     "seed": 13310,
@@ -684,9 +686,9 @@
   "positive_control_133m": {
     "status": "COMPLETE",
     "state_file_sha256s": {
-      "gemma4_e4b": "8a9e6aadf5cef6d6ad8343e8f814fa632feb942ec9c099f63a69d03a8ed1d923",
+      "gemma4_e4b": "e2e2c793e41c66da408bffcaaa19c9ed1132a63b2e7ac70480dcd5c9756ece06",
       "qwen35_9b": "a88547c39485546dc55ae580ea07596c359fbdd6294291097d88be952f68276a",
-      "llama31_8b": "7ded4d8a985262dc27d4cef2514dd63ed2af30784580651f8a4db9470bb44155",
+      "llama31_8b": "4a8a7f9b237ba5e4a6c140862aca104fcbd06f8f75610813719178114959fe22",
       "mistral7b": "58e35b283a336687f88d38ec3c93be06d4ea049a40fe4008c04ca38544f76fa5",
       "inkling2_mini": "dcd47866a48f79ffc979588d82d5bb3c1d945040aeaab091d47dd6a5f54a3641",
       "phi4_mini": "e8e27ef32b4ec30f14fb0a385f5221dd382b2fb422ba8f98f9831c2780a217e4",
@@ -698,6 +700,83 @@
         "n_test_pairs": 100,
         "n_test_chapters": 30,
         "chance_top1": 0.01,
+        "lexical_at_chance_gate_scope_deviation": "9 word and character count members only (Referee Note Point 1)",
+        "count_9_lexical_top1_range": [
+          0.0,
+          0.015
+        ],
+        "static_7_embedding_cross_script_top1_range": [
+          0.165,
+          0.805
+        ],
+        "d2a_word_only_25_fused_baseline": {
+          "member_names": [
+            "word_tfidf_full",
+            "char_3_5_tfidf_full",
+            "char_wb_3_5_tfidf_full",
+            "word_tfidf_pca_w8",
+            "word_tfidf_pca_w16",
+            "word_tfidf_pca_w32",
+            "word_tfidf_pca_w64",
+            "word_tfidf_pca_w128",
+            "word_tfidf_pca_w256",
+            "mean_static_input_emb_gemma4_e4b",
+            "mean_static_input_emb_qwen35_9b",
+            "mean_static_input_emb_llama31_8b",
+            "mean_static_input_emb_mistral7b",
+            "mean_static_input_emb_inkling2_mini",
+            "mean_static_input_emb_phi4_mini",
+            "mean_static_input_emb_olmo3_7b",
+            "pseudo_word_tfidf_rp256",
+            "pseudo_char_3_5_tfidf_rp256",
+            "pseudo_static_emb_tanh256_gemma4_e4b",
+            "pseudo_static_emb_tanh256_inkling2_mini",
+            "pseudo_static_emb_tanh256_llama31_8b",
+            "pseudo_static_emb_tanh256_mistral7b",
+            "pseudo_static_emb_tanh256_olmo3_7b",
+            "pseudo_static_emb_tanh256_phi4_mini",
+            "pseudo_static_emb_tanh256_qwen35_9b"
+          ],
+          "selected_l2_reg": 0.05,
+          "selection_cv_top1": 0.78,
+          "test_top1": 0.845,
+          "test_top1_ci95": [
+            0.787488,
+            0.895838
+          ],
+          "test_top1_ci9875": [
+            0.769812,
+            0.906379
+          ],
+          "test_top5": 0.96,
+          "normalized_weights": {
+            "word_tfidf_full": 0.0,
+            "char_3_5_tfidf_full": 0.0,
+            "char_wb_3_5_tfidf_full": 0.0,
+            "word_tfidf_pca_w8": 0.0,
+            "word_tfidf_pca_w16": 0.0,
+            "word_tfidf_pca_w32": 0.0,
+            "word_tfidf_pca_w64": 0.0051,
+            "word_tfidf_pca_w128": 0.0,
+            "word_tfidf_pca_w256": 0.0,
+            "mean_static_input_emb_gemma4_e4b": 0.5307,
+            "mean_static_input_emb_qwen35_9b": 0.0344,
+            "mean_static_input_emb_llama31_8b": 0.1098,
+            "mean_static_input_emb_mistral7b": 0.0,
+            "mean_static_input_emb_inkling2_mini": 0.111,
+            "mean_static_input_emb_phi4_mini": 0.0,
+            "mean_static_input_emb_olmo3_7b": 0.1738,
+            "pseudo_word_tfidf_rp256": 0.0,
+            "pseudo_char_3_5_tfidf_rp256": 0.0281,
+            "pseudo_static_emb_tanh256_gemma4_e4b": 0.0,
+            "pseudo_static_emb_tanh256_inkling2_mini": 0.0,
+            "pseudo_static_emb_tanh256_llama31_8b": 0.0,
+            "pseudo_static_emb_tanh256_mistral7b": 0.0061,
+            "pseudo_static_emb_tanh256_olmo3_7b": 0.0,
+            "pseudo_static_emb_tanh256_phi4_mini": 0.0009,
+            "pseudo_static_emb_tanh256_qwen35_9b": 0.0
+          }
+        },
         "lexical_baselines": {
           "word_tfidf_full": {
             "top1_mean": 0.01,
@@ -830,102 +909,160 @@
         },
         "models": {
           "gemma4_e4b": {
-            "bos_rate": 0.0,
-            "mean_nll_en_test": 10.9301,
-            "mean_nll_tgt_test": 12.0938,
+            "bos_rate": 1.0,
+            "native_bos_status": "native: bos",
+            "mean_nll_en_test": 4.6235,
+            "mean_nll_tgt_test": 5.1711,
             "word_mean_primary": {
               "depth_30": {
                 "depth": 30,
-                "raw_top1_mean": 0.96,
+                "raw_top1_mean": 0.975,
                 "raw_top1_ci9875": [
-                  0.909114,
-                  0.995146
+                  0.930638,
+                  1.0
                 ],
-                "raw_top5_mean": 0.99,
-                "resid_top1_mean": 0.795,
+                "raw_top5_mean": 1.0,
+                "resid_top1_mean": 0.96,
                 "resid_top1_ci9875": [
-                  0.689267,
-                  0.890552
+                  0.916193,
+                  0.994217
                 ],
-                "resid_top5_mean": 0.925,
-                "ridge_eval_lexical_r2": 0.239678,
+                "resid_top5_mean": 0.995,
+                "ridge_eval_lexical_r2": 0.263304,
+                "d2a_word_only_25_fused_top1": 0.845,
+                "d2a_with_model_fused_top1": 1.0,
+                "d2a_fusion_gain": 0.155,
+                "d2a_fusion_gain_ci95": [
+                  0.104162,
+                  0.212512
+                ],
+                "d2a_fusion_gain_ci9875": [
+                  0.093621,
+                  0.230188
+                ],
+                "d2a_model_weight_share": 0.4152,
+                "passed_d2a_fusion_gain_gt_0": true,
+                "passed_positive_control_legacy_resid": true,
                 "passed_positive_control": true
               },
               "selected_depth": {
                 "depth": 30,
-                "raw_top1_mean": 0.96,
+                "raw_top1_mean": 0.975,
                 "raw_top1_ci9875": [
-                  0.909114,
-                  0.995146
+                  0.930638,
+                  1.0
                 ],
-                "raw_top5_mean": 0.99,
-                "resid_top1_mean": 0.795,
+                "raw_top5_mean": 1.0,
+                "resid_top1_mean": 0.96,
                 "resid_top1_ci9875": [
-                  0.689267,
-                  0.890552
+                  0.916193,
+                  0.994217
                 ],
-                "resid_top5_mean": 0.925,
-                "ridge_eval_lexical_r2": 0.239678,
+                "resid_top5_mean": 0.995,
+                "ridge_eval_lexical_r2": 0.263304,
+                "d2a_word_only_25_fused_top1": 0.845,
+                "d2a_with_model_fused_top1": 1.0,
+                "d2a_fusion_gain": 0.155,
+                "d2a_fusion_gain_ci95": [
+                  0.104162,
+                  0.212512
+                ],
+                "d2a_fusion_gain_ci9875": [
+                  0.093621,
+                  0.230188
+                ],
+                "d2a_model_weight_share": 0.4152,
+                "passed_d2a_fusion_gain_gt_0": true,
+                "passed_positive_control_legacy_resid": true,
                 "passed_positive_control": true
               },
               "selection_top1_by_depth": {
-                "15": 0.845,
-                "30": 0.975,
-                "50": 0.265,
-                "70": 0.5,
-                "85": 0.72,
-                "90": 0.66
+                "15": 0.89,
+                "30": 0.995,
+                "50": 0.93,
+                "70": 0.87,
+                "85": 0.82,
+                "90": 0.805
               },
               "selected_depth_from_selection_half": 30
             },
             "clause_end_legacy": {
               "depth_30": {
                 "depth": 30,
-                "raw_top1_mean": 0.57,
+                "raw_top1_mean": 0.97,
                 "raw_top1_ci9875": [
-                  0.449754,
-                  0.685682
+                  0.930672,
+                  1.0
                 ],
-                "raw_top5_mean": 0.825,
-                "resid_top1_mean": 0.47,
+                "raw_top5_mean": 0.995,
+                "resid_top1_mean": 0.945,
                 "resid_top1_ci9875": [
-                  0.336271,
-                  0.584584
+                  0.892257,
+                  0.987878
                 ],
-                "resid_top5_mean": 0.69,
-                "ridge_eval_lexical_r2": 0.055548,
+                "resid_top5_mean": 0.975,
+                "ridge_eval_lexical_r2": 0.081882,
+                "d2a_word_only_25_fused_top1": 0.845,
+                "d2a_with_model_fused_top1": 1.0,
+                "d2a_fusion_gain": 0.155,
+                "d2a_fusion_gain_ci95": [
+                  0.104162,
+                  0.212512
+                ],
+                "d2a_fusion_gain_ci9875": [
+                  0.093621,
+                  0.230188
+                ],
+                "d2a_model_weight_share": 0.41,
+                "passed_d2a_fusion_gain_gt_0": true,
+                "passed_positive_control_legacy_resid": true,
                 "passed_positive_control": true
               },
               "selected_depth": {
                 "depth": 30,
-                "raw_top1_mean": 0.57,
+                "raw_top1_mean": 0.97,
                 "raw_top1_ci9875": [
-                  0.449754,
-                  0.685682
+                  0.930672,
+                  1.0
                 ],
-                "raw_top5_mean": 0.825,
-                "resid_top1_mean": 0.47,
+                "raw_top5_mean": 0.995,
+                "resid_top1_mean": 0.945,
                 "resid_top1_ci9875": [
-                  0.336271,
-                  0.584584
+                  0.892257,
+                  0.987878
                 ],
-                "resid_top5_mean": 0.69,
-                "ridge_eval_lexical_r2": 0.055548,
+                "resid_top5_mean": 0.975,
+                "ridge_eval_lexical_r2": 0.081882,
+                "d2a_word_only_25_fused_top1": 0.845,
+                "d2a_with_model_fused_top1": 1.0,
+                "d2a_fusion_gain": 0.155,
+                "d2a_fusion_gain_ci95": [
+                  0.104162,
+                  0.212512
+                ],
+                "d2a_fusion_gain_ci9875": [
+                  0.093621,
+                  0.230188
+                ],
+                "d2a_model_weight_share": 0.41,
+                "passed_d2a_fusion_gain_gt_0": true,
+                "passed_positive_control_legacy_resid": true,
                 "passed_positive_control": true
               },
               "selection_top1_by_depth": {
-                "15": 0.535,
-                "30": 0.62,
-                "50": 0.22,
-                "70": 0.18,
-                "85": 0.235,
-                "90": 0.235
+                "15": 0.655,
+                "30": 0.97,
+                "50": 0.92,
+                "70": 0.76,
+                "85": 0.655,
+                "90": 0.62
               },
               "selected_depth_from_selection_half": 30
             }
           },
           "qwen35_9b": {
             "bos_rate": 0.0,
+            "native_bos_status": "native: none",
             "mean_nll_en_test": 1.5039,
             "mean_nll_tgt_test": 2.5774,
             "word_mean_primary": {
@@ -944,6 +1081,20 @@
                 ],
                 "resid_top5_mean": 0.99,
                 "ridge_eval_lexical_r2": 0.334731,
+                "d2a_word_only_25_fused_top1": 0.845,
+                "d2a_with_model_fused_top1": 0.995,
+                "d2a_fusion_gain": 0.15,
+                "d2a_fusion_gain_ci95": [
+                  0.103595,
+                  0.20297
+                ],
+                "d2a_fusion_gain_ci9875": [
+                  0.092032,
+                  0.218354
+                ],
+                "d2a_model_weight_share": 0.4368,
+                "passed_d2a_fusion_gain_gt_0": true,
+                "passed_positive_control_legacy_resid": true,
                 "passed_positive_control": true
               },
               "selected_depth": {
@@ -961,6 +1112,20 @@
                 ],
                 "resid_top5_mean": 0.99,
                 "ridge_eval_lexical_r2": 0.226431,
+                "d2a_word_only_25_fused_top1": 0.845,
+                "d2a_with_model_fused_top1": 0.995,
+                "d2a_fusion_gain": 0.15,
+                "d2a_fusion_gain_ci95": [
+                  0.103595,
+                  0.20297
+                ],
+                "d2a_fusion_gain_ci9875": [
+                  0.092032,
+                  0.218354
+                ],
+                "d2a_model_weight_share": 0.429,
+                "passed_d2a_fusion_gain_gt_0": true,
+                "passed_positive_control_legacy_resid": true,
                 "passed_positive_control": true
               },
               "selection_top1_by_depth": {
@@ -989,6 +1154,20 @@
                 ],
                 "resid_top5_mean": 0.905,
                 "ridge_eval_lexical_r2": 0.177081,
+                "d2a_word_only_25_fused_top1": 0.845,
+                "d2a_with_model_fused_top1": 0.97,
+                "d2a_fusion_gain": 0.125,
+                "d2a_fusion_gain_ci95": [
+                  0.074215,
+                  0.188249
+                ],
+                "d2a_fusion_gain_ci9875": [
+                  0.060542,
+                  0.205874
+                ],
+                "d2a_model_weight_share": 0.4097,
+                "passed_d2a_fusion_gain_gt_0": true,
+                "passed_positive_control_legacy_resid": true,
                 "passed_positive_control": true
               },
               "selected_depth": {
@@ -1006,6 +1185,20 @@
                 ],
                 "resid_top5_mean": 0.905,
                 "ridge_eval_lexical_r2": 0.177081,
+                "d2a_word_only_25_fused_top1": 0.845,
+                "d2a_with_model_fused_top1": 0.97,
+                "d2a_fusion_gain": 0.125,
+                "d2a_fusion_gain_ci95": [
+                  0.074215,
+                  0.188249
+                ],
+                "d2a_fusion_gain_ci9875": [
+                  0.060542,
+                  0.205874
+                ],
+                "d2a_model_weight_share": 0.4097,
+                "passed_d2a_fusion_gain_gt_0": true,
+                "passed_positive_control_legacy_resid": true,
                 "passed_positive_control": true
               },
               "selection_top1_by_depth": {
@@ -1020,102 +1213,160 @@
             }
           },
           "llama31_8b": {
-            "bos_rate": 0.0,
-            "mean_nll_en_test": 1.5403,
-            "mean_nll_tgt_test": 3.0391,
+            "bos_rate": 1.0,
+            "native_bos_status": "native: bos",
+            "mean_nll_en_test": 1.4716,
+            "mean_nll_tgt_test": 3.0311,
             "word_mean_primary": {
               "depth_30": {
                 "depth": 30,
-                "raw_top1_mean": 0.975,
+                "raw_top1_mean": 0.96,
                 "raw_top1_ci9875": [
-                  0.935823,
-                  1.0
+                  0.908602,
+                  0.995392
                 ],
                 "raw_top5_mean": 1.0,
-                "resid_top1_mean": 0.925,
+                "resid_top1_mean": 0.915,
                 "resid_top1_ci9875": [
-                  0.851176,
-                  0.975
+                  0.824879,
+                  0.979118
                 ],
-                "resid_top5_mean": 0.98,
-                "ridge_eval_lexical_r2": 0.372601,
+                "resid_top5_mean": 0.975,
+                "ridge_eval_lexical_r2": 0.37467,
+                "d2a_word_only_25_fused_top1": 0.845,
+                "d2a_with_model_fused_top1": 0.98,
+                "d2a_fusion_gain": 0.135,
+                "d2a_fusion_gain_ci95": [
+                  0.094484,
+                  0.183916
+                ],
+                "d2a_fusion_gain_ci9875": [
+                  0.083679,
+                  0.200522
+                ],
+                "d2a_model_weight_share": 0.4282,
+                "passed_d2a_fusion_gain_gt_0": true,
+                "passed_positive_control_legacy_resid": true,
                 "passed_positive_control": true
               },
               "selected_depth": {
                 "depth": 15,
-                "raw_top1_mean": 0.995,
+                "raw_top1_mean": 0.99,
                 "raw_top1_ci9875": [
-                  0.977038,
+                  0.969964,
                   1.0
                 ],
                 "raw_top5_mean": 1.0,
-                "resid_top1_mean": 0.99,
+                "resid_top1_mean": 0.985,
                 "resid_top1_ci9875": [
-                  0.957712,
+                  0.951414,
                   1.0
                 ],
-                "resid_top5_mean": 1.0,
-                "ridge_eval_lexical_r2": 0.312796,
+                "resid_top5_mean": 0.995,
+                "ridge_eval_lexical_r2": 0.316472,
+                "d2a_word_only_25_fused_top1": 0.845,
+                "d2a_with_model_fused_top1": 0.99,
+                "d2a_fusion_gain": 0.145,
+                "d2a_fusion_gain_ci95": [
+                  0.099136,
+                  0.197534
+                ],
+                "d2a_fusion_gain_ci9875": [
+                  0.088507,
+                  0.211957
+                ],
+                "d2a_model_weight_share": 0.4516,
+                "passed_d2a_fusion_gain_gt_0": true,
+                "passed_positive_control_legacy_resid": true,
                 "passed_positive_control": true
               },
               "selection_top1_by_depth": {
                 "15": 0.995,
-                "30": 0.975,
-                "50": 0.96,
-                "70": 0.895,
-                "85": 0.91,
-                "90": 0.93
+                "30": 0.98,
+                "50": 0.975,
+                "70": 0.94,
+                "85": 0.955,
+                "90": 0.95
               },
               "selected_depth_from_selection_half": 15
             },
             "clause_end_legacy": {
               "depth_30": {
                 "depth": 30,
-                "raw_top1_mean": 0.875,
+                "raw_top1_mean": 0.865,
                 "raw_top1_ci9875": [
-                  0.813538,
-                  0.928913
+                  0.809783,
+                  0.91954
                 ],
                 "raw_top5_mean": 0.975,
-                "resid_top1_mean": 0.815,
+                "resid_top1_mean": 0.81,
                 "resid_top1_ci9875": [
-                  0.722892,
-                  0.892857
+                  0.716138,
+                  0.896494
                 ],
-                "resid_top5_mean": 0.965,
-                "ridge_eval_lexical_r2": 0.178098,
+                "resid_top5_mean": 0.925,
+                "ridge_eval_lexical_r2": 0.181591,
+                "d2a_word_only_25_fused_top1": 0.845,
+                "d2a_with_model_fused_top1": 0.965,
+                "d2a_fusion_gain": 0.12,
+                "d2a_fusion_gain_ci95": [
+                  0.072917,
+                  0.175931
+                ],
+                "d2a_fusion_gain_ci9875": [
+                  0.061167,
+                  0.192979
+                ],
+                "d2a_model_weight_share": 0.3228,
+                "passed_d2a_fusion_gain_gt_0": true,
+                "passed_positive_control_legacy_resid": true,
                 "passed_positive_control": true
               },
               "selected_depth": {
-                "depth": 30,
-                "raw_top1_mean": 0.875,
+                "depth": 50,
+                "raw_top1_mean": 0.89,
                 "raw_top1_ci9875": [
-                  0.813538,
-                  0.928913
+                  0.80117,
+                  0.952859
                 ],
-                "raw_top5_mean": 0.975,
-                "resid_top1_mean": 0.815,
+                "raw_top5_mean": 0.965,
+                "resid_top1_mean": 0.89,
                 "resid_top1_ci9875": [
-                  0.722892,
-                  0.892857
+                  0.818975,
+                  0.947724
                 ],
-                "resid_top5_mean": 0.965,
-                "ridge_eval_lexical_r2": 0.178098,
+                "resid_top5_mean": 0.95,
+                "ridge_eval_lexical_r2": 0.168163,
+                "d2a_word_only_25_fused_top1": 0.845,
+                "d2a_with_model_fused_top1": 0.985,
+                "d2a_fusion_gain": 0.14,
+                "d2a_fusion_gain_ci95": [
+                  0.096754,
+                  0.190729
+                ],
+                "d2a_fusion_gain_ci9875": [
+                  0.085133,
+                  0.210379
+                ],
+                "d2a_model_weight_share": 0.3351,
+                "passed_d2a_fusion_gain_gt_0": true,
+                "passed_positive_control_legacy_resid": true,
                 "passed_positive_control": true
               },
               "selection_top1_by_depth": {
-                "15": 0.86,
-                "30": 0.91,
-                "50": 0.885,
-                "70": 0.805,
-                "85": 0.78,
-                "90": 0.735
+                "15": 0.75,
+                "30": 0.87,
+                "50": 0.905,
+                "70": 0.825,
+                "85": 0.81,
+                "90": 0.78
               },
-              "selected_depth_from_selection_half": 30
+              "selected_depth_from_selection_half": 50
             }
           },
           "mistral7b": {
             "bos_rate": 1.0,
+            "native_bos_status": "native: bos",
             "mean_nll_en_test": 1.1989,
             "mean_nll_tgt_test": 2.6895,
             "word_mean_primary": {
@@ -1134,6 +1385,20 @@
                 ],
                 "resid_top5_mean": 0.995,
                 "ridge_eval_lexical_r2": 0.441353,
+                "d2a_word_only_25_fused_top1": 0.845,
+                "d2a_with_model_fused_top1": 0.995,
+                "d2a_fusion_gain": 0.15,
+                "d2a_fusion_gain_ci95": [
+                  0.102801,
+                  0.206187
+                ],
+                "d2a_fusion_gain_ci9875": [
+                  0.092411,
+                  0.225738
+                ],
+                "d2a_model_weight_share": 0.4412,
+                "passed_d2a_fusion_gain_gt_0": true,
+                "passed_positive_control_legacy_resid": true,
                 "passed_positive_control": true
               },
               "selected_depth": {
@@ -1151,6 +1416,20 @@
                 ],
                 "resid_top5_mean": 0.995,
                 "ridge_eval_lexical_r2": 0.441353,
+                "d2a_word_only_25_fused_top1": 0.845,
+                "d2a_with_model_fused_top1": 0.995,
+                "d2a_fusion_gain": 0.15,
+                "d2a_fusion_gain_ci95": [
+                  0.102801,
+                  0.206187
+                ],
+                "d2a_fusion_gain_ci9875": [
+                  0.092411,
+                  0.225738
+                ],
+                "d2a_model_weight_share": 0.4412,
+                "passed_d2a_fusion_gain_gt_0": true,
+                "passed_positive_control_legacy_resid": true,
                 "passed_positive_control": true
               },
               "selection_top1_by_depth": {
@@ -1179,6 +1458,20 @@
                 ],
                 "resid_top5_mean": 0.955,
                 "ridge_eval_lexical_r2": 0.19861,
+                "d2a_word_only_25_fused_top1": 0.845,
+                "d2a_with_model_fused_top1": 0.995,
+                "d2a_fusion_gain": 0.15,
+                "d2a_fusion_gain_ci95": [
+                  0.102801,
+                  0.206187
+                ],
+                "d2a_fusion_gain_ci9875": [
+                  0.092411,
+                  0.225738
+                ],
+                "d2a_model_weight_share": 0.4314,
+                "passed_d2a_fusion_gain_gt_0": true,
+                "passed_positive_control_legacy_resid": true,
                 "passed_positive_control": true
               },
               "selected_depth": {
@@ -1196,6 +1489,20 @@
                 ],
                 "resid_top5_mean": 0.98,
                 "ridge_eval_lexical_r2": 0.164327,
+                "d2a_word_only_25_fused_top1": 0.845,
+                "d2a_with_model_fused_top1": 0.985,
+                "d2a_fusion_gain": 0.14,
+                "d2a_fusion_gain_ci95": [
+                  0.096754,
+                  0.190729
+                ],
+                "d2a_fusion_gain_ci9875": [
+                  0.085133,
+                  0.210379
+                ],
+                "d2a_model_weight_share": 0.3771,
+                "passed_d2a_fusion_gain_gt_0": true,
+                "passed_positive_control_legacy_resid": true,
                 "passed_positive_control": true
               },
               "selection_top1_by_depth": {
@@ -1211,6 +1518,7 @@
           },
           "inkling2_mini": {
             "bos_rate": 0.0,
+            "native_bos_status": "native: none",
             "mean_nll_en_test": 1.6299,
             "mean_nll_tgt_test": 2.2982,
             "word_mean_primary": {
@@ -1229,6 +1537,20 @@
                 ],
                 "resid_top5_mean": 0.94,
                 "ridge_eval_lexical_r2": 0.235528,
+                "d2a_word_only_25_fused_top1": 0.845,
+                "d2a_with_model_fused_top1": 0.985,
+                "d2a_fusion_gain": 0.14,
+                "d2a_fusion_gain_ci95": [
+                  0.098212,
+                  0.190789
+                ],
+                "d2a_fusion_gain_ci9875": [
+                  0.087937,
+                  0.208826
+                ],
+                "d2a_model_weight_share": 0.3887,
+                "passed_d2a_fusion_gain_gt_0": true,
+                "passed_positive_control_legacy_resid": true,
                 "passed_positive_control": true
               },
               "selected_depth": {
@@ -1246,6 +1568,20 @@
                 ],
                 "resid_top5_mean": 0.99,
                 "ridge_eval_lexical_r2": 0.151866,
+                "d2a_word_only_25_fused_top1": 0.845,
+                "d2a_with_model_fused_top1": 0.99,
+                "d2a_fusion_gain": 0.145,
+                "d2a_fusion_gain_ci95": [
+                  0.10194,
+                  0.195409
+                ],
+                "d2a_fusion_gain_ci9875": [
+                  0.089206,
+                  0.213027
+                ],
+                "d2a_model_weight_share": 0.4043,
+                "passed_d2a_fusion_gain_gt_0": true,
+                "passed_positive_control_legacy_resid": true,
                 "passed_positive_control": true
               },
               "selection_top1_by_depth": {
@@ -1274,6 +1610,20 @@
                 ],
                 "resid_top5_mean": 0.83,
                 "ridge_eval_lexical_r2": 0.053594,
+                "d2a_word_only_25_fused_top1": 0.845,
+                "d2a_with_model_fused_top1": 0.97,
+                "d2a_fusion_gain": 0.125,
+                "d2a_fusion_gain_ci95": [
+                  0.088785,
+                  0.164894
+                ],
+                "d2a_fusion_gain_ci9875": [
+                  0.079633,
+                  0.176055
+                ],
+                "d2a_model_weight_share": 0.3133,
+                "passed_d2a_fusion_gain_gt_0": true,
+                "passed_positive_control_legacy_resid": true,
                 "passed_positive_control": true
               },
               "selected_depth": {
@@ -1291,6 +1641,20 @@
                 ],
                 "resid_top5_mean": 0.91,
                 "ridge_eval_lexical_r2": 0.074971,
+                "d2a_word_only_25_fused_top1": 0.845,
+                "d2a_with_model_fused_top1": 0.98,
+                "d2a_fusion_gain": 0.135,
+                "d2a_fusion_gain_ci95": [
+                  0.083315,
+                  0.195658
+                ],
+                "d2a_fusion_gain_ci9875": [
+                  0.070731,
+                  0.213207
+                ],
+                "d2a_model_weight_share": 0.3523,
+                "passed_d2a_fusion_gain_gt_0": true,
+                "passed_positive_control_legacy_resid": true,
                 "passed_positive_control": true
               },
               "selection_top1_by_depth": {
@@ -1306,6 +1670,7 @@
           },
           "phi4_mini": {
             "bos_rate": 0.0,
+            "native_bos_status": "native: none",
             "mean_nll_en_test": 3.8352,
             "mean_nll_tgt_test": 4.5339,
             "word_mean_primary": {
@@ -1324,6 +1689,20 @@
                 ],
                 "resid_top5_mean": 0.995,
                 "ridge_eval_lexical_r2": 0.334577,
+                "d2a_word_only_25_fused_top1": 0.845,
+                "d2a_with_model_fused_top1": 0.975,
+                "d2a_fusion_gain": 0.13,
+                "d2a_fusion_gain_ci95": [
+                  0.090476,
+                  0.17533
+                ],
+                "d2a_fusion_gain_ci9875": [
+                  0.075256,
+                  0.187128
+                ],
+                "d2a_model_weight_share": 0.4417,
+                "passed_d2a_fusion_gain_gt_0": true,
+                "passed_positive_control_legacy_resid": true,
                 "passed_positive_control": true
               },
               "selected_depth": {
@@ -1341,6 +1720,20 @@
                 ],
                 "resid_top5_mean": 1.0,
                 "ridge_eval_lexical_r2": 0.351805,
+                "d2a_word_only_25_fused_top1": 0.845,
+                "d2a_with_model_fused_top1": 0.99,
+                "d2a_fusion_gain": 0.145,
+                "d2a_fusion_gain_ci95": [
+                  0.099136,
+                  0.197534
+                ],
+                "d2a_fusion_gain_ci9875": [
+                  0.088507,
+                  0.211957
+                ],
+                "d2a_model_weight_share": 0.4811,
+                "passed_d2a_fusion_gain_gt_0": true,
+                "passed_positive_control_legacy_resid": true,
                 "passed_positive_control": true
               },
               "selection_top1_by_depth": {
@@ -1369,6 +1762,20 @@
                 ],
                 "resid_top5_mean": 0.855,
                 "ridge_eval_lexical_r2": 0.170004,
+                "d2a_word_only_25_fused_top1": 0.845,
+                "d2a_with_model_fused_top1": 0.96,
+                "d2a_fusion_gain": 0.115,
+                "d2a_fusion_gain_ci95": [
+                  0.071429,
+                  0.168752
+                ],
+                "d2a_fusion_gain_ci9875": [
+                  0.058934,
+                  0.189561
+                ],
+                "d2a_model_weight_share": 0.3912,
+                "passed_d2a_fusion_gain_gt_0": true,
+                "passed_positive_control_legacy_resid": true,
                 "passed_positive_control": true
               },
               "selected_depth": {
@@ -1386,6 +1793,20 @@
                 ],
                 "resid_top5_mean": 0.855,
                 "ridge_eval_lexical_r2": 0.170004,
+                "d2a_word_only_25_fused_top1": 0.845,
+                "d2a_with_model_fused_top1": 0.96,
+                "d2a_fusion_gain": 0.115,
+                "d2a_fusion_gain_ci95": [
+                  0.071429,
+                  0.168752
+                ],
+                "d2a_fusion_gain_ci9875": [
+                  0.058934,
+                  0.189561
+                ],
+                "d2a_model_weight_share": 0.3912,
+                "passed_d2a_fusion_gain_gt_0": true,
+                "passed_positive_control_legacy_resid": true,
                 "passed_positive_control": true
               },
               "selection_top1_by_depth": {
@@ -1401,6 +1822,7 @@
           },
           "olmo3_7b": {
             "bos_rate": 0.0,
+            "native_bos_status": "native: none",
             "mean_nll_en_test": 2.9348,
             "mean_nll_tgt_test": 3.114,
             "word_mean_primary": {
@@ -1419,6 +1841,20 @@
                 ],
                 "resid_top5_mean": 0.995,
                 "ridge_eval_lexical_r2": 0.428046,
+                "d2a_word_only_25_fused_top1": 0.845,
+                "d2a_with_model_fused_top1": 0.99,
+                "d2a_fusion_gain": 0.145,
+                "d2a_fusion_gain_ci95": [
+                  0.099136,
+                  0.197534
+                ],
+                "d2a_fusion_gain_ci9875": [
+                  0.088507,
+                  0.211957
+                ],
+                "d2a_model_weight_share": 0.447,
+                "passed_d2a_fusion_gain_gt_0": true,
+                "passed_positive_control_legacy_resid": true,
                 "passed_positive_control": true
               },
               "selected_depth": {
@@ -1436,6 +1872,20 @@
                 ],
                 "resid_top5_mean": 0.995,
                 "ridge_eval_lexical_r2": 0.428046,
+                "d2a_word_only_25_fused_top1": 0.845,
+                "d2a_with_model_fused_top1": 0.99,
+                "d2a_fusion_gain": 0.145,
+                "d2a_fusion_gain_ci95": [
+                  0.099136,
+                  0.197534
+                ],
+                "d2a_fusion_gain_ci9875": [
+                  0.088507,
+                  0.211957
+                ],
+                "d2a_model_weight_share": 0.447,
+                "passed_d2a_fusion_gain_gt_0": true,
+                "passed_positive_control_legacy_resid": true,
                 "passed_positive_control": true
               },
               "selection_top1_by_depth": {
@@ -1464,6 +1914,20 @@
                 ],
                 "resid_top5_mean": 0.775,
                 "ridge_eval_lexical_r2": 0.150792,
+                "d2a_word_only_25_fused_top1": 0.845,
+                "d2a_with_model_fused_top1": 0.92,
+                "d2a_fusion_gain": 0.075,
+                "d2a_fusion_gain_ci95": [
+                  0.026595,
+                  0.130441
+                ],
+                "d2a_fusion_gain_ci9875": [
+                  0.016574,
+                  0.145834
+                ],
+                "d2a_model_weight_share": 0.2421,
+                "passed_d2a_fusion_gain_gt_0": true,
+                "passed_positive_control_legacy_resid": true,
                 "passed_positive_control": true
               },
               "selected_depth": {
@@ -1481,6 +1945,20 @@
                 ],
                 "resid_top5_mean": 0.855,
                 "ridge_eval_lexical_r2": 0.120586,
+                "d2a_word_only_25_fused_top1": 0.845,
+                "d2a_with_model_fused_top1": 0.95,
+                "d2a_fusion_gain": 0.105,
+                "d2a_fusion_gain_ci95": [
+                  0.060748,
+                  0.160924
+                ],
+                "d2a_fusion_gain_ci9875": [
+                  0.048923,
+                  0.175838
+                ],
+                "d2a_model_weight_share": 0.2603,
+                "passed_d2a_fusion_gain_gt_0": true,
+                "passed_positive_control_legacy_resid": true,
                 "passed_positive_control": true
               },
               "selection_top1_by_depth": {
@@ -1501,6 +1979,83 @@
         "n_test_pairs": 80,
         "n_test_chapters": 13,
         "chance_top1": 0.0125,
+        "lexical_at_chance_gate_scope_deviation": "9 word and character count members only (Referee Note Point 1)",
+        "count_9_lexical_top1_range": [
+          0.00625,
+          0.03125
+        ],
+        "static_7_embedding_cross_script_top1_range": [
+          0.03125,
+          0.35625
+        ],
+        "d2a_word_only_25_fused_baseline": {
+          "member_names": [
+            "word_tfidf_full",
+            "char_3_5_tfidf_full",
+            "char_wb_3_5_tfidf_full",
+            "word_tfidf_pca_w8",
+            "word_tfidf_pca_w16",
+            "word_tfidf_pca_w32",
+            "word_tfidf_pca_w64",
+            "word_tfidf_pca_w128",
+            "word_tfidf_pca_w256",
+            "mean_static_input_emb_gemma4_e4b",
+            "mean_static_input_emb_qwen35_9b",
+            "mean_static_input_emb_llama31_8b",
+            "mean_static_input_emb_mistral7b",
+            "mean_static_input_emb_inkling2_mini",
+            "mean_static_input_emb_phi4_mini",
+            "mean_static_input_emb_olmo3_7b",
+            "pseudo_word_tfidf_rp256",
+            "pseudo_char_3_5_tfidf_rp256",
+            "pseudo_static_emb_tanh256_gemma4_e4b",
+            "pseudo_static_emb_tanh256_inkling2_mini",
+            "pseudo_static_emb_tanh256_llama31_8b",
+            "pseudo_static_emb_tanh256_mistral7b",
+            "pseudo_static_emb_tanh256_olmo3_7b",
+            "pseudo_static_emb_tanh256_phi4_mini",
+            "pseudo_static_emb_tanh256_qwen35_9b"
+          ],
+          "selected_l2_reg": 0.25,
+          "selection_cv_top1": 0.50625,
+          "test_top1": 0.50625,
+          "test_top1_ci95": [
+            0.414268,
+            0.594118
+          ],
+          "test_top1_ci9875": [
+            0.388338,
+            0.611804
+          ],
+          "test_top5": 0.7875,
+          "normalized_weights": {
+            "word_tfidf_full": 0.0,
+            "char_3_5_tfidf_full": 0.0,
+            "char_wb_3_5_tfidf_full": 0.0,
+            "word_tfidf_pca_w8": 0.0402,
+            "word_tfidf_pca_w16": 0.0,
+            "word_tfidf_pca_w32": 0.0032,
+            "word_tfidf_pca_w64": 0.0343,
+            "word_tfidf_pca_w128": 0.0151,
+            "word_tfidf_pca_w256": 0.0,
+            "mean_static_input_emb_gemma4_e4b": 0.3913,
+            "mean_static_input_emb_qwen35_9b": 0.1049,
+            "mean_static_input_emb_llama31_8b": 0.0274,
+            "mean_static_input_emb_mistral7b": 0.0035,
+            "mean_static_input_emb_inkling2_mini": 0.1943,
+            "mean_static_input_emb_phi4_mini": 0.1125,
+            "mean_static_input_emb_olmo3_7b": 0.0,
+            "pseudo_word_tfidf_rp256": 0.0,
+            "pseudo_char_3_5_tfidf_rp256": 0.0,
+            "pseudo_static_emb_tanh256_gemma4_e4b": 0.0209,
+            "pseudo_static_emb_tanh256_inkling2_mini": 0.0184,
+            "pseudo_static_emb_tanh256_llama31_8b": 0.0,
+            "pseudo_static_emb_tanh256_mistral7b": 0.0,
+            "pseudo_static_emb_tanh256_olmo3_7b": 0.0,
+            "pseudo_static_emb_tanh256_phi4_mini": 0.0263,
+            "pseudo_static_emb_tanh256_qwen35_9b": 0.0076
+          }
+        },
         "lexical_baselines": {
           "word_tfidf_full": {
             "top1_mean": 0.0125,
@@ -1633,102 +2188,160 @@
         },
         "models": {
           "gemma4_e4b": {
-            "bos_rate": 0.0,
-            "mean_nll_en_test": 9.974,
-            "mean_nll_tgt_test": 11.7862,
+            "bos_rate": 1.0,
+            "native_bos_status": "native: bos",
+            "mean_nll_en_test": 4.06,
+            "mean_nll_tgt_test": 5.3683,
             "word_mean_primary": {
               "depth_30": {
                 "depth": 30,
-                "raw_top1_mean": 0.76875,
+                "raw_top1_mean": 0.975,
                 "raw_top1_ci9875": [
-                  0.653388,
-                  0.886273
+                  0.930556,
+                  1.0
                 ],
-                "raw_top5_mean": 0.925,
-                "resid_top1_mean": 0.58125,
+                "raw_top5_mean": 1.0,
+                "resid_top1_mean": 0.89375,
                 "resid_top1_ci9875": [
-                  0.435294,
-                  0.736111
+                  0.788521,
+                  0.970588
                 ],
-                "resid_top5_mean": 0.80625,
-                "ridge_eval_lexical_r2": 0.347237,
+                "resid_top5_mean": 0.98125,
+                "ridge_eval_lexical_r2": 0.359228,
+                "d2a_word_only_25_fused_top1": 0.50625,
+                "d2a_with_model_fused_top1": 0.9875,
+                "d2a_fusion_gain": 0.48125,
+                "d2a_fusion_gain_ci95": [
+                  0.4,
+                  0.567094
+                ],
+                "d2a_fusion_gain_ci9875": [
+                  0.378211,
+                  0.587935
+                ],
+                "d2a_model_weight_share": 0.5454,
+                "passed_d2a_fusion_gain_gt_0": true,
+                "passed_positive_control_legacy_resid": true,
                 "passed_positive_control": true
               },
               "selected_depth": {
                 "depth": 30,
-                "raw_top1_mean": 0.76875,
+                "raw_top1_mean": 0.975,
                 "raw_top1_ci9875": [
-                  0.653388,
-                  0.886273
+                  0.930556,
+                  1.0
                 ],
-                "raw_top5_mean": 0.925,
-                "resid_top1_mean": 0.58125,
+                "raw_top5_mean": 1.0,
+                "resid_top1_mean": 0.89375,
                 "resid_top1_ci9875": [
-                  0.435294,
-                  0.736111
+                  0.788521,
+                  0.970588
                 ],
-                "resid_top5_mean": 0.80625,
-                "ridge_eval_lexical_r2": 0.347237,
+                "resid_top5_mean": 0.98125,
+                "ridge_eval_lexical_r2": 0.359228,
+                "d2a_word_only_25_fused_top1": 0.50625,
+                "d2a_with_model_fused_top1": 0.9875,
+                "d2a_fusion_gain": 0.48125,
+                "d2a_fusion_gain_ci95": [
+                  0.4,
+                  0.567094
+                ],
+                "d2a_fusion_gain_ci9875": [
+                  0.378211,
+                  0.587935
+                ],
+                "d2a_model_weight_share": 0.5454,
+                "passed_d2a_fusion_gain_gt_0": true,
+                "passed_positive_control_legacy_resid": true,
                 "passed_positive_control": true
               },
               "selection_top1_by_depth": {
-                "15": 0.5875,
-                "30": 0.7125,
-                "50": 0.175,
-                "70": 0.14375,
-                "85": 0.24375,
-                "90": 0.21875
+                "15": 0.84375,
+                "30": 0.96875,
+                "50": 0.875,
+                "70": 0.74375,
+                "85": 0.78125,
+                "90": 0.6875
               },
               "selected_depth_from_selection_half": 30
             },
             "clause_end_legacy": {
               "depth_30": {
                 "depth": 30,
-                "raw_top1_mean": 0.30625,
+                "raw_top1_mean": 0.69375,
                 "raw_top1_ci9875": [
-                  0.213373,
-                  0.439555
+                  0.571395,
+                  0.838039
                 ],
-                "raw_top5_mean": 0.5625,
-                "resid_top1_mean": 0.275,
+                "raw_top5_mean": 0.88125,
+                "resid_top1_mean": 0.55,
                 "resid_top1_ci9875": [
-                  0.209204,
-                  0.36327
+                  0.429974,
+                  0.691516
                 ],
-                "resid_top5_mean": 0.5,
-                "ridge_eval_lexical_r2": 0.309001,
+                "resid_top5_mean": 0.8125,
+                "ridge_eval_lexical_r2": 0.220745,
+                "d2a_word_only_25_fused_top1": 0.50625,
+                "d2a_with_model_fused_top1": 0.86875,
+                "d2a_fusion_gain": 0.3625,
+                "d2a_fusion_gain_ci95": [
+                  0.284864,
+                  0.452055
+                ],
+                "d2a_fusion_gain_ci9875": [
+                  0.262195,
+                  0.47793
+                ],
+                "d2a_model_weight_share": 0.3407,
+                "passed_d2a_fusion_gain_gt_0": true,
+                "passed_positive_control_legacy_resid": true,
                 "passed_positive_control": true
               },
               "selected_depth": {
-                "depth": 15,
-                "raw_top1_mean": 0.225,
+                "depth": 30,
+                "raw_top1_mean": 0.69375,
                 "raw_top1_ci9875": [
-                  0.124083,
-                  0.322222
+                  0.571395,
+                  0.838039
                 ],
-                "raw_top5_mean": 0.4375,
-                "resid_top1_mean": 0.24375,
+                "raw_top5_mean": 0.88125,
+                "resid_top1_mean": 0.55,
                 "resid_top1_ci9875": [
-                  0.114346,
-                  0.361281
+                  0.429974,
+                  0.691516
                 ],
-                "resid_top5_mean": 0.425,
-                "ridge_eval_lexical_r2": 0.243447,
+                "resid_top5_mean": 0.8125,
+                "ridge_eval_lexical_r2": 0.220745,
+                "d2a_word_only_25_fused_top1": 0.50625,
+                "d2a_with_model_fused_top1": 0.86875,
+                "d2a_fusion_gain": 0.3625,
+                "d2a_fusion_gain_ci95": [
+                  0.284864,
+                  0.452055
+                ],
+                "d2a_fusion_gain_ci9875": [
+                  0.262195,
+                  0.47793
+                ],
+                "d2a_model_weight_share": 0.3407,
+                "passed_d2a_fusion_gain_gt_0": true,
+                "passed_positive_control_legacy_resid": true,
                 "passed_positive_control": true
               },
               "selection_top1_by_depth": {
-                "15": 0.175,
-                "30": 0.16875,
-                "50": 0.0375,
-                "70": 0.08125,
-                "85": 0.10625,
-                "90": 0.06875
+                "15": 0.225,
+                "30": 0.56875,
+                "50": 0.15625,
+                "70": 0.3125,
+                "85": 0.25625,
+                "90": 0.175
               },
-              "selected_depth_from_selection_half": 15
+              "selected_depth_from_selection_half": 30
             }
           },
           "qwen35_9b": {
             "bos_rate": 0.0,
+            "native_bos_status": "native: none",
             "mean_nll_en_test": 1.0727,
             "mean_nll_tgt_test": 2.4065,
             "word_mean_primary": {
@@ -1747,6 +2360,20 @@
                 ],
                 "resid_top5_mean": 1.0,
                 "ridge_eval_lexical_r2": 0.398566,
+                "d2a_word_only_25_fused_top1": 0.50625,
+                "d2a_with_model_fused_top1": 0.99375,
+                "d2a_fusion_gain": 0.4875,
+                "d2a_fusion_gain_ci95": [
+                  0.403609,
+                  0.575773
+                ],
+                "d2a_fusion_gain_ci9875": [
+                  0.386925,
+                  0.605263
+                ],
+                "d2a_model_weight_share": 0.5606,
+                "passed_d2a_fusion_gain_gt_0": true,
+                "passed_positive_control_legacy_resid": true,
                 "passed_positive_control": true
               },
               "selected_depth": {
@@ -1764,6 +2391,20 @@
                 ],
                 "resid_top5_mean": 1.0,
                 "ridge_eval_lexical_r2": 0.398566,
+                "d2a_word_only_25_fused_top1": 0.50625,
+                "d2a_with_model_fused_top1": 0.99375,
+                "d2a_fusion_gain": 0.4875,
+                "d2a_fusion_gain_ci95": [
+                  0.403609,
+                  0.575773
+                ],
+                "d2a_fusion_gain_ci9875": [
+                  0.386925,
+                  0.605263
+                ],
+                "d2a_model_weight_share": 0.5606,
+                "passed_d2a_fusion_gain_gt_0": true,
+                "passed_positive_control_legacy_resid": true,
                 "passed_positive_control": true
               },
               "selection_top1_by_depth": {
@@ -1792,6 +2433,20 @@
                 ],
                 "resid_top5_mean": 0.59375,
                 "ridge_eval_lexical_r2": 0.36619,
+                "d2a_word_only_25_fused_top1": 0.50625,
+                "d2a_with_model_fused_top1": 0.73125,
+                "d2a_fusion_gain": 0.225,
+                "d2a_fusion_gain_ci95": [
+                  0.137917,
+                  0.30717
+                ],
+                "d2a_fusion_gain_ci9875": [
+                  0.112689,
+                  0.334652
+                ],
+                "d2a_model_weight_share": 0.2219,
+                "passed_d2a_fusion_gain_gt_0": true,
+                "passed_positive_control_legacy_resid": true,
                 "passed_positive_control": true
               },
               "selected_depth": {
@@ -1809,6 +2464,20 @@
                 ],
                 "resid_top5_mean": 0.88125,
                 "ridge_eval_lexical_r2": 0.207862,
+                "d2a_word_only_25_fused_top1": 0.50625,
+                "d2a_with_model_fused_top1": 0.8375,
+                "d2a_fusion_gain": 0.33125,
+                "d2a_fusion_gain_ci95": [
+                  0.236107,
+                  0.442321
+                ],
+                "d2a_fusion_gain_ci9875": [
+                  0.208861,
+                  0.483352
+                ],
+                "d2a_model_weight_share": 0.28,
+                "passed_d2a_fusion_gain_gt_0": true,
+                "passed_positive_control_legacy_resid": true,
                 "passed_positive_control": true
               },
               "selection_top1_by_depth": {
@@ -1823,102 +2492,160 @@
             }
           },
           "llama31_8b": {
-            "bos_rate": 0.0,
-            "mean_nll_en_test": 1.1279,
-            "mean_nll_tgt_test": 1.8599,
+            "bos_rate": 1.0,
+            "native_bos_status": "native: bos",
+            "mean_nll_en_test": 1.0938,
+            "mean_nll_tgt_test": 1.6787,
             "word_mean_primary": {
               "depth_30": {
                 "depth": 30,
-                "raw_top1_mean": 0.95,
+                "raw_top1_mean": 0.98125,
                 "raw_top1_ci9875": [
-                  0.892368,
-                  0.987879
+                  0.931964,
+                  1.0
                 ],
-                "raw_top5_mean": 0.9875,
-                "resid_top1_mean": 0.875,
+                "raw_top5_mean": 1.0,
+                "resid_top1_mean": 0.9125,
                 "resid_top1_ci9875": [
-                  0.788167,
-                  0.947646
+                  0.827208,
+                  0.977901
                 ],
-                "resid_top5_mean": 0.96875,
-                "ridge_eval_lexical_r2": 0.54112,
+                "resid_top5_mean": 1.0,
+                "ridge_eval_lexical_r2": 0.537121,
+                "d2a_word_only_25_fused_top1": 0.50625,
+                "d2a_with_model_fused_top1": 0.96875,
+                "d2a_fusion_gain": 0.4625,
+                "d2a_fusion_gain_ci95": [
+                  0.387637,
+                  0.541679
+                ],
+                "d2a_fusion_gain_ci9875": [
+                  0.371795,
+                  0.559019
+                ],
+                "d2a_model_weight_share": 0.4984,
+                "passed_d2a_fusion_gain_gt_0": true,
+                "passed_positive_control_legacy_resid": true,
                 "passed_positive_control": true
               },
               "selected_depth": {
                 "depth": 15,
-                "raw_top1_mean": 0.95625,
+                "raw_top1_mean": 1.0,
                 "raw_top1_ci9875": [
-                  0.928571,
-                  0.986015
+                  1.0,
+                  1.0
                 ],
                 "raw_top5_mean": 1.0,
-                "resid_top1_mean": 0.925,
+                "resid_top1_mean": 0.96875,
                 "resid_top1_ci9875": [
-                  0.876583,
-                  0.968103
+                  0.926441,
+                  0.994737
                 ],
                 "resid_top5_mean": 1.0,
-                "ridge_eval_lexical_r2": 0.517292,
+                "ridge_eval_lexical_r2": 0.49891,
+                "d2a_word_only_25_fused_top1": 0.50625,
+                "d2a_with_model_fused_top1": 0.99375,
+                "d2a_fusion_gain": 0.4875,
+                "d2a_fusion_gain_ci95": [
+                  0.402439,
+                  0.582092
+                ],
+                "d2a_fusion_gain_ci9875": [
+                  0.383625,
+                  0.607632
+                ],
+                "d2a_model_weight_share": 0.4837,
+                "passed_d2a_fusion_gain_gt_0": true,
+                "passed_positive_control_legacy_resid": true,
                 "passed_positive_control": true
               },
               "selection_top1_by_depth": {
-                "15": 0.9625,
-                "30": 0.90625,
-                "50": 0.95625,
-                "70": 0.8875,
-                "85": 0.85625,
-                "90": 0.85
+                "15": 0.98125,
+                "30": 0.93125,
+                "50": 0.94375,
+                "70": 0.925,
+                "85": 0.875,
+                "90": 0.825
               },
               "selected_depth_from_selection_half": 15
             },
             "clause_end_legacy": {
               "depth_30": {
                 "depth": 30,
-                "raw_top1_mean": 0.375,
+                "raw_top1_mean": 0.4,
                 "raw_top1_ci9875": [
-                  0.207062,
-                  0.567485
+                  0.274223,
+                  0.551973
                 ],
-                "raw_top5_mean": 0.66875,
-                "resid_top1_mean": 0.25625,
+                "raw_top5_mean": 0.6625,
+                "resid_top1_mean": 0.29375,
                 "resid_top1_ci9875": [
-                  0.115397,
-                  0.418353
+                  0.160244,
+                  0.443425
                 ],
-                "resid_top5_mean": 0.475,
-                "ridge_eval_lexical_r2": 0.387652,
+                "resid_top5_mean": 0.5875,
+                "ridge_eval_lexical_r2": 0.43233,
+                "d2a_word_only_25_fused_top1": 0.50625,
+                "d2a_with_model_fused_top1": 0.725,
+                "d2a_fusion_gain": 0.21875,
+                "d2a_fusion_gain_ci95": [
+                  0.144558,
+                  0.296302
+                ],
+                "d2a_fusion_gain_ci9875": [
+                  0.124272,
+                  0.312922
+                ],
+                "d2a_model_weight_share": 0.256,
+                "passed_d2a_fusion_gain_gt_0": true,
+                "passed_positive_control_legacy_resid": true,
                 "passed_positive_control": true
               },
               "selected_depth": {
                 "depth": 50,
-                "raw_top1_mean": 0.725,
+                "raw_top1_mean": 0.73125,
                 "raw_top1_ci9875": [
-                  0.59116,
-                  0.853509
+                  0.620722,
+                  0.843564
                 ],
-                "raw_top5_mean": 0.9125,
-                "resid_top1_mean": 0.63125,
+                "raw_top5_mean": 0.9625,
+                "resid_top1_mean": 0.68125,
                 "resid_top1_ci9875": [
-                  0.484368,
-                  0.758723
+                  0.582799,
+                  0.776752
                 ],
-                "resid_top5_mean": 0.875,
-                "ridge_eval_lexical_r2": 0.209426,
+                "resid_top5_mean": 0.9375,
+                "ridge_eval_lexical_r2": 0.2162,
+                "d2a_word_only_25_fused_top1": 0.50625,
+                "d2a_with_model_fused_top1": 0.875,
+                "d2a_fusion_gain": 0.36875,
+                "d2a_fusion_gain_ci95": [
+                  0.295767,
+                  0.447067
+                ],
+                "d2a_fusion_gain_ci9875": [
+                  0.28125,
+                  0.463751
+                ],
+                "d2a_model_weight_share": 0.3449,
+                "passed_d2a_fusion_gain_gt_0": true,
+                "passed_positive_control_legacy_resid": true,
                 "passed_positive_control": true
               },
               "selection_top1_by_depth": {
-                "15": 0.15,
-                "30": 0.275,
-                "50": 0.6625,
-                "70": 0.55,
-                "85": 0.4,
-                "90": 0.35
+                "15": 0.16875,
+                "30": 0.3625,
+                "50": 0.7125,
+                "70": 0.6625,
+                "85": 0.5,
+                "90": 0.34375
               },
               "selected_depth_from_selection_half": 50
             }
           },
           "mistral7b": {
             "bos_rate": 1.0,
+            "native_bos_status": "native: bos",
             "mean_nll_en_test": 0.8407,
             "mean_nll_tgt_test": 1.6043,
             "word_mean_primary": {
@@ -1937,6 +2664,20 @@
                 ],
                 "resid_top5_mean": 0.99375,
                 "ridge_eval_lexical_r2": 0.656987,
+                "d2a_word_only_25_fused_top1": 0.50625,
+                "d2a_with_model_fused_top1": 0.9625,
+                "d2a_fusion_gain": 0.45625,
+                "d2a_fusion_gain_ci95": [
+                  0.38,
+                  0.534884
+                ],
+                "d2a_fusion_gain_ci9875": [
+                  0.356691,
+                  0.562077
+                ],
+                "d2a_model_weight_share": 0.508,
+                "passed_d2a_fusion_gain_gt_0": true,
+                "passed_positive_control_legacy_resid": true,
                 "passed_positive_control": true
               },
               "selected_depth": {
@@ -1954,6 +2695,20 @@
                 ],
                 "resid_top5_mean": 1.0,
                 "ridge_eval_lexical_r2": 0.506344,
+                "d2a_word_only_25_fused_top1": 0.50625,
+                "d2a_with_model_fused_top1": 0.99375,
+                "d2a_fusion_gain": 0.4875,
+                "d2a_fusion_gain_ci95": [
+                  0.402439,
+                  0.582092
+                ],
+                "d2a_fusion_gain_ci9875": [
+                  0.383625,
+                  0.607632
+                ],
+                "d2a_model_weight_share": 0.5197,
+                "passed_d2a_fusion_gain_gt_0": true,
+                "passed_positive_control_legacy_resid": true,
                 "passed_positive_control": true
               },
               "selection_top1_by_depth": {
@@ -1982,6 +2737,20 @@
                 ],
                 "resid_top5_mean": 0.40625,
                 "ridge_eval_lexical_r2": 0.420088,
+                "d2a_word_only_25_fused_top1": 0.50625,
+                "d2a_with_model_fused_top1": 0.61875,
+                "d2a_fusion_gain": 0.1125,
+                "d2a_fusion_gain_ci95": [
+                  0.061644,
+                  0.166715
+                ],
+                "d2a_fusion_gain_ci9875": [
+                  0.047816,
+                  0.184932
+                ],
+                "d2a_model_weight_share": 0.1832,
+                "passed_d2a_fusion_gain_gt_0": true,
+                "passed_positive_control_legacy_resid": false,
                 "passed_positive_control": false
               },
               "selected_depth": {
@@ -1999,6 +2768,20 @@
                 ],
                 "resid_top5_mean": 0.93125,
                 "ridge_eval_lexical_r2": 0.190288,
+                "d2a_word_only_25_fused_top1": 0.50625,
+                "d2a_with_model_fused_top1": 0.8875,
+                "d2a_fusion_gain": 0.38125,
+                "d2a_fusion_gain_ci95": [
+                  0.317058,
+                  0.450717
+                ],
+                "d2a_fusion_gain_ci9875": [
+                  0.300016,
+                  0.469926
+                ],
+                "d2a_model_weight_share": 0.3182,
+                "passed_d2a_fusion_gain_gt_0": true,
+                "passed_positive_control_legacy_resid": true,
                 "passed_positive_control": true
               },
               "selection_top1_by_depth": {
@@ -2014,6 +2797,7 @@
           },
           "inkling2_mini": {
             "bos_rate": 0.0,
+            "native_bos_status": "native: none",
             "mean_nll_en_test": 1.422,
             "mean_nll_tgt_test": 2.2354,
             "word_mean_primary": {
@@ -2032,6 +2816,20 @@
                 ],
                 "resid_top5_mean": 0.95,
                 "ridge_eval_lexical_r2": 0.273902,
+                "d2a_word_only_25_fused_top1": 0.50625,
+                "d2a_with_model_fused_top1": 0.95,
+                "d2a_fusion_gain": 0.44375,
+                "d2a_fusion_gain_ci95": [
+                  0.352546,
+                  0.528571
+                ],
+                "d2a_fusion_gain_ci9875": [
+                  0.328947,
+                  0.552139
+                ],
+                "d2a_model_weight_share": 0.4721,
+                "passed_d2a_fusion_gain_gt_0": true,
+                "passed_positive_control_legacy_resid": true,
                 "passed_positive_control": true
               },
               "selected_depth": {
@@ -2049,6 +2847,20 @@
                 ],
                 "resid_top5_mean": 1.0,
                 "ridge_eval_lexical_r2": 0.188172,
+                "d2a_word_only_25_fused_top1": 0.50625,
+                "d2a_with_model_fused_top1": 1.0,
+                "d2a_fusion_gain": 0.49375,
+                "d2a_fusion_gain_ci95": [
+                  0.405882,
+                  0.585732
+                ],
+                "d2a_fusion_gain_ci9875": [
+                  0.388196,
+                  0.611662
+                ],
+                "d2a_model_weight_share": 0.4622,
+                "passed_d2a_fusion_gain_gt_0": true,
+                "passed_positive_control_legacy_resid": true,
                 "passed_positive_control": true
               },
               "selection_top1_by_depth": {
@@ -2077,6 +2889,20 @@
                 ],
                 "resid_top5_mean": 0.675,
                 "ridge_eval_lexical_r2": 0.10894,
+                "d2a_word_only_25_fused_top1": 0.50625,
+                "d2a_with_model_fused_top1": 0.73125,
+                "d2a_fusion_gain": 0.225,
+                "d2a_fusion_gain_ci95": [
+                  0.152941,
+                  0.313336
+                ],
+                "d2a_fusion_gain_ci9875": [
+                  0.137131,
+                  0.333333
+                ],
+                "d2a_model_weight_share": 0.2929,
+                "passed_d2a_fusion_gain_gt_0": true,
+                "passed_positive_control_legacy_resid": true,
                 "passed_positive_control": true
               },
               "selected_depth": {
@@ -2094,6 +2920,20 @@
                 ],
                 "resid_top5_mean": 0.8875,
                 "ridge_eval_lexical_r2": 0.189374,
+                "d2a_word_only_25_fused_top1": 0.50625,
+                "d2a_with_model_fused_top1": 0.8625,
+                "d2a_fusion_gain": 0.35625,
+                "d2a_fusion_gain_ci95": [
+                  0.287874,
+                  0.434211
+                ],
+                "d2a_fusion_gain_ci9875": [
+                  0.271505,
+                  0.461285
+                ],
+                "d2a_model_weight_share": 0.3384,
+                "passed_d2a_fusion_gain_gt_0": true,
+                "passed_positive_control_legacy_resid": true,
                 "passed_positive_control": true
               },
               "selection_top1_by_depth": {
@@ -2109,6 +2949,7 @@
           },
           "phi4_mini": {
             "bos_rate": 0.0,
+            "native_bos_status": "native: none",
             "mean_nll_en_test": 3.1917,
             "mean_nll_tgt_test": 5.2425,
             "word_mean_primary": {
@@ -2127,6 +2968,20 @@
                 ],
                 "resid_top5_mean": 0.9,
                 "ridge_eval_lexical_r2": 0.519856,
+                "d2a_word_only_25_fused_top1": 0.50625,
+                "d2a_with_model_fused_top1": 0.89375,
+                "d2a_fusion_gain": 0.3875,
+                "d2a_fusion_gain_ci95": [
+                  0.325294,
+                  0.452389
+                ],
+                "d2a_fusion_gain_ci9875": [
+                  0.311641,
+                  0.470587
+                ],
+                "d2a_model_weight_share": 0.495,
+                "passed_d2a_fusion_gain_gt_0": true,
+                "passed_positive_control_legacy_resid": true,
                 "passed_positive_control": true
               },
               "selected_depth": {
@@ -2144,6 +2999,20 @@
                 ],
                 "resid_top5_mean": 0.9375,
                 "ridge_eval_lexical_r2": 0.534961,
+                "d2a_word_only_25_fused_top1": 0.50625,
+                "d2a_with_model_fused_top1": 0.925,
+                "d2a_fusion_gain": 0.41875,
+                "d2a_fusion_gain_ci95": [
+                  0.320649,
+                  0.520578
+                ],
+                "d2a_fusion_gain_ci9875": [
+                  0.286296,
+                  0.548169
+                ],
+                "d2a_model_weight_share": 0.5175,
+                "passed_d2a_fusion_gain_gt_0": true,
+                "passed_positive_control_legacy_resid": true,
                 "passed_positive_control": true
               },
               "selection_top1_by_depth": {
@@ -2172,6 +3041,20 @@
                 ],
                 "resid_top5_mean": 0.35,
                 "ridge_eval_lexical_r2": 0.437867,
+                "d2a_word_only_25_fused_top1": 0.50625,
+                "d2a_with_model_fused_top1": 0.65,
+                "d2a_fusion_gain": 0.14375,
+                "d2a_fusion_gain_ci95": [
+                  0.094591,
+                  0.194805
+                ],
+                "d2a_fusion_gain_ci9875": [
+                  0.084337,
+                  0.207746
+                ],
+                "d2a_model_weight_share": 0.1997,
+                "passed_d2a_fusion_gain_gt_0": true,
+                "passed_positive_control_legacy_resid": false,
                 "passed_positive_control": false
               },
               "selected_depth": {
@@ -2189,6 +3072,20 @@
                 ],
                 "resid_top5_mean": 0.51875,
                 "ridge_eval_lexical_r2": 0.260201,
+                "d2a_word_only_25_fused_top1": 0.50625,
+                "d2a_with_model_fused_top1": 0.69375,
+                "d2a_fusion_gain": 0.1875,
+                "d2a_fusion_gain_ci95": [
+                  0.107133,
+                  0.265833
+                ],
+                "d2a_fusion_gain_ci9875": [
+                  0.081709,
+                  0.284843
+                ],
+                "d2a_model_weight_share": 0.2527,
+                "passed_d2a_fusion_gain_gt_0": true,
+                "passed_positive_control_legacy_resid": true,
                 "passed_positive_control": true
               },
               "selection_top1_by_depth": {
@@ -2204,6 +3101,7 @@
           },
           "olmo3_7b": {
             "bos_rate": 0.0,
+            "native_bos_status": "native: none",
             "mean_nll_en_test": 2.6104,
             "mean_nll_tgt_test": 2.3649,
             "word_mean_primary": {
@@ -2222,6 +3120,20 @@
                 ],
                 "resid_top5_mean": 0.9,
                 "ridge_eval_lexical_r2": 0.666119,
+                "d2a_word_only_25_fused_top1": 0.50625,
+                "d2a_with_model_fused_top1": 0.8875,
+                "d2a_fusion_gain": 0.38125,
+                "d2a_fusion_gain_ci95": [
+                  0.298489,
+                  0.471429
+                ],
+                "d2a_fusion_gain_ci9875": [
+                  0.276051,
+                  0.49359
+                ],
+                "d2a_model_weight_share": 0.448,
+                "passed_d2a_fusion_gain_gt_0": true,
+                "passed_positive_control_legacy_resid": true,
                 "passed_positive_control": true
               },
               "selected_depth": {
@@ -2239,6 +3151,20 @@
                 ],
                 "resid_top5_mean": 0.96875,
                 "ridge_eval_lexical_r2": 0.525098,
+                "d2a_word_only_25_fused_top1": 0.50625,
+                "d2a_with_model_fused_top1": 0.975,
+                "d2a_fusion_gain": 0.46875,
+                "d2a_fusion_gain_ci95": [
+                  0.387485,
+                  0.55496
+                ],
+                "d2a_fusion_gain_ci9875": [
+                  0.365616,
+                  0.584539
+                ],
+                "d2a_model_weight_share": 0.5017,
+                "passed_d2a_fusion_gain_gt_0": true,
+                "passed_positive_control_legacy_resid": true,
                 "passed_positive_control": true
               },
               "selection_top1_by_depth": {
@@ -2267,6 +3193,20 @@
                 ],
                 "resid_top5_mean": 0.2,
                 "ridge_eval_lexical_r2": 0.421908,
+                "d2a_word_only_25_fused_top1": 0.50625,
+                "d2a_with_model_fused_top1": 0.575,
+                "d2a_fusion_gain": 0.06875,
+                "d2a_fusion_gain_ci95": [
+                  0.034706,
+                  0.105263
+                ],
+                "d2a_fusion_gain_ci9875": [
+                  0.025,
+                  0.113924
+                ],
+                "d2a_model_weight_share": 0.1449,
+                "passed_d2a_fusion_gain_gt_0": true,
+                "passed_positive_control_legacy_resid": false,
                 "passed_positive_control": false
               },
               "selected_depth": {
@@ -2284,6 +3224,20 @@
                 ],
                 "resid_top5_mean": 0.4875,
                 "ridge_eval_lexical_r2": 0.310953,
+                "d2a_word_only_25_fused_top1": 0.50625,
+                "d2a_with_model_fused_top1": 0.69375,
+                "d2a_fusion_gain": 0.1875,
+                "d2a_fusion_gain_ci95": [
+                  0.135704,
+                  0.243902
+                ],
+                "d2a_fusion_gain_ci9875": [
+                  0.119893,
+                  0.258931
+                ],
+                "d2a_model_weight_share": 0.2812,
+                "passed_d2a_fusion_gain_gt_0": true,
+                "passed_positive_control_legacy_resid": true,
                 "passed_positive_control": true
               },
               "selection_top1_by_depth": {
@@ -4228,54 +5182,68 @@
     "133m Positive control (KJV vs Russian Synodal Cyrillic + KJV vs Hebrew Deuteronomy): corpus & zero-text manifest locked; 7-model MLX extraction queued straight behind running Item 94 (~2.5 min total).",
     "STOP GATE 133o / 133o-1 ACTIVE: design frozen per 133ag; awaiting author's margin choice (0.05 vs 0.10), B2 ATU source decision, and go before building any Part B or Part C corpora."
   ],
-  "elapsed_133m_score_s": 60.15,
+  "elapsed_133m_score_s": 59.62,
   "part_a_model_gate_summary": {
     "gemma4_e4b": {
       "pass_133l_negative": true,
-      "pass_133m_kjv_ru_selected_depth": true,
-      "pass_133m_kjv_he_deut_selected_depth": true,
+      "pass_133m_kjv_ru_legacy_resid": true,
+      "pass_133m_kjv_ru_d2a_fusion_gain": true,
+      "pass_133m_kjv_he_deut_legacy_resid": true,
+      "pass_133m_kjv_he_deut_d2a_fusion_gain": true,
       "pass_133n_planted_signal": true,
       "overall_passed": true
     },
     "qwen35_9b": {
       "pass_133l_negative": true,
-      "pass_133m_kjv_ru_selected_depth": true,
-      "pass_133m_kjv_he_deut_selected_depth": true,
+      "pass_133m_kjv_ru_legacy_resid": true,
+      "pass_133m_kjv_ru_d2a_fusion_gain": true,
+      "pass_133m_kjv_he_deut_legacy_resid": true,
+      "pass_133m_kjv_he_deut_d2a_fusion_gain": true,
       "pass_133n_planted_signal": true,
       "overall_passed": true
     },
     "llama31_8b": {
       "pass_133l_negative": true,
-      "pass_133m_kjv_ru_selected_depth": true,
-      "pass_133m_kjv_he_deut_selected_depth": true,
+      "pass_133m_kjv_ru_legacy_resid": true,
+      "pass_133m_kjv_ru_d2a_fusion_gain": true,
+      "pass_133m_kjv_he_deut_legacy_resid": true,
+      "pass_133m_kjv_he_deut_d2a_fusion_gain": true,
       "pass_133n_planted_signal": true,
       "overall_passed": true
     },
     "mistral7b": {
       "pass_133l_negative": true,
-      "pass_133m_kjv_ru_selected_depth": true,
-      "pass_133m_kjv_he_deut_selected_depth": true,
+      "pass_133m_kjv_ru_legacy_resid": true,
+      "pass_133m_kjv_ru_d2a_fusion_gain": true,
+      "pass_133m_kjv_he_deut_legacy_resid": true,
+      "pass_133m_kjv_he_deut_d2a_fusion_gain": true,
       "pass_133n_planted_signal": true,
       "overall_passed": true
     },
     "inkling2_mini": {
       "pass_133l_negative": true,
-      "pass_133m_kjv_ru_selected_depth": true,
-      "pass_133m_kjv_he_deut_selected_depth": true,
+      "pass_133m_kjv_ru_legacy_resid": true,
+      "pass_133m_kjv_ru_d2a_fusion_gain": true,
+      "pass_133m_kjv_he_deut_legacy_resid": true,
+      "pass_133m_kjv_he_deut_d2a_fusion_gain": true,
       "pass_133n_planted_signal": true,
       "overall_passed": true
     },
     "phi4_mini": {
       "pass_133l_negative": true,
-      "pass_133m_kjv_ru_selected_depth": true,
-      "pass_133m_kjv_he_deut_selected_depth": true,
+      "pass_133m_kjv_ru_legacy_resid": true,
+      "pass_133m_kjv_ru_d2a_fusion_gain": true,
+      "pass_133m_kjv_he_deut_legacy_resid": true,
+      "pass_133m_kjv_he_deut_d2a_fusion_gain": true,
       "pass_133n_planted_signal": true,
       "overall_passed": true
     },
     "olmo3_7b": {
       "pass_133l_negative": true,
-      "pass_133m_kjv_ru_selected_depth": true,
-      "pass_133m_kjv_he_deut_selected_depth": true,
+      "pass_133m_kjv_ru_legacy_resid": true,
+      "pass_133m_kjv_ru_d2a_fusion_gain": true,
+      "pass_133m_kjv_he_deut_legacy_resid": true,
+      "pass_133m_kjv_he_deut_d2a_fusion_gain": true,
       "pass_133n_planted_signal": true,
       "overall_passed": true
     }

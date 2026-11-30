@@ -14,8 +14,11 @@ At every depth and for BOTH English and non-Latin sides identically (133h, 133m)
   - clause_end   (legacy 133h):      mean of the 2 verse-end token states
   - mean_nll     (133j):             exact mean next-token NLL over tokens 1..T-1
 
-Native BOS gate (84f/85/114): uses each tokenizer's native add_special_tokens=True and records
-bos_added and first_tok_id in every .npz.
+Native BOS gate (Item 84f/85/114/133 bug fix 2026-11-30): enforces the exact Item 85
+native-format BOS rule (`native: bos` when distinct BOS is prepended by default encode or
+chat template — gemma4_e4b, llama31_8b, mistral7b — and `native: none` otherwise), asserts
+bos_rate == 1.0 (native: bos) or 0.0 (native: none), and records bos_added, first_tok_id,
+and native_bos_status in every .npz.
 """
 
 from __future__ import annotations
@@ -28,7 +31,7 @@ import os
 import re
 import time
 from pathlib import Path
-from typing import Any, Dict, List, Sequence, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 
@@ -89,17 +92,75 @@ def _find_layers(model):
     raise RuntimeError(f"Could not locate transformer layers on {type(model)}")
 
 
-def _word_and_clause_positions(hf_tok, text: str, segs: Sequence[str]) -> Tuple[List[int], List[int], List[int], bool]:
+def _detect_native_bos_85(hf_tok, tok_mlx=None) -> Tuple[bool, Optional[int], Dict[str, Any]]:
+    """Exact Item 84f/85 amended native-format BOS detector.
+    Returns (native_requires_bos, bos_id, meta)."""
+    bos_id = getattr(hf_tok, "bos_token_id", None)
+    eos_id = getattr(hf_tok, "eos_token_id", None)
+    if isinstance(eos_id, (list, tuple)):
+        bos_eq_eos = (bos_id is not None) and (bos_id in eos_id)
+    else:
+        bos_eq_eos = (bos_id is not None) and (bos_id == eos_id)
+
+    probe_default = list(hf_tok("Hello world.", add_special_tokens=True)["input_ids"])
+    encode_prepends_bos = bool(bos_id is not None and len(probe_default) > 0 and probe_default[0] == bos_id)
+
+    chat_starts_bos = False
+    for tk in (tok_mlx, hf_tok):
+        if tk is None:
+            continue
+        tpl = getattr(tk, "chat_template", None)
+        if tpl:
+            try:
+                rendered = tk.apply_chat_template(
+                    [{"role": "user", "content": "Hello"}], tokenize=False, add_generation_prompt=True
+                )
+                bos_str = getattr(hf_tok, "bos_token", None)
+                if bos_str and rendered.startswith(bos_str):
+                    chat_starts_bos = True
+                    break
+                r_ids = list(hf_tok(rendered, add_special_tokens=False)["input_ids"])
+                if bos_id is not None and r_ids and r_ids[0] == bos_id:
+                    chat_starts_bos = True
+                    break
+            except Exception:
+                pass
+
+    native_requires_bos = bool((bos_id is not None) and (not bos_eq_eos) and (encode_prepends_bos or chat_starts_bos))
+    meta = {
+        "tokenizer_bos_token_id": int(bos_id) if bos_id is not None else None,
+        "bos_equals_eos": bool(bos_eq_eos),
+        "encode_default_prepends_bos": bool(encode_prepends_bos),
+        "chat_template_starts_with_bos": bool(chat_starts_bos),
+        "native_format_begins_with_bos": bool(native_requires_bos),
+        "native_bos_status": "native: bos" if native_requires_bos else "native: none",
+    }
+    return native_requires_bos, (int(bos_id) if bos_id is not None else None), meta
+
+
+def _word_and_clause_positions(
+    hf_tok,
+    text: str,
+    segs: Sequence[str],
+    native_requires_bos: bool,
+    bos_id: Optional[int],
+) -> Tuple[List[int], List[int], List[int], bool]:
     """Return (input_ids, word_end_token_idxs, clause_end_token_idxs, bos_added)
-    using native tokenizer add_special_tokens=True and character offset_mapping."""
-    enc = hf_tok(text, add_special_tokens=True, return_offsets_mapping=True)
+    strictly enforcing Item 85 native-format BOS rule and exact offset_mapping."""
+    enc = hf_tok(text, add_special_tokens=False, return_offsets_mapping=True)
     ids = list(enc["input_ids"])
     offsets = list(enc["offset_mapping"])
+    bos_added = False
+    if native_requires_bos:
+        assert bos_id is not None
+        if not ids or ids[0] != bos_id:
+            ids = [bos_id] + ids
+            offsets = [(0, 0)] + offsets
+        bos_added = True
     T = len(ids)
     assert T >= 2 and len(offsets) == T
 
-    bos_added = bool(offsets[0] == (0, 0) and (hf_tok.bos_token_id is None or ids[0] == hf_tok.bos_token_id))
-    min_tok = 1  # always exclude token 0 (attention sink / BOS)
+    min_tok = 1  # always exclude token 0 (BOS or attention sink)
 
     # 1. Word-end token indices across ALL Unicode words (works identically on EN, RU, HE!)
     word_idxs: List[int] = []
@@ -162,6 +223,9 @@ def extract_one_model(model_key: str, model_path: str, pairs: Sequence[Dict[str,
     except Exception:
         hf_tok = AutoTokenizer.from_pretrained(model_path, local_files_only=True)
 
+    native_requires_bos, bos_id, bos_meta = _detect_native_bos_85(hf_tok, tok_mlx)
+    print(f"  {model_key}: Item 85 BOS gate -> {bos_meta}", flush=True)
+
     layers = _find_layers(model)
     nl = len(layers)
     is_looped_inkling = (model_key == "inkling2_mini" and nl < 30)
@@ -212,7 +276,9 @@ def extract_one_model(model_key: str, model_path: str, pairs: Sequence[Dict[str,
 
     try:
         for i, row in enumerate(passages):
-            ids, w_idxs, c_idxs, bos_added = _word_and_clause_positions(hf_tok, row["text"], row["segs"])
+            ids, w_idxs, c_idxs, bos_added = _word_and_clause_positions(
+                hf_tok, row["text"], row["segs"], native_requires_bos, bos_id
+            )
             bos_flags[i] = bos_added
             first_toks[i] = ids[0]
             n_toks_arr[i] = len(ids)
@@ -261,12 +327,20 @@ def extract_one_model(model_key: str, model_path: str, pairs: Sequence[Dict[str,
         gc.collect()
         mx.clear_cache()
 
+    # Hard Item 85 BOS consistency assertion
+    obs_bos_rate = float(np.mean(bos_flags))
+    if native_requires_bos:
+        assert obs_bos_rate == 1.0, f"Item 85 BOS BUG: {model_key} expected bos_rate=1.0, got {obs_bos_rate}"
+    else:
+        assert obs_bos_rate == 0.0, f"Item 85 BOS BUG: {model_key} expected bos_rate=0.0, got {obs_bos_rate}"
+
     save_dict: Dict[str, Any] = {
         "pair_ids": np.array([r["pair_id"] for r in passages]),
         "sides": np.array([r["side"] for r in passages]),
         "langs": np.array([r["lang"] for r in passages]),
         "mean_nll": mean_nlls,
         "bos_added": bos_flags,
+        "native_bos_status": np.array(bos_meta["native_bos_status"]),
         "first_tok_id": first_toks,
         "n_toks": n_toks_arr,
         "n_words": n_words_arr,

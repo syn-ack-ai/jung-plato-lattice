@@ -40,7 +40,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
-from scipy import sparse
+from scipy import optimize, sparse
 
 PROBE_VERSION = "v1.0"
 REPO_ROOT = Path(__file__).resolve().parents[5]
@@ -1026,8 +1026,137 @@ def eval_cross_script_retrieval(
         "top5_mean": float(t5_bi.mean()),
         "top1_pair_vec": t1_bi,
         "top5_pair_vec": t5_bi,
+        "cos_matrix": cos,
         "n_pairs": int(cos.shape[0]),
         "chance_top1": round(1.0 / cos.shape[0], 6),
+    }
+
+
+def _fit_convex_cross_script_fusion_weights(
+    Z_ab: np.ndarray,
+    Z_ba: np.ndarray,
+    l2_reg: float = 1.0,
+) -> np.ndarray:
+    """Fit non-negative convex fusion weights on bidirectional (M, M) cross-script similarity matrices
+    where the unique true match for row i is column i (diagonal). Uses smooth cross-entropy + L2."""
+    K, M, _ = Z_ab.shape
+    Z_all = np.concatenate([Z_ab, Z_ba], axis=1)  # (K, 2*M, M)
+    targets = np.concatenate([np.arange(M), np.arange(M)], axis=0)
+    N_rows = 2 * M
+
+    def loss_and_grad(w: np.ndarray) -> Tuple[float, np.ndarray]:
+        S = np.tensordot(w, Z_all, axes=(0, 0))  # (2M, M)
+        S_shift = S - S.max(axis=1, keepdims=True)
+        E = np.exp(S_shift)
+        P = E / np.maximum(1e-30, E.sum(axis=1, keepdims=True))
+        nll = -float(np.mean(np.log(np.maximum(1e-30, P[np.arange(N_rows), targets]))))
+        P_diff = P.copy()
+        P_diff[np.arange(N_rows), targets] -= 1.0
+        P_diff /= float(N_rows)
+        grad = np.einsum("kij,ij->k", Z_all, P_diff)
+        loss = nll + 0.5 * l2_reg * float(np.sum(w * w))
+        grad = grad + l2_reg * w
+        return loss, grad
+
+    w0 = np.full(K, 1.0 / max(1, K), dtype=np.float64)
+    res = optimize.minimize(
+        loss_and_grad, w0, jac=True, method="L-BFGS-B", bounds=[(0.0, 10.0)] * K, options={"maxiter": 120}
+    )
+    w = np.maximum(0.0, res.x)
+    if float(w.sum()) <= 1e-12:
+        w = np.full(K, 1.0 / max(1, K), dtype=np.float64)
+    return w
+
+
+def fit_and_apply_cross_script_fusion_d2a(
+    sel_cos_dict: Dict[str, np.ndarray],
+    sel_ch_codes: np.ndarray,
+    sel_n_ch: int,
+    test_cos_dict: Dict[str, np.ndarray],
+    test_ch_codes: np.ndarray,
+    test_n_ch: int,
+    test_boot_draws: np.ndarray,
+    n_cv_folds: int = 5,
+    seed: int = 13359,
+    reg_grid: Sequence[float] = (0.05, 0.25, 1.0, 5.0, 20.0),
+) -> Dict[str, Any]:
+    """D2-a confirmatory protocol on cross-script retrieval (133m): choose L2 reg via chapter-grouped
+    CV strictly on the selection half, fit convex weights strictly on the selection half, and apply
+    ONCE to the held-out test half (zero test-half leakage)."""
+    names = list(sel_cos_dict.keys())
+    assert list(test_cos_dict.keys()) == names
+
+    def row_z(S: np.ndarray) -> np.ndarray:
+        mu = S.mean(axis=1, keepdims=True)
+        sd = S.std(axis=1, keepdims=True)
+        return np.where(sd > 1e-12, (S - mu) / np.maximum(1e-12, sd), 0.0)
+
+    def _dir(A: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
+        own = np.diag(A)
+        dm = A - own[:, None]
+        sb = np.sum(dm > 1e-12, axis=1)
+        ti = np.sum(np.abs(dm) <= 1e-12, axis=1)
+        return np.where(sb == 0, 1.0 / ti, 0.0), np.where(sb < 5, np.minimum(1.0, (5.0 - sb) / ti), 0.0)
+
+    Z_sel_ab = np.stack([row_z(sel_cos_dict[k]) for k in names], axis=0)
+    Z_sel_ba = np.stack([row_z(sel_cos_dict[k].T) for k in names], axis=0)
+    Z_te_ab = np.stack([row_z(test_cos_dict[k]) for k in names], axis=0)
+    Z_te_ba = np.stack([row_z(test_cos_dict[k].T) for k in names], axis=0)
+
+    rng = np.random.default_rng(seed)
+    n_f = min(n_cv_folds, max(2, sel_n_ch))
+    perm_c = rng.permutation(sel_n_ch)
+    c_to_fold = np.empty(sel_n_ch, dtype=np.int32)
+    for idx, c in enumerate(perm_c):
+        c_to_fold[c] = idx % n_f
+    row_folds = c_to_fold[sel_ch_codes]
+
+    best_reg = float(reg_grid[0])
+    best_cv_t1 = -1.0
+    for reg in reg_grid:
+        cv_scores = []
+        for fd in range(n_f):
+            tr = np.flatnonzero(row_folds != fd)
+            va = np.flatnonzero(row_folds == fd)
+            if len(tr) < 4 or len(va) < 2:
+                continue
+            # Fit on train submatrix, score on validation rows against full selection pool
+            w_in = _fit_convex_cross_script_fusion_weights(
+                Z_sel_ab[:, np.ix_(tr, tr)[0], np.ix_(tr, tr)[1]],
+                Z_sel_ba[:, np.ix_(tr, tr)[0], np.ix_(tr, tr)[1]],
+                l2_reg=float(reg),
+            )
+            S_ab = np.tensordot(w_in, Z_sel_ab, axes=(0, 0))
+            S_ba = np.tensordot(w_in, Z_sel_ba, axes=(0, 0))
+            t1_a, _ = _dir(S_ab)
+            t1_b, _ = _dir(S_ba)
+            t1_bi = 0.5 * (t1_a + t1_b)
+            cv_scores.extend(t1_bi[va].tolist())
+        sc = float(np.mean(cv_scores)) if cv_scores else 0.0
+        if sc > best_cv_t1 + 1e-12:
+            best_cv_t1 = sc
+            best_reg = float(reg)
+
+    w_sel = _fit_convex_cross_script_fusion_weights(Z_sel_ab, Z_sel_ba, l2_reg=best_reg)
+    w_norm = w_sel / max(1e-12, float(w_sel.sum()))
+    S_te_ab = np.tensordot(w_sel, Z_te_ab, axes=(0, 0))
+    S_te_ba = np.tensordot(w_sel, Z_te_ba, axes=(0, 0))
+    t1a, t5a = _dir(S_te_ab)
+    t1b, t5b = _dir(S_te_ba)
+    t1_te = 0.5 * (t1a + t1b)
+    t5_te = 0.5 * (t5a + t5b)
+    b1 = cluster_bootstrap_mean(t1_te, test_ch_codes, test_n_ch, test_boot_draws)
+    return {
+        "member_names": names,
+        "selected_l2_reg": best_reg,
+        "selection_cv_top1": round(best_cv_t1, 6),
+        "test_top1": round(float(t1_te.mean()), 6),
+        "test_top1_ci95": ci_95(b1),
+        "test_top1_ci9875": ci_9875(b1),
+        "test_top5": round(float(t5_te.mean()), 6),
+        "normalized_weights": {k: round(float(w), 4) for k, w in zip(names, w_norm)},
+        "_boot_t1": b1,
+        "_test_t1_vec": t1_te,
     }
 
 
@@ -1400,6 +1529,12 @@ def build_model_scorecard_v1(
         "stack": stack,
         "part_a_passed": part_a_passed,
         "part_a": part_a_checks,
+        "part_a_133m_static_embedding_deviation_record": {
+            "date": "2026-11-30",
+            "lexical_at_chance_gate_scope": "9 word and character count members only",
+            "static_embedding_cross_script_top1_kjv_ru_range": [0.165, 0.805],
+            "static_embedding_cross_script_top1_kjv_he_range": [0.03125, 0.35625],
+        },
         "part_b": gated_part_b,
         "part_b_nonlinear_sensitivity_133ad": nonlinear_133ad,
         "part_b_continuation_choice_133ae": continuation_133ae,
@@ -1459,6 +1594,18 @@ def run_self_test() -> None:
     X_ru = tf.transform([f"кириллица{i} слово{i}" for i in range(30)])
     cs_zero = eval_cross_script_retrieval(X_en, X_ru, center_within_lang=True)
     assert abs(cs_zero["top1_mean"] - 1.0 / 30.0) < 1e-12, cs_zero
+
+    # 3b. Cross-script D2-a fusion gain test (noise word baseline + informative model -> strong positive gain)
+    M_f = 30
+    ch_f = np.repeat(np.arange(10), 3).astype(np.int32)
+    draws_f = make_cluster_bootstrap_draws(10, 200, 13398)
+    sel_w = {"w0": rng.normal(0, 1, (M_f, M_f)), "w1": rng.normal(0, 1, (M_f, M_f))}
+    te_w = {"w0": rng.normal(0, 1, (M_f, M_f)), "w1": rng.normal(0, 1, (M_f, M_f))}
+    sel_m = dict(sel_w, model=np.eye(M_f) * 3.0 + rng.normal(0, 0.2, (M_f, M_f)))
+    te_m = dict(te_w, model=np.eye(M_f) * 3.0 + rng.normal(0, 0.2, (M_f, M_f)))
+    f0 = fit_and_apply_cross_script_fusion_d2a(sel_w, ch_f, 10, te_w, ch_f, 10, draws_f, seed=1)
+    f1 = fit_and_apply_cross_script_fusion_d2a(sel_m, ch_f, 10, te_m, ch_f, 10, draws_f, seed=2)
+    assert f1["test_top1"] - f0["test_top1"] > 0.70, (f0["test_top1"], f1["test_top1"])
 
     # 4. Scorecard Part A hard gate + 133af limits block
     sc = build_model_scorecard_v1("test_m", "chat-tuned", "independent", {"overall_passed": False}, {"p1": "SHOWN"}, None, None, ["word_mean"], {}, stack="mlx_4bit")

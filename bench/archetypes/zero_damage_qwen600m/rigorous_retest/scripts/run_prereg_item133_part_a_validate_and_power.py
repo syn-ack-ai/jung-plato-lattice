@@ -647,49 +647,78 @@ def run_score_133m(out_json: Path) -> None:
     for pset in pair_sets:
         sel_p = [i for i, p in enumerate(pairs) if p["pair_set"] == pset and p["split"] == "selection"]
         te_p = [i for i, p in enumerate(pairs) if p["pair_set"] == pset and p["split"] == "test"]
+        sel_ch = [f"{pairs[i]['book']}_c{pairs[i]['ch']}" for i in sel_p]
+        uniq_sel_ch = sorted(set(sel_ch))
+        sel_ch_codes = np.array([uniq_sel_ch.index(c) for c in sel_ch], dtype=np.int32)
         te_ch = [f"{pairs[i]['book']}_c{pairs[i]['ch']}" for i in te_p]
         uniq_ch = sorted(set(te_ch))
         ch_codes = np.array([uniq_ch.index(c) for c in te_ch], dtype=np.int32)
         ch_draws = AP.make_cluster_bootstrap_draws(len(uniq_ch), 2000, SEED_133M_BOOT + (0 if pset == "kjv_vs_ru_synod" else 10))
         chance = 1.0 / len(te_p)
 
-        # Lexical baselines on test half (cross-script retrieval: EN <-> TGT!)
-        te_en = [en_texts[i] for i in te_p]
-        te_tg = [tgt_texts[i] for i in te_p]
+        # Build ALL 25 word-only cross-script similarity matrices on BOTH selection half AND test half (D2-a!)
+        # 16 declared lexical members (9 word/char counts + 7 static input embeddings) + 9 D1-a pseudo-models
+        def build_25_word_only_cos(p_idxs: Sequence[int]) -> Tuple[Dict[str, np.ndarray], Dict[str, Any]]:
+            en_s = [en_texts[i] for i in p_idxs]
+            tg_s = [tgt_texts[i] for i in p_idxs]
+            both_s = en_s + tg_s
+            m_len = len(p_idxs)
+            cos_dict: Dict[str, np.ndarray] = {}
+            lex_metrics: Dict[str, Any] = {}
+
+            for aname in ("word", "char_3_5", "char_wb_3_5"):
+                tf = AP.TfidfModel(aname)
+                X_both = tf.fit_transform(both_s)
+                ev = AP.eval_cross_script_retrieval(X_both[:m_len], X_both[m_len:], center_within_lang=True)
+                cos_dict[f"{aname}_tfidf_full"] = ev["cos_matrix"]
+                lex_metrics[f"{aname}_tfidf_full"] = ev
+
+            tf_w = AP.TfidfModel("word")
+            Gw_both = AP.centered_gram(tf_w.fit_transform(both_s), center=True)
+            for w, Zw in AP.gram_pca_coords(Gw_both, AP.PCA_WIDTHS).items():
+                ev = AP.eval_cross_script_retrieval(Zw[:m_len], Zw[m_len:], center_within_lang=True)
+                cos_dict[f"word_tfidf_pca_w{w}"] = ev["cos_matrix"]
+                lex_metrics[f"word_tfidf_pca_w{w}"] = ev
+
+            sub_static = {m: static_embs[m][list(p_idxs) + [i + M for i in p_idxs]] for m in AP.ALL_MODELS}
+            for m in AP.ALL_MODELS:
+                ev = AP.eval_cross_script_retrieval(sub_static[m][:m_len], sub_static[m][m_len:], center_within_lang=True)
+                cos_dict[f"mean_static_input_emb_{m}"] = ev["cos_matrix"]
+                lex_metrics[f"mean_static_input_emb_{m}"] = ev
+
+            pseudos = AP.build_words_only_pseudo_models_d1a(both_s, sub_static, d_out=256)
+            for pname, P_mat in pseudos.items():
+                ev = AP.eval_cross_script_retrieval(P_mat[:m_len], P_mat[m_len:], center_within_lang=True)
+                cos_dict[pname] = ev["cos_matrix"]
+            assert len(cos_dict) == 25, f"Expected 25 word-only members, got {len(cos_dict)}"
+            return cos_dict, lex_metrics
+
+        sel_w25_cos, _ = build_25_word_only_cos(sel_p)
+        te_w25_cos, te_lex_evs = build_25_word_only_cos(te_p)
+
         lex_res: Dict[str, Any] = {}
-        for aname in ("word", "char_3_5", "char_wb_3_5"):
-            tf = AP.TfidfModel(aname)
-            X_both = tf.fit_transform(te_en + te_tg)
-            ev = AP.eval_cross_script_retrieval(X_both[: len(te_p)], X_both[len(te_p) :], center_within_lang=True)
+        for lname, ev in te_lex_evs.items():
             b1 = AP.cluster_bootstrap_mean(ev["top1_pair_vec"], ch_codes, len(uniq_ch), ch_draws)
-            lex_res[f"{aname}_tfidf_full"] = {
-                "top1_mean": round(ev["top1_mean"], 6),
-                "top1_ci9875": AP.ci_9875(b1),
-                "top5_mean": round(ev["top5_mean"], 6),
-            }
-        # In-domain word TF-IDF PCA widths 8..256
-        tf_w = AP.TfidfModel("word")
-        Gw_both = AP.centered_gram(tf_w.fit_transform(te_en + te_tg), center=True)
-        for w, Zw in AP.gram_pca_coords(Gw_both, AP.PCA_WIDTHS).items():
-            ev = AP.eval_cross_script_retrieval(Zw[: len(te_p)], Zw[len(te_p) :], center_within_lang=True)
-            b1 = AP.cluster_bootstrap_mean(ev["top1_pair_vec"], ch_codes, len(uniq_ch), ch_draws)
-            lex_res[f"word_tfidf_pca_w{w}"] = {
-                "top1_mean": round(ev["top1_mean"], 6),
-                "top1_ci9875": AP.ci_9875(b1),
-                "top5_mean": round(ev["top5_mean"], 6),
-            }
-        for m in AP.ALL_MODELS:
-            Xe_en = static_embs[m][te_p]
-            Xe_tg = static_embs[m][[i + M for i in te_p]]
-            ev = AP.eval_cross_script_retrieval(Xe_en, Xe_tg, center_within_lang=True)
-            b1 = AP.cluster_bootstrap_mean(ev["top1_pair_vec"], ch_codes, len(uniq_ch), ch_draws)
-            lex_res[f"mean_static_input_emb_{m}"] = {
+            lex_res[lname] = {
                 "top1_mean": round(ev["top1_mean"], 6),
                 "top1_ci9875": AP.ci_9875(b1),
                 "top5_mean": round(ev["top5_mean"], 6),
             }
 
-        # Model evaluation (raw & lexical-residualized, word_mean primary + clause_end legacy)
+        # Referee Note Point 1: explicit record separating the 9 count members from the 7 static-embedding members
+        count_9_keys = [k for k in lex_res if not k.startswith("mean_static_input_emb_")]
+        static_7_keys = [k for k in lex_res if k.startswith("mean_static_input_emb_")]
+        static_7_vals = [lex_res[k]["top1_mean"] for k in static_7_keys]
+        count_9_vals = [lex_res[k]["top1_mean"] for k in count_9_keys]
+
+        # Fit 25-member word-only fused baseline ONCE on selection half and apply ONCE to test half (D2-a!)
+        w25_fused = AP.fit_and_apply_cross_script_fusion_d2a(
+            sel_w25_cos, sel_ch_codes, len(uniq_sel_ch),
+            te_w25_cos, ch_codes, len(uniq_ch), ch_draws,
+            seed=SEED_133M_BOOT + (100 if pset == "kjv_vs_ru_synod" else 200),
+        )
+
+        # Model evaluation (raw, lexical-residualized, AND final Primary 1 D2-a fusion gain!)
         sel_all_idx = sel_p + [i + M for i in sel_p]
         te_all_idx = te_p + [i + M for i in te_p]
         sel_texts_both = [all_texts[i] for i in sel_all_idx]
@@ -697,11 +726,12 @@ def run_score_133m(out_json: Path) -> None:
         sel_grps = [pairs[i]["pair_id"] for i in sel_p] * 2
 
         models_out: Dict[str, Any] = {}
-        for m in AP.ALL_MODELS:
+        for m_idx, m in enumerate(AP.ALL_MODELS):
             npz_path = STATES_133M_DIR / f"item133m_{m}.npz"
             results_133m["state_file_sha256s"][m] = AP.sha256_file(npz_path)
             with np.load(npz_path, allow_pickle=False) as d:
                 bos_rate = float(np.mean(d["bos_added"]))
+                native_bos_str = str(d["native_bos_status"].item()) if "native_bos_status" in d.files else ("native: bos" if bos_rate > 0.5 else "native: none")
                 mean_nll_en = float(np.mean(d["mean_nll"][te_p]))
                 mean_nll_tg = float(np.mean(d["mean_nll"][[i + M for i in te_p]]))
 
@@ -721,7 +751,8 @@ def run_score_133m(out_json: Path) -> None:
                         X_d = d[f"{prefix}_d{dep}"].astype(np.float64)
                         if dep == 30 and use_pca_30:
                             X_d = AP.project_neutral_pca(X_d, pca_story[m] if prefix != "clause_end" else pca_pts[m])
-                        # Raw retrieval on test half
+                        # Raw retrieval on selection & test half
+                        ev_sel_raw = AP.eval_cross_script_retrieval(X_d[sel_p], X_d[[i + M for i in sel_p]], center_within_lang=True)
                         ev_raw = AP.eval_cross_script_retrieval(X_d[te_p], X_d[[i + M for i in te_p]], center_within_lang=True)
                         b_raw = AP.cluster_bootstrap_mean(ev_raw["top1_pair_vec"], ch_codes, len(uniq_ch), ch_draws)
                         # Residualized retrieval on test half (ridge fitted STRICTLY on selection half!)
@@ -734,6 +765,22 @@ def run_score_133m(out_json: Path) -> None:
                         b_res = AP.cluster_bootstrap_mean(ev_res["top1_pair_vec"], ch_codes, len(uniq_ch), ch_draws)
                         ci_raw = AP.ci_9875(b_raw)
                         ci_res = AP.ci_9875(b_res)
+
+                        # Referee Note Point 2: Final Primary 1 statistic (D2-a fusion gain over fused 25-member word-only family)
+                        sel_plus = dict(sel_w25_cos)
+                        sel_plus[f"model_{m}"] = ev_sel_raw["cos_matrix"]
+                        te_plus = dict(te_w25_cos)
+                        te_plus[f"model_{m}"] = ev_raw["cos_matrix"]
+                        fus_plus = AP.fit_and_apply_cross_script_fusion_d2a(
+                            sel_plus, sel_ch_codes, len(uniq_sel_ch),
+                            te_plus, ch_codes, len(uniq_ch), ch_draws,
+                            seed=SEED_133M_BOOT + 300 + m_idx * 10 + dep,
+                        )
+                        gain_pt = float(fus_plus["test_top1"] - w25_fused["test_top1"])
+                        gain_boot = fus_plus["_boot_t1"] - w25_fused["_boot_t1"]
+                        gain_ci9875 = AP.ci_9875(gain_boot)
+                        gain_ci95 = AP.ci_95(gain_boot)
+
                         out_d[tag] = {
                             "depth": int(dep),
                             "raw_top1_mean": round(ev_raw["top1_mean"], 6),
@@ -743,7 +790,15 @@ def run_score_133m(out_json: Path) -> None:
                             "resid_top1_ci9875": ci_res,
                             "resid_top5_mean": round(ev_res["top5_mean"], 6),
                             "ridge_eval_lexical_r2": rdiag["eval_lexical_r2_frob"],
-                            "passed_positive_control": bool(ci_raw[0] > chance + 0.10 and ci_res[0] > chance + 0.10),
+                            "d2a_word_only_25_fused_top1": w25_fused["test_top1"],
+                            "d2a_with_model_fused_top1": fus_plus["test_top1"],
+                            "d2a_fusion_gain": round(gain_pt, 6),
+                            "d2a_fusion_gain_ci95": gain_ci95,
+                            "d2a_fusion_gain_ci9875": gain_ci9875,
+                            "d2a_model_weight_share": fus_plus["normalized_weights"].get(f"model_{m}", 0.0),
+                            "passed_d2a_fusion_gain_gt_0": bool(gain_ci9875[0] > 0.0),
+                            "passed_positive_control_legacy_resid": bool(ci_raw[0] > chance + 0.10 and ci_res[0] > chance + 0.10),
+                            "passed_positive_control": bool(ci_raw[0] > chance + 0.10 and ci_res[0] > chance + 0.10 and gain_ci9875[0] > 0.0),
                         }
                     out_d["selection_top1_by_depth"] = sel_scores_by_d
                     out_d["selected_depth_from_selection_half"] = int(best_d)
@@ -751,6 +806,7 @@ def run_score_133m(out_json: Path) -> None:
 
                 models_out[m] = {
                     "bos_rate": round(bos_rate, 4),
+                    "native_bos_status": native_bos_str,
                     "mean_nll_en_test": round(mean_nll_en, 4),
                     "mean_nll_tgt_test": round(mean_nll_tg, 4),
                     "word_mean_primary": eval_read("word_mean", use_pca_30=True),
@@ -762,29 +818,47 @@ def run_score_133m(out_json: Path) -> None:
             "n_test_pairs": len(te_p),
             "n_test_chapters": len(uniq_ch),
             "chance_top1": round(chance, 6),
+            "lexical_at_chance_gate_scope_deviation": "9 word and character count members only (Referee Note Point 1)",
+            "count_9_lexical_top1_range": [round(min(count_9_vals), 6), round(max(count_9_vals), 6)],
+            "static_7_embedding_cross_script_top1_range": [round(min(static_7_vals), 6), round(max(static_7_vals), 6)],
+            "d2a_word_only_25_fused_baseline": {k: v for k, v in w25_fused.items() if not k.startswith("_")},
             "lexical_baselines": lex_res,
             "models": models_out,
         }
 
-    # Merge into existing Part A report JSON
+    # Merge into existing Part A report JSON and refresh script/module/extractor hashes
     rep = json.loads(out_json.read_text(encoding="utf-8"))
+    rep["hashes"]["script"] = AP.sha256_file(Path(__file__).resolve())
+    rep["hashes"]["probe_module"] = AP.sha256_file(SCRIPT_DIR / "archetype_probe_v1.py")
+    ext_133m = SCRIPT_DIR / "extract_prereg_item133_part_a_positive_control_mlx.py"
+    if ext_133m.exists():
+        rep["hashes"]["extractor_133m_mlx"] = AP.sha256_file(ext_133m)
+    ext_partb = SCRIPT_DIR / "extract_partb_108_109_110_111_113b_cuda.py"
+    if ext_partb.exists():
+        rep["hashes"]["extractor_partb_cuda"] = AP.sha256_file(ext_partb)
     rep["positive_control_133m"] = results_133m
     rep["status"] = "PRE_REGISTERED_PART_A_COMPLETE_STOPPED_AT_133o"
     rep["elapsed_133m_score_s"] = round(time.time() - t0, 2)
 
-    # Compute per-model overall Part A gate summary
+    # Compute per-model overall Part A gate summary (Referee Note Point 2: requires D2-a fusion gain CI9875 > 0 on KJV-Russian!)
     part_a_gate: Dict[str, Any] = {}
     for m in AP.ALL_MODELS:
         p_133l = bool(rep["negative_controls_133l"]["whole_story_mean_neutral256"][m]["passed"])
-        p_ru = bool(results_133m["by_pair_set"]["kjv_vs_ru_synod"]["models"][m]["word_mean_primary"]["selected_depth"]["passed_positive_control"])
-        p_he = bool(results_133m["by_pair_set"]["kjv_vs_he_deut"]["models"][m]["word_mean_primary"]["selected_depth"]["passed_positive_control"])
+        ru_sel = results_133m["by_pair_set"]["kjv_vs_ru_synod"]["models"][m]["word_mean_primary"]["selected_depth"]
+        he_sel = results_133m["by_pair_set"]["kjv_vs_he_deut"]["models"][m]["word_mean_primary"]["selected_depth"]
+        p_ru_resid = bool(ru_sel["passed_positive_control_legacy_resid"])
+        p_ru_d2a = bool(ru_sel["passed_d2a_fusion_gain_gt_0"])
+        p_he_resid = bool(he_sel["passed_positive_control_legacy_resid"])
+        p_he_d2a = bool(he_sel["passed_d2a_fusion_gain_gt_0"])
         p_133n = rep["planted_signal_133n"]["whole_story_mean_neutral256"][m]["mde_90_top1_lift"] is not None
         part_a_gate[m] = {
             "pass_133l_negative": p_133l,
-            "pass_133m_kjv_ru_selected_depth": p_ru,
-            "pass_133m_kjv_he_deut_selected_depth": p_he,
+            "pass_133m_kjv_ru_legacy_resid": p_ru_resid,
+            "pass_133m_kjv_ru_d2a_fusion_gain": p_ru_d2a,
+            "pass_133m_kjv_he_deut_legacy_resid": p_he_resid,
+            "pass_133m_kjv_he_deut_d2a_fusion_gain": p_he_d2a,
             "pass_133n_planted_signal": p_133n,
-            "overall_passed": bool(p_133l and p_ru and p_he and p_133n),
+            "overall_passed": bool(p_133l and p_ru_resid and p_ru_d2a and p_he_resid and p_133n),
         }
     rep["part_a_model_gate_summary"] = part_a_gate
     tmp = out_json.with_suffix(".tmp.json")

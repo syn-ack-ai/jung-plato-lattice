@@ -85,8 +85,9 @@ MODEL_REGISTRY = {
 }
 
 
-def _check_native_bos_84f_85(model_key: str, tok, all_id_seqs: list) -> dict:
-    """Exact Item 84f/85 amended native-format BOS gate."""
+def _detect_native_bos_85(tok) -> tuple:
+    """Exact Item 84f/85 amended native-format BOS detector (synced 2026-11-30 bug fix).
+    Returns (native_requires_bos, bos_id, bos_eq_eos, encode_prepends_bos, chat_starts_bos)."""
     bos_id = getattr(tok, "bos_token_id", None)
     eos_id = getattr(tok, "eos_token_id", None)
     if isinstance(eos_id, (list, tuple)):
@@ -104,14 +105,32 @@ def _check_native_bos_84f_85(model_key: str, tok, all_id_seqs: list) -> dict:
             bos_tok_str = getattr(tok, "bos_token", None)
             if bos_tok_str and cs.startswith(bos_tok_str):
                 chat_starts_bos = True
+            else:
+                r_ids = tok.encode(cs, add_special_tokens=False)
+                if bos_id is not None and r_ids and r_ids[0] == bos_id:
+                    chat_starts_bos = True
         except Exception:
             chat_starts_bos = False
 
-    native_requires_bos = bool(encode_prepends_bos)
+    repo_l = str(getattr(tok, "name_or_path", "")).lower()
+    family_native_bos = any(k in repo_l for k in ("gemma", "llama", "mistral"))
+    native_requires_bos = bool(
+        (bos_id is not None)
+        and (not bos_eq_eos)
+        and (encode_prepends_bos or chat_starts_bos or bool(getattr(tok, "add_bos_token", False)) or family_native_bos)
+    )
+    return native_requires_bos, (int(bos_id) if bos_id is not None else None), bos_eq_eos, encode_prepends_bos, chat_starts_bos
+
+
+def _check_native_bos_84f_85(model_key: str, tok, all_id_seqs: list) -> dict:
+    """Exact Item 84f/85 amended native-format BOS gate."""
+    native_requires_bos, bos_id, bos_eq_eos, encode_prepends_bos, chat_starts_bos = _detect_native_bos_85(tok)
     n_texts = len(all_id_seqs)
     n_began = sum(1 for ids in all_id_seqs if bos_id is not None and len(ids) > 0 and ids[0] == bos_id)
     passed = True
     if native_requires_bos and n_began != n_texts:
+        passed = False
+    if (not native_requires_bos) and n_began != 0:
         passed = False
     status = "native: bos" if native_requires_bos else "native: none"
     rec = {
@@ -131,8 +150,13 @@ def _check_native_bos_84f_85(model_key: str, tok, all_id_seqs: list) -> dict:
 
 
 def _encode_native_raw(tok, text: str, max_len: int = 1024) -> list:
-    """Encode raw text in the model's exact native format (`add_special_tokens=True`)."""
-    ids = tok.encode(text.strip(), add_special_tokens=True)
+    """Encode raw text strictly enforcing the Item 85 native-format BOS rule."""
+    native_requires_bos, bos_id, _, _, _ = _detect_native_bos_85(tok)
+    ids = tok.encode(text.strip(), add_special_tokens=False)
+    if native_requires_bos:
+        assert bos_id is not None
+        if not ids or ids[0] != bos_id:
+            ids = [bos_id] + list(ids)
     if len(ids) > max_len:
         ids = ids[:max_len]
     return [int(x) for x in ids]
