@@ -12,7 +12,7 @@ A large language model (LLM) is a computer program that has read a very large am
 
 When a model reads a sentence, it turns the words into long lists of numbers and reworks those numbers through a stack of processing steps called layers. The list of numbers at any one step is called a hidden state. You can think of it as the model's working notes on what it has read so far.
 
-Different organizations build these models separately, from different text and with different designs. This paper asks whether their working notes end up organized in the same way. It also asks whether that shared organization matches the recurring story patterns that Carl Jung called archetypes.
+Different organizations build these models separately, from different text and with different designs. This paper asks whether their working notes end up organized in the same way. Huh and colleagues (2024) named that idea the Platonic Representation Hypothesis, after Plato's view that things which look different on the surface can share one underlying form. The paper also asks whether that shared organization matches the recurring story patterns that Carl Jung called archetypes.
 
 To find out, we did four things:
 
