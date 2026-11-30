@@ -880,12 +880,23 @@ def run_teachers_mlx(arn_csv: Path, all4_texts_jsonl: Path, out_json: Path, save
 
         vecs = {tg: {pk: [] for pk in POS_KEYS} for tg in capture_tags}
         n_word_differs = 0
+        hf_tok = getattr(tok, "_tokenizer", tok)
+        bos_id = getattr(hf_tok, "bos_token_id", None)
+        bos_tok_str = getattr(hf_tok, "bos_token", None)
+        first_tok_ids = []
+        n_began_with_bos = 0
+        tok0_ratios = {tg: [] for tg in capture_tags}
+        tok0_norms_rec = {tg: [] for tg in capture_tags}
+        non0_med_norms_rec = {tg: [] for tg in capture_tags}
         try:
             for idx_t, txt in enumerate(uniq_texts):
-                # Pass 1: bare text -> last_token, mean_all_tokens, last_word_token
+                # Pass 1: bare text -> last_token, mean_all_tokens (excl. token 0, Item 28), last_word_token
                 ids = tok.encode(txt)[:512]
                 if len(ids) < 2:
                     ids = ids + [ids[-1]]
+                first_tok_ids.append(int(ids[0]))
+                if bos_id is not None and int(ids[0]) == int(bos_id):
+                    n_began_with_bos += 1
                 wi = _find_last_word_token_idx(ids, tok)
                 if wi != len(ids) - 1:
                     n_word_differs += 1
@@ -899,8 +910,15 @@ def run_teachers_mlx(arn_csv: Path, all4_texts_jsonl: Path, out_json: Path, save
                 for tg, a_mx in zip(capture_tags, arrs):
                     arr = np.asarray(a_mx, dtype=np.float32)
                     vecs[tg]["last_token"].append(arr[-1])
-                    vecs[tg]["mean_all_tokens"].append(arr.mean(axis=0))
+                    # Item 28: exclude token 0 (exact plato_data.py h[1:].mean(axis=0) rule)
+                    vecs[tg]["mean_all_tokens"].append(arr[1:].mean(axis=0) if len(arr) >= 2 else arr.mean(axis=0))
                     vecs[tg]["last_word_token"].append(arr[wi])
+                    norms = np.linalg.norm(arr.astype(np.float64), axis=1)
+                    n0 = float(norms[0])
+                    n_med = float(np.median(norms[1:])) if len(norms) >= 2 else float(norms[0])
+                    tok0_norms_rec[tg].append(n0)
+                    non0_med_norms_rec[tg].append(n_med)
+                    tok0_ratios[tg].append(n0 / max(1e-12, n_med))
                 rec_buf.clear()
 
                 # Pass 2 & 3: gist_read and control_read (keep full suffix by trimming base text if > 496 tokens)
@@ -926,10 +944,33 @@ def run_teachers_mlx(arn_csv: Path, all4_texts_jsonl: Path, out_json: Path, save
                 cls.__call__ = orig
 
         packed = {tg: {pk: np.stack(vecs[tg][pk], axis=0) for pk in POS_KEYS} for tg in capture_tags}
+        tok0_stats = {}
+        for tg in capture_tags:
+            rs = np.asarray(tok0_ratios[tg], dtype=np.float64)
+            n0s = np.asarray(tok0_norms_rec[tg], dtype=np.float64)
+            nms = np.asarray(non0_med_norms_rec[tg], dtype=np.float64)
+            tok0_stats[tg] = {
+                "median_tok0_norm_over_median_non0_norm": round(float(np.median(rs)), 4),
+                "p95_tok0_norm_over_median_non0_norm": round(float(np.percentile(rs, 95)), 4),
+                "max_tok0_norm_over_median_non0_norm": round(float(np.max(rs)), 4),
+                "median_tok0_norm": round(float(np.median(n0s)), 4),
+                "median_non0_norm": round(float(np.median(nms)), 4),
+            }
         del model, tok
         mx.clear_cache()
         gc.collect()
-        return packed, {"n_unique_texts": len(uniq_texts), "n_last_word_differs_from_last_token": int(n_word_differs)}
+        return packed, {
+            "n_unique_texts": len(uniq_texts),
+            "n_last_word_differs_from_last_token": int(n_word_differs),
+            "mean_all_tokens_rule": "arr[1:].mean(axis=0) (excludes token 0, matching plato_data.py)",
+            "tokenizer_bos_token_id": int(bos_id) if bos_id is not None else None,
+            "tokenizer_bos_token": str(bos_tok_str) if bos_tok_str is not None else None,
+            "first_token_id_first5": first_tok_ids[:5],
+            "n_unique_first_token_ids": int(len(set(first_tok_ids))),
+            "n_texts_began_with_bos": int(n_began_with_bos),
+            "began_with_bos": bool(bos_id is not None and n_began_with_bos == len(uniq_texts)),
+            "tok0_norm_over_median_norm_by_tag": tok0_stats,
+        }
 
     raw_by_t = {tn: {d: {} for d in DEPTHS_TEACHER} for tn in TEACHERS_5}
     ink_rule_raw = {v: {} for v in INKLING_RULE_VISITS_ALL}
@@ -1196,6 +1237,30 @@ def run_teachers_mlx(arn_csv: Path, all4_texts_jsonl: Path, out_json: Path, save
             for b in BLOCKS
         }
 
+    # Item 29 (POST HOC): base student Qwen3-0.6B tok0_norm/median_norm + mean_all_tokens EXCLUDING token 0 beside committed mean_all_tokens
+    stu_mean_excl0_mats = {f"L{b}": stu_pkd[f"L{b}"]["mean_all_tokens"].astype(np.float64) for b in BLOCKS}
+    stu_mean_excl0_scored = _score_src_mats(stu_mean_excl0_mats, seed_base=98000, return_per_item=False)
+    item29_base_student_posthoc = {
+        "label": "POST_HOC (Item 29)",
+        "model": "Qwen/Qwen3-0.6B (mlx_bf16_cast_fp32)",
+        "tok0_norm_over_median_norm_by_block": stu_pmeta["tok0_norm_over_median_norm_by_tag"],
+        "began_with_bos": stu_pmeta["began_with_bos"],
+        "tokenizer_bos_token_id": stu_pmeta["tokenizer_bos_token_id"],
+        "mean_all_tokens_excl_tok0_vs_committed_incl_tok0": {},
+    }
+    for st_label in ("clean", "all_13gram_only"):
+        item29_base_student_posthoc["mean_all_tokens_excl_tok0_vs_committed_incl_tok0"][st_label] = {}
+        for cat in ("far_vs_near", "far_vs_far", "near_vs_near", "near_vs_far"):
+            item29_base_student_posthoc["mean_all_tokens_excl_tok0_vs_committed_incl_tok0"][st_label][cat] = {}
+            for b in BLOCKS:
+                blk = f"L{b}"
+                item29_base_student_posthoc["mean_all_tokens_excl_tok0_vs_committed_incl_tok0"][st_label][cat][blk] = {
+                    "excl_tok0_posthoc_margin": stu_mean_excl0_scored[st_label][cat][blk]["centered_margin"],
+                    "excl_tok0_posthoc_hits": stu_mean_excl0_scored[st_label][cat][blk]["centered_hits"],
+                    "committed_incl_tok0_margin": base_student_ref[st_label]["mean_all_tokens"].get(cat, {}).get(blk, {}).get("centered_margin"),
+                    "committed_incl_tok0_hits": base_student_ref[st_label]["mean_all_tokens"].get(cat, {}).get(blk, {}).get("centered_hits"),
+                }
+
     # 4. Pre-stated Instrument Check on near_vs_far in BOTH frames (Item 2 + Item 15 + Item 18)
     stu_inst_table = []
     for pk in POS_KEYS:
@@ -1360,6 +1425,7 @@ def run_teachers_mlx(arn_csv: Path, all4_texts_jsonl: Path, out_json: Path, save
             "at both old linear and rule loop-exit visits v5/v17/v29/v41/v47, beside the base student)?"
         ),
         "teacher_position_meta": teacher_pos_meta,
+        "item29_base_student_post_hoc_mean_excl_tok0": item29_base_student_posthoc,
         "leak_audit_counts": {k: v for k, v in audit_summary.items() if k != "dropped_triples"},
         "base_student_qwen06b_reference": base_student_ref,
         "by_depth_world_myth_pca256": by_depth,

@@ -226,11 +226,22 @@ def _eval_model_mlx(
     assert ids_pB[: len(ids_p)] == ids_p and len(ids_pB) == len(ids_p) + 1, f"Non-single B token on {model_name}"
     tok_A, tok_B = int(ids_pA[-1]), int(ids_pB[-1])
 
-    def _encode_no_trunc(text: str, add_special: bool = True) -> list:
+    bos_id = getattr(hf_tok, "bos_token_id", None)
+    bos_tok_str = getattr(hf_tok, "bos_token", None)
+
+    def _encode_no_trunc(text: str, add_special: bool = True, force_bos: bool = False) -> list:
         ids = hf_tok.encode(text, add_special_tokens=add_special)
+        if force_bos and bos_id is not None and (len(ids) == 0 or int(ids[0]) != int(bos_id)):
+            ids = [int(bos_id)] + ids
         return ids
 
-    def _score_prompt_pair_fn(items_subset: list, make_prompts_fn, label: str, add_special: bool = True):
+    def _score_prompt_pair_fn(
+        items_subset: list,
+        make_prompts_fn,
+        label: str,
+        add_special: bool = True,
+        force_bos: bool = False,
+    ):
         n = len(items_subset)
         m1 = np.zeros(n, dtype=np.float64)
         m2 = np.zeros(n, dtype=np.float64)
@@ -238,10 +249,20 @@ def _eval_model_mlx(
         p2 = np.zeros(n, dtype=np.float64)
         max_len_seen = 0
         n_truncated = 0
+        first_tok_ids_seen = set()
+        first_tok_id_sample = None
+        n_began_with_bos = 0
         for i, it in enumerate(items_subset):
             p_ab, p_ba = make_prompts_fn(it)
             for order_idx, ptxt in enumerate((p_ab, p_ba)):
-                ids = _encode_no_trunc(ptxt, add_special=add_special)
+                ids = _encode_no_trunc(ptxt, add_special=add_special, force_bos=force_bos)
+                if ids:
+                    ft = int(ids[0])
+                    if first_tok_id_sample is None:
+                        first_tok_id_sample = ft
+                    first_tok_ids_seen.add(ft)
+                    if bos_id is not None and ft == int(bos_id):
+                        n_began_with_bos += 1
                 if len(ids) > max_len_seen:
                     max_len_seen = len(ids)
                 logits = model(mx.array([ids], dtype=mx.int32))[0, -1].astype(mx.float32)
@@ -259,7 +280,7 @@ def _eval_model_mlx(
                 avg_m = 0.5 * (m1[: i + 1] + m2[: i + 1])
                 print(
                     f"  [{model_name}:{label}] {i+1}/{n} | acc={float(np.mean(avg_m > 0)):.4f} "
-                    f"margin={float(avg_m.mean()):+.4f} max_len={max_len_seen} ({time.time()-t0:.1f}s)",
+                    f"margin={float(avg_m.mean()):+.4f} max_len={max_len_seen} first_tok={first_tok_id_sample} ({time.time()-t0:.1f}s)",
                     flush=True,
                 )
         margins = 0.5 * (m1 + m2)
@@ -272,18 +293,21 @@ def _eval_model_mlx(
             "order2_acc": round(float(np.mean(m2 > 0.0)), 5),
             "max_prompt_tokens": int(max_len_seen),
             "n_truncated": int(n_truncated),
+            "first_token_id": first_tok_id_sample,
+            "n_unique_first_token_ids": int(len(first_tok_ids_seen)),
+            "began_with_bos": bool(bos_id is not None and n_began_with_bos == 2 * n),
         }
 
-    # Condition 1: zero-shot raw R2 prompt
+    # Condition 1: zero-shot raw R2 prompt (Item 30: explicit BOS where tokenizer defines one)
     def _mk_cond1(it):
         return (
             R2_PROMPT_TEMPLATE.format(anchor=it["query"], cand_a=it["analogy"], cand_b=it["distractor"]),
             R2_PROMPT_TEMPLATE.format(anchor=it["query"], cand_a=it["distractor"], cand_b=it["analogy"]),
         )
 
-    cond1 = _score_prompt_pair_fn(triples, _mk_cond1, "cond1_raw0", add_special=True)
+    cond1 = _score_prompt_pair_fn(triples, _mk_cond1, "cond1_raw0", add_special=True, force_bos=True)
 
-    # Condition 1b: zero-shot chat template (assistant prefilled with "Answer: Option", thinking off)
+    # Condition 1b: zero-shot chat template (gets BOS from chat template, Item 30)
     cond1b = None
     if has_ct:
         def _fmt_chat(anchor, ca, cb):
@@ -302,9 +326,9 @@ def _eval_model_mlx(
                 _fmt_chat(it["query"], it["distractor"], it["analogy"]),
             )
 
-        cond1b = _score_prompt_pair_fn(triples, _mk_cond1b, "cond1b_chat0", add_special=False)
+        cond1b = _score_prompt_pair_fn(triples, _mk_cond1b, "cond1b_chat0", add_special=False, force_bos=False)
 
-    # Condition 2: 3 demonstrations, no reasoning on the test item (5 teachers only)
+    # Condition 2: 3 demonstrations, no reasoning on the test item (5 teachers only; raw format -> explicit BOS if defined)
     cond2 = None
     if run_cond2:
         non_ex = [it for it in triples if it["id"] not in ex_id_set]
@@ -315,7 +339,7 @@ def _eval_model_mlx(
                 prefix_3shot + R2_PROMPT_TEMPLATE.format(anchor=it["query"], cand_a=it["distractor"], cand_b=it["analogy"]),
             )
 
-        cond2 = _score_prompt_pair_fn(non_ex, _mk_cond2, "cond2_3demo_noreason", add_special=True)
+        cond2 = _score_prompt_pair_fn(non_ex, _mk_cond2, "cond2_3demo_noreason", add_special=True, force_bos=True)
 
     # Condition 3: reason, then answer (Item 8e: greedy <= 160 new tokens stopping at "Answer:", then score Option A vs B)
     cond3 = None
@@ -328,6 +352,7 @@ def _eval_model_mlx(
         max_len_seen = 0
         n_hit_answer_stop = 0
         gen_lens = []
+        c3_first_tok = None
         eos_ids = set()
         if getattr(hf_tok, "eos_token_id", None) is not None:
             if isinstance(hf_tok.eos_token_id, list):
@@ -343,7 +368,9 @@ def _eval_model_mlx(
                 p_ab = prefix_3shot + R2_REASONING_TEMPLATE.format(anchor=it["query"], cand_a=it["analogy"], cand_b=it["distractor"])
                 p_ba = prefix_3shot + R2_REASONING_TEMPLATE.format(anchor=it["query"], cand_a=it["distractor"], cand_b=it["analogy"])
                 for order_idx, ptxt in enumerate((p_ab, p_ba)):
-                    ids_pref = _encode_no_trunc(ptxt, add_special=True)
+                    ids_pref = _encode_no_trunc(ptxt, add_special=True, force_bos=True)
+                    if c3_first_tok is None and ids_pref:
+                        c3_first_tok = int(ids_pref[0])
                     cache = make_prompt_cache(model)
                     logits = model(mx.array([ids_pref], dtype=mx.int32), cache=cache)[0, -1]
                     next_tok = int(mx.argmax(logits).item())
@@ -373,7 +400,7 @@ def _eval_model_mlx(
 
                     # Score exact "Answer: Option" A vs B after generated reasoning
                     score_txt = ptxt + " " + reasoning_clean.lstrip() + "\nAnswer: Option"
-                    ids_sc = _encode_no_trunc(score_txt, add_special=True)
+                    ids_sc = _encode_no_trunc(score_txt, add_special=True, force_bos=True)
                     if len(ids_sc) > max_len_seen:
                         max_len_seen = len(ids_sc)
                     s_logits = model(mx.array([ids_sc], dtype=mx.int32))[0, -1].astype(mx.float32)
@@ -420,6 +447,8 @@ def _eval_model_mlx(
             "n_truncated": 0,
             "mean_gen_tokens": round(float(np.mean(gen_lens)), 2),
             "frac_stopped_at_answer": round(float(n_hit_answer_stop / max(1, 2 * n3)), 5),
+            "first_token_id": c3_first_tok,
+            "began_with_bos": bool(bos_id is not None and c3_first_tok == int(bos_id)),
         }
 
     del model, tok
@@ -431,6 +460,12 @@ def _eval_model_mlx(
         "has_chat_template": has_ct,
         "has_thinking_mode": has_think,
         "thinking_disabled_in_cond1b": bool(has_ct and has_think),
+        "tokenizer_bos_token_id": int(bos_id) if bos_id is not None else None,
+        "tokenizer_bos_token": str(bos_tok_str) if bos_tok_str is not None else None,
+        "cond1_first_token_id": cond1["first_token_id"],
+        "cond1_began_with_bos": cond1["began_with_bos"],
+        "cond1b_first_token_id": cond1b["first_token_id"] if cond1b is not None else None,
+        "cond1b_began_with_bos": cond1b["began_with_bos"] if cond1b is not None else None,
         "tok_A": tok_A,
         "tok_B": tok_B,
         "cond1_zero_shot_raw": cond1,
@@ -503,6 +538,20 @@ def main():
             "has_chat_template": ckpt[m]["has_chat_template"],
             "has_thinking_mode": ckpt[m]["has_thinking_mode"],
             "thinking_disabled_in_cond1b": ckpt[m]["thinking_disabled_in_cond1b"],
+            "tokenizer_bos_token_id": ckpt[m].get("tokenizer_bos_token_id"),
+            "tokenizer_bos_token": ckpt[m].get("tokenizer_bos_token"),
+            "first_token_id_by_cond": {
+                "cond1_raw": ckpt[m]["cond1_zero_shot_raw"].get("first_token_id"),
+                "cond1b_chat": ckpt[m]["cond1b_zero_shot_chat"].get("first_token_id") if ckpt[m]["cond1b_zero_shot_chat"] else None,
+                "cond2_3demo": ckpt[m]["cond2_three_demo_no_reasoning_on_test"].get("first_token_id") if ckpt[m]["cond2_three_demo_no_reasoning_on_test"] else None,
+                "cond3_reason": ckpt[m]["cond3_reason_then_answer"].get("first_token_id") if ckpt[m]["cond3_reason_then_answer"] else None,
+            },
+            "began_with_bos_by_cond": {
+                "cond1_raw": ckpt[m]["cond1_zero_shot_raw"].get("began_with_bos"),
+                "cond1b_chat": ckpt[m]["cond1b_zero_shot_chat"].get("began_with_bos") if ckpt[m]["cond1b_zero_shot_chat"] else None,
+                "cond2_3demo": ckpt[m]["cond2_three_demo_no_reasoning_on_test"].get("began_with_bos") if ckpt[m]["cond2_three_demo_no_reasoning_on_test"] else None,
+                "cond3_reason": ckpt[m]["cond3_reason_then_answer"].get("began_with_bos") if ckpt[m]["cond3_reason_then_answer"] else None,
+            },
             "max_prompt_tokens": {
                 "cond1_raw": ckpt[m]["cond1_zero_shot_raw"]["max_prompt_tokens"],
                 "cond1b_chat": ckpt[m]["cond1b_zero_shot_chat"]["max_prompt_tokens"] if ckpt[m]["cond1b_zero_shot_chat"] else None,
