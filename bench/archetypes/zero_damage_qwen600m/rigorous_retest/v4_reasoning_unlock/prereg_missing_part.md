@@ -725,7 +725,14 @@ All three gates run **before** any Arm 1–10 training and **never** touch `fres
     - `job_test_g_g4.sh`: `518` bytes, SHA-256 `550571ee810379af1619a354501024812ecdcadea12d759b137fcbcf6cd3f06c`
     - **Data firewall statement:** This upload bundle holds **ONLY** World Myth / Formal Logic derived teacher/token states and downloads public `Qwen/Qwen3-0.6B`; it contains **nothing** from the Jung Collected Works edition, the ARN stories, or any other non-public text.
   - `(39c)` **Exact parity:** Frozen `Qwen/Qwen3-0.6B` in exact FP32, exact zero-init/graft-removed toggle parity guards (`max_logit_diff = 0.00e+00`), and **zero** change to any rule, arm, hyperparameter, or seed of Test G.
-  - `(39d)` **Completion handoff:** Launched with `colab_run.sh -s g4 -g G4 -k` so when Test G finishes, outputs are synced and SHA-256-hashed locally, and the author is notified immediately that `g4` is idle so he can decide what runs there next (nothing else launched on `g4` automatically).
+  - `(39d)` **Completion handoff (COMPLETED `2026-11-29T18:01:47-08:00`, `EXIT=0`, `5,010.2s`):** Verified `gpu_name == "NVIDIA RTX PRO 6000 Blackwell Server Edition"`, `dtype == "float32"`, `graft_removed_max_abs_logit_diff == 0.0` (`6/6` cells). Synced output manifest & SHA-256s:
+    - `exploratory_test_g_graft_report.json`: `298,775` bytes, SHA-256 `fcb0ee5db3103e3229a18fdda5eaef7f71ba28bb5e8cd689735a0189ca6f137b` *(committed in `v4_reasoning_unlock/`)*
+    - `job.log`: `7,533` bytes, SHA-256 `fc99e3bc57aff6d2bf962291034f80fbb86d3d3d8e89e66496c18f11514f3834`
+    - `job.tail`: `106` bytes, SHA-256 `a77b83c4a07ff6057dc122f7e09c61cbe25f486dccbe44c8b54fff5efe2c45a0`
+    - `run.log`: `280` bytes, SHA-256 `fcaad4a76a5c7593b785aa837e3714145315d90ac10e0e568db42f5b1e0e15df`
+    - `status`: `7` bytes, SHA-256 `28d3b9e880a77975493dc7e359144c0295a4f694cfe0af4f928c22307bc5c320`
+    - `steps.raw`: `0` bytes, SHA-256 `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855`
+    - Session kept live (`-k`); author notified immediately that `g4` is idle so he can decide what runs there next (nothing else launched automatically). **Mandatory Item `31b` note:** *the Test G result is the student plus a module (`W + c`: `263K` params; `G1`: `921K` total), not the student alone.*
 - **2026-11-29T16:47-08:00 (Dated Audit Record — Referee Note on `9196c50` & `856846f`, Item `40`: Two Consequences of the BOS Table & Three-Configuration Spec 8b Header; No New Run):**
   - `(40a)` **Locked `26f` methods note statement:** *"The published Sec. 4.1 extraction ran `gemma4_e4b`, `llama31_8b`, and `mistral7b` with BOS, `phi4_mini` and `olmo3_7b` (both held-out targets) without it, and `qwen35_9b` and `inkling2_mini` define none."*
   - `(40b)` **Clause-end BOS sensitivity result:** Spec 8 as-run omitted BOS for `gemma4_e4b` and `llama31_8b` relative to the published Sec. 4.1 extraction, yet Table 1 parity passed `12/12` within `0.00002–0.00139`: **BOS on or off for those two teachers moves no Table 1 cell by more than `0.0014` at clause-end (`PUNCT`) positions.**
