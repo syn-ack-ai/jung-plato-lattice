@@ -46,7 +46,6 @@ import time
 import zlib
 
 import numpy as np
-from scipy.stats import pearsonr, spearmanr
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 RIG_DIR = SCRIPT_DIR.parent
@@ -483,6 +482,8 @@ def _lexical_mas_and_tfidf(triples: list) -> dict:
 
 
 def _phase_analyze_cpu(args):
+    from scipy.stats import pearsonr, spearmanr
+
     t0 = time.time()
     triples, arn_meta = r1.load_arn_csv(args.arn_csv)
     leak = json.loads(args.leak_audit_json.read_text())

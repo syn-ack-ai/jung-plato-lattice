@@ -38,7 +38,6 @@ import time
 import zlib
 
 import numpy as np
-from scipy.stats import rankdata
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 RIG_DIR = SCRIPT_DIR.parent
@@ -263,6 +262,8 @@ def _corr_and_partial_from_sums(sn, su, sv, sz, suu, svv, szz, suv, suz, svz):
 
 def _precompute_pair_geometry(pids: np.ndarray, T_tfidf: np.ndarray, n_pass: int):
     """Precompute exact within-passage and across-passage pair masks, passage indicator P, and TF-IDF ranks."""
+    from scipy.stats import rankdata
+
     N = len(pids)
     iu, ju = np.triu_indices(N, k=1)
     same = (pids[iu] == pids[ju])
@@ -322,6 +323,8 @@ def _precompute_pair_geometry(pids: np.ndarray, T_tfidf: np.ndarray, n_pass: int
 
 def _rank_sim_pair_vectors(S: np.ndarray, geom: dict):
     """Return standardised rank vectors on P_within and P_across (and symmetric R_ac matrix)."""
+    from scipy.stats import rankdata
+
     def _sr(v):
         r = rankdata(v).astype(np.float64)
         return (r - r.mean()) / max(1e-12, r.std())
