@@ -608,8 +608,13 @@ def _phase_patch_mlx(args):
     model, tok = mlx_load(mpath)
     hf_tok = getattr(tok, "_tokenizer", tok)
     bos_id = getattr(hf_tok, "bos_token_id", None)
-    tok_A = cns._single_token_id(hf_tok, "A")
-    tok_B = cns._single_token_id(hf_tok, "B")
+    p_base_ab = "Answer: Option"
+    _ids_p = hf_tok.encode(p_base_ab, add_special_tokens=False)
+    _ids_pA = hf_tok.encode(p_base_ab + " A", add_special_tokens=False)
+    _ids_pB = hf_tok.encode(p_base_ab + " B", add_special_tokens=False)
+    assert _ids_pA[: len(_ids_p)] == _ids_p and len(_ids_pA) == len(_ids_p) + 1, "Non-single A token on qwen38_27b"
+    assert _ids_pB[: len(_ids_p)] == _ids_p and len(_ids_pB) == len(_ids_p) + 1, "Non-single B token on qwen38_27b"
+    tok_A, tok_B = int(_ids_pA[-1]), int(_ids_pB[-1])
 
     def _encode_cond1(ptxt: str) -> list:
         enc = hf_tok(ptxt, add_special_tokens=True, truncation=False)["input_ids"]

@@ -46,8 +46,17 @@ for _p in (str(SCRIPT_DIR), str(E264_DIR)):
     if _p not in sys.path:
         sys.path.insert(0, _p)
 
-from run_exploratory_arn_skill_census_mlx import _single_token_id  # noqa: E402
 from run_exploratory_test_r_relational_structure_cuda import R2_PROMPT_TEMPLATE  # noqa: E402
+
+
+def _context_ab_token_ids(hf_tok, model_name: str) -> tuple:
+    p_base = "Answer: Option"
+    ids_p = hf_tok.encode(p_base, add_special_tokens=False)
+    ids_pA = hf_tok.encode(p_base + " A", add_special_tokens=False)
+    ids_pB = hf_tok.encode(p_base + " B", add_special_tokens=False)
+    assert ids_pA[: len(ids_p)] == ids_p and len(ids_pA) == len(ids_p) + 1, f"Non-single A token on {model_name}"
+    assert ids_pB[: len(ids_p)] == ids_p and len(ids_pB) == len(ids_p) + 1, f"Non-single B token on {model_name}"
+    return int(ids_pA[-1]), int(ids_pB[-1])
 
 WORD_RE = re.compile(r"[A-Za-z0-9']+")
 
@@ -234,8 +243,7 @@ def main():
         model, tok = mlx_load(mpath)
         hf_tok = getattr(tok, "_tokenizer", tok)
         bos_id = getattr(hf_tok, "bos_token_id", None)
-        tok_A = _single_token_id(hf_tok, "A")
-        tok_B = _single_token_id(hf_tok, "B")
+        tok_A, tok_B = _context_ab_token_ids(hf_tok, mname)
 
         n_texts_total = 0
         n_texts_began_bos = 0
