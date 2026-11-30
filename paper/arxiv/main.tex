@@ -77,6 +77,44 @@ Independently trained language models use different tokenizers, datasets, and ar
 Plato, Platonic eidos, Platonic Representation Hypothesis, Carl Jung, Jungian archetypes, analytical psychology, comparative mythology, narrative geometry, Generalized Procrustes Analysis, Orthogonal Procrustes, cross-tokenizer distillation, mechanistic interpretability, epistemic uncertainty.
 \end{IEEEkeywords}
 
+\section*{Start Here: The Paper in Plain Words}
+A large language model (LLM) is a computer program that has read a very large amount of text and learned to predict which word comes next. Chatbots such as ChatGPT, Claude and Gemini are built on LLMs. Nobody programs their abilities in by hand; they come from patterns in the text.
+
+When a model reads a sentence, it turns the words into long lists of numbers and reworks those numbers through a stack of processing steps called layers. The list of numbers at any one step is called a hidden state. You can think of it as the model's working notes on what it has read so far.
+
+Different organizations build these models separately, from different text and with different designs. This paper asks whether their working notes end up organized in the same way. It also asks whether that shared organization matches the recurring story patterns that Carl Jung called archetypes.
+
+To find out, we did four things:
+\begin{enumerate}
+\item We gave the same public passages to five models from five organizations and recorded their working notes at the end of each clause.
+\item We rotated each model's notes so they could be compared, the way you would turn two maps of the same city until north points the same way, and then averaged them into one shared ``consensus'' map.
+\item We tested that map on two further models that had played no part in making it.
+\item We ran tests built on Jung's ideas, with controls that rule out simple explanations such as word counts and positive or negative tone.
+\end{enumerate}
+
+Four results came out of this:
+\begin{itemize}
+\item The models share a common internal shape. The consensus map predicts the working notes of the two unseen models better than any single model does.
+\item In the middle layers we could read out which character acted, and with what intent, better than word counting can, although a simple hand-written rule did better still.
+\item The shared shape can be copied into another model through training. The copied shape shows up in the receiving model, but it did not reliably make that model better at tasks.
+\item Jung's categories are not special in this shared shape. Ordinary categories such as workplace roles were read out at least as cleanly, and our Jung-based predictions about folktales failed.
+\end{itemize}
+
+We make no claim about whether these models are conscious or have a psyche. We treat the shared shape as a statistical imprint of the human writing the models learned from.
+
+The rest of the paper is written for specialists. Section 4 gives the results one experiment at a time, Sections 5 and 6 say what holds, what fails and where the limits are, and Section 8 opens by repeating the findings in plain words.
+
+A few terms used throughout:
+\begin{itemize}
+\item Token: the small piece of text a model reads at a time, often a word or part of a word.
+\item Depth: how far up the stack of layers a measurement is taken. ``50\% depth'' means halfway.
+\item Consensus: the average of several models' hidden states after they have been rotated to line up.
+\item Held-out model: a model kept out of the averaging so that the result can be tested on it fairly.
+\item R-squared: a score for how well one thing predicts another. Higher is better, and 1 is perfect.
+\item Baseline or control: a deliberately simple comparison, such as counting words, used to check that a result is not explained by something trivial.
+\item Distillation: training one model to imitate another.
+\end{itemize}
+
 \section{Introduction}
 Five open-weight large language models (LLMs) trained by five different organizations read the same public passages while we record their middle-layer activations at matching clause endings (read positions that are punctuation tokens: 96.6\% of Section~\ref{sec:gpa} training reads and 100.00\% of its evaluation reads). Rotating their coordinate systems into a common frame and averaging them produces one 256-dimensional consensus space (\texttt{C5}). After fitting a sixth or seventh model's principal component basis on the training corpus and calibrating one linear rotation on half of its held-out passages, \texttt{C5} predicts the remaining punctuation-position activations of that excluded model better than any single 7B--9B teacher.
 
@@ -798,6 +836,8 @@ The named author (Benjamin Babeshkin) conceived the research program, set experi
 
 \section{Conclusion}
 \label{sec:conclusion}
+In plain words: models built separately end up with a similar internal shape for the text they read. Averaging that shape across five models gives a map that predicts two models it has never seen better than any one model does. The shape can be copied into another model, but copying it did not reliably improve what that model can do. Jung's archetypes did not stand out in it. Everyday categories worked as well or better, and our folktale predictions failed. We say nothing here about whether a machine has a mind. The results are consistent with these models picking up a common statistical picture of human writing.
+
 Aligning five independent LLM families via Generalized Procrustes Analysis \cite{gower1975gpa,cheng2026platoskey} isolates a 256-dimensional consensus (\texttt{C5}) that predicts two excluded target families (Phi-4-mini \cite{abouelenin2025phi4mini} and OLMo 3 7B \cite{olmo2025olmo3}) by $+8.3$ and $+7.8$ strict $R^2_{\text{opt}}$ points ($+11.3$ and $+10.4$ $R^2_{\text{frob}}$ points) above every single teacher, and distills across unrelated tokenizers with zero added inference parameters. Sweeping five relative depths across 240 actor-intent swaps shows that mean-pooled cross-family readout strengthens from 30\% to its observed peak at 50\% depth (73.0\% Gemma / 73.1\% Qwen overall, 64.4\% / 58.3\% on adverse actors, 26.0\% / 28.2\% all-four-pairs-right vs.\ 6.25\% chance), where seven fitted linear lexical baselines sit at 50.0\% while an explicit actor-by-polarity rule hits 95.5\%--96.3\% and single-layer causal steering gives a null effect. Transplanting a rival-only 50\%-depth consensus (\texttt{C3\_50}, zero Gemma 4) into 8B multimodal Gemma 4 E4B \cite{gemmateam2026gemma4} layers 19--20 across three paired seeds raises held-out-family Phi-4 and OLMo 3 alignment over matched CE+KL control ($+0.0869\pm0.0017$ and $+0.0780\pm0.0017$ $R^2_{\text{frob}}$, exact layer-12 invariance on the 16-passage probe by construction, and passing color/speech fixtures) while incurring a small NLL cost ($+0.0039$) over control and yielding zero observed mean MCQ change ($0.00\pm0.50$ pp) and mixed probing deltas. Across these role sets, comparison bases, corpora, and linear readouts, we find no evidence for uniquely Jungian privilege: ordinary workplace roles transfer higher than study-selected Jung-inspired roles on modern micro-stories, predicted archetype-to-ATU pairings fail on historical folktales \cite{hagedorn2022bearing,uther2004types}, unlabeled corpus PCA matches or outperforms labeled Jungian centroids on ATU $v_{\text{dir}}$ despite Jungian labels beating workplace labels ($0.13803$ vs.\ $0.07300$) and modestly exceeding shuffles ($p_{\text{holm}}=0.0417$), and three follow-up audits (Exps 241, 243, 244) are dropped. Making no claim about machine consciousness or psyche \cite{butlin2023consciousness,shanahan2024talking}, these results are consistent with independently trained language models recovering a transferable mid-depth statistical projection of human cultural corpora.
 
 \FloatBarrier
