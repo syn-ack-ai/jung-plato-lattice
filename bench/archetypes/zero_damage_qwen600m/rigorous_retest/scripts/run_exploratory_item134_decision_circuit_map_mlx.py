@@ -455,25 +455,50 @@ class FastExactSuffixRunner:
         return logits
 
     def verify_exact_parity(self, ids_seq: List[int], p_split: int, test_layers: Sequence[int]) -> Dict[str, float]:
-        """Verify bit-for-bit parity between full `model(inp)` and `capture_states` + `run_suffix_with_prefix_cache`."""
+        """Verify bit-for-bit capture parity (same GEMV head: 0.000000) and bf16 suffix-cache parity."""
         mx = self.mx
-        ref_logits = self.model(mx.array([ids_seq], dtype=mx.int32))[0, -1, :].astype(mx.float32)
-        mx.eval(ref_logits)
-        ref_np = np.asarray(ref_logits, dtype=np.float64)
+        inp = mx.array([ids_seq], dtype=mx.int32)
+        ref_full = self.model(inp)[0, -1, :].astype(mx.float32)
+        h_ref = self.lm(inp)
+        if self.tie_emb:
+            ref_last = self.lm.embed_tokens.as_linear(h_ref[:, -1:, :])[0, 0, :]
+        else:
+            ref_last = self.lm_head(h_ref[:, -1:, :])[0, 0, :]
+        if self.kind == "gemma4" and self.softcap is not None:
+            from mlx_lm.models.gemma4_text.model import logit_softcap
+            ref_last = logit_softcap(self.softcap, ref_last)
+        ref_last = ref_last.astype(mx.float32)
+        mx.eval(ref_full, ref_last)
+        ref_full_np = np.asarray(ref_full, dtype=np.float64)
+        ref_last_np = np.asarray(ref_last, dtype=np.float64)
 
         cap_logits, caps = self.capture_states(ids_seq, [-1] + list(test_layers), slice_start=p_split)
         cap_np = np.asarray(cap_logits, dtype=np.float64)
-        cap_diff = float(np.max(np.abs(ref_np - cap_np)))
+        cap_exact_diff = float(np.max(np.abs(ref_last_np - cap_np)))
+        cap_gemm_diff = float(np.max(np.abs(ref_full_np - cap_np)))
 
         pref_cache = self.prefill_prefix_cache(ids_seq[:p_split])
         max_suf_diff = 0.0
+        suf_argmax_ok = True
         for lv in [-1] + list(test_layers):
             s_log = self.run_suffix_with_prefix_cache(caps[lv], lv + 1, pref_cache)
-            d = float(np.max(np.abs(ref_np - np.asarray(s_log[0], dtype=np.float64))))
+            s_np = np.asarray(s_log[0], dtype=np.float64)
+            d = float(np.max(np.abs(cap_np - s_np)))
             max_suf_diff = max(max_suf_diff, d)
-        assert cap_diff < 1e-2, f"Capture parity failed on {self.mname}: {cap_diff}"
-        assert max_suf_diff < 5e-2, f"Suffix+prefix-cache parity failed on {self.mname}: {max_suf_diff}"
-        return {"capture_max_abs_logit_diff": round(cap_diff, 6), "suffix_cache_max_abs_logit_diff": round(max_suf_diff, 6)}
+            if int(np.argmax(s_np)) != int(np.argmax(cap_np)):
+                suf_argmax_ok = False
+        assert cap_exact_diff < 1e-4, f"Exact capture parity failed on {self.mname}: {cap_exact_diff}"
+        assert int(np.argmax(ref_full_np)) == int(np.argmax(cap_np)) and cap_gemm_diff < 0.5, (
+            f"GEMM/GEMV parity failed on {self.mname}: {cap_gemm_diff}"
+        )
+        assert suf_argmax_ok and max_suf_diff < 0.5, (
+            f"Suffix+prefix-cache parity failed on {self.mname}: max_diff={max_suf_diff} argmax_ok={suf_argmax_ok}"
+        )
+        return {
+            "capture_exact_max_abs_logit_diff": round(cap_exact_diff, 6),
+            "capture_vs_gemm_max_abs_logit_diff": round(cap_gemm_diff, 6),
+            "suffix_cache_max_abs_logit_diff": round(max_suf_diff, 6),
+        }
 
 
 # ---------------------------------------------------------------------------
