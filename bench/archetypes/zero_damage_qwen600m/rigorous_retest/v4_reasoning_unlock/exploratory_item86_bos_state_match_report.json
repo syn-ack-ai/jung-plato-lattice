@@ -1,12 +1,12 @@
 {
   "status": "COMPLETE",
   "exploratory_only": true,
-  "item": "Item 86 (Data-level settlement of consensus-teacher BOS & Spec 8b PUNCT parity at 30% depth)",
+  "item": "Item 86 (Data-level settlement of consensus-teacher BOS & Spec 8b PUNCT parity at 30% depth; Item 99 dynamic findings hygiene)",
   "findings": {
-    "gemma4_e4b_and_llama31_8b_punct_mechanism": "In Spec 8b, PUNCT extraction called plato_data._text_ids_mlx(mlx_tok, s) in BOTH spec8b_primary and spec8b_bos, which already prepends BOS for gemma4_e4b (id=2) and llama31_8b (id=128000). Consequently, spec8b_primary and spec8b_bos PUNCT 30% states are bit-exact identical (cos=1.000000, rel_l2=0.000000 across all 20,405 train & 3,192 eval rows), and both match published Sec. 4.1 caches (gemma4_e4b: bit-exact cos=1.000000, rel_l2=0.000000; llama31_8b: cos=0.999998, rel_l2=0.0019). By contrast, on W_last 30% (where spec8b_primary truly ran without BOS and spec8b_bos ran with BOS), omitting BOS shifts states substantially (gemma4_e4b: cos=0.960, rel_l2=0.275; llama31_8b: cos=0.974, rel_l2=0.205).",
-    "item82a_status": "CONFIRMED FROM DATA: Published Sec. 4.1 caches for gemma4_e4b and llama31_8b match BOS-present states (gemma4_e4b bit-exact rel_l2=0.0; llama31_8b rel_l2=0.0019 vs. 0.205 when BOS is omitted).",
+    "gemma4_e4b_and_llama31_8b_punct_mechanism": "In Spec 8b, PUNCT extraction called plato_data._text_ids_mlx(mlx_tok, s) in BOTH spec8b_primary and spec8b_bos, which already prepends BOS for gemma4_e4b (id=2) and llama31_8b (id=128000). Consequently, spec8b_primary and spec8b_bos PUNCT 30% states are bit-exact identical on BOTH splits (train n=20405, eval n=3192: gemma4_e4b cos=1.000000, rel_l2=0.000000; llama31_8b cos=1.000000, rel_l2=0.000000), and both match published Sec. 4.1 caches (gemma4_e4b train/eval: cos=1.000000/1.000000, rel_l2=0.000000/0.000000; llama31_8b train/eval: cos=0.999998/0.999998, rel_l2=0.001892/0.001973). By contrast, on W_last 30% (where spec8b_primary truly ran without BOS and spec8b_bos ran with BOS), omitting BOS shifts states substantially: train (n=57566) gemma4_e4b cos=0.9606, rel_l2=0.2711, llama31_8b cos=0.9710, rel_l2=0.2159; eval (n=16000) gemma4_e4b cos=0.9499, rel_l2=0.3065, llama31_8b cos=0.9499, rel_l2=0.2936.",
+    "item82a_status": "CONFIRMED FROM DATA: Published Sec. 4.1 PUNCT 30% caches for gemma4_e4b and llama31_8b match BOS-present states (gemma4_e4b train/eval rel_l2=0.000000/0.000000; llama31_8b train/eval rel_l2=0.001892/0.001973, vs. W_last 30% no-BOS shift train/eval rel_l2=0.2159/0.2936).",
     "item40b_amendment": "AMENDED / WITHDRAWN FOR PUNCT: Item 40b's earlier statement that Spec 8 / Spec 8b Table 1 PUNCT parity within 0.0014 proved BOS insensitivity for gemma4_e4b and llama31_8b at clause ends was wrong. Table 1 parity passed within 0.0014 because PUNCT ran WITH BOS in both Spec 8 / Spec 8b primary and published Sec. 4.1 via plato_data._text_ids_mlx; only W_last/W_mean/CONTENT dropped BOS in Spec 8 / Spec 8b primary.",
-    "item85_phi4_olmo_confirmation": "CONFIRMED FROM DATA: For phi4_mini and olmo3_7b, published Sec. 4.1 PUNCT 30% caches match spec8b_primary (native format = no BOS: phi4_mini rel_l2=0.0013, olmo3_7b rel_l2=0.0089) and diverge strongly from forced spec8b_bos (phi4_mini rel_l2=0.223, olmo3_7b rel_l2=0.431)."
+    "item85_phi4_olmo_confirmation": "CONFIRMED FROM DATA: For phi4_mini and olmo3_7b, published Sec. 4.1 PUNCT 30% caches match spec8b_primary (native format = no BOS: phi4_mini train/eval rel_l2=0.000305/0.001286, olmo3_7b train/eval rel_l2=0.002074/0.008946) and diverge strongly from forced spec8b_bos (phi4_mini train/eval rel_l2=0.164824/0.222646, olmo3_7b train/eval rel_l2=0.322553/0.431093)."
   },
   "by_model": {
     "gemma4_e4b": {
@@ -514,6 +514,6 @@
       }
     }
   },
-  "script_sha256": "6d0c862bfab5fca27d8ba0eed665aa45bd145a75212aa4b1304f2a0925f5a66e",
-  "elapsed_sec": 38.6
+  "script_sha256": "7e83debba014a778aae972fd538f1dba11b768b2ea07e3e9f1f88e07ee8b5901",
+  "elapsed_sec": 37.01
 }

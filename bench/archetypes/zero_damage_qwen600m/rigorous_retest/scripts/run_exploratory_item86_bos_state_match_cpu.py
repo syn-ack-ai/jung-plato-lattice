@@ -150,24 +150,58 @@ def main():
             flush=True,
         )
 
+    g_tr = results["gemma4_e4b"]["punct_30_by_split"]["train"]
+    g_ev = results["gemma4_e4b"]["punct_30_by_split"]["eval"]
+    g_wl_tr = results["gemma4_e4b"]["w_last_30_pri_vs_bos_contrast"]["train"]
+    g_wl_ev = results["gemma4_e4b"]["w_last_30_pri_vs_bos_contrast"]["eval"]
+
+    l_tr = results["llama31_8b"]["punct_30_by_split"]["train"]
+    l_ev = results["llama31_8b"]["punct_30_by_split"]["eval"]
+    l_wl_tr = results["llama31_8b"]["w_last_30_pri_vs_bos_contrast"]["train"]
+    l_wl_ev = results["llama31_8b"]["w_last_30_pri_vs_bos_contrast"]["eval"]
+
+    p_tr = results["phi4_mini"]["punct_30_by_split"]["train"]
+    p_ev = results["phi4_mini"]["punct_30_by_split"]["eval"]
+    o_tr = results["olmo3_7b"]["punct_30_by_split"]["train"]
+    o_ev = results["olmo3_7b"]["punct_30_by_split"]["eval"]
+
     report = {
         "status": "COMPLETE",
         "exploratory_only": True,
-        "item": "Item 86 (Data-level settlement of consensus-teacher BOS & Spec 8b PUNCT parity at 30% depth)",
+        "item": "Item 86 (Data-level settlement of consensus-teacher BOS & Spec 8b PUNCT parity at 30% depth; Item 99 dynamic findings hygiene)",
         "findings": {
             "gemma4_e4b_and_llama31_8b_punct_mechanism": (
-                "In Spec 8b, PUNCT extraction called plato_data._text_ids_mlx(mlx_tok, s) in BOTH "
-                "spec8b_primary and spec8b_bos, which already prepends BOS for gemma4_e4b (id=2) and "
-                "llama31_8b (id=128000). Consequently, spec8b_primary and spec8b_bos PUNCT 30% states are "
-                "bit-exact identical (cos=1.000000, rel_l2=0.000000 across all 20,405 train & 3,192 eval rows), "
-                "and both match published Sec. 4.1 caches (gemma4_e4b: bit-exact cos=1.000000, rel_l2=0.000000; "
-                "llama31_8b: cos=0.999998, rel_l2=0.0019). By contrast, on W_last 30% (where spec8b_primary "
-                "truly ran without BOS and spec8b_bos ran with BOS), omitting BOS shifts states substantially "
-                "(gemma4_e4b: cos=0.960, rel_l2=0.275; llama31_8b: cos=0.974, rel_l2=0.205)."
+                f"In Spec 8b, PUNCT extraction called plato_data._text_ids_mlx(mlx_tok, s) in BOTH "
+                f"spec8b_primary and spec8b_bos, which already prepends BOS for gemma4_e4b (id=2) and "
+                f"llama31_8b (id=128000). Consequently, spec8b_primary and spec8b_bos PUNCT 30% states are "
+                f"bit-exact identical on BOTH splits (train n={g_tr['spec8b_primary_vs_spec8b_bos']['n_rows']}, "
+                f"eval n={g_ev['spec8b_primary_vs_spec8b_bos']['n_rows']}: "
+                f"gemma4_e4b cos={g_tr['spec8b_primary_vs_spec8b_bos']['cos_mean']:.6f}, "
+                f"rel_l2={g_tr['spec8b_primary_vs_spec8b_bos']['rel_l2_mean']:.6f}; "
+                f"llama31_8b cos={l_tr['spec8b_primary_vs_spec8b_bos']['cos_mean']:.6f}, "
+                f"rel_l2={l_tr['spec8b_primary_vs_spec8b_bos']['rel_l2_mean']:.6f}), and both match "
+                f"published Sec. 4.1 caches (gemma4_e4b train/eval: cos={g_tr['spec8b_primary_vs_published']['cos_mean']:.6f}/"
+                f"{g_ev['spec8b_primary_vs_published']['cos_mean']:.6f}, "
+                f"rel_l2={g_tr['spec8b_primary_vs_published']['rel_l2_mean']:.6f}/"
+                f"{g_ev['spec8b_primary_vs_published']['rel_l2_mean']:.6f}; "
+                f"llama31_8b train/eval: cos={l_tr['spec8b_primary_vs_published']['cos_mean']:.6f}/"
+                f"{l_ev['spec8b_primary_vs_published']['cos_mean']:.6f}, "
+                f"rel_l2={l_tr['spec8b_primary_vs_published']['rel_l2_mean']:.6f}/"
+                f"{l_ev['spec8b_primary_vs_published']['rel_l2_mean']:.6f}). "
+                f"By contrast, on W_last 30% (where spec8b_primary truly ran without BOS and spec8b_bos ran with BOS), "
+                f"omitting BOS shifts states substantially: "
+                f"train (n={g_wl_tr['n_rows']}) gemma4_e4b cos={g_wl_tr['cos_mean']:.4f}, rel_l2={g_wl_tr['rel_l2_mean']:.4f}, "
+                f"llama31_8b cos={l_wl_tr['cos_mean']:.4f}, rel_l2={l_wl_tr['rel_l2_mean']:.4f}; "
+                f"eval (n={g_wl_ev['n_rows']}) gemma4_e4b cos={g_wl_ev['cos_mean']:.4f}, rel_l2={g_wl_ev['rel_l2_mean']:.4f}, "
+                f"llama31_8b cos={l_wl_ev['cos_mean']:.4f}, rel_l2={l_wl_ev['rel_l2_mean']:.4f}."
             ),
             "item82a_status": (
-                "CONFIRMED FROM DATA: Published Sec. 4.1 caches for gemma4_e4b and llama31_8b match "
-                "BOS-present states (gemma4_e4b bit-exact rel_l2=0.0; llama31_8b rel_l2=0.0019 vs. 0.205 when BOS is omitted)."
+                f"CONFIRMED FROM DATA: Published Sec. 4.1 PUNCT 30% caches for gemma4_e4b and llama31_8b match "
+                f"BOS-present states (gemma4_e4b train/eval rel_l2={g_tr['spec8b_bos_vs_published']['rel_l2_mean']:.6f}/"
+                f"{g_ev['spec8b_bos_vs_published']['rel_l2_mean']:.6f}; "
+                f"llama31_8b train/eval rel_l2={l_tr['spec8b_bos_vs_published']['rel_l2_mean']:.6f}/"
+                f"{l_ev['spec8b_bos_vs_published']['rel_l2_mean']:.6f}, vs. W_last 30% no-BOS shift "
+                f"train/eval rel_l2={l_wl_tr['rel_l2_mean']:.4f}/{l_wl_ev['rel_l2_mean']:.4f})."
             ),
             "item40b_amendment": (
                 "AMENDED / WITHDRAWN FOR PUNCT: Item 40b's earlier statement that Spec 8 / Spec 8b Table 1 "
@@ -177,9 +211,17 @@ def main():
                 "dropped BOS in Spec 8 / Spec 8b primary."
             ),
             "item85_phi4_olmo_confirmation": (
-                "CONFIRMED FROM DATA: For phi4_mini and olmo3_7b, published Sec. 4.1 PUNCT 30% caches match "
-                "spec8b_primary (native format = no BOS: phi4_mini rel_l2=0.0013, olmo3_7b rel_l2=0.0089) "
-                "and diverge strongly from forced spec8b_bos (phi4_mini rel_l2=0.223, olmo3_7b rel_l2=0.431)."
+                f"CONFIRMED FROM DATA: For phi4_mini and olmo3_7b, published Sec. 4.1 PUNCT 30% caches match "
+                f"spec8b_primary (native format = no BOS: "
+                f"phi4_mini train/eval rel_l2={p_tr['spec8b_primary_vs_published']['rel_l2_mean']:.6f}/"
+                f"{p_ev['spec8b_primary_vs_published']['rel_l2_mean']:.6f}, "
+                f"olmo3_7b train/eval rel_l2={o_tr['spec8b_primary_vs_published']['rel_l2_mean']:.6f}/"
+                f"{o_ev['spec8b_primary_vs_published']['rel_l2_mean']:.6f}) "
+                f"and diverge strongly from forced spec8b_bos ("
+                f"phi4_mini train/eval rel_l2={p_tr['spec8b_bos_vs_published']['rel_l2_mean']:.6f}/"
+                f"{p_ev['spec8b_bos_vs_published']['rel_l2_mean']:.6f}, "
+                f"olmo3_7b train/eval rel_l2={o_tr['spec8b_bos_vs_published']['rel_l2_mean']:.6f}/"
+                f"{o_ev['spec8b_bos_vs_published']['rel_l2_mean']:.6f})."
             ),
         },
         "by_model": results,

@@ -1,0 +1,1299 @@
+{
+  "status": "COMPLETE",
+  "exploratory_only": true,
+  "item": "Item 100 (Item 88 follow-up: Qwen3-0.6B per-relation self-swap breakdown on all known MIT facts, BF16 PyTorch+Transformers on dreamer RTX 4090; g4 NOT restarted)",
+  "stack": "PyTorch + Transformers",
+  "precision": "bfloat16",
+  "gpu_name": "NVIDIA GeForce RTX 4090",
+  "torch_version": "2.10.0+cu128",
+  "model": {
+    "model_key": "qwen3_06b",
+    "hf_id": "Qwen/Qwen3-0.6B",
+    "hf_revision_sha": "c1899de289a04d12100db370d81485cdf75e47ca",
+    "n_layers": 28,
+    "hidden_size": 1024,
+    "bos_gate_84f_85": {
+      "tokenizer_bos_token_id": null,
+      "tokenizer_eos_token_id": 151645,
+      "bos_equals_eos": false,
+      "encode_default_prepends_bos": false,
+      "chat_template_starts_with_bos": false,
+      "native_format_begins_with_bos": false,
+      "native_bos_status": "native: none",
+      "n_texts": 9696,
+      "n_texts_began_with_bos": 0,
+      "allow_missing_bos_override": false,
+      "bos_84f_gate_required": false,
+      "bos_84f_gate_passed": true
+    },
+    "n_known_facts_excl_tok0": 693,
+    "n_total_facts": 9696,
+    "known_rate": 0.07147,
+    "identity_self_patch_guard_L8": {
+      "n": 16,
+      "acc": 1.0
+    }
+  },
+  "dataset_meta": {
+    "source": "github.com/evandez/relations (Hernandez et al. 2024, arXiv:2308.09124, MIT License)",
+    "license_sha256": "45f55e5b125dcdd0bcd8d4f8ed4db7a75ce892901e4ebfcbc485d3915dcd760c",
+    "factual_files_count": 26,
+    "total_facts_loaded": 9696,
+    "factual_corpus_sha256": "eba76e60be136b6555e5332044561985d378a087ab870a50cfdbf470c22ea40b",
+    "counts_by_relation": {
+      "city_in_country": 27,
+      "company_ceo": 298,
+      "company_hq": 674,
+      "country_capital_city": 24,
+      "country_currency": 30,
+      "country_language": 24,
+      "country_largest_city": 24,
+      "food_from_country": 30,
+      "landmark_in_country": 836,
+      "landmark_on_continent": 947,
+      "person_band_lead_singer": 21,
+      "person_father": 991,
+      "person_mother": 994,
+      "person_native_language": 919,
+      "person_occupation": 821,
+      "person_plays_instrument": 513,
+      "person_plays_position_in_sport": 952,
+      "person_plays_pro_sport": 318,
+      "person_university": 91,
+      "pokemon_evolutions": 44,
+      "presidents_birth_year": 19,
+      "presidents_election_year": 19,
+      "product_by_company": 522,
+      "star_constellation": 362,
+      "superhero_archnemesis": 96,
+      "superhero_person": 100
+    },
+    "zero_fact_text_stored": true
+  },
+  "relation_known_counts": {
+    "city_in_country": {
+      "total_facts_in_corpus": 27,
+      "qwen06b_known_facts": 11,
+      "qwen06b_distinct_known_objects": 9,
+      "in_gemma_qwen06b_9rels": true,
+      "in_qwen38_qwen06b_8rels": true,
+      "n_swap_pairs": 11
+    },
+    "company_ceo": {
+      "total_facts_in_corpus": 298,
+      "qwen06b_known_facts": 1,
+      "qwen06b_distinct_known_objects": 1,
+      "in_gemma_qwen06b_9rels": false,
+      "in_qwen38_qwen06b_8rels": false,
+      "n_swap_pairs": 0
+    },
+    "company_hq": {
+      "total_facts_in_corpus": 674,
+      "qwen06b_known_facts": 104,
+      "qwen06b_distinct_known_objects": 46,
+      "in_gemma_qwen06b_9rels": true,
+      "in_qwen38_qwen06b_8rels": true,
+      "n_swap_pairs": 104
+    },
+    "country_capital_city": {
+      "total_facts_in_corpus": 24,
+      "qwen06b_known_facts": 18,
+      "qwen06b_distinct_known_objects": 18,
+      "in_gemma_qwen06b_9rels": true,
+      "in_qwen38_qwen06b_8rels": true,
+      "n_swap_pairs": 18
+    },
+    "country_currency": {
+      "total_facts_in_corpus": 30,
+      "qwen06b_known_facts": 7,
+      "qwen06b_distinct_known_objects": 6,
+      "in_gemma_qwen06b_9rels": false,
+      "in_qwen38_qwen06b_8rels": false,
+      "n_swap_pairs": 7
+    },
+    "country_language": {
+      "total_facts_in_corpus": 24,
+      "qwen06b_known_facts": 0,
+      "qwen06b_distinct_known_objects": 0,
+      "in_gemma_qwen06b_9rels": false,
+      "in_qwen38_qwen06b_8rels": false,
+      "n_swap_pairs": 0
+    },
+    "country_largest_city": {
+      "total_facts_in_corpus": 24,
+      "qwen06b_known_facts": 0,
+      "qwen06b_distinct_known_objects": 0,
+      "in_gemma_qwen06b_9rels": false,
+      "in_qwen38_qwen06b_8rels": false,
+      "n_swap_pairs": 0
+    },
+    "food_from_country": {
+      "total_facts_in_corpus": 30,
+      "qwen06b_known_facts": 1,
+      "qwen06b_distinct_known_objects": 1,
+      "in_gemma_qwen06b_9rels": false,
+      "in_qwen38_qwen06b_8rels": false,
+      "n_swap_pairs": 0
+    },
+    "landmark_in_country": {
+      "total_facts_in_corpus": 836,
+      "qwen06b_known_facts": 3,
+      "qwen06b_distinct_known_objects": 3,
+      "in_gemma_qwen06b_9rels": false,
+      "in_qwen38_qwen06b_8rels": false,
+      "n_swap_pairs": 3
+    },
+    "landmark_on_continent": {
+      "total_facts_in_corpus": 947,
+      "qwen06b_known_facts": 0,
+      "qwen06b_distinct_known_objects": 0,
+      "in_gemma_qwen06b_9rels": false,
+      "in_qwen38_qwen06b_8rels": false,
+      "n_swap_pairs": 0
+    },
+    "person_band_lead_singer": {
+      "total_facts_in_corpus": 21,
+      "qwen06b_known_facts": 0,
+      "qwen06b_distinct_known_objects": 0,
+      "in_gemma_qwen06b_9rels": false,
+      "in_qwen38_qwen06b_8rels": false,
+      "n_swap_pairs": 0
+    },
+    "person_father": {
+      "total_facts_in_corpus": 991,
+      "qwen06b_known_facts": 4,
+      "qwen06b_distinct_known_objects": 4,
+      "in_gemma_qwen06b_9rels": false,
+      "in_qwen38_qwen06b_8rels": false,
+      "n_swap_pairs": 4
+    },
+    "person_mother": {
+      "total_facts_in_corpus": 994,
+      "qwen06b_known_facts": 0,
+      "qwen06b_distinct_known_objects": 0,
+      "in_gemma_qwen06b_9rels": false,
+      "in_qwen38_qwen06b_8rels": false,
+      "n_swap_pairs": 0
+    },
+    "person_native_language": {
+      "total_facts_in_corpus": 919,
+      "qwen06b_known_facts": 117,
+      "qwen06b_distinct_known_objects": 9,
+      "in_gemma_qwen06b_9rels": true,
+      "in_qwen38_qwen06b_8rels": true,
+      "n_swap_pairs": 117
+    },
+    "person_occupation": {
+      "total_facts_in_corpus": 821,
+      "qwen06b_known_facts": 9,
+      "qwen06b_distinct_known_objects": 5,
+      "in_gemma_qwen06b_9rels": false,
+      "in_qwen38_qwen06b_8rels": false,
+      "n_swap_pairs": 9
+    },
+    "person_plays_instrument": {
+      "total_facts_in_corpus": 513,
+      "qwen06b_known_facts": 178,
+      "qwen06b_distinct_known_objects": 3,
+      "in_gemma_qwen06b_9rels": true,
+      "in_qwen38_qwen06b_8rels": true,
+      "n_swap_pairs": 178
+    },
+    "person_plays_position_in_sport": {
+      "total_facts_in_corpus": 952,
+      "qwen06b_known_facts": 41,
+      "qwen06b_distinct_known_objects": 4,
+      "in_gemma_qwen06b_9rels": true,
+      "in_qwen38_qwen06b_8rels": true,
+      "n_swap_pairs": 41
+    },
+    "person_plays_pro_sport": {
+      "total_facts_in_corpus": 318,
+      "qwen06b_known_facts": 12,
+      "qwen06b_distinct_known_objects": 3,
+      "in_gemma_qwen06b_9rels": true,
+      "in_qwen38_qwen06b_8rels": false,
+      "n_swap_pairs": 12
+    },
+    "person_university": {
+      "total_facts_in_corpus": 91,
+      "qwen06b_known_facts": 0,
+      "qwen06b_distinct_known_objects": 0,
+      "in_gemma_qwen06b_9rels": false,
+      "in_qwen38_qwen06b_8rels": false,
+      "n_swap_pairs": 0
+    },
+    "pokemon_evolutions": {
+      "total_facts_in_corpus": 44,
+      "qwen06b_known_facts": 0,
+      "qwen06b_distinct_known_objects": 0,
+      "in_gemma_qwen06b_9rels": false,
+      "in_qwen38_qwen06b_8rels": false,
+      "n_swap_pairs": 0
+    },
+    "presidents_birth_year": {
+      "total_facts_in_corpus": 19,
+      "qwen06b_known_facts": 4,
+      "qwen06b_distinct_known_objects": 4,
+      "in_gemma_qwen06b_9rels": false,
+      "in_qwen38_qwen06b_8rels": false,
+      "n_swap_pairs": 4
+    },
+    "presidents_election_year": {
+      "total_facts_in_corpus": 19,
+      "qwen06b_known_facts": 9,
+      "qwen06b_distinct_known_objects": 9,
+      "in_gemma_qwen06b_9rels": true,
+      "in_qwen38_qwen06b_8rels": true,
+      "n_swap_pairs": 9
+    },
+    "product_by_company": {
+      "total_facts_in_corpus": 522,
+      "qwen06b_known_facts": 171,
+      "qwen06b_distinct_known_objects": 4,
+      "in_gemma_qwen06b_9rels": true,
+      "in_qwen38_qwen06b_8rels": true,
+      "n_swap_pairs": 171
+    },
+    "star_constellation": {
+      "total_facts_in_corpus": 362,
+      "qwen06b_known_facts": 0,
+      "qwen06b_distinct_known_objects": 0,
+      "in_gemma_qwen06b_9rels": false,
+      "in_qwen38_qwen06b_8rels": false,
+      "n_swap_pairs": 0
+    },
+    "superhero_archnemesis": {
+      "total_facts_in_corpus": 96,
+      "qwen06b_known_facts": 0,
+      "qwen06b_distinct_known_objects": 0,
+      "in_gemma_qwen06b_9rels": false,
+      "in_qwen38_qwen06b_8rels": false,
+      "n_swap_pairs": 0
+    },
+    "superhero_person": {
+      "total_facts_in_corpus": 100,
+      "qwen06b_known_facts": 3,
+      "qwen06b_distinct_known_objects": 3,
+      "in_gemma_qwen06b_9rels": false,
+      "in_qwen38_qwen06b_8rels": false,
+      "n_swap_pairs": 3
+    }
+  },
+  "n_total_self_swap_pairs": 691,
+  "by_layer": {
+    "L4": {
+      "layer_idx": 4,
+      "depth_pct": 14.8,
+      "aggregates": {
+        "all_usable_relations": {
+          "n": 691,
+          "rate": 0.24168,
+          "ci95": [
+            0.20984,
+            0.27352
+          ]
+        },
+        "gemma_pair_9_relations_set": {
+          "n": 661,
+          "rate": 0.22693,
+          "ci95": [
+            0.19516,
+            0.2587
+          ]
+        },
+        "qwen38_pair_8_relations_set": {
+          "n": 649,
+          "rate": 0.22496,
+          "ci95": [
+            0.19414,
+            0.25732
+          ]
+        },
+        "only_person_plays_pro_sport": {
+          "n": 12,
+          "rate": 0.33333,
+          "ci95": [
+            0.08333,
+            0.58333
+          ]
+        },
+        "only_person_plays_position_in_sport": {
+          "n": 41,
+          "rate": 0.02439,
+          "ci95": [
+            0.0,
+            0.07317
+          ]
+        }
+      },
+      "by_relation": {
+        "city_in_country": {
+          "n": 11,
+          "rate": 0.72727,
+          "ci95": [
+            0.45455,
+            1.0
+          ]
+        },
+        "company_hq": {
+          "n": 104,
+          "rate": 0.07692,
+          "ci95": [
+            0.02885,
+            0.13462
+          ]
+        },
+        "country_capital_city": {
+          "n": 18,
+          "rate": 0.88889,
+          "ci95": [
+            0.72222,
+            1.0
+          ]
+        },
+        "country_currency": {
+          "n": 7,
+          "rate": 0.85714,
+          "ci95": [
+            0.57143,
+            1.0
+          ]
+        },
+        "landmark_in_country": {
+          "n": 3,
+          "rate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "person_father": {
+          "n": 4,
+          "rate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "person_native_language": {
+          "n": 117,
+          "rate": 0.22222,
+          "ci95": [
+            0.1453,
+            0.29915
+          ]
+        },
+        "person_occupation": {
+          "n": 9,
+          "rate": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ]
+        },
+        "person_plays_instrument": {
+          "n": 178,
+          "rate": 0.25281,
+          "ci95": [
+            0.19101,
+            0.32022
+          ]
+        },
+        "person_plays_position_in_sport": {
+          "n": 41,
+          "rate": 0.02439,
+          "ci95": [
+            0.0,
+            0.07317
+          ]
+        },
+        "person_plays_pro_sport": {
+          "n": 12,
+          "rate": 0.33333,
+          "ci95": [
+            0.08333,
+            0.58333
+          ]
+        },
+        "presidents_birth_year": {
+          "n": 4,
+          "rate": 0.5,
+          "ci95": [
+            0.0,
+            1.0
+          ]
+        },
+        "presidents_election_year": {
+          "n": 9,
+          "rate": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ]
+        },
+        "product_by_company": {
+          "n": 171,
+          "rate": 0.19298,
+          "ci95": [
+            0.1345,
+            0.25731
+          ]
+        },
+        "superhero_person": {
+          "n": 3,
+          "rate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        }
+      }
+    },
+    "L5": {
+      "layer_idx": 5,
+      "depth_pct": 18.5,
+      "aggregates": {
+        "all_usable_relations": {
+          "n": 691,
+          "rate": 0.25615,
+          "ci95": [
+            0.22287,
+            0.28944
+          ]
+        },
+        "gemma_pair_9_relations_set": {
+          "n": 661,
+          "rate": 0.24206,
+          "ci95": [
+            0.21029,
+            0.27534
+          ]
+        },
+        "qwen38_pair_8_relations_set": {
+          "n": 649,
+          "rate": 0.24037,
+          "ci95": [
+            0.20801,
+            0.27273
+          ]
+        },
+        "only_person_plays_pro_sport": {
+          "n": 12,
+          "rate": 0.33333,
+          "ci95": [
+            0.08333,
+            0.58333
+          ]
+        },
+        "only_person_plays_position_in_sport": {
+          "n": 41,
+          "rate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        }
+      },
+      "by_relation": {
+        "city_in_country": {
+          "n": 11,
+          "rate": 0.63636,
+          "ci95": [
+            0.36364,
+            0.90909
+          ]
+        },
+        "company_hq": {
+          "n": 104,
+          "rate": 0.08654,
+          "ci95": [
+            0.03846,
+            0.14423
+          ]
+        },
+        "country_capital_city": {
+          "n": 18,
+          "rate": 0.88889,
+          "ci95": [
+            0.72222,
+            1.0
+          ]
+        },
+        "country_currency": {
+          "n": 7,
+          "rate": 0.85714,
+          "ci95": [
+            0.57143,
+            1.0
+          ]
+        },
+        "landmark_in_country": {
+          "n": 3,
+          "rate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "person_father": {
+          "n": 4,
+          "rate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "person_native_language": {
+          "n": 117,
+          "rate": 0.22222,
+          "ci95": [
+            0.1453,
+            0.29915
+          ]
+        },
+        "person_occupation": {
+          "n": 9,
+          "rate": 0.88889,
+          "ci95": [
+            0.66667,
+            1.0
+          ]
+        },
+        "person_plays_instrument": {
+          "n": 178,
+          "rate": 0.30337,
+          "ci95": [
+            0.23596,
+            0.37079
+          ]
+        },
+        "person_plays_position_in_sport": {
+          "n": 41,
+          "rate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "person_plays_pro_sport": {
+          "n": 12,
+          "rate": 0.33333,
+          "ci95": [
+            0.08333,
+            0.58333
+          ]
+        },
+        "presidents_birth_year": {
+          "n": 4,
+          "rate": 0.75,
+          "ci95": [
+            0.25,
+            1.0
+          ]
+        },
+        "presidents_election_year": {
+          "n": 9,
+          "rate": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ]
+        },
+        "product_by_company": {
+          "n": 171,
+          "rate": 0.20468,
+          "ci95": [
+            0.1462,
+            0.26901
+          ]
+        },
+        "superhero_person": {
+          "n": 3,
+          "rate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        }
+      }
+    },
+    "L6": {
+      "layer_idx": 6,
+      "depth_pct": 22.2,
+      "aggregates": {
+        "all_usable_relations": {
+          "n": 691,
+          "rate": 0.25326,
+          "ci95": [
+            0.22142,
+            0.28654
+          ]
+        },
+        "gemma_pair_9_relations_set": {
+          "n": 661,
+          "rate": 0.23752,
+          "ci95": [
+            0.20424,
+            0.26929
+          ]
+        },
+        "qwen38_pair_8_relations_set": {
+          "n": 649,
+          "rate": 0.23575,
+          "ci95": [
+            0.20339,
+            0.2681
+          ]
+        },
+        "only_person_plays_pro_sport": {
+          "n": 12,
+          "rate": 0.33333,
+          "ci95": [
+            0.08333,
+            0.58333
+          ]
+        },
+        "only_person_plays_position_in_sport": {
+          "n": 41,
+          "rate": 0.04878,
+          "ci95": [
+            0.0,
+            0.12195
+          ]
+        }
+      },
+      "by_relation": {
+        "city_in_country": {
+          "n": 11,
+          "rate": 0.63636,
+          "ci95": [
+            0.36364,
+            0.90909
+          ]
+        },
+        "company_hq": {
+          "n": 104,
+          "rate": 0.08654,
+          "ci95": [
+            0.03846,
+            0.14423
+          ]
+        },
+        "country_capital_city": {
+          "n": 18,
+          "rate": 0.88889,
+          "ci95": [
+            0.72222,
+            1.0
+          ]
+        },
+        "country_currency": {
+          "n": 7,
+          "rate": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ]
+        },
+        "landmark_in_country": {
+          "n": 3,
+          "rate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "person_father": {
+          "n": 4,
+          "rate": 0.25,
+          "ci95": [
+            0.0,
+            0.75
+          ]
+        },
+        "person_native_language": {
+          "n": 117,
+          "rate": 0.24786,
+          "ci95": [
+            0.17094,
+            0.33333
+          ]
+        },
+        "person_occupation": {
+          "n": 9,
+          "rate": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ]
+        },
+        "person_plays_instrument": {
+          "n": 178,
+          "rate": 0.25843,
+          "ci95": [
+            0.19663,
+            0.32584
+          ]
+        },
+        "person_plays_position_in_sport": {
+          "n": 41,
+          "rate": 0.04878,
+          "ci95": [
+            0.0,
+            0.12195
+          ]
+        },
+        "person_plays_pro_sport": {
+          "n": 12,
+          "rate": 0.33333,
+          "ci95": [
+            0.08333,
+            0.58333
+          ]
+        },
+        "presidents_birth_year": {
+          "n": 4,
+          "rate": 0.25,
+          "ci95": [
+            0.0,
+            0.75
+          ]
+        },
+        "presidents_election_year": {
+          "n": 9,
+          "rate": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ]
+        },
+        "product_by_company": {
+          "n": 171,
+          "rate": 0.20468,
+          "ci95": [
+            0.1462,
+            0.26316
+          ]
+        },
+        "superhero_person": {
+          "n": 3,
+          "rate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        }
+      }
+    },
+    "L7": {
+      "layer_idx": 7,
+      "depth_pct": 25.9,
+      "aggregates": {
+        "all_usable_relations": {
+          "n": 691,
+          "rate": 0.29378,
+          "ci95": [
+            0.26194,
+            0.32851
+          ]
+        },
+        "gemma_pair_9_relations_set": {
+          "n": 661,
+          "rate": 0.28139,
+          "ci95": [
+            0.24811,
+            0.31619
+          ]
+        },
+        "qwen38_pair_8_relations_set": {
+          "n": 649,
+          "rate": 0.28197,
+          "ci95": [
+            0.24807,
+            0.31741
+          ]
+        },
+        "only_person_plays_pro_sport": {
+          "n": 12,
+          "rate": 0.25,
+          "ci95": [
+            0.0,
+            0.5
+          ]
+        },
+        "only_person_plays_position_in_sport": {
+          "n": 41,
+          "rate": 0.09756,
+          "ci95": [
+            0.02439,
+            0.19512
+          ]
+        }
+      },
+      "by_relation": {
+        "city_in_country": {
+          "n": 11,
+          "rate": 0.54545,
+          "ci95": [
+            0.27273,
+            0.81818
+          ]
+        },
+        "company_hq": {
+          "n": 104,
+          "rate": 0.07692,
+          "ci95": [
+            0.02885,
+            0.13462
+          ]
+        },
+        "country_capital_city": {
+          "n": 18,
+          "rate": 0.88889,
+          "ci95": [
+            0.72222,
+            1.0
+          ]
+        },
+        "country_currency": {
+          "n": 7,
+          "rate": 0.85714,
+          "ci95": [
+            0.57143,
+            1.0
+          ]
+        },
+        "landmark_in_country": {
+          "n": 3,
+          "rate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "person_father": {
+          "n": 4,
+          "rate": 0.25,
+          "ci95": [
+            0.0,
+            0.75
+          ]
+        },
+        "person_native_language": {
+          "n": 117,
+          "rate": 0.30769,
+          "ci95": [
+            0.23077,
+            0.39316
+          ]
+        },
+        "person_occupation": {
+          "n": 9,
+          "rate": 0.88889,
+          "ci95": [
+            0.66667,
+            1.0
+          ]
+        },
+        "person_plays_instrument": {
+          "n": 178,
+          "rate": 0.38764,
+          "ci95": [
+            0.32022,
+            0.46067
+          ]
+        },
+        "person_plays_position_in_sport": {
+          "n": 41,
+          "rate": 0.09756,
+          "ci95": [
+            0.02439,
+            0.19512
+          ]
+        },
+        "person_plays_pro_sport": {
+          "n": 12,
+          "rate": 0.25,
+          "ci95": [
+            0.0,
+            0.5
+          ]
+        },
+        "presidents_birth_year": {
+          "n": 4,
+          "rate": 0.5,
+          "ci95": [
+            0.0,
+            1.0
+          ]
+        },
+        "presidents_election_year": {
+          "n": 9,
+          "rate": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ]
+        },
+        "product_by_company": {
+          "n": 171,
+          "rate": 0.20468,
+          "ci95": [
+            0.1462,
+            0.26901
+          ]
+        },
+        "superhero_person": {
+          "n": 3,
+          "rate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        }
+      }
+    },
+    "L8": {
+      "layer_idx": 8,
+      "depth_pct": 29.6,
+      "aggregates": {
+        "all_usable_relations": {
+          "n": 691,
+          "rate": 0.29812,
+          "ci95": [
+            0.26483,
+            0.33285
+          ]
+        },
+        "gemma_pair_9_relations_set": {
+          "n": 661,
+          "rate": 0.28744,
+          "ci95": [
+            0.25265,
+            0.32224
+          ]
+        },
+        "qwen38_pair_8_relations_set": {
+          "n": 649,
+          "rate": 0.28659,
+          "ci95": [
+            0.2527,
+            0.32203
+          ]
+        },
+        "only_person_plays_pro_sport": {
+          "n": 12,
+          "rate": 0.33333,
+          "ci95": [
+            0.08333,
+            0.58333
+          ]
+        },
+        "only_person_plays_position_in_sport": {
+          "n": 41,
+          "rate": 0.09756,
+          "ci95": [
+            0.02439,
+            0.19512
+          ]
+        }
+      },
+      "by_relation": {
+        "city_in_country": {
+          "n": 11,
+          "rate": 0.54545,
+          "ci95": [
+            0.27273,
+            0.81818
+          ]
+        },
+        "company_hq": {
+          "n": 104,
+          "rate": 0.07692,
+          "ci95": [
+            0.02885,
+            0.13462
+          ]
+        },
+        "country_capital_city": {
+          "n": 18,
+          "rate": 0.88889,
+          "ci95": [
+            0.72222,
+            1.0
+          ]
+        },
+        "country_currency": {
+          "n": 7,
+          "rate": 0.85714,
+          "ci95": [
+            0.57143,
+            1.0
+          ]
+        },
+        "landmark_in_country": {
+          "n": 3,
+          "rate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "person_father": {
+          "n": 4,
+          "rate": 0.25,
+          "ci95": [
+            0.0,
+            0.75
+          ]
+        },
+        "person_native_language": {
+          "n": 117,
+          "rate": 0.31624,
+          "ci95": [
+            0.23077,
+            0.40171
+          ]
+        },
+        "person_occupation": {
+          "n": 9,
+          "rate": 0.77778,
+          "ci95": [
+            0.44444,
+            1.0
+          ]
+        },
+        "person_plays_instrument": {
+          "n": 178,
+          "rate": 0.39326,
+          "ci95": [
+            0.32584,
+            0.46067
+          ]
+        },
+        "person_plays_position_in_sport": {
+          "n": 41,
+          "rate": 0.09756,
+          "ci95": [
+            0.02439,
+            0.19512
+          ]
+        },
+        "person_plays_pro_sport": {
+          "n": 12,
+          "rate": 0.33333,
+          "ci95": [
+            0.08333,
+            0.58333
+          ]
+        },
+        "presidents_birth_year": {
+          "n": 4,
+          "rate": 0.5,
+          "ci95": [
+            0.0,
+            1.0
+          ]
+        },
+        "presidents_election_year": {
+          "n": 9,
+          "rate": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ]
+        },
+        "product_by_company": {
+          "n": 171,
+          "rate": 0.21053,
+          "ci95": [
+            0.15205,
+            0.27485
+          ]
+        },
+        "superhero_person": {
+          "n": 3,
+          "rate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        }
+      }
+    },
+    "L10": {
+      "layer_idx": 10,
+      "depth_pct": 37.0,
+      "aggregates": {
+        "all_usable_relations": {
+          "n": 691,
+          "rate": 0.26049,
+          "ci95": [
+            0.22721,
+            0.29378
+          ]
+        },
+        "gemma_pair_9_relations_set": {
+          "n": 661,
+          "rate": 0.25265,
+          "ci95": [
+            0.21936,
+            0.28593
+          ]
+        },
+        "qwen38_pair_8_relations_set": {
+          "n": 649,
+          "rate": 0.2527,
+          "ci95": [
+            0.2188,
+            0.28659
+          ]
+        },
+        "only_person_plays_pro_sport": {
+          "n": 12,
+          "rate": 0.25,
+          "ci95": [
+            0.0,
+            0.5
+          ]
+        },
+        "only_person_plays_position_in_sport": {
+          "n": 41,
+          "rate": 0.07317,
+          "ci95": [
+            0.0,
+            0.17073
+          ]
+        }
+      },
+      "by_relation": {
+        "city_in_country": {
+          "n": 11,
+          "rate": 0.54545,
+          "ci95": [
+            0.27273,
+            0.81818
+          ]
+        },
+        "company_hq": {
+          "n": 104,
+          "rate": 0.07692,
+          "ci95": [
+            0.02885,
+            0.13462
+          ]
+        },
+        "country_capital_city": {
+          "n": 18,
+          "rate": 0.88889,
+          "ci95": [
+            0.72222,
+            1.0
+          ]
+        },
+        "country_currency": {
+          "n": 7,
+          "rate": 0.71429,
+          "ci95": [
+            0.42857,
+            1.0
+          ]
+        },
+        "landmark_in_country": {
+          "n": 3,
+          "rate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "person_father": {
+          "n": 4,
+          "rate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "person_native_language": {
+          "n": 117,
+          "rate": 0.29915,
+          "ci95": [
+            0.21368,
+            0.38462
+          ]
+        },
+        "person_occupation": {
+          "n": 9,
+          "rate": 0.88889,
+          "ci95": [
+            0.66667,
+            1.0
+          ]
+        },
+        "person_plays_instrument": {
+          "n": 178,
+          "rate": 0.2809,
+          "ci95": [
+            0.21348,
+            0.34831
+          ]
+        },
+        "person_plays_position_in_sport": {
+          "n": 41,
+          "rate": 0.07317,
+          "ci95": [
+            0.0,
+            0.17073
+          ]
+        },
+        "person_plays_pro_sport": {
+          "n": 12,
+          "rate": 0.25,
+          "ci95": [
+            0.0,
+            0.5
+          ]
+        },
+        "presidents_birth_year": {
+          "n": 4,
+          "rate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "presidents_election_year": {
+          "n": 9,
+          "rate": 0.88889,
+          "ci95": [
+            0.66667,
+            1.0
+          ]
+        },
+        "product_by_company": {
+          "n": 171,
+          "rate": 0.22222,
+          "ci95": [
+            0.16374,
+            0.28655
+          ]
+        },
+        "superhero_person": {
+          "n": 3,
+          "rate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        }
+      }
+    }
+  },
+  "findings_dynamic_item99": {
+    "summary": "Across all 693 Qwen3-0.6B known facts (691 distinct-answer self-swap pairs), overall self-swap accuracy is 0.2561 (n=691) at L5 and 0.2938 (n=691) at L7. Restricting to the 9-relation set from gemma4_31b->qwen3_06b vs the 8-relation set from qwen38_27b->qwen3_06b gives L5: 0.2421 (n=661) vs 0.2404 (n=649); L7: 0.2814 (n=661) vs 0.2820 (n=649). Highest relations at L7: presidents_election_year=1.000 (n=9), country_capital_city=0.889 (n=18), person_occupation=0.889 (n=9). Lowest relations at L7: company_hq=0.077 (n=104), landmark_in_country=0.000 (n=3), superhero_person=0.000 (n=3)."
+  },
+  "script_sha256": "84b9fa8b3c7e0bb1e37ce403a11098d49a2e2884dae61a6da219010d159746c2",
+  "elapsed_sec": 42.64
+}
