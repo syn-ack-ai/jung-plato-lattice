@@ -54,10 +54,16 @@ ALL_MODELS = CONSENSUS_MODELS + BLIND_MODELS
 PCA_WIDTHS = (8, 16, 32, 64, 128, 256)
 RIDGE_ALPHAS = (0.01, 0.1, 1.0, 3.0, 10.0, 30.0, 100.0, 300.0, 1000.0)
 
-ALPHA_BONF3 = 0.05 / 3.0  # 0.0166667 -> 98.333% CI
-CI_LO_PCT = 100.0 * (ALPHA_BONF3 / 2.0)         # 0.833333...
-CI_HI_PCT = 100.0 * (1.0 - ALPHA_BONF3 / 2.0)   # 99.166666...
-Z_9833 = 2.393979799818588  # exact Phi^{-1}(1 - 0.05/6)
+ALPHA_BONF4 = 0.05 / 4.0  # 0.0125 -> 98.75% CI (Bonferroni-4 per Item 133ac frozen design)
+CI_LO_PCT = 100.0 * (ALPHA_BONF4 / 2.0)         # 0.625
+CI_HI_PCT = 100.0 * (1.0 - ALPHA_BONF4 / 2.0)   # 99.375
+Z_9875 = 2.497705474412374  # exact Phi^{-1}(1 - 0.05/8)
+
+# Backward-compatible aliases for exploratory Item 132 add-ons
+ALPHA_BONF3 = 0.05 / 3.0
+CI_LO_PCT_9833 = 100.0 * (ALPHA_BONF3 / 2.0)
+CI_HI_PCT_9833 = 100.0 * (1.0 - ALPHA_BONF3 / 2.0)
+Z_9833 = 2.393979799818588
 DEFAULT_MARGIN = 0.05
 
 WORD_RE = re.compile(r"(?u)\b\w\w+\b")
@@ -85,13 +91,20 @@ def sha256_file(path: Path) -> str:
 
 
 # ---------------------------------------------------------------------------
-# 133f Verdict Words & 98.33% CI Helper
+# 133f Verdict Words & 98.75% CI Helper (Bonferroni-4 per Amendment 3 / 133ac)
 # ---------------------------------------------------------------------------
 
-def ci_9833(arr: np.ndarray) -> List[float]:
+def ci_9875(arr: np.ndarray) -> List[float]:
     return [
         round(float(np.percentile(arr, CI_LO_PCT)), 6),
         round(float(np.percentile(arr, CI_HI_PCT)), 6),
+    ]
+
+
+def ci_9833(arr: np.ndarray) -> List[float]:
+    return [
+        round(float(np.percentile(arr, CI_LO_PCT_9833)), 6),
+        round(float(np.percentile(arr, CI_HI_PCT_9833)), 6),
     ]
 
 
@@ -107,7 +120,7 @@ def classify_verdict_133f(
     margin: float = DEFAULT_MARGIN,
     is_privileged: bool = False,
 ) -> str:
-    """Exact 133f verdict rules at 98.33% CI:
+    """Exact 133f verdict rules at 98.75% CI (Bonferroni-4 per 133ac):
       - SHOWN: CI entirely above 0 (ci_lo > 0)
       - CONTROL AHEAD: privileged contrast with CI entirely below 0 (ci_hi < 0)
       - SHOWN ABSENT AT THE MARGIN: otherwise, CI entirely inside [-margin, +margin]
@@ -509,25 +522,29 @@ def fit_and_residualize_lexical_ridge(
     g_to_fold = {g: i % n_cv_folds for i, g in enumerate(perm_g)}
     fold_ids = np.array([g_to_fold[g] for g in groups_fit], dtype=np.int32)
 
-    cv_r2_by_alpha: Dict[float, float] = {}
+    # Fast algebraically exact eigendecomposition inner CV across all alphas simultaneously
+    oof_preds = {float(a): np.zeros_like(Y_tr_c) for a in alphas}
     N_tr = len(Y_tr_c)
-    for alpha in alphas:
-        oof_pred = np.zeros_like(Y_tr_c)
-        for fd in range(n_cv_folds):
-            va = np.flatnonzero(fold_ids == fd)
-            tr = np.flatnonzero(fold_ids != fd)
-            if len(va) == 0 or len(tr) == 0:
-                continue
-            K_tt = K_tr[np.ix_(tr, tr)]
-            K_vt = K_tr[np.ix_(va, tr)]
-            # Solve (K_tt + alpha I) W = Y_tr_c[tr]
-            A = K_tt + float(alpha) * np.eye(len(tr), dtype=np.float64)
-            W = np.linalg.solve(A, Y_tr_c[tr])
-            oof_pred[va] = K_vt @ W
-        num = float(np.sum((Y_tr_c - oof_pred) ** 2))
-        den = max(1e-12, float(np.sum(Y_tr_c ** 2)))
-        cv_r2_by_alpha[float(alpha)] = 1.0 - num / den
+    for fd in range(n_cv_folds):
+        va = np.flatnonzero(fold_ids == fd)
+        tr = np.flatnonzero(fold_ids != fd)
+        if len(va) == 0 or len(tr) == 0:
+            continue
+        K_tt = K_tr[np.ix_(tr, tr)]
+        K_vt = K_tr[np.ix_(va, tr)]
+        evals, evecs = np.linalg.eigh(K_tt)
+        evals = np.maximum(0.0, evals)
+        UtY = evecs.T @ Y_tr_c[tr]  # (n_tr, D)
+        KvtU = K_vt @ evecs         # (n_va, n_tr)
+        for alpha in alphas:
+            a = float(alpha)
+            oof_preds[a][va] = KvtU @ (UtY / (evals + a)[:, None])
 
+    den = max(1e-12, float(np.sum(Y_tr_c ** 2)))
+    cv_r2_by_alpha = {
+        a: 1.0 - float(np.sum((Y_tr_c - oof_preds[a]) ** 2)) / den
+        for a in oof_preds
+    }
     best_alpha = max(cv_r2_by_alpha.keys(), key=lambda a: cv_r2_by_alpha[a])
 
     # 4. Refit on full texts_fit and predict Y_eval
@@ -813,7 +830,7 @@ def loss_matched_privileged_diff(
             "nll_range": [round(float(edges[s]), 4), round(float(edges[s + 1]), 4)],
             "n_a": int(ma.sum()), "n_b": int(mb.sum()),
             "diff": round(diff_s, 6),
-            "ci9833": ci_9833(ba - bb),
+            "ci9875": ci_9875(ba - bb),
         })
         boot_weighted += w * (ba - bb)
         tot_w += w
@@ -823,7 +840,7 @@ def loss_matched_privileged_diff(
     return {
         "n_strata_used": len(strata_out),
         "weighted_diff": round(float(pt), 6),
-        "weighted_ci9833": ci_9833(boot_avg),
+        "weighted_ci9875": ci_9875(boot_avg),
         "strata": strata_out,
     }
 
@@ -885,7 +902,7 @@ def run_negative_controls_133l(
         rg_priv[r] = ev1["top1"] - ev2["top1"]
         b1 = cluster_bootstrap_mean(ev1["top1_vec"], pc_my, F_myth, d_my)
         b2 = cluster_bootstrap_mean(ev2["top1_vec"], pc_me, F_mech, d_me)
-        ci = ci_9833(b1 - b2)
+        ci = ci_9875(b1 - b2)
         if ci[0] > 0.0 or ci[1] < 0.0:
             fp_priv += 1
 
@@ -924,7 +941,7 @@ def run_negative_controls_133l(
             "chance_top1": round(chance_my, 6),
             "mean_top1": round(float(shuf_t1.mean()), 6),
             "sd_top1": round(float(shuf_t1.std(ddof=1)), 6),
-            "q9917_top1": round(float(np.percentile(shuf_t1, CI_HI_PCT)), 6),
+            "q9938_top1": round(float(np.percentile(shuf_t1, CI_HI_PCT)), 6),
             "passed": pass_shuf,
         },
         "random_true_size_groups": {
@@ -935,7 +952,7 @@ def run_negative_controls_133l(
             "mech_chance": round(chance_me, 6),
             "priv_mean": round(float(rg_priv.mean()), 6),
             "priv_sd": round(float(rg_priv.std(ddof=1)), 6),
-            "false_positive_rate_9833": round(float(fp_priv / n_rand_grp), 4),
+            "false_positive_rate_9875": round(float(fp_priv / n_rand_grp), 4),
             "passed": pass_rand_grp,
         },
         "random_subspaces_1000": {
@@ -946,7 +963,7 @@ def run_negative_controls_133l(
             "observed_mean_share": round(float(sub_a.mean()), 6),
             "diff_mean": round(float(sub_diff.mean()), 6),
             "diff_sd": round(float(sub_diff.std(ddof=1)), 6),
-            "diff_ci9833": ci_9833(sub_diff),
+            "diff_ci9875": ci_9875(sub_diff),
             "passed": pass_rand_sub,
         },
     }
@@ -1044,7 +1061,7 @@ def run_planted_signal_133n(
             t1_obs[r] = ev["top1"]
             lift_obs[r] = ev["top1"] - chance
             b1 = cluster_bootstrap_mean(ev["top1_vec"], syn_codes, F_ev, boot_draws) - chance
-            ci = ci_9833(b1)
+            ci = ci_9875(b1)
             ci_hw[r] = 0.5 * (ci[1] - ci[0])
             if ci[0] > 0.0:
                 det_shown += 1
@@ -1052,15 +1069,15 @@ def run_planted_signal_133n(
         curve.append({
             "strength_rms_ratio": float(strength),
             "n_runs": int(n_runs),
-            "detection_rate_shown_9833": round(float(det_shown / n_runs), 4),
+            "detection_rate_shown_9875": round(float(det_shown / n_runs), 4),
             "mean_top1": round(float(t1_obs.mean()), 6),
             "mean_top1_lift_above_chance": round(float(lift_obs.mean()), 6),
             "sd_top1": round(float(t1_obs.std(ddof=1)), 6),
-            "mean_ci9833_half_width": round(float(ci_hw.mean()), 6),
+            "mean_ci9875_half_width": round(float(ci_hw.mean()), 6),
         })
 
     # Find smallest strength & realized top-1 lift achieving >= 90% detection rate
-    mde90_row = next((row for row in curve if row["detection_rate_shown_9833"] >= 0.90), None)
+    mde90_row = next((row for row in curve if row["detection_rate_shown_9875"] >= 0.90), None)
     return {
         "n_eval_stories": int(N_ev),
         "n_eval_families": int(F_ev),
@@ -1075,7 +1092,7 @@ def run_planted_signal_133n(
 
 
 # ---------------------------------------------------------------------------
-# 133x Unified Model Scorecard Schema Builder (probe version v1.0)
+# 133x / 133af Unified Model Scorecard Schema Builder (probe version v1.0)
 # ---------------------------------------------------------------------------
 
 def build_model_scorecard_v1(
@@ -1088,32 +1105,54 @@ def build_model_scorecard_v1(
     depth_grid: Optional[Dict[str, Any]],
     read_positions: Sequence[str],
     hashes: Dict[str, Any],
+    stack: str = "unspecified",
+    margin: float = DEFAULT_MARGIN,
+    depths_tested: Sequence[int] = (15, 30, 50, 70, 85, 90),
+    nonlinear_133ad: Optional[Dict[str, Any]] = None,
+    continuation_133ae: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
-    """133x: One entry point -> scorecard JSON.
-    HARD GATE: A model that fails Part A receives NO Part B verdicts!
+    """133x + 133af + 133z-2: One entry point -> scorecard JSON.
+    HARD GATE: A model that fails Part A receives NO Part B verdict!
+    Mandatory 133af limits block is always printed on every scorecard.
     """
     part_a_passed = bool(part_a_checks.get("overall_passed", False))
     if not part_a_passed:
         gated_part_b = {
             "status": "NO_VERDICT_PART_A_FAILED_OR_INCOMPLETE",
-            "primaries": None,
+            "primaries_bonferroni_4": None,
         }
     else:
         gated_part_b = part_b_primaries if part_b_primaries is not None else {
             "status": "PENDING_AUTHOR_GO_133o",
-            "primaries": None,
+            "primaries_bonferroni_4": None,
         }
     return {
         "probe_version": PROBE_VERSION,
+        "bonferroni_family_size": 4,
+        "ci_level_pct": 98.75,
         "model_id": model_id,
         "checkpoint_flag": checkpoint_flag,
         "authorship_role": authorship_role,
+        "stack": stack,
         "part_a_passed": part_a_passed,
         "part_a": part_a_checks,
         "part_b": gated_part_b,
+        "part_b_nonlinear_sensitivity_133ad": nonlinear_133ad,
+        "part_b_continuation_choice_133ae": continuation_133ae,
         "part_c": part_c_ladder if part_c_ladder is not None else {"status": "PENDING_AUTHOR_GO_133o"},
         "depth_grid": depth_grid,
         "read_positions": list(read_positions),
+        "limits_133af": {
+            "model_tested": model_id,
+            "checkpoint_flag": checkpoint_flag,
+            "stack": stack,
+            "depths": list(depths_tested),
+            "read_positions": list(read_positions),
+            "readout_scope": "linear readouts unless 133ad is cited",
+            "modality": "text only",
+            "margin_top1": float(margin),
+            "scope_rule": "No claim is wider than these limits.",
+        },
         "hashes": hashes,
     }
 
@@ -1157,9 +1196,10 @@ def run_self_test() -> None:
     cs_zero = eval_cross_script_retrieval(X_en, X_ru, center_within_lang=True)
     assert abs(cs_zero["top1_mean"] - 1.0 / 30.0) < 1e-12, cs_zero
 
-    # 4. Scorecard Part A hard gate
-    sc = build_model_scorecard_v1("test_m", "chat-tuned", "independent", {"overall_passed": False}, {"p1": "SHOWN"}, None, None, ["word_mean"], {})
-    assert sc["part_b"]["primaries"] is None and not sc["part_a_passed"]
+    # 4. Scorecard Part A hard gate + 133af limits block
+    sc = build_model_scorecard_v1("test_m", "chat-tuned", "independent", {"overall_passed": False}, {"p1": "SHOWN"}, None, None, ["word_mean"], {}, stack="mlx_4bit")
+    assert sc["part_b"]["primaries_bonferroni_4"] is None and not sc["part_a_passed"]
+    assert sc["limits_133af"]["modality"] == "text only" and sc["ci_level_pct"] == 98.75
 
     print(
         f"ARCHETYPE_PROBE_V1_SELF_TEST_OK ridge_r2={diag['eval_lexical_r2_frob']:.4f} "
