@@ -2600,5 +2600,169 @@
         }
       }
     }
+  },
+  "item38_start_of_text_bos_exact_table": {
+    "probe_passage": "eval_passages.jsonl[0] (verified across all 1,000 eval passages; no passage text stored)",
+    "conflict_resolution": {
+      "notes_tally30_previous_statement": "add_special_tokens=True adds NO <bos> on phi4_mini, llama31_8b, or olmo3_7b (INCOMPLETE for Spec 8: omitted gemma4_e4b [BOS defined, not prepended] and qwen35_9b/inkling2_mini [no BOS defined])",
+      "later_summary_statement": "omitted for 6 of 7 Sec. 4.1 models (ACCURATE for Spec 8 as-run [1 prepended, 4 BOS-defined-not-prepended, 2 no-BOS-defined], NOT accurate for published Sec. 4.1 extraction)",
+      "published_sec41_exact_truth": "plato_data.py::_text_ids_mlx prepended BOS on 3 models (gemma4_e4b, llama31_8b, mistral7b), did NOT prepend BOS on 2 BOS-defined models whose chat templates do not start with bos_token (phi4_mini, olmo3_7b), and 2 models have no BOS defined (qwen35_9b, inkling2_mini)."
+    },
+    "by_model": [
+      {
+        "model": "gemma4_e4b",
+        "spec8_repo": "mlx-community/gemma-4-E4B-it-bf16",
+        "published_sec41_spec": "mlx-community/gemma-4-E4B-it-bf16",
+        "bos_token_id_defined": true,
+        "bos_token_id": 2,
+        "bos_token": "<bos>",
+        "spec8_as_run": {
+          "method": "AutoTokenizer(text, add_special_tokens=True, return_offsets_mapping=True)",
+          "first_token_id_eval0": 2094,
+          "began_with_bos": false,
+          "n_eval_passages_began_with_bos": "0/1000",
+          "class": "BOS defined, not prepended"
+        },
+        "published_sec41": {
+          "method": "plato_data.py::_text_ids_mlx (chat-template BOS rule; _starts_bos=True)",
+          "first_token_id_eval0": 2,
+          "began_with_bos": true,
+          "n_eval_passages_began_with_bos": "1000/1000",
+          "class": "BOS defined, prepended"
+        }
+      },
+      {
+        "model": "qwen35_9b",
+        "spec8_repo": "lmstudio-community/Qwen3.5-9B-MLX-8bit",
+        "published_sec41_spec": "lmstudio-community/Qwen3.5-9B-MLX-8bit",
+        "bos_token_id_defined": false,
+        "bos_token_id": null,
+        "bos_token": null,
+        "spec8_as_run": {
+          "method": "AutoTokenizer(text, add_special_tokens=True, return_offsets_mapping=True)",
+          "first_token_id_eval0": 1919,
+          "began_with_bos": false,
+          "n_eval_passages_began_with_bos": "0/1000",
+          "class": "no BOS defined"
+        },
+        "published_sec41": {
+          "method": "plato_data.py::_text_ids_mlx (chat-template BOS rule; _starts_bos=False)",
+          "first_token_id_eval0": 1919,
+          "began_with_bos": false,
+          "n_eval_passages_began_with_bos": "0/1000",
+          "class": "no BOS defined"
+        }
+      },
+      {
+        "model": "llama31_8b",
+        "spec8_repo": "mlx-community/Meta-Llama-3.1-8B-Instruct-4bit",
+        "published_sec41_spec": "mlx-community/Meta-Llama-3.1-8B-Instruct-4bit",
+        "bos_token_id_defined": true,
+        "bos_token_id": 128000,
+        "bos_token": "<|begin_of_text|>",
+        "spec8_as_run": {
+          "method": "AutoTokenizer(text, add_special_tokens=True, return_offsets_mapping=True)",
+          "first_token_id_eval0": 2028,
+          "began_with_bos": false,
+          "n_eval_passages_began_with_bos": "0/1000",
+          "class": "BOS defined, not prepended"
+        },
+        "published_sec41": {
+          "method": "plato_data.py::_text_ids_mlx (chat-template BOS rule; _starts_bos=True)",
+          "first_token_id_eval0": 128000,
+          "began_with_bos": true,
+          "n_eval_passages_began_with_bos": "1000/1000",
+          "class": "BOS defined, prepended"
+        }
+      },
+      {
+        "model": "mistral7b",
+        "spec8_repo": "mlx-community/Mistral-7B-Instruct-v0.3-4bit",
+        "published_sec41_spec": "mlx-community/Mistral-7B-Instruct-v0.3-4bit",
+        "bos_token_id_defined": true,
+        "bos_token_id": 1,
+        "bos_token": "<s>",
+        "spec8_as_run": {
+          "method": "AutoTokenizer(text, add_special_tokens=True, return_offsets_mapping=True)",
+          "first_token_id_eval0": 1,
+          "began_with_bos": true,
+          "n_eval_passages_began_with_bos": "1000/1000",
+          "class": "BOS defined, prepended"
+        },
+        "published_sec41": {
+          "method": "plato_data.py::_text_ids_mlx (chat-template BOS rule; _starts_bos=True)",
+          "first_token_id_eval0": 1,
+          "began_with_bos": true,
+          "n_eval_passages_began_with_bos": "1000/1000",
+          "class": "BOS defined, prepended"
+        }
+      },
+      {
+        "model": "inkling2_mini",
+        "spec8_repo": "mlx-community/Inkling-2-Mini-4bit",
+        "published_sec41_spec": "Inkling-2-Mini-IQ4_NL.gguf",
+        "bos_token_id_defined": false,
+        "bos_token_id": null,
+        "bos_token": null,
+        "spec8_as_run": {
+          "method": "AutoTokenizer(text, add_special_tokens=True, return_offsets_mapping=True)",
+          "first_token_id_eval0": 1072,
+          "began_with_bos": false,
+          "n_eval_passages_began_with_bos": "0/1000",
+          "class": "no BOS defined"
+        },
+        "published_sec41": {
+          "method": "plato_data.py::_extract_llamacpp (/tokenize add_special=True; Inkling-2-Mini-IQ4_NL.gguf has add_bos_token=0 and no bos_token_id)",
+          "first_token_id_eval0": 1072,
+          "began_with_bos": false,
+          "n_eval_passages_began_with_bos": "0/1000",
+          "class": "no BOS defined"
+        }
+      },
+      {
+        "model": "phi4_mini",
+        "spec8_repo": "mlx-community/Phi-4-mini-instruct-4bit",
+        "published_sec41_spec": "mlx-community/Phi-4-mini-instruct-4bit",
+        "bos_token_id_defined": true,
+        "bos_token_id": 199999,
+        "bos_token": "<|endoftext|>",
+        "spec8_as_run": {
+          "method": "AutoTokenizer(text, add_special_tokens=True, return_offsets_mapping=True)",
+          "first_token_id_eval0": 2500,
+          "began_with_bos": false,
+          "n_eval_passages_began_with_bos": "0/1000",
+          "class": "BOS defined, not prepended"
+        },
+        "published_sec41": {
+          "method": "plato_data.py::_text_ids_mlx (chat-template BOS rule; _starts_bos=False)",
+          "first_token_id_eval0": 2500,
+          "began_with_bos": false,
+          "n_eval_passages_began_with_bos": "0/1000",
+          "class": "BOS defined, not prepended"
+        }
+      },
+      {
+        "model": "olmo3_7b",
+        "spec8_repo": "mlx-community/Olmo-3-7B-Instruct-4bit",
+        "published_sec41_spec": "mlx-community/Olmo-3-7B-Instruct-4bit",
+        "bos_token_id_defined": true,
+        "bos_token_id": 100257,
+        "bos_token": "<|endoftext|>",
+        "spec8_as_run": {
+          "method": "AutoTokenizer(text, add_special_tokens=True, return_offsets_mapping=True)",
+          "first_token_id_eval0": 2028,
+          "began_with_bos": false,
+          "n_eval_passages_began_with_bos": "0/1000",
+          "class": "BOS defined, not prepended"
+        },
+        "published_sec41": {
+          "method": "plato_data.py::_text_ids_mlx (chat-template BOS rule; _starts_bos=False)",
+          "first_token_id_eval0": 2028,
+          "began_with_bos": false,
+          "n_eval_passages_began_with_bos": "0/1000",
+          "class": "BOS defined, not prepended"
+        }
+      }
+    ]
   }
 }
