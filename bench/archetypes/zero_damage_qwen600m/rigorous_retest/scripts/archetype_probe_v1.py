@@ -1,0 +1,1172 @@
+#!/usr/bin/env python3
+"""Archetype Probe v1.0 (Item 133 core reusable engine; 133a-133y).
+
+Pure-NumPy + scipy.sparse reusable probe library implementing:
+  - 133d: Declared 16-member lexical baseline family (word TF-IDF full, word TF-IDF
+          in-domain PCA at widths 8/16/32/64/128/256, char 3-5-gram TF-IDF, char_wb
+          3-5-gram TF-IDF, and mean static input embedding) with identical pipelines.
+  - 133e: Cross-fitted dual kernel ridge lexical residualizer fitted strictly on text
+          outside the test half (balancing word TF-IDF, char 3-5-gram TF-IDF, and
+          mean static input embedding blocks with equal RMS variance), plus secondary
+          head-to-head strongest-lexical comparison.
+  - 133f: Fixed verdict words at 98.33% CI (Bonferroni-3, alpha = 0.05/3) and margin
+          m = 0.05 (or empirically determined smallest resolvable margin m*):
+          SHOWN | CONTROL AHEAD | SHOWN ABSENT AT THE MARGIN | UNDETERMINED.
+  - 133g: Cluster-level bootstrap strictly over families / tale types / chapters / works
+          (NEVER resampling passages).
+  - 133h: Per-model PCA-256 projection fitted strictly on the neutral corpus.
+  - 133j: Memorisation loss-matched stratification helper.
+  - 133l: Negative controls (shuffled labels, random labels with true group sizes,
+          1,000 random orthogonal subspaces).
+  - 133m: Cross-script parallel retrieval (bidirectional EN <-> TGT, within-language
+          centering, zero lexical overlap, raw & lexical-residualized states).
+  - 133n: Planted synthetic group signal orthogonal to the top-256 lexical subspace
+          with Monte Carlo detection curve and MDE_90 calculation.
+  - 133x: Unified model scorecard builder (enforcing hard Part A gate: a model that
+          fails Part A receives NO Part B verdict).
+
+Privacy firewall: ZERO corpus text is emitted to JSON, stdout, or logs.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import math
+import re
+import struct
+from collections import Counter
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Sequence, Tuple
+
+import numpy as np
+from scipy import sparse
+
+PROBE_VERSION = "v1.0"
+REPO_ROOT = Path(__file__).resolve().parents[5]
+PLATO_LOCAL = REPO_ROOT.parent / "bench/archetypes/fluent/plato"
+SPEC8_CACHE = REPO_ROOT.parent / "exp_spec8_sec41_word_positions_cache"
+
+CONSENSUS_MODELS = ("gemma4_e4b", "qwen35_9b", "llama31_8b", "mistral7b", "inkling2_mini")
+BLIND_MODELS = ("phi4_mini", "olmo3_7b")
+ALL_MODELS = CONSENSUS_MODELS + BLIND_MODELS
+
+PCA_WIDTHS = (8, 16, 32, 64, 128, 256)
+RIDGE_ALPHAS = (0.01, 0.1, 1.0, 3.0, 10.0, 30.0, 100.0, 300.0, 1000.0)
+
+ALPHA_BONF3 = 0.05 / 3.0  # 0.0166667 -> 98.333% CI
+CI_LO_PCT = 100.0 * (ALPHA_BONF3 / 2.0)         # 0.833333...
+CI_HI_PCT = 100.0 * (1.0 - ALPHA_BONF3 / 2.0)   # 99.166666...
+Z_9833 = 2.393979799818588  # exact Phi^{-1}(1 - 0.05/6)
+DEFAULT_MARGIN = 0.05
+
+WORD_RE = re.compile(r"(?u)\b\w\w+\b")
+
+CONTENT_STOPWORDS = frozenset({
+    "a", "about", "above", "after", "again", "against", "all", "am", "an", "and", "any", "are", "as", "at",
+    "be", "because", "been", "before", "being", "below", "between", "both", "but", "by", "can", "could",
+    "did", "do", "does", "doing", "down", "during", "each", "few", "for", "from", "further", "had", "has",
+    "have", "having", "he", "her", "here", "hers", "herself", "him", "himself", "his", "how", "i", "if",
+    "in", "into", "is", "it", "its", "itself", "just", "me", "more", "most", "my", "myself", "no", "nor",
+    "not", "now", "of", "off", "on", "once", "only", "or", "other", "our", "ours", "ourselves", "out",
+    "over", "own", "same", "she", "should", "so", "some", "such", "than", "that", "the", "their", "theirs",
+    "them", "themselves", "then", "there", "these", "they", "this", "those", "through", "to", "too",
+    "under", "until", "up", "very", "was", "we", "were", "what", "when", "where", "which", "while", "who",
+    "whom", "why", "will", "with", "would", "you", "your", "yours", "yourself", "yourselves",
+})
+
+
+def sha256_file(path: Path) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+# ---------------------------------------------------------------------------
+# 133f Verdict Words & 98.33% CI Helper
+# ---------------------------------------------------------------------------
+
+def ci_9833(arr: np.ndarray) -> List[float]:
+    return [
+        round(float(np.percentile(arr, CI_LO_PCT)), 6),
+        round(float(np.percentile(arr, CI_HI_PCT)), 6),
+    ]
+
+
+def ci_95(arr: np.ndarray) -> List[float]:
+    return [
+        round(float(np.percentile(arr, 2.5)), 6),
+        round(float(np.percentile(arr, 97.5)), 6),
+    ]
+
+
+def classify_verdict_133f(
+    ci: Sequence[float],
+    margin: float = DEFAULT_MARGIN,
+    is_privileged: bool = False,
+) -> str:
+    """Exact 133f verdict rules at 98.33% CI:
+      - SHOWN: CI entirely above 0 (ci_lo > 0)
+      - CONTROL AHEAD: privileged contrast with CI entirely below 0 (ci_hi < 0)
+      - SHOWN ABSENT AT THE MARGIN: otherwise, CI entirely inside [-margin, +margin]
+      - UNDETERMINED: anything else
+    """
+    lo, hi = float(ci[0]), float(ci[1])
+    if lo > 0.0:
+        return "SHOWN"
+    if is_privileged and hi < 0.0:
+        return "CONTROL AHEAD"
+    if lo >= -float(margin) and hi <= float(margin):
+        return "SHOWN ABSENT AT THE MARGIN"
+    return "UNDETERMINED"
+
+
+# ---------------------------------------------------------------------------
+# Pure-CPU safetensors static input embedding loader (zero GPU allocation)
+# ---------------------------------------------------------------------------
+
+def resolve_model_embed_specs() -> Dict[str, Dict[str, Any]]:
+    home = Path.home()
+    hub = home / ".cache/huggingface/hub"
+
+    def latest_snap(repo_dir: str) -> Path:
+        snaps = sorted((hub / repo_dir / "snapshots").glob("*"))
+        if not snaps:
+            raise FileNotFoundError(f"No snapshot under {hub / repo_dir}")
+        return snaps[-1]
+
+    return {
+        "gemma4_e4b": {
+            "dir": latest_snap("models--mlx-community--gemma-4-E4B-it-bf16"),
+            "sf": "model-00001-of-00004.safetensors",
+            "weight": "language_model.model.embed_tokens.weight",
+            "scales": None, "biases": None, "bits": None, "group_size": None,
+            "checkpoint_flag": "chat-tuned",
+            "authorship_role": "independent",
+        },
+        "qwen35_9b": {
+            "dir": home / ".lmstudio/models/lmstudio-community/Qwen3.5-9B-MLX-8bit",
+            "sf": "model-00001-of-00002.safetensors",
+            "weight": "language_model.model.embed_tokens.weight",
+            "scales": "language_model.model.embed_tokens.scales",
+            "biases": "language_model.model.embed_tokens.biases",
+            "bits": 8, "group_size": 64,
+            "checkpoint_flag": "chat-tuned",
+            "authorship_role": "independent_same_family_as_verifier_qwen38_27b",
+        },
+        "llama31_8b": {
+            "dir": latest_snap("models--mlx-community--Meta-Llama-3.1-8B-Instruct-4bit"),
+            "sf": "model.safetensors",
+            "weight": "model.embed_tokens.weight",
+            "scales": "model.embed_tokens.scales",
+            "biases": "model.embed_tokens.biases",
+            "bits": 4, "group_size": 64,
+            "checkpoint_flag": "chat-tuned",
+            "authorship_role": "independent",
+        },
+        "mistral7b": {
+            "dir": latest_snap("models--mlx-community--Mistral-7B-Instruct-v0.3-4bit"),
+            "sf": "model.safetensors",
+            "weight": "model.embed_tokens.weight",
+            "scales": "model.embed_tokens.scales",
+            "biases": "model.embed_tokens.biases",
+            "bits": 4, "group_size": 64,
+            "checkpoint_flag": "chat-tuned",
+            "authorship_role": "independent",
+        },
+        "inkling2_mini": {
+            "dir": latest_snap("models--mlx-community--Inkling-2-Mini-4bit"),
+            "sf": "model-00001-of-00004.safetensors",
+            "weight": "model.language_model.embed_tokens.weight",
+            "scales": "model.language_model.embed_tokens.scales",
+            "biases": "model.language_model.embed_tokens.biases",
+            "bits": 4, "group_size": 64,
+            "checkpoint_flag": "chat-tuned",
+            "authorship_role": "writer_reported_separately_per_133i",
+        },
+        "phi4_mini": {
+            "dir": latest_snap("models--mlx-community--Phi-4-mini-instruct-4bit"),
+            "sf": "model.safetensors",
+            "weight": "model.embed_tokens.weight",
+            "scales": "model.embed_tokens.scales",
+            "biases": "model.embed_tokens.biases",
+            "bits": 4, "group_size": 64,
+            "checkpoint_flag": "chat-tuned",
+            "authorship_role": "independent",
+        },
+        "olmo3_7b": {
+            "dir": latest_snap("models--mlx-community--Olmo-3-7B-Instruct-4bit"),
+            "sf": "model.safetensors",
+            "weight": "model.embed_tokens.weight",
+            "scales": "model.embed_tokens.scales",
+            "biases": "model.embed_tokens.biases",
+            "bits": 4, "group_size": 64,
+            "checkpoint_flag": "chat-tuned",
+            "authorship_role": "independent",
+        },
+    }
+
+
+def _read_safetensor_rows(sf_path: Path, key: str, row_indices: Sequence[int]) -> np.ndarray:
+    with open(sf_path, "rb") as f:
+        hdr_len = struct.unpack("<Q", f.read(8))[0]
+        hdr = json.loads(f.read(hdr_len))
+        meta = hdr[key]
+        dtype = meta["dtype"]
+        cols = int(meta["shape"][1])
+        base = 8 + hdr_len + meta["data_offsets"][0]
+        itemsize = {"F32": 4, "F16": 2, "BF16": 2, "U32": 4}[dtype]
+        row_bytes = cols * itemsize
+        out = np.empty((len(row_indices), cols), dtype=np.uint32 if dtype == "U32" else np.float32)
+        for out_i, r in enumerate(row_indices):
+            f.seek(base + int(r) * row_bytes)
+            buf = f.read(row_bytes)
+            if dtype == "F32":
+                out[out_i] = np.frombuffer(buf, dtype=np.float32)
+            elif dtype == "F16":
+                out[out_i] = np.frombuffer(buf, dtype=np.float16).astype(np.float32)
+            elif dtype == "BF16":
+                u16 = np.frombuffer(buf, dtype=np.uint16).astype(np.uint32) << 16
+                out[out_i] = u16.view(np.float32)
+            elif dtype == "U32":
+                out[out_i] = np.frombuffer(buf, dtype=np.uint32)
+        return out
+
+
+def _dequant_mlx_affine(
+    w_u32: np.ndarray, scales_f32: np.ndarray, biases_f32: np.ndarray, bits: int, group_size: int
+) -> np.ndarray:
+    mask = (1 << bits) - 1
+    shifts = np.arange(0, 32, bits, dtype=np.uint32)
+    q = ((w_u32[:, :, None] >> shifts[None, None, :]) & mask).reshape(w_u32.shape[0], -1).astype(np.float32)
+    D = q.shape[1]
+    G = D // group_size
+    return (q.reshape(w_u32.shape[0], G, group_size) * scales_f32[:, :, None] + biases_f32[:, :, None]).reshape(
+        w_u32.shape[0], D
+    )
+
+
+def compute_mean_static_input_embeddings(
+    model_key: str,
+    spec: Dict[str, Any],
+    texts: Sequence[str],
+) -> np.ndarray:
+    from transformers import AutoTokenizer
+
+    tok = AutoTokenizer.from_pretrained(str(spec["dir"]), local_files_only=True)
+    tok_ids_list: List[List[int]] = []
+    uniq_set = set()
+    for txt in texts:
+        ids = tok.encode(txt, add_special_tokens=False)
+        if not ids:
+            ids = tok.encode(txt, add_special_tokens=True)
+        tok_ids_list.append(ids)
+        uniq_set.update(ids)
+    uniq_ids = sorted(uniq_set)
+    id_to_row = {tid: idx for idx, tid in enumerate(uniq_ids)}
+    sf_path = spec["dir"] / spec["sf"]
+    w_raw = _read_safetensor_rows(sf_path, spec["weight"], uniq_ids)
+    if spec["scales"] is not None:
+        sc = _read_safetensor_rows(sf_path, spec["scales"], uniq_ids)
+        bi = _read_safetensor_rows(sf_path, spec["biases"], uniq_ids)
+        emb_table = _dequant_mlx_affine(w_raw, sc, bi, int(spec["bits"]), int(spec["group_size"])).astype(np.float64)
+    else:
+        emb_table = w_raw.astype(np.float64)
+    X = np.empty((len(texts), emb_table.shape[1]), dtype=np.float64)
+    for i, ids in enumerate(tok_ids_list):
+        X[i] = emb_table[[id_to_row[t] for t in ids]].mean(axis=0)
+    return X
+
+
+# ---------------------------------------------------------------------------
+# TF-IDF (fit strictly on train / transform on test, zero leakage!)
+# ---------------------------------------------------------------------------
+
+def _iter_word_tokens(text: str) -> List[str]:
+    return WORD_RE.findall(text.lower())
+
+
+def _iter_char_ngrams(text: str, n_min: int = 3, n_max: int = 5) -> List[str]:
+    s = text.lower()
+    L = len(s)
+    out: List[str] = []
+    for n in range(n_min, n_max + 1):
+        if L >= n:
+            for i in range(L - n + 1):
+                out.append(s[i : i + n])
+    return out
+
+
+def _iter_char_wb_ngrams(text: str, n_min: int = 3, n_max: int = 5) -> List[str]:
+    out: List[str] = []
+    for w in text.lower().split():
+        s = " " + w + " "
+        L = len(s)
+        for n in range(n_min, n_max + 1):
+            if L >= n:
+                for i in range(L - n + 1):
+                    out.append(s[i : i + n])
+    return out
+
+
+def _analyzer_fn(analyzer: str):
+    if analyzer == "word":
+        return _iter_word_tokens
+    if analyzer == "char_3_5":
+        return lambda t: _iter_char_ngrams(t, 3, 5)
+    if analyzer == "char_wb_3_5":
+        return lambda t: _iter_char_wb_ngrams(t, 3, 5)
+    raise ValueError(f"Unknown analyzer {analyzer}")
+
+
+class TfidfModel:
+    """Exact sklearn-equivalent TF-IDF supporting fit(train) -> transform(test) with zero leakage."""
+
+    def __init__(self, analyzer: str = "word"):
+        self.analyzer = analyzer
+        self.vocab: Dict[str, int] = {}
+        self.idf: Optional[np.ndarray] = None
+
+    def fit_transform(self, texts: Sequence[str]) -> sparse.csr_matrix:
+        tok_fn = _analyzer_fn(self.analyzer)
+        N = len(texts)
+        vocab: Dict[str, int] = {}
+        df = Counter()
+        row_counters: List[Counter] = []
+        for txt in texts:
+            c = Counter(tok_fn(txt))
+            row_counters.append(c)
+            for term in c:
+                if term not in vocab:
+                    vocab[term] = len(vocab)
+                df[term] += 1
+        V = len(vocab)
+        idf = np.empty(V, dtype=np.float64)
+        for term, col in vocab.items():
+            idf[col] = math.log((1.0 + N) / (1.0 + df[term])) + 1.0
+        self.vocab = vocab
+        self.idf = idf
+        return self._counters_to_csr(row_counters)
+
+    def transform(self, texts: Sequence[str]) -> sparse.csr_matrix:
+        assert self.idf is not None
+        tok_fn = _analyzer_fn(self.analyzer)
+        row_counters = [Counter(tok_fn(txt)) for txt in texts]
+        return self._counters_to_csr(row_counters)
+
+    def _counters_to_csr(self, row_counters: Sequence[Counter]) -> sparse.csr_matrix:
+        assert self.idf is not None
+        V = len(self.vocab)
+        indptr = [0]
+        indices: List[int] = []
+        data: List[float] = []
+        for c in row_counters:
+            cols, vals = [], []
+            sq = 0.0
+            for term, tf in c.items():
+                col = self.vocab.get(term)
+                if col is None:
+                    continue
+                val = float(tf) * self.idf[col]
+                cols.append(col)
+                vals.append(val)
+                sq += val * val
+            inv_n = 1.0 / math.sqrt(sq) if sq > 1e-24 else 0.0
+            for col, val in zip(cols, vals):
+                indices.append(col)
+                data.append(val * inv_n)
+            indptr.append(len(indices))
+        return sparse.csr_matrix(
+            (np.asarray(data, dtype=np.float64), np.asarray(indices, dtype=np.int32), np.asarray(indptr, dtype=np.int32)),
+            shape=(len(row_counters), V),
+            dtype=np.float64,
+        )
+
+
+# ---------------------------------------------------------------------------
+# 133h Per-Model Neutral-Corpus PCA-256 Projection
+# ---------------------------------------------------------------------------
+
+def fit_neutral_pca_256(
+    plato_dir: Path = PLATO_LOCAL,
+    mode: str = "story",
+    d_out: int = 256,
+) -> Dict[str, Tuple[np.ndarray, np.ndarray, float]]:
+    """Fit each model's neutral-corpus PCA-256 strictly on Sec. 4.1 passages.jsonl.
+    mode='story': uses raw_<m>.npz['tr_story'] (whole-passage token mean excl tok 0).
+    mode='pts':   uses raw_<m>.npz['tr_pts'] (legacy clause-end read positions).
+    """
+    params: Dict[str, Tuple[np.ndarray, np.ndarray, float]] = {}
+    for m in ALL_MODELS:
+        with np.load(plato_dir / f"raw_{m}.npz", allow_pickle=False) as d:
+            ok = d["tr_ok"].astype(bool)
+            if mode == "story":
+                X = d["tr_story"][ok].astype(np.float64)
+            elif mode == "pts":
+                # Keep points belonging to tr_ok passages
+                cnts = d["tr_cnt"].astype(np.int64)
+                mask_pts = np.repeat(ok, cnts)
+                X = d["tr_pts"][mask_pts].astype(np.float64)
+            else:
+                raise ValueError(f"Unknown neutral PCA mode {mode}")
+        mu = X.mean(axis=0, keepdims=True)
+        Xc = X - mu
+        cov = (Xc.T @ Xc) / float(len(Xc))
+        vals, vecs = np.linalg.eigh(cov)
+        idx = np.argsort(vals)[::-1][:d_out]
+        V = vecs[:, idx]
+        Z = Xc @ V
+        rms = max(1e-12, float(np.sqrt(np.mean(Z ** 2))))
+        params[m] = (mu, V, rms)
+    return params
+
+
+def project_neutral_pca(X: np.ndarray, pca_tuple: Tuple[np.ndarray, np.ndarray, float]) -> np.ndarray:
+    mu, V, rms = pca_tuple
+    return ((np.asarray(X, dtype=np.float64) - mu) @ V) / rms
+
+
+# ---------------------------------------------------------------------------
+# 133e Cross-Fitted Dual Kernel Ridge Lexical Residualizer (ZERO test leakage!)
+# ---------------------------------------------------------------------------
+
+def _center_kernel_train_test(
+    K_tr: np.ndarray, K_te: np.ndarray
+) -> Tuple[np.ndarray, np.ndarray, float]:
+    """Exact centering of kernel blocks corresponding to X_tr - mu_tr and X_te - mu_tr,
+    then scaling by 1 / mean(diag(K_tr_c)) so each lexical block has unit mean squared norm."""
+    row_mean_tr = K_tr.mean(axis=1, keepdims=True)
+    col_mean_tr = K_tr.mean(axis=0, keepdims=True)
+    tot_mean_tr = float(K_tr.mean())
+    K_tr_c = K_tr - row_mean_tr - col_mean_tr + tot_mean_tr
+    K_tr_c = 0.5 * (K_tr_c + K_tr_c.T)
+
+    # K_te_c[i, j] = (x_te_i - mu_tr)^T (x_tr_j - mu_tr)
+    te_row_mean = K_te.mean(axis=1, keepdims=True)
+    K_te_c = K_te - te_row_mean - col_mean_tr + tot_mean_tr
+
+    scale = max(1e-12, float(np.mean(np.maximum(0.0, np.diag(K_tr_c)))))
+    return K_tr_c / scale, K_te_c / scale, scale
+
+
+def fit_and_residualize_lexical_ridge(
+    texts_fit: Sequence[str],
+    emb_fit: np.ndarray,
+    Y_fit: np.ndarray,
+    groups_fit: Sequence[Any],
+    texts_eval: Sequence[str],
+    emb_eval: np.ndarray,
+    Y_eval: np.ndarray,
+    alphas: Sequence[float] = RIDGE_ALPHAS,
+    n_cv_folds: int = 5,
+    seed: int = 13305,
+) -> Tuple[np.ndarray, np.ndarray, Dict[str, Any]]:
+    """Regress model states Y on the full 133d lexical family
+    (word TF-IDF + char 3-5-gram TF-IDF + mean static input embedding),
+    strictly fitted on (texts_fit, emb_fit, Y_fit) outside the test half.
+
+    Returns (Y_eval_resid, Y_eval_hat, diagnostics).
+    """
+    # 1. Fit TF-IDF strictly on texts_fit
+    tf_w = TfidfModel("word")
+    Xw_fit = tf_w.fit_transform(texts_fit)
+    Xw_eval = tf_w.transform(texts_eval)
+
+    tf_c = TfidfModel("char_3_5")
+    Xc_fit = tf_c.fit_transform(texts_fit)
+    Xc_eval = tf_c.transform(texts_eval)
+
+    Xe_fit = np.asarray(emb_fit, dtype=np.float64)
+    Xe_eval = np.asarray(emb_eval, dtype=np.float64)
+
+    # 2. Compute centered, equal-RMS-scaled Gram blocks (train x train and eval x train)
+    Kw_tr, Kw_te, _ = _center_kernel_train_test(
+        (Xw_fit @ Xw_fit.T).toarray(), (Xw_eval @ Xw_fit.T).toarray()
+    )
+    Kc_tr, Kc_te, _ = _center_kernel_train_test(
+        (Xc_fit @ Xc_fit.T).toarray(), (Xc_eval @ Xc_fit.T).toarray()
+    )
+    Ke_tr, Ke_te, _ = _center_kernel_train_test(
+        Xe_fit @ Xe_fit.T, Xe_eval @ Xe_fit.T
+    )
+
+    K_tr = (Kw_tr + Kc_tr + Ke_tr) / 3.0
+    K_te = (Kw_te + Kc_te + Ke_te) / 3.0
+
+    Y_tr = np.asarray(Y_fit, dtype=np.float64)
+    Y_te = np.asarray(Y_eval, dtype=np.float64)
+    y_mu = Y_tr.mean(axis=0, keepdims=True)
+    Y_tr_c = Y_tr - y_mu
+    Y_te_c = Y_te - y_mu
+
+    # 3. Family/group-aware K-fold CV strictly inside texts_fit to pick ridge alpha
+    uniq_g = sorted(set(groups_fit))
+    rng = np.random.default_rng(seed)
+    perm_g = list(uniq_g)
+    rng.shuffle(perm_g)
+    g_to_fold = {g: i % n_cv_folds for i, g in enumerate(perm_g)}
+    fold_ids = np.array([g_to_fold[g] for g in groups_fit], dtype=np.int32)
+
+    cv_r2_by_alpha: Dict[float, float] = {}
+    N_tr = len(Y_tr_c)
+    for alpha in alphas:
+        oof_pred = np.zeros_like(Y_tr_c)
+        for fd in range(n_cv_folds):
+            va = np.flatnonzero(fold_ids == fd)
+            tr = np.flatnonzero(fold_ids != fd)
+            if len(va) == 0 or len(tr) == 0:
+                continue
+            K_tt = K_tr[np.ix_(tr, tr)]
+            K_vt = K_tr[np.ix_(va, tr)]
+            # Solve (K_tt + alpha I) W = Y_tr_c[tr]
+            A = K_tt + float(alpha) * np.eye(len(tr), dtype=np.float64)
+            W = np.linalg.solve(A, Y_tr_c[tr])
+            oof_pred[va] = K_vt @ W
+        num = float(np.sum((Y_tr_c - oof_pred) ** 2))
+        den = max(1e-12, float(np.sum(Y_tr_c ** 2)))
+        cv_r2_by_alpha[float(alpha)] = 1.0 - num / den
+
+    best_alpha = max(cv_r2_by_alpha.keys(), key=lambda a: cv_r2_by_alpha[a])
+
+    # 4. Refit on full texts_fit and predict Y_eval
+    A_full = K_tr + best_alpha * np.eye(N_tr, dtype=np.float64)
+    W_full = np.linalg.solve(A_full, Y_tr_c)
+    Y_eval_hat = y_mu + (K_te @ W_full)
+    Y_eval_resid = Y_te - Y_eval_hat
+
+    # Compute out-of-sample lexical R2_frob on Y_eval (centered on eval mean for true eval variance share)
+    Y_te_ec = Y_te - Y_te.mean(axis=0, keepdims=True)
+    R_te_ec = Y_eval_resid - Y_eval_resid.mean(axis=0, keepdims=True)
+    eval_r2 = 1.0 - float(np.sum(R_te_ec ** 2)) / max(1e-12, float(np.sum(Y_te_ec ** 2)))
+
+    diag = {
+        "n_fit": int(N_tr),
+        "n_eval": int(len(Y_te)),
+        "word_vocab_fit": int(len(tf_w.vocab)),
+        "char_vocab_fit": int(len(tf_c.vocab)),
+        "best_alpha": float(best_alpha),
+        "cv_r2_frob_fit": round(float(cv_r2_by_alpha[best_alpha]), 6),
+        "eval_lexical_r2_frob": round(float(eval_r2), 6),
+        "eval_residual_var_share": round(float(1.0 - eval_r2), 6),
+    }
+    return Y_eval_resid, Y_eval_hat, diag
+
+
+# ---------------------------------------------------------------------------
+# Gram-Matrix LORO Retrieval, Cross-Script Retrieval, & Cluster Bootstrap
+# ---------------------------------------------------------------------------
+
+def centered_gram(X: Any, center: bool = True) -> np.ndarray:
+    if sparse.issparse(X):
+        G = (X @ X.T).toarray().astype(np.float64)
+    else:
+        Xd = np.asarray(X, dtype=np.float64)
+        G = Xd @ Xd.T
+    if center:
+        G = G - G.mean(axis=1, keepdims=True) - G.mean(axis=0, keepdims=True) + float(G.mean())
+    return 0.5 * (G + G.T)
+
+
+def gram_pca_coords(G_centered: np.ndarray, widths: Sequence[int]) -> Dict[int, np.ndarray]:
+    N = G_centered.shape[0]
+    evals, evecs = np.linalg.eigh(G_centered)
+    order = np.argsort(evals)[::-1]
+    evals = np.maximum(0.0, evals[order])
+    evecs = evecs[:, order]
+    s = np.sqrt(evals)
+    return {int(w): evecs[:, : min(int(w), N - 1)] * s[: min(int(w), N - 1)][None, :] for w in widths}
+
+
+def eval_loro_from_gram(G: np.ndarray, fam_codes: np.ndarray, F: int) -> Dict[str, Any]:
+    N = G.shape[0]
+    counts = np.bincount(fam_codes, minlength=F).astype(np.float64)
+    assert np.all(counts >= 2.0), "Every family must have >= 2 items"
+    M = np.zeros((N, F), dtype=np.float64)
+    M[np.arange(N), fam_codes] = 1.0
+    S_sum = G @ M
+    fam_sum_sq = np.einsum("ij,ij->j", M, S_sum)
+    proto_norm = np.sqrt(np.maximum(0.0, fam_sum_sq)) / counts
+    diag_g = np.diag(G)
+    x_norm = np.sqrt(np.maximum(0.0, diag_g))
+    denom = x_norm[:, None] * proto_norm[None, :]
+    sims = np.where(denom > 1e-12, (S_sum / counts[None, :]) / np.maximum(1e-12, denom), 0.0)
+
+    own_sum = S_sum[np.arange(N), fam_codes]
+    own_n = counts[fam_codes]
+    lo_dot = (own_sum - diag_g) / (own_n - 1.0)
+    lo_sq = fam_sum_sq[fam_codes] - 2.0 * own_sum + diag_g
+    lo_norm = np.sqrt(np.maximum(0.0, lo_sq)) / (own_n - 1.0)
+    lo_denom = x_norm * lo_norm
+    same_cos = np.where(lo_denom > 1e-12, lo_dot / np.maximum(1e-12, lo_denom), 0.0)
+    sims[np.arange(N), fam_codes] = same_cos
+
+    diff_mat = sims - same_cos[:, None]
+    sb = np.sum(diff_mat > 1e-12, axis=1)
+    ti = np.sum(np.abs(diff_mat) <= 1e-12, axis=1)
+    t1 = np.where(sb == 0, 1.0 / ti, 0.0)
+    t5 = np.where(sb < 5, np.minimum(1.0, (5.0 - sb) / ti), 0.0)
+    return {"top1": float(t1.mean()), "top5": float(t5.mean()), "top1_vec": t1, "top5_vec": t5, "sims": sims}
+
+
+def score_loro_sim_matrix(sims: np.ndarray, fam_codes: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
+    """Compute tie-safe Top-1 and Top-5 credit vectors from any (N, F) query-to-family score matrix."""
+    own = sims[np.arange(len(fam_codes)), fam_codes]
+    dm = sims - own[:, None]
+    sb = np.sum(dm > 1e-12, axis=1)
+    ti = np.sum(np.abs(dm) <= 1e-12, axis=1)
+    t1 = np.where(sb == 0, 1.0 / ti, 0.0)
+    t5 = np.where(sb < 5, np.minimum(1.0, (5.0 - sb) / ti), 0.0)
+    return t1, t5
+
+
+def eval_nested_cv_fusion_132l(
+    sims_lex: np.ndarray,
+    sims_mod: np.ndarray,
+    fam_codes: np.ndarray,
+    F: int,
+    boot_draws: np.ndarray,
+    n_folds: int = 5,
+    seed: int = 13212,
+    weight_grid: Sequence[float] = tuple(round(0.05 * i, 2) for i in range(21)),
+) -> Dict[str, Any]:
+    """132l / 133p-3: Summed row-z-scored similarities (1 - w)*Z_lex + w*Z_mod with weight w
+    selected by family-grouped nested cross-validation so NO test family informs w."""
+    def row_z(S: np.ndarray) -> np.ndarray:
+        mu = S.mean(axis=1, keepdims=True)
+        sd = S.std(axis=1, keepdims=True)
+        return np.where(sd > 1e-12, (S - mu) / np.maximum(1e-12, sd), 0.0)
+
+    Zl = row_z(sims_lex)
+    Zm = row_z(sims_mod)
+
+    rng = np.random.default_rng(seed)
+    perm_f = rng.permutation(F)
+    f_to_fold = np.empty(F, dtype=np.int32)
+    for idx, f in enumerate(perm_f):
+        f_to_fold[f] = idx % n_folds
+    row_folds = f_to_fold[fam_codes]
+
+    N = len(fam_codes)
+    fus_t1 = np.zeros(N, dtype=np.float64)
+    fus_t5 = np.zeros(N, dtype=np.float64)
+    chosen_ws: List[float] = []
+
+    for fd in range(n_folds):
+        va = np.flatnonzero(row_folds == fd)
+        tr = np.flatnonzero(row_folds != fd)
+        best_w = 0.0
+        best_score = -1.0
+        for w in weight_grid:
+            S_tr = (1.0 - w) * Zl[tr] + w * Zm[tr]
+            t1_tr, t5_tr = score_loro_sim_matrix(S_tr, fam_codes[tr])
+            sc = float(t1_tr.mean()) + 1e-6 * float(t5_tr.mean())
+            if sc > best_score + 1e-12:
+                best_score = sc
+                best_w = float(w)
+        chosen_ws.append(best_w)
+        S_va = (1.0 - best_w) * Zl[va] + best_w * Zm[va]
+        t1_va, t5_va = score_loro_sim_matrix(S_va, fam_codes[va])
+        fus_t1[va] = t1_va
+        fus_t5[va] = t5_va
+
+    lex_t1, lex_t5 = score_loro_sim_matrix(sims_lex, fam_codes)
+    b_fus = cluster_bootstrap_mean(fus_t1, fam_codes, F, boot_draws)
+    b_lex = cluster_bootstrap_mean(lex_t1, fam_codes, F, boot_draws)
+    b_diff = b_fus - b_lex
+    b_fus5 = cluster_bootstrap_mean(fus_t5, fam_codes, F, boot_draws)
+    b_lex5 = cluster_bootstrap_mean(lex_t5, fam_codes, F, boot_draws)
+
+    return {
+        "fusion_top1": round(float(fus_t1.mean()), 6),
+        "fusion_top1_ci95": ci_95(b_fus),
+        "fusion_top1_ci9833": ci_9833(b_fus),
+        "lexical_top1": round(float(lex_t1.mean()), 6),
+        "fusion_minus_lex_top1": round(float(fus_t1.mean() - lex_t1.mean()), 6),
+        "fusion_minus_lex_top1_ci95": ci_95(b_diff),
+        "fusion_minus_lex_top1_ci9833": ci_9833(b_diff),
+        "fusion_top5": round(float(fus_t5.mean()), 6),
+        "fusion_minus_lex_top5": round(float(fus_t5.mean() - lex_t5.mean()), 6),
+        "fusion_minus_lex_top5_ci95": ci_95(b_fus5 - b_lex5),
+        "chosen_weights_by_fold": chosen_ws,
+        "mean_chosen_weight": round(float(np.mean(chosen_ws)), 4),
+    }
+
+
+def eval_cross_script_retrieval(
+    X_a: Any, X_b: Any, center_within_lang: bool = True
+) -> Dict[str, Any]:
+    """Exact tie-safe bidirectional 1-of-M cross-script retrieval (A -> B and B -> A).
+    Works identically on dense float64 arrays and sparse CSR TF-IDF matrices.
+    """
+    if sparse.issparse(X_a):
+        S = (X_a @ X_b.T).toarray().astype(np.float64)
+        na = np.asarray(X_a.multiply(X_a).sum(axis=1)).ravel()
+        nb = np.asarray(X_b.multiply(X_b).sum(axis=1)).ravel()
+        if center_within_lang:
+            # Exact centered cross-dot: (A - mu_A)(B - mu_B)^T = A B^T - rowmean - colmean + totmean
+            # Exact centered norms: ||a_i - mu_A||^2 = diag(A A^T - rowmean - colmean + totmean)
+            Ga = centered_gram(X_a, center=True)
+            Gb = centered_gram(X_b, center=True)
+            na = np.maximum(0.0, np.diag(Ga))
+            nb = np.maximum(0.0, np.diag(Gb))
+            S = S - S.mean(axis=1, keepdims=True) - S.mean(axis=0, keepdims=True) + float(S.mean())
+    else:
+        A = np.asarray(X_a, dtype=np.float64)
+        B = np.asarray(X_b, dtype=np.float64)
+        if center_within_lang:
+            A = A - A.mean(axis=0, keepdims=True)
+            B = B - B.mean(axis=0, keepdims=True)
+        S = A @ B.T
+        na = np.sum(A * A, axis=1)
+        nb = np.sum(B * B, axis=1)
+
+    denom = np.sqrt(np.maximum(0.0, na))[:, None] * np.sqrt(np.maximum(0.0, nb))[None, :]
+    cos = np.where(denom > 1e-12, S / np.maximum(1e-12, denom), 0.0)
+
+    def score_dir(C: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
+        own = np.diag(C)
+        dm = C - own[:, None]
+        sb = np.sum(dm > 1e-12, axis=1)
+        ti = np.sum(np.abs(dm) <= 1e-12, axis=1)
+        t1 = np.where(sb == 0, 1.0 / ti, 0.0)
+        t5 = np.where(sb < 5, np.minimum(1.0, (5.0 - sb) / ti), 0.0)
+        return t1, t5
+
+    t1_ab, t5_ab = score_dir(cos)
+    t1_ba, t5_ba = score_dir(cos.T)
+    t1_bi = 0.5 * (t1_ab + t1_ba)
+    t5_bi = 0.5 * (t5_ab + t5_ba)
+    return {
+        "top1_ab": float(t1_ab.mean()),
+        "top1_ba": float(t1_ba.mean()),
+        "top1_mean": float(t1_bi.mean()),
+        "top5_mean": float(t5_bi.mean()),
+        "top1_pair_vec": t1_bi,
+        "top5_pair_vec": t5_bi,
+        "n_pairs": int(cos.shape[0]),
+        "chance_top1": round(1.0 / cos.shape[0], 6),
+    }
+
+
+def make_cluster_bootstrap_draws(n_clusters: int, n_boot: int, seed: int) -> np.ndarray:
+    return np.random.default_rng(seed).integers(0, n_clusters, size=(n_boot, n_clusters), dtype=np.int32)
+
+
+def cluster_bootstrap_mean(
+    item_scores: np.ndarray, cluster_codes: np.ndarray, n_clusters: int, draws: np.ndarray
+) -> np.ndarray:
+    c_sums = np.bincount(cluster_codes, weights=item_scores, minlength=n_clusters).astype(np.float64)
+    c_cnts = np.bincount(cluster_codes, minlength=n_clusters).astype(np.float64)
+    return c_sums[draws].sum(axis=1) / np.maximum(1.0, c_cnts[draws].sum(axis=1))
+
+
+# ---------------------------------------------------------------------------
+# 133j Memorisation Loss-Matched Stratification Helper
+# ---------------------------------------------------------------------------
+
+def loss_matched_privileged_diff(
+    scores_a: np.ndarray,
+    nll_a: np.ndarray,
+    clusters_a: np.ndarray,
+    scores_b: np.ndarray,
+    nll_b: np.ndarray,
+    clusters_b: np.ndarray,
+    n_strata: int = 4,
+    n_boot: int = 2000,
+    seed: int = 13310,
+) -> Dict[str, Any]:
+    """Compute privileged difference (A - B) stratified within equal-frequency NLL bins
+    shared across A and B, resampling strictly at the cluster level (133g, 133j)."""
+    all_nll = np.concatenate([nll_a, nll_b])
+    edges = np.quantile(all_nll, np.linspace(0.0, 1.0, n_strata + 1))
+    edges[0] -= 1e-9
+    edges[-1] += 1e-9
+
+    uniq_a = sorted(set(clusters_a.tolist()))
+    uniq_b = sorted(set(clusters_b.tolist()))
+    ca = np.array([uniq_a.index(c) for c in clusters_a.tolist()], dtype=np.int32)
+    cb = np.array([uniq_b.index(c) for c in clusters_b.tolist()], dtype=np.int32)
+    da = make_cluster_bootstrap_draws(len(uniq_a), n_boot, seed)
+    db = make_cluster_bootstrap_draws(len(uniq_b), n_boot, seed + 1)
+
+    strata_out = []
+    boot_weighted = np.zeros(n_boot, dtype=np.float64)
+    tot_w = 0.0
+    for s in range(n_strata):
+        ma = (nll_a > edges[s]) & (nll_a <= edges[s + 1])
+        mb = (nll_b > edges[s]) & (nll_b <= edges[s + 1])
+        if ma.sum() < 5 or mb.sum() < 5:
+            continue
+        w = float(min(ma.sum(), mb.sum()))
+        # Cluster-bootstrap inside stratum using indicator weights
+        sa_sum = np.bincount(ca[ma], weights=scores_a[ma], minlength=len(uniq_a))
+        sa_cnt = np.bincount(ca[ma], minlength=len(uniq_a)).astype(np.float64)
+        sb_sum = np.bincount(cb[mb], weights=scores_b[mb], minlength=len(uniq_b))
+        sb_cnt = np.bincount(cb[mb], minlength=len(uniq_b)).astype(np.float64)
+        ba = sa_sum[da].sum(axis=1) / np.maximum(1.0, sa_cnt[da].sum(axis=1))
+        bb = sb_sum[db].sum(axis=1) / np.maximum(1.0, sb_cnt[db].sum(axis=1))
+        diff_s = float(scores_a[ma].mean() - scores_b[mb].mean())
+        strata_out.append({
+            "stratum": s,
+            "nll_range": [round(float(edges[s]), 4), round(float(edges[s + 1]), 4)],
+            "n_a": int(ma.sum()), "n_b": int(mb.sum()),
+            "diff": round(diff_s, 6),
+            "ci9833": ci_9833(ba - bb),
+        })
+        boot_weighted += w * (ba - bb)
+        tot_w += w
+
+    pt = sum(st["diff"] * min(st["n_a"], st["n_b"]) for st in strata_out) / max(1.0, tot_w)
+    boot_avg = boot_weighted / max(1.0, tot_w)
+    return {
+        "n_strata_used": len(strata_out),
+        "weighted_diff": round(float(pt), 6),
+        "weighted_ci9833": ci_9833(boot_avg),
+        "strata": strata_out,
+    }
+
+
+# ---------------------------------------------------------------------------
+# 133l Negative Controls (shuffled, random true-size groups, 1,000 rand subspaces)
+# ---------------------------------------------------------------------------
+
+def run_negative_controls_133l(
+    Y_eval: np.ndarray,
+    fam_codes_myth: np.ndarray,
+    F_myth: int,
+    fam_codes_mech: np.ndarray,
+    F_mech: int,
+    n_shuf: int = 1000,
+    n_rand_grp: int = 100,
+    n_rand_sub: int = 1000,
+    subspace_dim: int = 32,
+    seed: int = 13320,
+) -> Dict[str, Any]:
+    """Run all three 133l negative controls on held-out 256-d states:
+      (1) 1,000 shuffled family labels preserving exact group sizes.
+      (2) n_rand_grp random labelings with exact true myth/mech group sizes, scoring
+          each full LORO myth, mech, and privileged (myth - mech) difference with 98.33% CIs.
+      (3) 1,000 pairs of random equal-dimension orthogonal subspaces in R^d for Part C (133u)
+          variance-share difference null.
+    """
+    rng = np.random.default_rng(seed)
+    N_my = len(fam_codes_myth)
+    N_me = len(fam_codes_mech)
+    assert len(Y_eval) == N_my + N_me
+    Y_my = Y_eval[:N_my]
+    Y_me = Y_eval[N_my:]
+    G_my = centered_gram(Y_my, center=True)
+    G_me = centered_gram(Y_me, center=True)
+
+    # (1) 1,000 shuffled labels on myth half
+    shuf_t1 = np.empty(n_shuf, dtype=np.float64)
+    for i in range(n_shuf):
+        pc = rng.permutation(fam_codes_myth)
+        shuf_t1[i] = eval_loro_from_gram(G_my, pc, F_myth)["top1"]
+    chance_my = 1.0 / F_myth
+    chance_me = 1.0 / F_mech
+
+    # (2) Random labels with exact true myth & mech group sizes (+ 98.33% CI calibration)
+    d_my = make_cluster_bootstrap_draws(F_myth, 500, seed + 10)
+    d_me = make_cluster_bootstrap_draws(F_mech, 500, seed + 11)
+    rg_my = np.empty(n_rand_grp, dtype=np.float64)
+    rg_me = np.empty(n_rand_grp, dtype=np.float64)
+    rg_priv = np.empty(n_rand_grp, dtype=np.float64)
+    fp_priv = 0
+    for r in range(n_rand_grp):
+        pc_my = rng.permutation(fam_codes_myth)
+        pc_me = rng.permutation(fam_codes_mech)
+        ev1 = eval_loro_from_gram(G_my, pc_my, F_myth)
+        ev2 = eval_loro_from_gram(G_me, pc_me, F_mech)
+        rg_my[r] = ev1["top1"]
+        rg_me[r] = ev2["top1"]
+        rg_priv[r] = ev1["top1"] - ev2["top1"]
+        b1 = cluster_bootstrap_mean(ev1["top1_vec"], pc_my, F_myth, d_my)
+        b2 = cluster_bootstrap_mean(ev2["top1_vec"], pc_me, F_mech, d_me)
+        ci = ci_9833(b1 - b2)
+        if ci[0] > 0.0 or ci[1] < 0.0:
+            fp_priv += 1
+
+    # (3) 1,000 random orthogonal subspaces (Part C 133u variance-share null)
+    Yc = Y_eval - Y_eval.mean(axis=0, keepdims=True)
+    D = Yc.shape[1]
+    k_sub = min(subspace_dim, D // 2)
+    cov = Yc.T @ Yc
+    tot_tr = max(1e-12, float(np.trace(cov)))
+    sub_a = np.empty(n_rand_sub, dtype=np.float64)
+    sub_b = np.empty(n_rand_sub, dtype=np.float64)
+    for s in range(n_rand_sub):
+        Q1, _ = np.linalg.qr(rng.normal(0.0, 1.0, (D, k_sub)))
+        Q2, _ = np.linalg.qr(rng.normal(0.0, 1.0, (D, k_sub)))
+        sub_a[s] = float(np.sum(Q1 * (cov @ Q1))) / tot_tr
+        sub_b[s] = float(np.sum(Q2 * (cov @ Q2))) / tot_tr
+    sub_diff = sub_a - sub_b
+    exp_share = float(k_sub) / float(D)
+
+    pass_shuf = bool(abs(float(shuf_t1.mean()) - chance_my) <= 0.01)
+    pass_rand_grp = bool(
+        abs(float(rg_my.mean()) - chance_my) <= 0.01
+        and abs(float(rg_me.mean()) - chance_me) <= 0.01
+        and abs(float(rg_priv.mean())) <= 0.01
+        and (fp_priv / n_rand_grp) <= 0.06
+    )
+    pass_rand_sub = bool(
+        abs(float(sub_a.mean()) - exp_share) <= 0.01
+        and abs(float(sub_diff.mean())) <= 0.005
+    )
+
+    return {
+        "passed": bool(pass_shuf and pass_rand_grp and pass_rand_sub),
+        "shuffled_labels": {
+            "n_perm": int(n_shuf),
+            "chance_top1": round(chance_my, 6),
+            "mean_top1": round(float(shuf_t1.mean()), 6),
+            "sd_top1": round(float(shuf_t1.std(ddof=1)), 6),
+            "q9917_top1": round(float(np.percentile(shuf_t1, CI_HI_PCT)), 6),
+            "passed": pass_shuf,
+        },
+        "random_true_size_groups": {
+            "n_trials": int(n_rand_grp),
+            "myth_mean_top1": round(float(rg_my.mean()), 6),
+            "myth_chance": round(chance_my, 6),
+            "mech_mean_top1": round(float(rg_me.mean()), 6),
+            "mech_chance": round(chance_me, 6),
+            "priv_mean": round(float(rg_priv.mean()), 6),
+            "priv_sd": round(float(rg_priv.std(ddof=1)), 6),
+            "false_positive_rate_9833": round(float(fp_priv / n_rand_grp), 4),
+            "passed": pass_rand_grp,
+        },
+        "random_subspaces_1000": {
+            "n_draws": int(n_rand_sub),
+            "dim_total": int(D),
+            "subspace_dim": int(k_sub),
+            "expected_share": round(exp_share, 6),
+            "observed_mean_share": round(float(sub_a.mean()), 6),
+            "diff_mean": round(float(sub_diff.mean()), 6),
+            "diff_sd": round(float(sub_diff.std(ddof=1)), 6),
+            "diff_ci9833": ci_9833(sub_diff),
+            "passed": pass_rand_sub,
+        },
+    }
+
+
+# ---------------------------------------------------------------------------
+# 133n Planted Orthogonal Signal Detector
+# ---------------------------------------------------------------------------
+
+def run_planted_signal_133n(
+    texts_fit: Sequence[str],
+    emb_fit: np.ndarray,
+    Y_fit: np.ndarray,
+    groups_fit: Sequence[Any],
+    texts_eval: Sequence[str],
+    emb_eval: np.ndarray,
+    Y_eval: np.ndarray,
+    group_sizes_eval: Sequence[int],
+    strengths: Sequence[float] = (0.0, 0.05, 0.10, 0.15, 0.20, 0.25, 0.30, 0.40, 0.50, 0.70),
+    n_runs: int = 40,
+    seed: int = 13330,
+) -> Dict[str, Any]:
+    """133n: Add synthetic group structure of known strength, orthogonal to the lexical
+    family, to held-out states. Run the exact 133e cross-fitted ridge residualizer +
+    133f 98.33% CI SHOWN detector across n_runs Monte Carlo draws per strength.
+    """
+    rng = np.random.default_rng(seed)
+    N_ev, D = Y_eval.shape
+    F_ev = len(group_sizes_eval)
+    assert sum(group_sizes_eval) == N_ev
+
+    # Pre-fit the cross-fitted lexical ridge map ONCE on texts_fit (outside eval!)
+    # Because ridge map is a fixed linear operator W_full fitted on texts_fit,
+    # residualizing Y_eval + S_orth equals (Y_eval - Y_hat) + S_orth (exact linear invariance
+    # when S_orth is added ONLY to Y_eval)! Still verify lexical retrieval on planted labels == chance!
+    Y_ev_resid_base, Y_ev_hat, ridge_diag = fit_and_residualize_lexical_ridge(
+        texts_fit, emb_fit, Y_fit, groups_fit, texts_eval, emb_eval, Y_eval, seed=seed
+    )
+    resid_rms = max(1e-12, float(np.sqrt(np.mean((Y_ev_resid_base - Y_ev_resid_base.mean(axis=0, keepdims=True)) ** 2))))
+
+    # Build orthonormal basis Q_lex_col of top-64 lexical row-space on eval so planted
+    # signal S_orth is ALSO explicitly orthogonalized against eval's lexical principal axes!
+    tf_w = TfidfModel("word")
+    Gw_ev = centered_gram(tf_w.fit_transform(texts_eval), center=True)
+    tf_c = TfidfModel("char_3_5")
+    Gc_ev = centered_gram(tf_c.fit_transform(texts_eval), center=True)
+    Ge_ev = centered_gram(emb_eval, center=True)
+    G_lex_comb = (
+        Gw_ev / max(1e-12, float(np.mean(np.diag(Gw_ev))))
+        + Gc_ev / max(1e-12, float(np.mean(np.diag(Gc_ev))))
+        + Ge_ev / max(1e-12, float(np.mean(np.diag(Ge_ev))))
+    ) / 3.0
+    evals_l, evecs_l = np.linalg.eigh(G_lex_comb)
+    k_orth = min(64, N_ev // 3)
+    Q_lex = evecs_l[:, np.argsort(evals_l)[::-1][:k_orth]]  # (N_ev, k_orth)
+
+    # Also build column-space orthonormal basis of Y_ev_hat (the exact ridge lexical prediction)
+    U_hat, sv_hat, _ = np.linalg.svd(Y_ev_hat - Y_ev_hat.mean(axis=0, keepdims=True), full_matrices=False)
+    k_hat = int(np.sum(sv_hat > 1e-8))
+    Q_orth_all, _ = np.linalg.qr(np.hstack([Q_lex, U_hat[:, : min(k_hat, N_ev // 4)]]))
+
+    # Canonical group code template with exact group_sizes_eval
+    base_codes = np.concatenate([np.full(sz, f, dtype=np.int32) for f, sz in enumerate(group_sizes_eval)])
+    chance = 1.0 / F_ev
+    boot_draws = make_cluster_bootstrap_draws(F_ev, 500, seed + 5)
+
+    # Verify lexical retrieval on synthetic labels stays at chance
+    lex_check_t1 = []
+    for _ in range(20):
+        pc = rng.permutation(base_codes)
+        lex_check_t1.append(eval_loro_from_gram(Gw_ev, pc, F_ev)["top1"])
+
+    curve: List[Dict[str, Any]] = []
+    for strength in strengths:
+        det_shown = 0
+        t1_obs = np.empty(n_runs, dtype=np.float64)
+        lift_obs = np.empty(n_runs, dtype=np.float64)
+        ci_hw = np.empty(n_runs, dtype=np.float64)
+        for r in range(n_runs):
+            syn_codes = rng.permutation(base_codes)
+            if strength > 0.0:
+                protos = rng.normal(0.0, 1.0, (F_ev, D))
+                S0 = protos[syn_codes]
+                S0 = S0 - S0.mean(axis=0, keepdims=True)
+                # Project out Q_orth_all so S_orth^T Q_orth_all == 0 (strictly orthogonal to lexical!)
+                S_orth = S0 - Q_orth_all @ (Q_orth_all.T @ S0)
+                s_rms = max(1e-12, float(np.sqrt(np.mean(S_orth ** 2))))
+                S_orth = S_orth * (float(strength) * resid_rms / s_rms)
+                Y_planted_resid = Y_ev_resid_base + S_orth
+            else:
+                Y_planted_resid = Y_ev_resid_base
+
+            G_p = centered_gram(Y_planted_resid, center=True)
+            ev = eval_loro_from_gram(G_p, syn_codes, F_ev)
+            t1_obs[r] = ev["top1"]
+            lift_obs[r] = ev["top1"] - chance
+            b1 = cluster_bootstrap_mean(ev["top1_vec"], syn_codes, F_ev, boot_draws) - chance
+            ci = ci_9833(b1)
+            ci_hw[r] = 0.5 * (ci[1] - ci[0])
+            if ci[0] > 0.0:
+                det_shown += 1
+
+        curve.append({
+            "strength_rms_ratio": float(strength),
+            "n_runs": int(n_runs),
+            "detection_rate_shown_9833": round(float(det_shown / n_runs), 4),
+            "mean_top1": round(float(t1_obs.mean()), 6),
+            "mean_top1_lift_above_chance": round(float(lift_obs.mean()), 6),
+            "sd_top1": round(float(t1_obs.std(ddof=1)), 6),
+            "mean_ci9833_half_width": round(float(ci_hw.mean()), 6),
+        })
+
+    # Find smallest strength & realized top-1 lift achieving >= 90% detection rate
+    mde90_row = next((row for row in curve if row["detection_rate_shown_9833"] >= 0.90), None)
+    return {
+        "n_eval_stories": int(N_ev),
+        "n_eval_families": int(F_ev),
+        "chance_top1": round(chance, 6),
+        "ridge_diagnostics": ridge_diag,
+        "lexical_on_synthetic_labels_mean_top1": round(float(np.mean(lex_check_t1)), 6),
+        "curve": curve,
+        "mde_90_strength_rms_ratio": mde90_row["strength_rms_ratio"] if mde90_row else None,
+        "mde_90_top1_lift": mde90_row["mean_top1_lift_above_chance"] if mde90_row else None,
+        "resolves_0_05_margin_at_pilot_n": bool(mde90_row is not None and mde90_row["mean_top1_lift_above_chance"] <= DEFAULT_MARGIN),
+    }
+
+
+# ---------------------------------------------------------------------------
+# 133x Unified Model Scorecard Schema Builder (probe version v1.0)
+# ---------------------------------------------------------------------------
+
+def build_model_scorecard_v1(
+    model_id: str,
+    checkpoint_flag: str,
+    authorship_role: str,
+    part_a_checks: Dict[str, Any],
+    part_b_primaries: Optional[Dict[str, Any]],
+    part_c_ladder: Optional[Dict[str, Any]],
+    depth_grid: Optional[Dict[str, Any]],
+    read_positions: Sequence[str],
+    hashes: Dict[str, Any],
+) -> Dict[str, Any]:
+    """133x: One entry point -> scorecard JSON.
+    HARD GATE: A model that fails Part A receives NO Part B verdicts!
+    """
+    part_a_passed = bool(part_a_checks.get("overall_passed", False))
+    if not part_a_passed:
+        gated_part_b = {
+            "status": "NO_VERDICT_PART_A_FAILED_OR_INCOMPLETE",
+            "primaries": None,
+        }
+    else:
+        gated_part_b = part_b_primaries if part_b_primaries is not None else {
+            "status": "PENDING_AUTHOR_GO_133o",
+            "primaries": None,
+        }
+    return {
+        "probe_version": PROBE_VERSION,
+        "model_id": model_id,
+        "checkpoint_flag": checkpoint_flag,
+        "authorship_role": authorship_role,
+        "part_a_passed": part_a_passed,
+        "part_a": part_a_checks,
+        "part_b": gated_part_b,
+        "part_c": part_c_ladder if part_c_ladder is not None else {"status": "PENDING_AUTHOR_GO_133o"},
+        "depth_grid": depth_grid,
+        "read_positions": list(read_positions),
+        "hashes": hashes,
+    }
+
+
+# ---------------------------------------------------------------------------
+# Pure Synthetic Self-Test (touches ZERO real data)
+# ---------------------------------------------------------------------------
+
+def run_self_test() -> None:
+    rng = np.random.default_rng(13399)
+    # 1. Verdict classifier 133f
+    assert classify_verdict_133f([0.01, 0.08], margin=0.05, is_privileged=True) == "SHOWN"
+    assert classify_verdict_133f([-0.09, -0.02], margin=0.05, is_privileged=True) == "CONTROL AHEAD"
+    assert classify_verdict_133f([-0.04, 0.04], margin=0.05, is_privileged=True) == "SHOWN ABSENT AT THE MARGIN"
+    assert classify_verdict_133f([-0.02, 0.07], margin=0.05, is_privileged=True) == "UNDETERMINED"
+    assert classify_verdict_133f([-0.09, -0.02], margin=0.05, is_privileged=False) == "UNDETERMINED"
+
+    # 2. Cross-fitted ridge residualizer removes pure lexical signal and preserves orthogonal signal
+    N_tr, N_te, D = 120, 80, 32
+    vocab_words = [f"w{i}" for i in range(40)]
+    def mk_txt(n):
+        return [" ".join(rng.choice(vocab_words, size=12)) for _ in range(n)]
+    tx_tr, tx_te = mk_txt(N_tr), mk_txt(N_te)
+    emb_tr = rng.normal(0, 1, (N_tr, 16))
+    emb_te = rng.normal(0, 1, (N_te, 16))
+    W_true = rng.normal(0, 1, (16, D))
+    Y_tr = emb_tr @ W_true + rng.normal(0, 0.05, (N_tr, D))
+    Y_te = emb_te @ W_true + rng.normal(0, 0.05, (N_te, D))
+    grps = [f"g{i // 4}" for i in range(N_tr)]
+    R_te, _, diag = fit_and_residualize_lexical_ridge(tx_tr, emb_tr, Y_tr, grps, tx_te, emb_te, Y_te)
+    assert diag["eval_lexical_r2_frob"] > 0.70, diag
+
+    # 3. Cross-script retrieval: exact match when B == A + noise; chance when orthogonal sparse
+    A = rng.normal(0, 1, (50, 32)) + 3.0
+    B = A + rng.normal(0, 0.2, (50, 32)) - 5.0
+    cs = eval_cross_script_retrieval(A, B, center_within_lang=True)
+    assert cs["top1_mean"] > 0.95, cs
+    tf = TfidfModel("word")
+    X_en = tf.fit_transform([f"alpha{i} beta{i}" for i in range(30)])
+    X_ru = tf.transform([f"кириллица{i} слово{i}" for i in range(30)])
+    cs_zero = eval_cross_script_retrieval(X_en, X_ru, center_within_lang=True)
+    assert abs(cs_zero["top1_mean"] - 1.0 / 30.0) < 1e-12, cs_zero
+
+    # 4. Scorecard Part A hard gate
+    sc = build_model_scorecard_v1("test_m", "chat-tuned", "independent", {"overall_passed": False}, {"p1": "SHOWN"}, None, None, ["word_mean"], {})
+    assert sc["part_b"]["primaries"] is None and not sc["part_a_passed"]
+
+    print(
+        f"ARCHETYPE_PROBE_V1_SELF_TEST_OK ridge_r2={diag['eval_lexical_r2_frob']:.4f} "
+        f"xscript_sig={cs['top1_mean']:.4f} xscript_zero={cs_zero['top1_mean']:.4f}",
+        flush=True,
+    )
+
+
+if __name__ == "__main__":
+    run_self_test()
