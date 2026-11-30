@@ -619,11 +619,38 @@ def _phase_patch_mlx(args):
         return ids_e
 
     test_prompt_ids = []
+    n_prompts_began_bos = 0
     for g_idx in test_idxs.tolist():
         it = triples[g_idx]
         p_ab = cns.R2_PROMPT_TEMPLATE.format(anchor=it["query"], cand_a=it["analogy"], cand_b=it["distractor"])
         p_ba = cns.R2_PROMPT_TEMPLATE.format(anchor=it["query"], cand_a=it["distractor"], cand_b=it["analogy"])
-        test_prompt_ids.append((_encode_cond1(p_ab), _encode_cond1(p_ba)))
+        ids_ab = _encode_cond1(p_ab)
+        ids_ba = _encode_cond1(p_ba)
+        if bos_id is not None:
+            if ids_ab and int(ids_ab[0]) == int(bos_id):
+                n_prompts_began_bos += 1
+            if ids_ba and int(ids_ba[0]) == int(bos_id):
+                n_prompts_began_bos += 1
+        test_prompt_ids.append((ids_ab, ids_ba))
+    n_prompts_total = 2 * len(test_prompt_ids)
+    if bos_id is not None and n_prompts_began_bos < n_prompts_total:
+        raise RuntimeError(
+            f"Item 84f BOS gate FAILED on qwen38_27b: bos_id={bos_id}, "
+            f"n_texts_began_with_bos={n_prompts_began_bos}/{n_prompts_total}"
+        )
+    bos_84f_log = {
+        "qwen38_27b_patched_forward": {
+            "tokenizer_bos_token_id": int(bos_id) if bos_id is not None else None,
+            "n_texts_began_with_bos": int(n_prompts_began_bos),
+            "n_texts": int(n_prompts_total),
+            "bos_84f_gate_passed": True,
+        }
+    }
+    print(
+        f"  [84f BOS qwen38_27b] tokenizer_bos_token_id={bos_id} | "
+        f"n_texts_began_with_bos={n_prompts_began_bos} | n_texts={n_prompts_total}",
+        flush=True,
+    )
 
     layers = cl._find_layers(model)
     n_layers = len(layers)
@@ -924,6 +951,7 @@ def _phase_patch_mlx(args):
         "n_fit_items": int(n_fit),
         "n_test_items": int(n_test),
         "zero_arn_text_stored": True,
+        "bos_84f_log": bos_84f_log,
         "parity_guards": parity_guards,
         "verdict_66c_66e": verdict_66c_66e,
         "by_depth": results_by_depth,

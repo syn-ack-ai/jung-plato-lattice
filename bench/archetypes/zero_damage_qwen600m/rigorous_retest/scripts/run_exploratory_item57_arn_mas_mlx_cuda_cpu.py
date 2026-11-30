@@ -355,6 +355,17 @@ def _phase_teachers_mlx(args):
             mx.clear_cache()
             gc.collect()
 
+        if bos_id is not None and n_began_bos < len(uniq_texts):
+            raise RuntimeError(
+                f"Item 84f BOS gate FAILED on {mname}: bos_token_id={bos_id}, "
+                f"n_texts_began_with_bos={n_began_bos}/{len(uniq_texts)} (<100%)"
+            )
+        print(
+            f"  [84f BOS {mname}] tokenizer_bos_token_id={bos_id} | "
+            f"n_texts_began_with_bos={n_began_bos} | n_texts={len(uniq_texts)}",
+            flush=True,
+        )
+
         t_mas = time.time()
         res_v = _compute_both_mas_for_triples(tok_states, cw_states, tok_labels, cw_labels, q_idx, a_idx, d_idx)
         del tok_states, cw_states
@@ -368,9 +379,12 @@ def _phase_teachers_mlx(args):
             "n_layers": int(n_layers),
             "depth_layer_map": {"emb": "layer0_input", **tag_to_v},
             "tokenizer_bos_token_id": int(bos_id) if bos_id is not None else None,
+            "n_texts_began_with_bos": int(n_began_bos),
+            "n_texts": int(len(uniq_texts)),
             "n_unique_first_token_ids": int(len(first_toks)),
             "first_token_id_if_unique": next(iter(first_toks)) if len(first_toks) == 1 else None,
             "began_with_bos_all": bool(bos_id is not None and n_began_bos == len(uniq_texts)),
+            "bos_84f_gate_passed": True,
             "min_story_tokens_excl_tok0": int(min_tok_excl0),
             "min_story_content_words": int(min_cw),
             "mean_story_content_words": round(float(np.mean(cw_lens)), 2),

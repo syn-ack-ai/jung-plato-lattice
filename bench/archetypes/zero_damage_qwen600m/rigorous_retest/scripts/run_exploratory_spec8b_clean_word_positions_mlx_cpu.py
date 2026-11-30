@@ -449,11 +449,25 @@ def extract_spec8b_mlx(cache_dir: Path, models_subset: list = None):
                             flush=True,
                         )
 
+                ft_arr = np.array(first_tok_ids, dtype=np.int32)
+                n_began_bos = int(np.sum(ft_arr == int(bos_id))) if bos_id is not None else 0
+                n_texts_split = int(len(ft_arr))
+                print(
+                    f"  [84f BOS {mkey} {frame_tag} {tag}] tokenizer_bos_token_id={bos_id} | "
+                    f"n_texts_began_with_bos={n_began_bos} | n_texts={n_texts_split}",
+                    flush=True,
+                )
+                if prepend_bos and bos_id is not None and n_began_bos < n_texts_split:
+                    raise RuntimeError(
+                        f"Item 84f BOS gate FAILED on {mkey} {frame_tag} {tag}: "
+                        f"bos_id={bos_id}, n_texts_began_with_bos={n_began_bos}/{n_texts_split}"
+                    )
+
                 pack = {
                     f"{tag}_w_ok": np.array(w_ok_all, dtype=bool),
                     f"{tag}_p_ok": np.array(p_ok_all, dtype=bool),
                     f"{tag}_p_cnt": np.array(p_cnt_all, dtype=np.int32),
-                    f"{tag}_first_tok_ids": np.array(first_tok_ids, dtype=np.int32),
+                    f"{tag}_first_tok_ids": ft_arr,
                     f"{tag}_emb_w_last": np.stack(emb_w_last, axis=0),
                 }
                 if emb_punct is not None:
@@ -560,14 +574,32 @@ def _score_one_frame(
         ft_tr = z["tr_first_tok_ids"]
         ft_ev = z["ev_first_tok_ids"]
         bos_id = tmeta[m]["tokenizer_bos_token_id"]
+        n_tr_bos = int(np.sum(ft_tr == int(bos_id))) if bos_id is not None else 0
+        n_ev_bos = int(np.sum(ft_ev == int(bos_id))) if bos_id is not None else 0
         first_tok_logged[m] = {
             "source_npz": p.name,
             "tokenizer_bos_token_id": bos_id,
+            "n_texts_began_with_bos": int(n_tr_bos + n_ev_bos),
+            "n_texts": int(len(ft_tr) + len(ft_ev)),
+            "tr_n_texts_began_with_bos": int(n_tr_bos),
+            "tr_n_texts": int(len(ft_tr)),
+            "ev_n_texts_began_with_bos": int(n_ev_bos),
+            "ev_n_texts": int(len(ft_ev)),
             "tr_first_tok_id_sample": int(ft_tr[0]),
             "ev_first_tok_id_sample": int(ft_ev[0]),
             "tr_frac_began_with_bos": round(float(np.mean(ft_tr == bos_id)), 5) if bos_id is not None else 0.0,
             "ev_frac_began_with_bos": round(float(np.mean(ft_ev == bos_id)), 5) if bos_id is not None else 0.0,
+            "bos_84f_explicit_override": (
+                "as_run_excl_tok0_table1_parity_frame_intentionally_matches_spec8_as_run"
+                if (frame_name == "as_run_excl_tok0" and bos_id is not None and (n_tr_bos + n_ev_bos) < (len(ft_tr) + len(ft_ev)))
+                else None
+            ),
         }
+        if frame_name == "bos_prepended" and bos_id is not None and (n_tr_bos + n_ev_bos) < (len(ft_tr) + len(ft_ev)):
+            raise RuntimeError(
+                f"Item 84f BOS gate FAILED in bos_prepended scoring on {m}: "
+                f"{n_tr_bos + n_ev_bos}/{len(ft_tr) + len(ft_ev)}"
+            )
 
     w_ok_tr = np.logical_and.reduce([raw[k]["tr_w_ok"] for k in s8.ALL_7])
     w_ok_ev = np.logical_and.reduce([raw[k]["ev_w_ok"] for k in s8.ALL_7])

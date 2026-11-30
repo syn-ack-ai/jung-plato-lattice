@@ -576,7 +576,7 @@ def main():
     pad_id = tok.pad_token_id if tok.pad_token_id is not None else tok.eos_token_id
 
     import eval_rigorous as ev  # noqa: E402
-    import run_p2_jpl_5fam_4depth_showdown as base258  # noqa: E402
+    import run_dev_code_cuda as base258  # noqa: E402
     paths = ev.default_paths()
 
     comm = _find_234_common_and_logic_passages(

@@ -65,7 +65,6 @@ import time
 import zlib
 
 import numpy as np
-from scipy.optimize import minimize
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 RIG_DIR = SCRIPT_DIR.parent
@@ -234,6 +233,7 @@ def _fit_l2_logreg(Z_tr: np.ndarray, y_tr: np.ndarray, C: float = LOGREG_C) -> t
         return loss, np.concatenate([gw, [gb]])
 
     x0 = np.zeros(p + 1, dtype=np.float64)
+    from scipy.optimize import minimize
     res = minimize(_obj_grad, x0, jac=True, method="L-BFGS-B", options={"maxiter": 500, "ftol": 1e-12, "gtol": 1e-8})
     w = res.x[:p].copy()
     b = float(res.x[p])
