@@ -286,8 +286,8 @@ def main() -> None:
     st_gain_pts: Dict[str, Dict[str, Dict[str, float]]] = {}
 
     for hname, soff in (("myth", 11), ("mech", 12)):
-        sel_fams = set(split_man["splits"][hname]["selection"])
-        tst_fams = set(split_man["splits"][hname]["test"])
+        sel_fams = set(split_man[f"selection_{hname}_fams"])
+        tst_fams = set(split_man[f"test_{hname}_fams"])
         sel_idx = np.array([i for i in range(N) if kinds[i] == hname and fam_ids[i] in sel_fams], dtype=np.int64)
         tst_idx = np.array([i for i in range(N) if kinds[i] == hname and fam_ids[i] in tst_fams], dtype=np.int64)
 

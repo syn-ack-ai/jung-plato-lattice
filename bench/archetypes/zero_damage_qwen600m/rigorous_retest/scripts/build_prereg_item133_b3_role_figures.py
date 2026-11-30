@@ -46,18 +46,20 @@ if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
 import archetype_probe_v1 as AP
+import item133_b3_settings as B3_SETS
 
 OUT_DATA_DIR = SYSTEMONE_ROOT / "item133_probe_v1_data" / "part_b3_role_figures"
 RAW_JSONL = OUT_DATA_DIR / "b3_raw.jsonl"
 VER_JSONL = OUT_DATA_DIR / "b3_verified.jsonl"
-ACCEPTED_JSONL = OUT_DATA_DIR / "b3_accepted_3456.jsonl"
+ACCEPTED_JSONL = OUT_DATA_DIR / "b3_accepted_13696.jsonl"
 V4_DIR = REPO_ROOT / "bench/archetypes/zero_damage_qwen600m/rigorous_retest/v4_reasoning_unlock"
 MANIFEST_JSON = V4_DIR / "item133_b3_manifest.json"
 FILTER_REPORT_JSON = V4_DIR / "prereg_item133_b3_generation_and_lex_filter_report.json"
 
-TARGET_SETTINGS_PER_FAMILY = 108  # 54 selection + 54 test
-SEL_SETTINGS_PER_FAMILY = 54
-TEST_SETTINGS_PER_FAMILY = 54
+TARGET_SETTINGS_PER_FAMILY = 428  # Author Revised Choice 2: 214 selection + 214 test (half-width-0.05 conservative size)
+SEL_SETTINGS_PER_FAMILY = 214
+TEST_SETTINGS_PER_FAMILY = 214
+CAND_SETTINGS_PER_FAMILY = 460
 SEED_SPLIT_B3 = 13373
 
 STOPWORDS = {
@@ -188,192 +190,10 @@ ROLE_FAMILIES: Dict[str, Dict[str, Any]] = {
 }
 
 # ---------------------------------------------------------------------------
-# 124 Distinct Candidate Settings per Role Family (108 target + 16 buffer)
-# Strictly disjoint from named_arch235 (40), nonjung_roles237 (40), myth229 (25)!
+# 460 Distinct Candidate Settings per Role Family (428 target = 214 sel + 214 test, +32 buffer)
+# Imported from item133_b3_settings.py (disjoint from named_arch235, nonjung_roles237, myth229).
 # ---------------------------------------------------------------------------
-
-SETTINGS_BY_FAMILY: Dict[str, List[str]] = {
-    "jung_figures": [
-        # 124 fresh everyday community/human settings (0 overlap with named_arch235 / myth229 / valence_ctrl234)
-        "a neighborhood tool-lending library", "a rural cider pressing barn", "a city rooftop beekeeping guild",
-        "a small-town watchmaker's bench", "a community mural painting scaffold", "a regional astronomy club meadow",
-        "a coastal tidepool survey boardwalk", "a village bell-ringing loft", "a suburban amateur radio shack",
-        "a local bookbinding workshop", "a lakeside wooden boat restoration shed", "a mountain wildflower seed nursery",
-        "a municipal compost cooperative", "a downtown letterpress print room", "a county quilting guild hall",
-        "a small coastal lighthouse hostel", "a neighborhood bicycle polo court", "a city botanical herbarium vault",
-        "a rural maple-syrup sugarhouse", "a suburban kite-flying bluff", "a local stained-glass studio",
-        "a regional glider-club airfield", "a community orchard pruning day", "a small-town clocktower repair crew",
-        "a lakeside ice-fishing village", "a downtown vinyl-pressing studio", "a coastal oyster-farming barge",
-        "a mountain fire-lookout trailhead", "a neighborhood repair cafe", "a city puppetry workshop",
-        "a rural sheep-shearing pavilion", "a suburban bonsai greenhouse", "a local violin-making atelier",
-        "a regional birdwatching boardwalk", "a community soup-kitchen prep hall", "a small-town newspaper darkroom",
-        "a lakeside sailing-dinghy dock", "a downtown upholstery loft", "a coastal kelp-drying shed",
-        "a mountain cross-country ski hut", "a neighborhood board-game parlor", "a city community choir rehearsal",
-        "a rural stone-wall rebuilding crew", "a suburban pottery-kiln yard", "a local leatherworking studio",
-        "a regional fossil-dig field camp", "a community seed-saving cellar", "a small-town cinema projection booth",
-        "a lakeside canoe-portage outpost", "a downtown screen-printing co-op", "a coastal salt-evaporation pond",
-        "a mountain trail-bridge carpentry camp", "a neighborhood fencing salle", "a city urban-foraging walk",
-        "a rural heirloom-tomato market stall", "a suburban model-railway clubroom", "a local metal-casting foundry",
-        "a regional cave-mapping expedition base", "a community bike-kitchen basement", "a small-town brass-band pavilion",
-        "a lakeside amphibian-monitoring marsh", "a downtown antique-clock auction room", "a coastal sea-kayak launch cove",
-        "a mountain wool-spinning co-op", "a neighborhood table-tennis hall", "a city historical-map reading room",
-        "a rural heritage-grain gristmill", "a suburban rooftop-garden pergola", "a local hand-weaving loom loft",
-        "a regional meteor-watch hilltop", "a community woodworking collective", "a small-town ferry waiting room",
-        "a lakeside wooden-skiff regatta pier", "a downtown calligraphy salon", "a coastal foghorn maintenance shed",
-        "a mountain avalanche-beacon training slope", "a neighborhood roller-derby warehouse", "a city silent-reading lounge",
-        "a rural beekeeping honey-house", "a suburban community-radio control booth", "a local mosaic-tile studio",
-        "a regional prairie-restoration burn crew", "a community fermenting kitchen", "a small-town thrift-book cellar",
-        "a lakeside loon-nesting watchpoint", "a downtown origami exhibition hall", "a coastal driftwood-sculpture beach",
-        "a mountain dry-stone shelter camp", "a neighborhood badminton gymnasium", "a city architectural-model workshop",
-        "a rural cranberry-bog harvest crew", "a suburban telescope-grinding garage", "a local basket-weaving porch",
-        "a regional wetland-boardwalk crew", "a community bread-oven courtyard", "a small-town trolley museum barn",
-        "a lakeside sturgeon-tagging dock", "a downtown botanical-illustration studio", "a coastal mussel-bed survey pier",
-        "a mountain glacier-monitoring hut", "a neighborhood bocce-ball court", "a city oral-history recording booth",
-        "a rural alpaca-fleece sorting barn", "a suburban backyard-poultry co-op", "a local copper-enameling bench",
-        "a regional river-cleanup launch ramp", "a community clothing-mending circle", "a small-town puppet-stage loft",
-        "a lakeside freshwater-pearl museum", "a downtown rare-stamp clubroom", "a coastal dune-grass planting crew",
-        "a mountain timber-framing barn", "a neighborhood darts-league tavern", "a city neighborhood-zoning hearing",
-        "a rural sorghum-molasses press", "a suburban rainwater-cistern co-op", "a local harp-stringing workshop",
-        "a regional butterfly-migration station", "a community solar-co-op meeting hall", "a small-town ice-cream parlor",
-        "a lakeside lighthouse-keepers' museum", "a downtown theatrical-costume loft", "a coastal marine-fossil cliff walk",
-        "a mountain backcountry-hut kitchen",
-    ],
-    "office_workplace": [
-        # 124 distinct organizations/industries/workplaces
-        "a regional solar-panel installer", "an industrial robotics startup", "a municipal broadband provider",
-        "a specialty textbook publisher", "a cold-chain logistics brokerage", "a commercial greenhouse builder",
-        "a medical-device prototyping firm", "a mid-sized insurance claims center", "a timber-framing supply house",
-        "a precision optics manufacturer", "a regional credit-union headquarters", "an urban transit-ticketing company",
-        "a clean-water filtration company", "a specialty coffee-equipment importer", "a regional payroll-processing firm",
-        "a modular housing fabricator", "an agricultural drone-mapping firm", "a commercial bakery-oven maker",
-        "a wind-turbine blade service office", "a museum exhibit-design agency", "a municipal recycling-plant office",
-        "a specialty paper-mill headquarters", "a regional freight-brokerage floor", "an acoustic-panel engineering firm",
-        "a pharmaceutical cold-storage depot", "a regional geothermal-drilling office", "a commercial laundry-fleet office",
-        "a civil-bridge inspection consultancy", "a boutique architectural-lighting firm", "a regional grain-elevator office",
-        "a battery-recycling startup", "a city parking-meter operations office", "a specialty spice-blending distributor",
-        "a commercial refrigeration contractor", "a university press editorial floor", "a regional ferry-ticketing office",
-        "a precision spring-manufacturing plant", "a municipal tree-canopy consultancy", "an industrial textile-dye house",
-        "a regional electric-co-op billing office", "a specialty cheese-aging distributor", "a commercial elevator-service branch",
-        "a flood-barrier engineering firm", "a clinical-trial packaging company", "a regional glass-bottle distributor",
-        "a bicycle-frame welding factory", "a public-transit signage fabricator", "a regional seed-testing laboratory",
-        "a commercial kitchen-ventilation firm", "a boutique cartography studio", "a regional waste-hauling headquarters",
-        "a solar-microgrid financing firm", "an industrial pump-distribution branch", "a specialty book-distribution warehouse",
-        "a municipal streetlamp contractor", "a regional aquaculture-feed mill", "a commercial roofing-estimate office",
-        "a railway-signal testing company", "a boutique sound-proofing studio", "a regional lumber-grading exchange",
-        "an automated greenhouse-sensor startup", "a municipal water-meter company", "a specialty tea-packing warehouse",
-        "a commercial HVAC-balancing office", "a scholarly journal-production house", "a regional port-customs brokerage",
-        "a precision bearing-machining shop", "a regional soil-remediation consultancy", "a specialty canvas-tent maker",
-        "a regional telecom-tower leasing firm", "a commercial spice-mill operations desk", "a freight-container leasing office",
-        "a coastal erosion-modeling consultancy", "a hospital linen-supply headquarters", "a regional aluminum-extrusion office",
-        "a cargo-bike fleet manufacturer", "a municipal crosswalk-signal contractor", "a regional hop-pelleting plant",
-        "a commercial fire-sprinkler company", "a boutique typography foundry", "a regional scrap-metal brokerage",
-        "a district-heating engineering firm", "an industrial valve-testing depot", "a regional library-binding contractor",
-        "a city park-irrigation contractor", "a regional honey-packing cooperative", "a commercial glazing contractor",
-        "a railway-ballast logistics office", "a boutique museum-mount fabricator", "a regional plywood-mill sales office",
-        "a precision weather-station builder", "a municipal sewer-camera company", "a specialty cacao-bean importer",
-        "a commercial solar-carport contractor", "a technical manual-translation bureau", "a regional air-cargo forwarder",
-        "a precision wire-harness shop", "a regional wetland-mitigation firm", "a specialty wool-mill office",
-        "a regional fiber-optic splicing office", "a commercial flour-mill sales desk", "a refrigerated-railcar leasing firm",
-        "a seismic-retrofit engineering firm", "a dental-lab supply distributor", "a regional ceramic-tile distributor",
-        "an electric-ferry charging startup", "a municipal traffic-count agency", "a regional orchard-packing house",
-        "a commercial boiler-service branch", "a boutique industrial-design studio", "a regional gravel-quarry office",
-        "a micro-hydro turbine engineering firm", "an industrial conveyor-belt maker", "a regional school-bus contractor",
-        "a city streetlight-survey consultancy", "a regional wool-scouring cooperative", "a commercial awning fabricator",
-        "a freight-scale calibration company", "a boutique archival-box manufacturer", "a regional steel-joist sales office",
-        "a precision centrifuge-service branch", "a municipal stormwater-basin office", "a specialty olive-oil importer",
-        "a commercial escalator-service branch",
-    ],
-    "ship_crew": [
-        # 124 distinct voyages, vessels, and maritime missions
-        "an Arctic icebreaker resupply run", "a North Sea subsea-cable barge", "a Pacific kelp-survey schooner",
-        "a Mississippi grain-towing tugboat", "an Aegean island-ferry crossing", "a Baltic winter timber freighter",
-        "a Grand Banks research trawler", "a Patagonian fjord hydrographic ship", "a Red Sea buoy-tending vessel",
-        "a Great Lakes iron-ore bulk carrier", "a Tasmanian abalone dive tender", "a Norwegian coastal mail steamer",
-        "an Atlantic weather-buoy service ship", "a Danube river-barge convoy", "a Bering Sea crab-pot recovery boat",
-        "a Scottish Hebrides cattle ferry", "a Coral Sea reef-mapping catamaran", "a St. Lawrence winter escort cutter",
-        "a Mediterranean sponge-survey sloop", "a Puget Sound log-boom tug", "an Icelandic herring-monitoring ship",
-        "a Bay of Fundy tidal-power barge", "a South China Sea container feeder", "a Chilean salmon-feed coastal ship",
-        "an Alaskan remote-village fuel barge", "a Channel Islands lighthouse tender", "a Black Sea sediment-coring ship",
-        "a Chesapeake oyster-dredge skipjack", "a Galápagos marine-patrol cutter", "a Rhine river chemical tanker",
-        "a Falklands wool-cargo coaster", "a Japanese inland-sea car ferry", "a Greenland iceberg-tracking vessel",
-        "a Gulf of Mexico salvage tug", "a Croatian island-water tanker", "a Lake Superior lighthouse tender",
-        "a New Zealand Chatham Islands supply ship", "a Canary Islands oceanographic brig", "a Thames estuary dredger",
-        "a Mekong delta rice-cargo barge", "a Faroe Islands fish-farm service boat", "a Hudson Bay autumn supply ship",
-        "an Adriatic coastal limestone freighter", "a Columbia River bar-tending tug", "a Shetland seabed-cable vessel",
-        "a Lake Victoria cargo-ferry crossing", "a Newfoundland seal-census ship", "a Venetian lagoon piling barge",
-        "a Cape Horn glacier-survey yacht", "a Baltic offshore-wind crew boat", "a Sea of Okhotsk ice-escort tug",
-        "a Maine lobster-bait coastal carrier", "a Mozambique channel buoy tender", "a Volga river timber-raft tug",
-        "a Svalbard polar-drift research ship", "a Solent harbor-dredging hopper", "a Baja whale-tagging research boat",
-        "a Korean island-clinic medical ship", "a Strait of Magellan escort vessel", "a Lake Michigan cement carrier",
-        "a Hebridean kelp-harvesting barge", "a Madeira tuna-survey vessel", "an Elbe estuary silt-clearing ship",
-        "a Borneo river-mail supply launch", "a Lofoten cod-processing coaster", "a Labrador coastal freighter",
-        "a Tyrrhenian volcanic-survey ship", "a Fraser River gravel-scow tug", "a Orkney tidal-cable repair barge",
-        "a Lake Tanganyika passenger steamer", "a Nova Scotia fog-buoy tender", "a Po Delta reed-clearing barge",
-        "a Ross Sea ice-edge supply vessel", "a Kattegat train-ferry crossing", "a Kuril Islands volcanology ship",
-        "a Cape Cod shoal-survey launch", "a Zanzibar coastal spice dhow", "a Rhine-Main gravel-carrier barge",
-        "a Jan Mayen weather-station supply ship", "a Bristol Channel aggregate dredger", "a Galapagos current-drifter boat",
-        "a Seto Inland Sea salt freighter", "a Tierra del Fuego lighthouse tender", "a Lake Huron salt-cargo freighter",
-        "a Skye aquaculture-anchor tug", "a Azores seamount-mapping vessel", "a Scheldt estuary survey cutter",
-        "a Amazon tributary fuel-supply barge", "a Tromsø arctic-charter schooner", "a Ungava Bay mineral-ore carrier",
-        "a Ionian Sea wreck-survey vessel", "a Sacramento delta levee-rock barge", "a Mull coastal timber coaster",
-        "a Lake Malawi island-supply steamer", "a Bay of Biscay wave-glider ship", "a Camargue coastal salt barge",
-        "a Weddell Sea sea-ice coring ship", "a Skagerrak subsea-trenching vessel", "a Kamchatka salmon-census cutter",
-        "a Nantucket Sound shoal-buoy boat", "a Oman coastal turtle-survey dhow", "a Oder river flood-barrier barge",
-        "a Bear Island meteorological tender", "a Mersey estuary channel-sweeper", "a Monterey canyon sonar vessel",
-        "a Hokkaido winter crab-patrol boat", "a Beagle Channel hydrographic launch", "a Lake Erie limestone freighter",
-        "a Islay whisky-cask coastal freighter", "a Cape Verde trade-wind research brig", "a Weser estuary beacon tender",
-        "a Yukon river summer supply barge", "a Finnmark king-crab research boat", "a Davis Strait sea-ice patrol ship",
-        "a Cyclades inter-island mail boat", "a San Francisco bay rock-derrick barge", "a Arran ferry-slip maintenance tug",
-        "a Lake Titicaca solar-survey launch", "a Celtic Sea plankton-towing ship", "a Loire estuary sand-suction barge",
-        "a South Georgia krill-survey ship", "a Oresund bridge-pier inspection boat", "a Aleutian chain mail freighter",
-        "a Long Island Sound cable-laying barge",
-    ],
-    "hospital_staff": [
-        # 124 distinct clinical scenarios / wards / medical units
-        "a winter highway-pileup trauma arrival", "an orthopedic hip-replacement ward", "a pediatric severe-allergy unit",
-        "a midnight rural-cardiac transfer", "a regional burn-recovery wing", "an outpatient cataract-procedure bay",
-        "a high-altitude hypothermia clinic", "a post-stroke speech-and-gait wing", "a neonatal intensive-nursery pod",
-        "an acute kidney-stone arrival bay", "a geriatric fall-recovery ward", "a regional spinal-recovery pavilion",
-        "a coastal jellyfish-envenomation clinic", "an overnight asthma-exacerbation bay", "a complex gallbladder-removal wing",
-        "a rural farm-machinery trauma unit", "a cystic-fibrosis respiratory ward", "a post-concussion balance clinic",
-        "an urgent detached-retina suite", "a pediatric febrile-seizure bay", "a regional hand-microsurgery ward",
-        "a summer heatstroke emergency tent", "a chronic heart-failure step-down unit", "an orthopedic shoulder-repair bay",
-        "a high-risk maternity observation wing", "an acute appendicitis night shift", "a regional dialysis-access clinic",
-        "a diabetic foot-ulcer wound ward", "a winter carbon-monoxide exposure bay", "a post-bypass cardiac-recovery floor",
-        "a pediatric broken-collarbone clinic", "a regional liver-transplant step-down", "an acute migraine-infusion bay",
-        "a rural chainsaw-injury trauma room", "a severe pneumonia isolation ward", "an orthopedic ankle-fusion recovery bay",
-        "a neonatal jaundice phototherapy pod", "an urgent kidney-bleed stabilization unit", "a geriatric hip-fracture ward",
-        "a regional epilepsy-monitoring floor", "a coastal diving-decompression bay", "an overnight croup pediatric wing",
-        "a complex hernia-repair recovery suite", "a rural horse-kick trauma bay", "a severe anemia transfusion bay",
-        "a post-amputation gait-training hall", "an urgent corneal-abrasion clinic", "a pediatric dehydration rehydration pod",
-        "a regional jaw-reconstruction ward", "a summer wildfire-smoke respiratory bay", "a chronic lung-disease step-down unit",
-        "an orthopedic knee-ligament recovery bay", "a postpartum hemorrhage stabilization room", "an acute bowel-obstruction night bay",
-        "a regional pacemaker-implantation floor", "a pressure-ulcer wound-care ward", "a winter frostbite rewarming bay",
-        "a post-valve-repair cardiac wing", "a pediatric ear-infection urgent clinic", "a regional bone-marrow recovery pod",
-        "an acute vertigo stabilization bay", "a rural tractor-rollover trauma unit", "a severe sepsis intensive-care pod",
-        "an orthopedic wrist-plating recovery bay", "a neonatal feeding-transition nursery", "an urgent gastrointestinal-bleed suite",
-        "a geriatric delirium observation ward", "a regional sleep-apnea titration floor", "a mountain ski-crash trauma bay",
-        "an overnight sickle-cell pain-crisis bay", "a complex thyroid-removal recovery suite", "a rural snakebite antivenom room",
-        "a severe allergic-anaphylaxis bay", "a post-spinal-fusion gait hall", "an urgent ruptured-eardrum clinic",
-        "a pediatric swallowed-coin arrival bay", "a regional cleft-palate recovery ward", "a summer tick-borne fever unit",
-        "a chronic arrhythmia telemetry floor", "an orthopedic elbow-repair recovery bay", "a preeclampsia maternity monitoring unit",
-        "an acute pancreatitis night ward", "a regional stent-placement recovery bay", "a post-procedure wound-clinic wing",
-        "a winter ice-slippage fracture bay", "a post-angioplasty observation floor", "a pediatric asthma-spacer clinic",
-        "a regional kidney-transplant step-down", "an acute gout-flare urgent bay", "a rural barn-fire inhalation room",
-        "a severe meningitis isolation pod", "an orthopedic clavicle-fixation ward", "a neonatal respiratory-support bay",
-        "an urgent nosebleed-packing clinic", "a geriatric pneumonia recovery wing", "a regional movement-disorder clinic",
-        "a mountain lightning-strike trauma bay", "an overnight diabetic-ketoacidosis unit", "a complex sinus-procedure recovery bay",
-        "a rural bee-swarm anaphylaxis room", "a severe electrolyte-imbalance ward", "a post-pelvic-fracture gait floor",
-        "an urgent foreign-body eye bay", "a pediatric viral-rash isolation clinic", "a regional microvascular-flap ward",
-        "a summer drowning-rescue stabilization room", "a chronic kidney-disease inpatient wing", "an orthopedic meniscus-repair bay",
-        "a gestational-diabetes observation clinic", "an acute diverticulitis night bay", "a regional defibrillator-check floor",
-        "a venous-ulcer compression clinic", "a winter sledding-collision trauma room", "a post-ablation telemetry ward",
-        "a pediatric sprained-ankle urgent pod", "a regional pancreatic-recovery floor", "an acute shingles-pain infusion bay",
-        "a rural chemical-splash decontamination bay", "a severe bronchitis elderly wing", "an orthopedic tendon-repair suite",
-        "a neonatal temperature-regulation pod", "an urgent urinary-retention relief bay", "a geriatric post-op confusion ward",
-        "a regional stroke-thrombectomy recovery unit",
-    ],
-}
+SETTINGS_BY_FAMILY: Dict[str, List[str]] = B3_SETS.B3_SETTINGS_BY_FAMILY
 
 
 def content_tokens(text: str) -> List[str]:
@@ -878,13 +698,13 @@ def cmd_lex_filter() -> None:
 
 
 def run_self_test() -> None:
-    # 1. Verify exact 4 families x 8 roles x 124 unique candidate settings
+    # 1. Verify exact 4 families x 8 roles x 460 unique candidate settings (428 target = 214 sel + 214 test)
     assert len(ROLE_FAMILIES) == 4
     for fk, cfg in ROLE_FAMILIES.items():
         assert len(cfg["roles"]) == 8, f"{fk} roles != 8"
         sets = SETTINGS_BY_FAMILY[fk]
-        assert len(sets) == 124, f"{fk} settings={len(sets)} != 124"
-        assert len(set(s.lower().strip() for s in sets)) == 124, f"{fk} duplicate settings!"
+        assert len(sets) == CAND_SETTINGS_PER_FAMILY, f"{fk} settings={len(sets)} != {CAND_SETTINGS_PER_FAMILY}"
+        assert len(set(s.lower().strip() for s in sets)) == CAND_SETTINGS_PER_FAMILY, f"{fk} duplicate settings!"
         # Ensure ban words do NOT block setting names themselves
         ban_re = build_ban_regex(fk)
         bad_sets = [(s, ban_re.findall(s)) for s in sets if ban_re.search(s)]
@@ -909,18 +729,19 @@ def run_self_test() -> None:
     ev = eval_pure_lexical_role_loo(syn_rows)
     assert 0.0 <= ev["strongest_lexical_top1"] <= 1.0
     print(
-        f"B3_BUILDER_SELF_TEST_OK families=4 roles=8 cand_settings=124x4 "
-        f"total_cand_slots={len(build_all_slots())} syn_lex_t1={ev['strongest_lexical_top1']:.4f}",
+        f"B3_BUILDER_SELF_TEST_OK families=4 roles=8 cand_settings={CAND_SETTINGS_PER_FAMILY}x4 "
+        f"target_settings={TARGET_SETTINGS_PER_FAMILY}x4 total_cand_slots={len(build_all_slots())} "
+        f"syn_lex_t1={ev['strongest_lexical_top1']:.4f}",
         flush=True,
     )
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description="Item 133 Part B3 (133ac): Generation & Pure Lexical Filtering ONLY.")
+    ap = argparse.ArgumentParser(description="Item 133 Part B3 (133ac, 214+214 settings): Generation & Pure Lexical Filtering ONLY.")
     ap.add_argument("--phase", choices=("self-test", "generate", "verify", "lex-filter"), default="self-test")
     ap.add_argument("--workers", type=int, default=4)
     ap.add_argument("--port", type=int, default=8184)
-    ap.add_argument("--max-settings", type=int, default=124)
+    ap.add_argument("--max-settings", type=int, default=CAND_SETTINGS_PER_FAMILY)
     args = ap.parse_args()
 
     if args.phase == "self-test":
