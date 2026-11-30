@@ -1,0 +1,195 @@
+{
+  "item": "133q_b2_public_domain_atu_source_census",
+  "status": "CENSUS_COMPLETE_B2_NOT_RUN",
+  "date": "2026-11-30",
+  "policy": "Author Choice 3 at 133o gate: do NOT relax 133q. Census ONLY of public-domain / open sources with human-assigned ATU types, counting NEW types per class (Tales of Magic ATU 300-749 vs Realistic Tales ATU 850-999 + Anecdotes/Jokes ATU 1200-1999) strictly excluding the 123 ATU types already scored in Items 108/122, requiring >= 2 tales from different collections or translators, and recording exact licences. Report and stop.",
+  "requirements": {
+    "margin": 0.1,
+    "required_new_types_per_class": 44,
+    "excluded_already_scored_types_count": 123,
+    "excluded_source": "aft_real_myths_500.json (Items 108 & 122; selection-only per 133q)",
+    "min_tales_per_type": 2,
+    "distinct_collections_or_translators_required": true,
+    "human_assigned_atu_required": true,
+    "public_domain_text_required": true
+  },
+  "sources_audited": [
+    {
+      "name": "Annotated Folktales / Trilogy (j-hagedorn/trilogy, data/aft.csv)",
+      "url": "https://github.com/j-hagedorn/trilogy",
+      "license": "CC-BY-SA 4.0 (repository); underlying tales seeded from D. L. Ashliman's Folktexts (mixed historical PD reprints + some Ashliman translations)",
+      "access_status": "OPEN_ACCESS (local aft.csv is byte-identical at 7,160,269 bytes to GitHub master HEAD)",
+      "language": "English",
+      "human_assigned_atu": true,
+      "full_text_included": true,
+      "total_rows": 1518,
+      "total_unique_types": 182,
+      "new_magic_types_ge2_distinct_sources": 2,
+      "new_magic_type_ids": ["480", "704"],
+      "new_realistic_jokes_types_ge2_distinct_sources": 17,
+      "new_realistic_jokes_breakdown": {
+        "realistic_850_999": 0,
+        "anecdotes_jokes_1200_1999": 17
+      },
+      "new_realistic_jokes_type_ids": [
+        "1215", "1287", "1288A", "1319", "1353", "1362", "1365", "1381",
+        "1383", "1451", "1562A", "1592B", "1645B", "1678", "1730", "1889B", "1965"
+      ],
+      "reaches_44_per_class": false
+    },
+    {
+      "name": "HuggingFace jstonge1/folktales",
+      "url": "https://huggingface.co/datasets/jstonge1/folktales",
+      "license": "Unspecified on HF card; exact mirror of j-hagedorn/trilogy aft.csv (7,160,269 bytes, identical blob)",
+      "access_status": "OPEN_ACCESS (duplicate of aft.csv)",
+      "language": "English",
+      "human_assigned_atu": true,
+      "full_text_included": true,
+      "new_magic_types_ge2_distinct_sources": 0,
+      "new_realistic_jokes_types_ge2_distinct_sources": 0,
+      "notes": "0 net new types beyond j-hagedorn/trilogy aft.csv.",
+      "reaches_44_per_class": false
+    },
+    {
+      "name": "D. L. Ashliman Folktexts (live University of Pittsburgh site, beyond aft.csv)",
+      "url": "https://sites.pitt.edu/~dash/folktexts.html",
+      "license": "MIXED: historical PD reprints alongside copyrighted translations/revisions ('Translated by D. L. Ashliman. © 1998-2022')",
+      "access_status": "OPEN_WEB (186 normalized type*.html pages on folktexts.html + folktexts2.html; 150 already in aft.csv)",
+      "language": "English",
+      "human_assigned_atu": true,
+      "full_text_included": true,
+      "extra_pages_not_in_aft_csv": {
+        "magic": ["325A", "326", "328J", "333A", "676", "703"],
+        "realistic_jokes": ["875A", "898", "901", "1365A", "1375", "1889F", "1967"]
+      },
+      "new_magic_types_ge2_distinct_sources": 2,
+      "new_magic_type_ids_strict": ["676", "703"],
+      "new_magic_upper_bound_if_subtypes_of_scored_base_allowed": 4,
+      "new_realistic_jokes_types_ge2_distinct_sources": 0,
+      "notes": "Of 6 extra magic pages: 325A/328J/333A are subtypes of already-scored 325/328/333, and 326 has 0 multi-source PD blocks (Ashliman copyright). Of 7 extra realistic/jokes pages: 1365A overlaps aft.csv 1365, 875A is subtype of scored 875 with 3/4 Ashliman-copyrighted versions, and 898/901/1375/1889F/1967 have 0-1 source blocks. Even combined with aft.csv, maximum is 4-6 Magic and 17 Realistic/Jokes.",
+      "reaches_44_per_class": false
+    },
+    {
+      "name": "Multilingual Folk Tale Database (MFTD)",
+      "url": "http://www.mftd.org/",
+      "license": "Not inspectable while offline (historically mixed PD historical texts + modern translations)",
+      "access_status": "OFFLINE (HTTP banner: 'Due to security issues, this site has temporarily been taken off-line'; HTTPS certificate hostname mismatch)",
+      "language": "Multilingual / English",
+      "human_assigned_atu": true,
+      "full_text_included": false,
+      "new_magic_types_ge2_distinct_sources": 0,
+      "new_realistic_jokes_types_ge2_distinct_sources": 0,
+      "reaches_44_per_class": false
+    },
+    {
+      "name": "Folklore Database (Jonathan Fielder-White)",
+      "url": "https://folkloredatabase.com/",
+      "license": "Editorial/compilation CC BY 4.0; Berezkin adaptations CC BY-NC-SA 4.0; verified PD narrative texts Public Domain",
+      "access_status": "LOGIN_GATED (/members/atu-catalogue.php and /db_statistics.php redirect to /db_loginmythdb.php; no open bulk PD ATU dataset; access control not bypassed)",
+      "language": "English",
+      "human_assigned_atu": true,
+      "full_text_included": false,
+      "new_magic_types_ge2_distinct_sources": 0,
+      "new_realistic_jokes_types_ge2_distinct_sources": 0,
+      "reaches_44_per_class": false
+    },
+    {
+      "name": "Decoding Hidden Heritages (U. Edinburgh & Dublin City University)",
+      "url": "https://www.hiddenheritages.ai/",
+      "license": "NOT PUBLIC DOMAIN: Scottish material © School of Scottish Studies Archives, U. Edinburgh (research only; permission required for reuse); Irish material © National Folklore Collection UCD / DCU (CC BY-NC 4.0)",
+      "access_status": "RESTRICTED_LICENSE (fails public-domain requirement)",
+      "language": "English / Scots / Irish",
+      "human_assigned_atu": true,
+      "full_text_included": true,
+      "new_magic_types_ge2_distinct_sources": 0,
+      "new_realistic_jokes_types_ge2_distinct_sources": 0,
+      "notes": "Excluded on licence (copyrighted institutional archives / CC BY-NC 4.0, not public domain) and single regional archive provenance.",
+      "reaches_44_per_class": false
+    },
+    {
+      "name": "Dúchas — National Folklore Collection (UCD)",
+      "url": "https://www.duchas.ie/",
+      "license": "NOT PUBLIC DOMAIN: © 2026 National Folklore Collection, UCD; technical solution © 2026 Gaois, DCU",
+      "access_status": "RESTRICTED_LICENSE_AND_BOT_GATED (/en/aath and /en/cbes gated by Security verification; not bypassed)",
+      "language": "English / Irish",
+      "human_assigned_atu": true,
+      "full_text_included": true,
+      "new_magic_types_ge2_distinct_sources": 0,
+      "new_realistic_jokes_types_ge2_distinct_sources": 0,
+      "reaches_44_per_class": false
+    },
+    {
+      "name": "Dutch Folktale Database (Verhalenbank, Meertens Institute) & ISEBEL",
+      "url": "https://www.verhalenbank.nl/ ; https://search.isebel.eu/",
+      "license": "Institutional archive terms (Meertens Institute / consortium); not English PD folktale bulk dump",
+      "access_status": "NON_ENGLISH_AND_BOT_GATED (Anubis anti-bot challenge; not bypassed)",
+      "language": "Dutch / Flemish / Danish / North-East German",
+      "human_assigned_atu": true,
+      "full_text_included": true,
+      "new_magic_types_ge2_distinct_sources": 0,
+      "new_realistic_jokes_types_ge2_distinct_sources": 0,
+      "reaches_44_per_class": false
+    },
+    {
+      "name": "RunoVerse (Finnish Literature Society SKS & Estonian Literary Museum)",
+      "url": "https://runoverse.org/",
+      "license": "SKVR CC BY 4.0; other archival collections per holder terms",
+      "access_status": "OPEN_WEB (non-English Finnic runosongs & Estonian legends, not English multi-collection ATU folktales)",
+      "language": "Finnish / Estonian / Karelian / Ingrian",
+      "human_assigned_atu": true,
+      "full_text_included": true,
+      "new_magic_types_ge2_distinct_sources": 0,
+      "new_realistic_jokes_types_ge2_distinct_sources": 0,
+      "reaches_44_per_class": false
+    },
+    {
+      "name": "SurLaLune Fairy Tales",
+      "url": "https://www.surlalunefairytales.com/",
+      "license": "NOT PUBLIC DOMAIN: © 1998-2021 Heidi Anne Heiner (editorial annotations & compilations)",
+      "access_status": "OPEN_WEB (only 49 annotated fairy-tale clusters, predominantly classic Magic tales already in 123 scored types; 0 Realistic/Jokes clusters)",
+      "language": "English",
+      "human_assigned_atu": true,
+      "full_text_included": true,
+      "new_magic_types_ge2_distinct_sources": 0,
+      "new_realistic_jokes_types_ge2_distinct_sources": 0,
+      "reaches_44_per_class": false
+    },
+    {
+      "name": "Open ATU Index Tables & Unindexed Public-Domain Corpora (wheelofheaven/grimm-khm-index, wheelofheaven/aarne-1910-tale-types, Uther FFC 284-286 Open Access, FairytaleQA, Project Gutenberg / Wikisource)",
+      "url": "https://huggingface.co/datasets/wheelofheaven/grimm-khm-index ; https://edition.fi/kalevalaseura/catalog/book/763 ; https://huggingface.co/datasets/WorkInTheDark/FairytaleQA",
+      "license": "CC0-1.0 (wheelofheaven); Open Access PDF (Kalevala Society FFC 284-286); Apache-2.0 (FairytaleQA); Public Domain (Gutenberg/Wikisource)",
+      "access_status": "OPEN_ACCESS (fails either >=2 collections requirement or human-ATU-label / full-text requirement)",
+      "language": "English",
+      "human_assigned_atu": false,
+      "full_text_included": false,
+      "notes": "wheelofheaven/grimm-khm-index (CC0-1.0, 211 KHM rows) lists 52 new Magic and 30 new Realistic/Jokes types but covers ONLY 1 collection (Grimm KHM), failing >= 2 tales from different collections or translators. Uther FFC 284-286 & aarne-1910-tale-types are index metadata only (no full tales). FairytaleQA (Apache-2.0) and Project Gutenberg / Wikisource fairy-tale corpora carry no human-assigned ATU labels.",
+      "new_magic_types_ge2_distinct_sources": 0,
+      "new_realistic_jokes_types_ge2_distinct_sources": 0,
+      "reaches_44_per_class": false
+    }
+  ],
+  "union_eligible_public_domain_english_new_types": {
+    "magic_300_749_strict": 4,
+    "magic_300_749_ids_strict": ["480", "676", "703", "704"],
+    "magic_300_749_upper_bound_incl_scored_subtypes": 6,
+    "realistic_and_jokes_850_999_1200_1999": 17,
+    "realistic_850_999_only": 0,
+    "anecdotes_jokes_1200_1999_only": 17,
+    "required_per_class_at_margin_0_10": 44,
+    "shortfall_magic": 40,
+    "shortfall_realistic_and_jokes": 27,
+    "any_source_or_union_reaches_44_per_class": false
+  },
+  "verdict": {
+    "b2_status": "NOT_RUN",
+    "reason": "No publicly accessible, public-domain English source with human-assigned ATU types (nor their union) reaches the 133o requirement of 44 new types per class with >= 2 tales from different collections or translators after excluding the 123 types scored in Items 108/122. Maximum union supply is 4 Magic (6 upper bound) and 17 Realistic+Anecdotes/Jokes (0 Realistic, 17 Anecdotes/Jokes).",
+    "scorecard_requirement": "Print B2 = NOT RUN (public-domain human-ATU supply shortfall per 133q census) as a mandatory limit on every Item 133 scorecard.",
+    "bonferroni_family_size": 4,
+    "confirmatory_ci_level": 0.9875
+  },
+  "findings": [
+    "B2 Public-Domain ATU Source Census (133q, no relaxation; Author Choice 3): audited 11 candidate sources/archives (j-hagedorn/trilogy aft.csv, HF jstonge1/folktales mirror, live D. L. Ashliman Folktexts, MFTD, Folklore Database, Decoding Hidden Heritages, Dúchas, Verhalenbank/ISEBEL, RunoVerse, SurLaLune, and CC0/PD Gutenberg/FairytaleQA/Grimm-index resources).",
+    "Union of ALL eligible public-domain English human-ATU sources supplies at most 4 new Tales of Magic types (480, 676, 703, 704; 6 upper bound if subtypes of already-scored 325/328 were counted) and 17 new Realistic+Anecdotes/Jokes types (0 Realistic, 17 Anecdotes/Jokes) with >= 2 tales from distinct collections/translators — falling far short of the 44 new types per class required at margin 0.10 (shortfalls: 40 Magic, 27 Realistic+Jokes).",
+    "Per Author Choice 3: B2 is formally recorded as NOT RUN, printed as a limit on every Item 133 scorecard, and the confirmatory family stays at four primaries (98.75% Bonferroni-4 CIs; Primaries 1, 2, 4 runnable on B1 & B3; Primary 3 = NOT RUN)."
+  ]
+}
