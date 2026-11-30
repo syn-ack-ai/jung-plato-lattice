@@ -1,0 +1,150 @@
+{
+  "status": "C5_REFERENCE_DONE_PENDING_GPU_STATES",
+  "exploratory_only": true,
+  "item": "Item 119 \u2014 Pattern Privilege (P2) vs Label Privilege (P1) Pre-Registered Recheck",
+  "timing_disclosure": "Published-30% numbers of Items 108 and 110 had already been read at 3c88038 when this pre-registration was committed; ZERO deeper-layer, gemma4_31b, qwen38_27b, or base-model states or scores existed or had been read.",
+  "claims_119a": {
+    "P1_labels": "Jung's named categories carve the shared space better than matched everyday roles, unlabeled directions and shuffled labels, and predicted Jung-to-ATU pairings hold. Status from paper: mostly fails (stays in paper).",
+    "P2_patterns": "Person-centred story patterns, whatever their best labels, are a dominant structure of the shared space."
+  },
+  "zero_folktale_text_stored": true,
+  "published_neutral_C5": {
+    "test1_vs_tfidf": {
+      "hidden_v_dir": {
+        "Q_jung7_labeled": 0.13803,
+        "PCA7_jung_unlabeled": 0.16013,
+        "PCA7_jung_setcent": 0.15729,
+        "Q_fam7_labeled": 0.11332,
+        "PCA7_fam_unlabeled": 0.13931,
+        "Q_jobs7_labeled": 0.073,
+        "PCA7_jobs_unlabeled": 0.08913
+      },
+      "baseline_v_dir": {
+        "Q_jung7_labeled": 0.00485,
+        "PCA7_jung_unlabeled": 0.01574,
+        "PCA7_jung_setcent": 0.01438,
+        "Q_fam7_labeled": 0.00362,
+        "PCA7_fam_unlabeled": 0.00581,
+        "Q_jobs7_labeled": 0.00239,
+        "PCA7_jobs_unlabeled": 0.00517
+      },
+      "pca7_jung_minus_jobs": {
+        "hidden_gap": 0.07099,
+        "baseline_gap": 0.01057,
+        "hidden_minus_baseline": 0.06042,
+        "ci95": [
+          0.02015,
+          0.08681
+        ],
+        "ci95_gt_0": true
+      },
+      "q7_jung_minus_jobs": {
+        "hidden_gap": 0.06502,
+        "baseline_gap": 0.00246,
+        "hidden_minus_baseline": 0.06256,
+        "ci95": [
+          0.02064,
+          0.09269
+        ],
+        "ci95_gt_0": true
+      },
+      "passes_both_vs_this_baseline": true
+    },
+    "test1_vs_input_embedding": null,
+    "test2_shared_direction_bands_32": {
+      "band_mean_cross_model_agreement": [
+        0.88371,
+        0.80692,
+        0.71667,
+        0.63567,
+        0.57222,
+        0.51028,
+        0.44294,
+        0.36301
+      ],
+      "band_heldout_ovr_auroc": {
+        "atu_tale_type": [
+          0.58616,
+          0.61694,
+          0.58238,
+          0.6003,
+          0.57496,
+          0.60366,
+          0.61284,
+          0.57053
+        ],
+        "workplace_role": [
+          0.99727,
+          0.99766,
+          0.99212,
+          0.98013,
+          0.98523,
+          0.9908,
+          0.98131,
+          0.99045
+        ],
+        "jung_role": [
+          0.98186,
+          0.96739,
+          0.9629,
+          0.96588,
+          0.95094,
+          0.93673,
+          0.95268,
+          0.95815
+        ],
+        "topic_domain": [
+          0.98799,
+          0.96019,
+          0.92678,
+          0.91895,
+          0.94408,
+          0.94472,
+          0.92163,
+          0.91035
+        ]
+      },
+      "spearman_rho_with_agreement": {
+        "atu_tale_type": 0.2381,
+        "workplace_role": 0.61905,
+        "jung_role": 0.7619,
+        "topic_domain": 0.71429
+      },
+      "atu_minus_workplace_rho": {
+        "obs_diff": -0.38095,
+        "ci95": [
+          -0.90476,
+          -0.07143
+        ],
+        "ci95_gt_0": false
+      },
+      "atu_minus_topic_rho": {
+        "obs_diff": -0.47619,
+        "ci95": [
+          -1.02381,
+          -0.19048
+        ],
+        "ci95_gt_0": false
+      },
+      "jung_minus_workplace_rho": {
+        "obs_diff": 0.14285,
+        "ci95": [
+          -0.19048,
+          0.35774
+        ],
+        "ci95_gt_0": false
+      },
+      "passes_119c": false
+    },
+    "passes_119b": false,
+    "passes_119c": false
+  },
+  "gemma4_31b_by_depth": {},
+  "verdict_119e": "PENDING_GPU_STATES_FOR_EMB_AND_GEMMA4_31B",
+  "findings_dynamic_item99": [
+    "Item 119b (P2 Test 1, published neutral C5 vs TF-IDF): PCA7_jung-PCA7_jobs hidden=+0.07099 vs TF-IDF=+0.01057 (diff=+0.06042 [0.02015, 0.08681]); Q_jung7-Q_jobs7 hidden=+0.06502 vs TF-IDF=+0.00246 (diff=+0.06256 [0.02064, 0.09269]).",
+    "Item 119c (P2 Test 2, published neutral C5 8x32 agreement-ranked bands): Spearman rho(agreement, OvR AUROC): ATU=+0.2381, workplace=+0.6190, Jung=+0.7619, topic=+0.7143; ATU-workplace=-0.3810 [-0.90476, -0.07143], ATU-topic=-0.4762 [-1.02381, -0.19048] (passes_119c=False)."
+  ],
+  "script_sha256": "eccbea68732ea883b7b0470da38209562f8a12c9d53c0d29d2687d812c66c709",
+  "elapsed_sec": 127.46
+}
