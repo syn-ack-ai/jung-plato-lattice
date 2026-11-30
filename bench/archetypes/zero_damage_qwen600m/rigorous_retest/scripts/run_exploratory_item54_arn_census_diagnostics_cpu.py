@@ -532,7 +532,7 @@ def main():
         census_models_out[m] = m_out
 
     # Item 73a: Latent-skill readout (Condition 2 & Condition 3 minus Condition 1 on far_vs_near, paired over common items)
-    priority_order_73a = ("qwen38_27b", "inkling2_mini", "base_student", "gemma4_31b", "llama31_8b", "mistral7b", "phi4_mini", "olmo3_7b")
+    priority_order_73a = ("qwen38_27b", "inkling2_mini", "student_qwen06b", "gemma4_31b", "llama31_8b", "mistral7b", "phi4_mini", "olmo3_7b")
     latent_73a_out = {}
     for m in priority_order_73a:
         if m not in ckpt:
@@ -589,8 +589,12 @@ def main():
     if args.student_states_dir is not None and args.student_states_dir.exists():
         tags = ["base"] + [f"{ak}_s{sd}" for ak in STUDENT_ARMS for sd in STUDENT_SEEDS]
         per_tag = {}
+        def _resolve_stu_npz(tag_name: str) -> Path:
+            p1 = args.student_states_dir / f"arn_three_rungs_student_{tag_name}.npz"
+            return p1 if p1.exists() else (args.student_states_dir / f"student_{tag_name}.npz")
+
         for tg in tags:
-            p_st = args.student_states_dir / f"student_{tg}.npz"
+            p_st = _resolve_stu_npz(tg)
             if not p_st.exists():
                 continue
             ds = np.load(p_st, allow_pickle=True)
@@ -615,7 +619,7 @@ def main():
         # Seed-averaged surface slope & partition acc for each Stage 1 arm (mean of per-seed item hit rates)
         seed_avg = {}
         for ak in STUDENT_ARMS:
-            seed_npzs = [args.student_states_dir / f"student_{ak}_s{sd}.npz" for sd in STUDENT_SEEDS]
+            seed_npzs = [_resolve_stu_npz(f"{ak}_s{sd}") for sd in STUDENT_SEEDS]
             if not all(p.exists() for p in seed_npzs):
                 continue
             loaded = [np.load(p, allow_pickle=True) for p in seed_npzs]
