@@ -323,7 +323,11 @@ class FastExactSuffixRunner:
 
     def _make_masks(self, h, cache_list):
         if self.kind == "qwen3_5":
-            from mlx_lm.models.base import create_attention_mask, create_ssm_mask
+            try:
+                from mlx_lm.layers.attention import create_attention_mask
+                from mlx_lm.layers.recurrent import create_ssm_mask
+            except ImportError:
+                from mlx_lm.models.base import create_attention_mask, create_ssm_mask
             fa = create_attention_mask(h, cache_list[self.lm.fa_idx]) if self.lm.fa_idx is not None else None
             sm = create_ssm_mask(h, cache_list[self.lm.ssm_idx]) if self.lm.ssm_idx is not None else None
             return [sm if lyr.is_linear else fa for lyr in self.layers]
@@ -418,7 +422,11 @@ class FastExactSuffixRunner:
         c_batch = self._clone_cache_for_batch(prefix_cache, start_idx, B)
         # Build masks for layers start_idx..n_layers-1 using a valid cached layer
         if self.kind == "qwen3_5":
-            from mlx_lm.models.base import create_attention_mask, create_ssm_mask
+            try:
+                from mlx_lm.layers.attention import create_attention_mask
+                from mlx_lm.layers.recurrent import create_ssm_mask
+            except ImportError:
+                from mlx_lm.models.base import create_attention_mask, create_ssm_mask
             fa_c = next((c_batch[i] for i in range(start_idx, self.n_layers) if not self.layers[i].is_linear), None)
             sm_c = next((c_batch[i] for i in range(start_idx, self.n_layers) if self.layers[i].is_linear), None)
             fa_m = create_attention_mask(h_suffix_batch, fa_c) if fa_c is not None else None
@@ -429,7 +437,10 @@ class FastExactSuffixRunner:
                 h = self.layers[idx](h, mask=mask, cache=c_batch[idx])
         else:
             # Build exact per-layer sliding/full masks using cloned caches for start_idx..n_layers-1
-            from mlx_lm.models.base import create_attention_mask
+            try:
+                from mlx_lm.layers.attention import create_attention_mask
+            except ImportError:
+                from mlx_lm.models.base import create_attention_mask
             h = h_suffix_batch
             fa_c = next((c_batch[i] for i in range(start_idx, self.n_layers) if self.layers[i].layer_type == "full_attention"), None)
             sw_c = next((c_batch[i] for i in range(start_idx, self.n_layers) if self.layers[i].layer_type != "full_attention"), None)
