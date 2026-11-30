@@ -57,6 +57,7 @@ if str(SCRIPT_DIR) not in sys.path:
 
 import archetype_probe_v1 as AP
 import item133_b1_taxonomy as TAX
+import openrouter_item133_client as OR_CLI
 
 OUT_DATA_DIR = SYSTEMONE_ROOT / "item133_probe_v1_data" / "part_b1_disguised_stories"
 RAW_JSONL = OUT_DATA_DIR / "b1_raw.jsonl"
@@ -266,6 +267,22 @@ B1_GEN_SYS = (
 )
 
 
+def _writer_chat(
+    writer_backend: str,
+    port: int,
+    sys_p: str,
+    usr_p: str,
+    temp: float = 0.78,
+    seed: int = 1,
+    max_tokens: int = 520,
+    tag: str = "b1_classic",
+    cap_usd: float = OR_CLI.DEFAULT_SPEND_CAP_USD,
+) -> str:
+    if writer_backend == "openrouter":
+        return OR_CLI.openrouter_chat(sys_p, usr_p, temp=temp, seed=seed, max_tokens=max_tokens, tag=tag, cap_usd=cap_usd)
+    return _inkling_chat(port, sys_p, usr_p, temp=temp, seed=seed)
+
+
 def _gen_one_b1_story(
     port: int,
     fam: Dict[str, Any],
@@ -275,12 +292,16 @@ def _gen_one_b1_story(
     feedback: str = "",
     max_tries: int = 7,
     seed_offset: int = 0,
+    writer_backend: str = "openrouter",
+    tag: str = "b1_classic",
+    cap_usd: float = OR_CLI.DEFAULT_SPEND_CAP_USD,
 ) -> Dict[str, Any]:
     # Collect distinctive content words already used in earlier siblings (133p-1 disguise by construction!)
     sib_words = sorted({w for s in sibling_texts for w in content_words(s)})
     ban_display = ", ".join(sib_words[:65]) if sib_words else "(none yet; use concrete setting-specific nouns/verbs)"
     fb_line = f"\nFix from previous draft: {feedback}" if feedback else ""
     last_reason = "no_try"
+    fail_reasons: List[str] = []
     for att in range(max_tries):
         up = (
             f"Modern setting: {setting}.\n"
@@ -292,7 +313,10 @@ def _gen_one_b1_story(
             f"Use ordinary modern names and concrete details specific to {setting}. Do NOT number sentences or state the abstract principle.{fb_line}"
         )
         seed = 1331000 + seed_offset + int(fam["fam_idx"]) * 100 + r_idx * 10 + att
-        txt = _inkling_chat(port, B1_GEN_SYS, up, temp=0.78 + 0.04 * att, seed=seed)
+        txt = _writer_chat(
+            writer_backend, port, B1_GEN_SYS, up,
+            temp=0.78 + 0.03 * att, seed=seed, max_tokens=520, tag=tag, cap_usd=cap_usd,
+        )
         ok, reason = check_b1_story_deterministic(txt, fam, sibling_texts, setting)
         if ok:
             sents = [s.strip() for s in re.split(r"(?<=[.!?])\s+", txt) if s.strip()]
@@ -309,15 +333,36 @@ def _gen_one_b1_story(
                 "segs": sents,
                 "wc": len(txt.split()),
                 "gen_attempts": att + 1,
+                "det_gate_failed_attempts": att,
+                "det_gate_fail_reasons": fail_reasons,
             }
         last_reason = reason
+        fail_reasons.append(reason)
         fb_line = f"\nPrevious draft failed ({reason}). Keep strictly 4 sentences, 105-138 words, and replace ALL overlapping sibling words."
-    raise RuntimeError(f"Failed B1 story {fam['fam_id']} r{r_idx}: {last_reason}")
+    raise RuntimeError(f"Failed B1 story {fam['fam_id']} r{r_idx}: {last_reason} (tries={max_tries})")
 
 
-def cmd_generate(n_workers: int = 4, port: int = 8183, max_fams: int = CAND_TOTAL_FAMS) -> None:
+def cmd_generate(
+    n_workers: int = 16,
+    port: int = 8183,
+    max_fams: int = CAND_TOTAL_FAMS,
+    writer_backend: str = "openrouter",
+    stage1_per_class: int = 0,
+    cap_usd: float = OR_CLI.DEFAULT_SPEND_CAP_USD,
+) -> None:
     OUT_DATA_DIR.mkdir(parents=True, exist_ok=True)
-    fams = TAX.get_all_b1_families()[:max_fams]
+    all_fams = TAX.get_all_b1_families()
+    if stage1_per_class > 0:
+        assert stage1_per_class % 4 == 0, "stage1_per_class must be divisible by 4"
+        per_ck = stage1_per_class // 4
+        myths = [f for f in all_fams if f["half"] == "myth"][:stage1_per_class]
+        ctrls: List[Dict[str, Any]] = []
+        for ck in sorted({f["control_kind"] for f in all_fams if f["half"] == "control"}):
+            ctrls.extend([f for f in all_fams if f["control_kind"] == ck][:per_ck])
+        fams = myths + ctrls
+    else:
+        fams = all_fams[:max_fams]
+
     done: Dict[str, Dict[str, Any]] = {}
     if RAW_JSONL.exists():
         with open(RAW_JSONL, encoding="utf-8") as f:
@@ -325,7 +370,7 @@ def cmd_generate(n_workers: int = 4, port: int = 8183, max_fams: int = CAND_TOTA
                 if line.strip():
                     r = json.loads(line)
                     done[r["id"]] = r
-    print(f"B1 GENERATE: {len(done)}/{len(fams)*5} already complete", flush=True)
+    print(f"B1 GENERATE ({writer_backend}, cap=${cap_usd:.2f}): {len(done)}/{len(fams)*5} already complete (target fams={len(fams)})", flush=True)
     todo_fams = [f for f in fams if any(f"b1_{int(f['fam_idx']):03d}_r{r}" not in done for r in range(5))]
     if not todo_fams:
         return
@@ -334,48 +379,60 @@ def cmd_generate(n_workers: int = 4, port: int = 8183, max_fams: int = CAND_TOTA
         int(f["fam_idx"]): {r: done[f"b1_{int(f['fam_idx']):03d}_r{r}"]["text"] for r in range(5) if f"b1_{int(f['fam_idx']):03d}_r{r}" in done}
         for f in todo_fams
     }
-    proc = _start_inkling_server(port=port, n_slots=n_workers)
+    proc = _start_inkling_server(port=port, n_slots=n_workers) if writer_backend == "inkling_local" else None
+    fail_log = OUT_DATA_DIR / "b1_classic_det_fail_log.jsonl"
     t0 = time.time()
     errs = 0
     try:
-        def work_fam(fam: Dict[str, Any]) -> Tuple[List[Dict[str, Any]], int]:
+        def work_fam(fam: Dict[str, Any]) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
             fi = int(fam["fam_idx"])
             sets = settings_for_b1_family(fi)
             cur = dict(snap[fi])
-            new_rows, fe = [], 0
+            new_rows, fail_rows = [], []
             for r_idx in range(5):
                 if r_idx in cur:
                     continue
                 try:
-                    row = _gen_one_b1_story(port, fam, r_idx, sets[r_idx], list(cur.values()))
+                    row = _gen_one_b1_story(
+                        port, fam, r_idx, sets[r_idx], list(cur.values()),
+                        writer_backend=writer_backend, tag="b1_classic", cap_usd=cap_usd,
+                    )
                     cur[r_idx] = row["text"]
                     new_rows.append(row)
+                except OR_CLI.SpendCapReachedError:
+                    raise
                 except Exception as e:
-                    fe += 1
+                    fail_rows.append({"fam_idx": fi, "fam_id": fam["fam_id"], "half": fam["half"], "control_kind": fam["control_kind"], "retelling": r_idx, "error": str(e), "tries": 7})
                     print(f"  WARN b1_{fi:03d}_r{r_idx} ({fam['fam_id']}): {e}", flush=True)
-            return new_rows, fe
+            return new_rows, fail_rows
 
         completed = len(fams) - len(todo_fams)
         with concurrent.futures.ThreadPoolExecutor(max_workers=n_workers) as ex:
             futs = {ex.submit(work_fam, fam): fam for fam in todo_fams}
-            with open(RAW_JSONL, "a", encoding="utf-8") as out_f:
+            with open(RAW_JSONL, "a", encoding="utf-8") as out_f, open(fail_log, "a", encoding="utf-8") as ff:
                 for fut in concurrent.futures.as_completed(futs):
-                    rows, fe = fut.result()
-                    errs += fe
+                    rows, fail_rows = fut.result()
+                    errs += len(fail_rows)
                     for r in rows:
                         done[r["id"]] = r
                         out_f.write(json.dumps(r) + "\n")
+                    for fr in fail_rows:
+                        ff.write(json.dumps(fr) + "\n")
                     out_f.flush()
+                    ff.flush()
                     completed += 1
                     if completed % 20 == 0 or completed == len(fams):
-                        print(f"  B1 GEN fams {completed}/{len(fams)} stories={len(done)} errs={errs} ({time.time()-t0:.0f}s)", flush=True)
+                        sp = OR_CLI.get_spend_summary()["total_cost_usd"] if writer_backend == "openrouter" else 0.0
+                        print(f"  B1 GEN fams {completed}/{len(fams)} stories={len(done)} errs={errs} spend=${sp:.4f} ({time.time()-t0:.0f}s)", flush=True)
     finally:
-        proc.terminate()
-        try:
-            proc.wait(timeout=10)
-        except Exception:
-            proc.kill()
-    print(f"B1_GENERATE_DONE stories={len(done)}/{len(fams)*5} errs={errs} in {time.time()-t0:.0f}s", flush=True)
+        if proc is not None:
+            proc.terminate()
+            try:
+                proc.wait(timeout=10)
+            except Exception:
+                proc.kill()
+    sp = OR_CLI.get_spend_summary()["total_cost_usd"] if writer_backend == "openrouter" else 0.0
+    print(f"B1_GENERATE_DONE stories={len(done)}/{len(fams)*5} errs={errs} spend=${sp:.4f} in {time.time()-t0:.0f}s", flush=True)
 
 
 def cmd_verify() -> None:
@@ -436,10 +493,10 @@ def cmd_verify() -> None:
                 f"For each vignette 0..4, output 1 ONLY if it: (a) faithfully enacts the core causal pattern, "
                 f"(b) stays fully disguised in modern everyday prose without naming the myth/concept/jargon, and "
                 f"(c) feels distinct in setting and plot details from the other vignettes. Otherwise output 0.\n"
-                f'Reply with ONLY valid JSON: {{"ok":[0 or 1, ... 5 ints], "fix":{{"idx":"short reason"}}}}'
+                f'Reply with ONLY valid JSON (verdict array FIRST, brief notes last): {{"ok":[0 or 1, ... 5 ints], "fix":{{"idx":"short reason"}}}}'
             )
             chat_s = tok.apply_chat_template([{"role": "user", "content": prompt}], tokenize=False, add_generation_prompt=True, enable_thinking=False)
-            resp = generate(model, tok, prompt=chat_s, max_tokens=280, sampler=sampler, verbose=False)
+            resp = generate(model, tok, prompt=chat_s, max_tokens=600, sampler=sampler, verbose=False)
             resp_c = re.sub(r"<think>.*?(?:</think>|$)", "", resp, flags=re.S).strip()
             m_js = re.search(r"\{.*\}", resp_c, flags=re.S)
             ok_vec, fix_map = [0] * 5, {}
@@ -721,15 +778,21 @@ def run_self_test() -> None:
 def main() -> None:
     ap = argparse.ArgumentParser(description="Item 133 Part B1 (133p/133ab, 240+240/class): Generation & Pure Lexical Filtering ONLY.")
     ap.add_argument("--phase", choices=("self-test", "generate", "verify", "lex-filter"), default="self-test")
-    ap.add_argument("--workers", type=int, default=4)
+    ap.add_argument("--writer", choices=("openrouter", "inkling_local"), default="openrouter")
+    ap.add_argument("--workers", type=int, default=16)
     ap.add_argument("--port", type=int, default=8183)
     ap.add_argument("--max-fams", type=int, default=CAND_TOTAL_FAMS)
+    ap.add_argument("--stage1-per-class", type=int, default=0)
+    ap.add_argument("--cap-usd", type=float, default=OR_CLI.DEFAULT_SPEND_CAP_USD)
     args = ap.parse_args()
 
     if args.phase == "self-test":
         run_self_test()
     elif args.phase == "generate":
-        cmd_generate(n_workers=args.workers, port=args.port, max_fams=args.max_fams)
+        cmd_generate(
+            n_workers=args.workers, port=args.port, max_fams=args.max_fams,
+            writer_backend=args.writer, stage1_per_class=args.stage1_per_class, cap_usd=args.cap_usd,
+        )
     elif args.phase == "verify":
         cmd_verify()
     elif args.phase == "lex-filter":

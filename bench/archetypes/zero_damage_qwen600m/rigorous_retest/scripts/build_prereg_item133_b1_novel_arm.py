@@ -41,6 +41,7 @@ import archetype_probe_v1 as AP
 import build_prereg_item133_b1_disguised_stories as B1C
 import item133_b1_novel_motifs as NM
 import item133_b1_taxonomy as TAX
+import openrouter_item133_client as OR_CLI
 
 OUT_DATA_DIR = SYSTEMONE_ROOT / "item133_probe_v1_data" / "part_b1_novel_arm"
 OUTLINES_JSONL = OUT_DATA_DIR / "b1_novel_outlines.jsonl"
@@ -65,7 +66,14 @@ OUTLINE_SYS = (
 )
 
 
-def cmd_generate_outlines(n_myth_cands: int = 360, n_per_ctrl_kind: int = 90, workers: int = 4, port: int = 8185) -> None:
+def cmd_generate_outlines(
+    n_myth_cands: int = 720,
+    n_per_ctrl_kind: int = 180,
+    workers: int = 16,
+    port: int = 8185,
+    writer_backend: str = "openrouter",
+    cap_usd: float = OR_CLI.DEFAULT_SPEND_CAP_USD,
+) -> None:
     OUT_DATA_DIR.mkdir(parents=True, exist_ok=True)
     specs = NM.draw_novel_motif_specs(n_myth_cands=n_myth_cands, n_per_ctrl_kind=n_per_ctrl_kind)
     done: Dict[str, Dict[str, Any]] = {}
@@ -76,11 +84,11 @@ def cmd_generate_outlines(n_myth_cands: int = 360, n_per_ctrl_kind: int = 90, wo
                     r = json.loads(line)
                     done[r["novel_id"]] = r
     todo = [s for s in specs if s["novel_id"] not in done]
-    print(f"B1 NOVEL OUTLINES: {len(done)}/{len(specs)} done, {len(todo)} to generate", flush=True)
+    print(f"B1 NOVEL OUTLINES ({writer_backend}, cap=${cap_usd:.2f}): {len(done)}/{len(specs)} done, {len(todo)} to generate", flush=True)
     if not todo:
         return
 
-    proc = B1C._start_inkling_server(port=port, n_slots=workers)
+    proc = B1C._start_inkling_server(port=port, n_slots=workers) if writer_backend == "inkling_local" else None
     t0 = time.time()
     errs = 0
     try:
@@ -98,11 +106,15 @@ def cmd_generate_outlines(n_myth_cands: int = 360, n_per_ctrl_kind: int = 90, wo
                     f"Combine ALL of these motifs into ONE genuinely original 1-sentence causal arc (25-45 words) "
                     f"that does NOT copy any famous story, fable, or named textbook principle:\n{motif_block}.{fb}"
                 )
-                txt = B1C._inkling_chat(port, OUTLINE_SYS, up, temp=0.82 + 0.03 * att, seed=1339400 + int(s["novel_idx"]) * 10 + att)
+                txt = B1C._writer_chat(
+                    writer_backend, port, OUTLINE_SYS, up,
+                    temp=0.80 + 0.03 * att, seed=1339400 + int(s["novel_idx"]) * 10 + att,
+                    max_tokens=220, tag="b1_novel_outline", cap_usd=cap_usd,
+                )
                 txt = " ".join(txt.strip().split())
                 wc = len(txt.split())
                 if 18 <= wc <= 55 and not B1C.ARCHAIC_BAN.search(txt) and not B1C.PREFIX_BAN.search(txt):
-                    return {**s, "pattern": txt, "ban_terms": []}
+                    return {**s, "pattern": txt, "ban_terms": [], "outline_attempts": att + 1}
                 fb = f"\nPrevious draft failed (wc={wc}); output ONE plain 25-45 word sentence with zero archaic terms."
             raise RuntimeError(f"Outline failed for {s['novel_id']}")
 
@@ -115,17 +127,21 @@ def cmd_generate_outlines(n_myth_cands: int = 360, n_per_ctrl_kind: int = 90, wo
                         done[row["novel_id"]] = row
                         out_f.write(json.dumps(row) + "\n")
                         out_f.flush()
+                    except OR_CLI.SpendCapReachedError:
+                        raise
                     except Exception as e:
                         errs += 1
                         print(f"  WARN {futs[fut]['novel_id']}: {e}", flush=True)
                     if (i + 1) % 40 == 0 or i == len(todo) - 1:
-                        print(f"  OUTLINES {len(done)}/{len(specs)} errs={errs} ({time.time()-t0:.0f}s)", flush=True)
+                        sp = OR_CLI.get_spend_summary()["total_cost_usd"] if writer_backend == "openrouter" else 0.0
+                        print(f"  OUTLINES {len(done)}/{len(specs)} errs={errs} spend=${sp:.4f} ({time.time()-t0:.0f}s)", flush=True)
     finally:
-        proc.terminate()
-        try:
-            proc.wait(timeout=10)
-        except Exception:
-            proc.kill()
+        if proc is not None:
+            proc.terminate()
+            try:
+                proc.wait(timeout=10)
+            except Exception:
+                proc.kill()
 
 
 def cmd_novelty_check() -> None:
@@ -180,10 +196,10 @@ def cmd_novelty_check() -> None:
                     f"   1 = loose superficial similarity only (distinct new plot)\n"
                     f"   2 = recognizable variation of a known story or named concept (REJECT)\n"
                     f"   3 = direct retelling of a known story or named concept (REJECT)\n"
-                    f'Reply with ONLY valid JSON: {{"closest_known":"short name", "match_rating":0|1|2|3}}'
+                    f'Reply with ONLY valid JSON (verdict FIRST): {{"match_rating":0|1|2|3, "closest_known":"short name"}}'
                 )
                 chat_s = tok.apply_chat_template([{"role": "user", "content": prompt}], tokenize=False, add_generation_prompt=True, enable_thinking=False)
-                resp = generate(model, tok, prompt=chat_s, max_tokens=140, sampler=sampler, verbose=False)
+                resp = generate(model, tok, prompt=chat_s, max_tokens=300, sampler=sampler, verbose=False)
                 resp_c = re.sub(r"<think>.*?(?:</think>|$)", "", resp, flags=re.S).strip()
                 m_js = re.search(r"\{.*\}", resp_c, flags=re.S)
                 rating, closest = 3, "parse_error"
@@ -228,7 +244,14 @@ def cmd_novelty_check() -> None:
     )
 
 
-def cmd_generate_stories(target_per_class: int = 216, workers: int = 4, port: int = 8185) -> None:
+def cmd_generate_stories(
+    target_per_class: int = 480,
+    workers: int = 16,
+    port: int = 8185,
+    writer_backend: str = "openrouter",
+    exact_per_class: int = 0,
+    cap_usd: float = OR_CLI.DEFAULT_SPEND_CAP_USD,
+) -> None:
     """Generate 5 disguised retellings ONLY for A4-3 novelty-accepted outlines using the EXACT classic B1 rules."""
     assert OUTLINES_JSONL.exists() and NOVELTY_JSONL.exists()
     outlines = {json.loads(l)["novel_id"]: json.loads(l) for l in OUTLINES_JSONL.read_text().splitlines() if l.strip()}
@@ -244,9 +267,13 @@ def cmd_generate_stories(target_per_class: int = 216, workers: int = 4, port: in
     if disp > 0.10:
         raise RuntimeError(f"A4-3 STOP TRIGGERED: novelty acceptance disparity {disp:.3f} > 0.10! Report and stop.")
 
-    # Pick accepted outlines up to target_per_class + 15% buffer per group
-    buf_myth = int(round(target_per_class * 1.15))
-    buf_ctrl_k = int(round((target_per_class // 4) * 1.15))
+    if exact_per_class > 0:
+        assert exact_per_class % 4 == 0
+        buf_myth = exact_per_class
+        buf_ctrl_k = exact_per_class // 4
+    else:
+        buf_myth = int(round(target_per_class * 1.15))
+        buf_ctrl_k = int(round((target_per_class // 4) * 1.15))
     sel_fams: List[Dict[str, Any]] = []
     myth_acc_ids = sorted([k for k, v in nov_ok.items() if v["half"] == "myth" and v["novelty_accepted"]])[:buf_myth]
     for k in myth_acc_ids:
@@ -265,50 +292,61 @@ def cmd_generate_stories(target_per_class: int = 216, workers: int = 4, port: in
                 r = json.loads(l)
                 done[r["id"]] = r
     todo_fams = [f for f in sel_fams if any(f"b1_{int(f['fam_idx']):03d}_r{r}" not in done for r in range(5))]
-    print(f"B1 NOVEL STORIES: {len(done)}/{len(sel_fams)*5} done, {len(todo_fams)} fams to generate", flush=True)
+    print(f"B1 NOVEL STORIES ({writer_backend}, cap=${cap_usd:.2f}): {len(done)}/{len(sel_fams)*5} done, {len(todo_fams)} fams to generate", flush=True)
     if not todo_fams:
         return
 
-    proc = B1C._start_inkling_server(port=port, n_slots=workers)
+    proc = B1C._start_inkling_server(port=port, n_slots=workers) if writer_backend == "inkling_local" else None
+    fail_log = OUT_DATA_DIR / "b1_novel_det_fail_log.jsonl"
     t0 = time.time()
     errs = 0
     try:
-        def work_fam(fam: Dict[str, Any]) -> Tuple[List[Dict[str, Any]], int]:
+        def work_fam(fam: Dict[str, Any]) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
             fi = int(fam["fam_idx"])
             sets = B1C.settings_for_b1_family(fi)
             cur = {r: done[f"b1_{fi:03d}_r{r}"]["text"] for r in range(5) if f"b1_{fi:03d}_r{r}" in done}
-            rows, fe = [], 0
+            rows, fails = [], []
             for r_idx in range(5):
                 if r_idx in cur:
                     continue
                 try:
-                    row = B1C._gen_one_b1_story(port, fam, r_idx, sets[r_idx], list(cur.values()), seed_offset=500000)
+                    row = B1C._gen_one_b1_story(
+                        port, fam, r_idx, sets[r_idx], list(cur.values()),
+                        seed_offset=500000, writer_backend=writer_backend, tag="b1_novel_story", cap_usd=cap_usd,
+                    )
                     row["arm"] = "novel_a4"
                     cur[r_idx] = row["text"]
                     rows.append(row)
+                except OR_CLI.SpendCapReachedError:
+                    raise
                 except Exception as e:
-                    fe += 1
+                    fails.append({"fam_idx": fi, "fam_id": fam["fam_id"], "half": fam["half"], "control_kind": fam["control_kind"], "retelling": r_idx, "error": str(e), "tries": 7})
                     print(f"  WARN novel {fam['fam_id']} r{r_idx}: {e}", flush=True)
-            return rows, fe
+            return rows, fails
 
         with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as ex:
             futs = {ex.submit(work_fam, f): f for f in todo_fams}
-            with open(RAW_JSONL, "a", encoding="utf-8") as out_f:
+            with open(RAW_JSONL, "a", encoding="utf-8") as out_f, open(fail_log, "a", encoding="utf-8") as ff:
                 for i, fut in enumerate(concurrent.futures.as_completed(futs)):
-                    rows, fe = fut.result()
-                    errs += fe
+                    rows, fails = fut.result()
+                    errs += len(fails)
                     for r in rows:
                         done[r["id"]] = r
                         out_f.write(json.dumps(r) + "\n")
+                    for fr in fails:
+                        ff.write(json.dumps(fr) + "\n")
                     out_f.flush()
+                    ff.flush()
                     if (i + 1) % 20 == 0 or i == len(todo_fams) - 1:
-                        print(f"  NOVEL GEN {i+1}/{len(todo_fams)} stories={len(done)} errs={errs} ({time.time()-t0:.0f}s)", flush=True)
+                        sp = OR_CLI.get_spend_summary()["total_cost_usd"] if writer_backend == "openrouter" else 0.0
+                        print(f"  NOVEL GEN {i+1}/{len(todo_fams)} stories={len(done)} errs={errs} spend=${sp:.4f} ({time.time()-t0:.0f}s)", flush=True)
     finally:
-        proc.terminate()
-        try:
-            proc.wait(timeout=10)
-        except Exception:
-            proc.kill()
+        if proc is not None:
+            proc.terminate()
+            try:
+                proc.wait(timeout=10)
+            except Exception:
+                proc.kill()
 
 
 def cmd_verify() -> None:
@@ -369,10 +407,10 @@ def cmd_verify() -> None:
                 f"For each story 0..4, output 1 ONLY if it: (a) faithfully realizes all causal stages of the target "
                 f"pattern, (b) stays strictly disguised in its modern setting with ZERO archaic/mythic/textbook names, "
                 f"and (c) tells a concrete independent story. Otherwise output 0.\n"
-                f'Reply with ONLY valid JSON: {{"ok":[0 or 1, 0 or 1, 0 or 1, 0 or 1, 0 or 1]}}'
+                f'Reply with ONLY valid JSON (verdict FIRST, brief note last): {{"ok":[0 or 1, 0 or 1, 0 or 1, 0 or 1, 0 or 1], "note":"brief reason if any 0"}}'
             )
             chat_s = tok.apply_chat_template([{"role": "user", "content": prompt}], tokenize=False, add_generation_prompt=True, enable_thinking=False)
-            resp = generate(model, tok, prompt=chat_s, max_tokens=160, sampler=sampler, verbose=False)
+            resp = generate(model, tok, prompt=chat_s, max_tokens=600, sampler=sampler, verbose=False)
             resp_c = re.sub(r"<think>.*?(?:</think>|$)", "", resp, flags=re.S).strip()
             m_js = re.search(r"\{.*\}", resp_c, flags=re.S)
             ok_vec = [0] * 5
@@ -610,21 +648,24 @@ def run_self_test() -> None:
 def main() -> None:
     ap = argparse.ArgumentParser(description="Item 133 Amendment 4 (A4-1..A4-7, 240+240 size-matched): B1 Novel-Plot Arm Builder.")
     ap.add_argument("--phase", choices=("self-test", "generate-outlines", "novelty-check", "generate-stories", "verify", "lex-filter"), default="self-test")
+    ap.add_argument("--writer", choices=("openrouter", "inkling_local"), default="openrouter")
     ap.add_argument("--n-myth-cands", type=int, default=720)
     ap.add_argument("--n-per-ctrl-kind", type=int, default=180)
     ap.add_argument("--target-per-class", type=int, default=480)
-    ap.add_argument("--workers", type=int, default=4)
+    ap.add_argument("--stage1-per-class", type=int, default=0)
+    ap.add_argument("--workers", type=int, default=16)
     ap.add_argument("--port", type=int, default=8185)
+    ap.add_argument("--cap-usd", type=float, default=OR_CLI.DEFAULT_SPEND_CAP_USD)
     args = ap.parse_args()
 
     if args.phase == "self-test":
         run_self_test()
     elif args.phase == "generate-outlines":
-        cmd_generate_outlines(args.n_myth_cands, args.n_per_ctrl_kind, args.workers, args.port)
+        cmd_generate_outlines(args.n_myth_cands, args.n_per_ctrl_kind, args.workers, args.port, args.writer, args.cap_usd)
     elif args.phase == "novelty-check":
         cmd_novelty_check()
     elif args.phase == "generate-stories":
-        cmd_generate_stories(args.target_per_class, args.workers, args.port)
+        cmd_generate_stories(args.target_per_class, args.workers, args.port, args.writer, args.stage1_per_class, args.cap_usd)
     elif args.phase == "verify":
         cmd_verify()
     elif args.phase == "lex-filter":

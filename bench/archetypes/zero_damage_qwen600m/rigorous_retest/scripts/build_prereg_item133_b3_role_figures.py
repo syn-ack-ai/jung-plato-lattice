@@ -47,6 +47,7 @@ if str(SCRIPT_DIR) not in sys.path:
 
 import archetype_probe_v1 as AP
 import item133_b3_settings as B3_SETS
+import openrouter_item133_client as OR_CLI
 
 OUT_DATA_DIR = SYSTEMONE_ROOT / "item133_probe_v1_data" / "part_b3_role_figures"
 RAW_JSONL = OUT_DATA_DIR / "b3_raw.jsonl"
@@ -347,7 +348,13 @@ B3_GEN_SYS = (
 )
 
 
-def cmd_generate(n_workers: int = 4, port: int = 8184, max_settings: int = CAND_SETTINGS_PER_FAMILY) -> None:
+def cmd_generate(
+    n_workers: int = 16,
+    port: int = 8184,
+    max_settings: int = CAND_SETTINGS_PER_FAMILY,
+    writer_backend: str = "openrouter",
+    cap_usd: float = OR_CLI.DEFAULT_SPEND_CAP_USD,
+) -> None:
     OUT_DATA_DIR.mkdir(parents=True, exist_ok=True)
     slots = [s for s in build_all_slots() if s["setting_idx"] < max_settings]
     done: Dict[str, Dict[str, Any]] = {}
@@ -357,7 +364,7 @@ def cmd_generate(n_workers: int = 4, port: int = 8184, max_settings: int = CAND_
                 if line.strip():
                     r = json.loads(line)
                     done[r["id"]] = r
-    print(f"B3 GENERATE: {len(done)}/{len(slots)} already complete", flush=True)
+    print(f"B3 GENERATE ({writer_backend}, cap=${cap_usd:.2f}): {len(done)}/{len(slots)} already complete", flush=True)
     if len(done) == len(slots):
         return
 
@@ -376,7 +383,8 @@ def cmd_generate(n_workers: int = 4, port: int = 8184, max_settings: int = CAND_
             by_setting[(s["role_family"], s["setting_idx"])].append(s)
 
     todo_groups = sorted(by_setting.items(), key=lambda kv: (kv[0][1], kv[0][0]))
-    proc = _start_inkling_server(port=port, n_slots=n_workers)
+    proc = _start_inkling_server(port=port, n_slots=n_workers) if writer_backend == "inkling_local" else None
+    fail_log = OUT_DATA_DIR / "b3_det_fail_log.jsonl"
     t0 = time.time()
     errs = 0
     try:
@@ -386,6 +394,7 @@ def cmd_generate(n_workers: int = 4, port: int = 8184, max_settings: int = CAND_
             avoid_str = ", ".join(avoid_list[:25]) if avoid_list else "(none yet)"
             fb = ""
             last_reason = "no_try"
+            fail_reasons: List[str] = []
             for att in range(6):
                 up = (
                     f"Setting: {s['setting']}.\n"
@@ -395,7 +404,13 @@ def cmd_generate(n_workers: int = 4, port: int = 8184, max_settings: int = CAND_
                     f"STRICTLY AVOID these overused words and ANY role/job titles: {avoid_str}.{fb}"
                 )
                 seed = 1337000 + s["setting_idx"] * 100 + s["role_idx"] * 10 + att
-                txt = _inkling_chat(port, B3_GEN_SYS, up, temp=0.76 + 0.04 * att, seed=seed)
+                if writer_backend == "openrouter":
+                    txt = OR_CLI.openrouter_chat(
+                        B3_GEN_SYS, up, temp=0.76 + 0.03 * att, seed=seed,
+                        max_tokens=420, tag="b3_story", cap_usd=cap_usd,
+                    )
+                else:
+                    txt = _inkling_chat(port, B3_GEN_SYS, up, temp=0.76 + 0.04 * att, seed=seed)
                 ok, reason = check_b3_story_deterministic(txt, fk, ban_re, avoid_list[:20], recent_txts)
                 if ok:
                     return {
@@ -403,22 +418,32 @@ def cmd_generate(n_workers: int = 4, port: int = 8184, max_settings: int = CAND_
                         "text": txt,
                         "wc": len(txt.split()),
                         "gen_attempts": att + 1,
+                        "det_gate_failed_attempts": att,
+                        "det_gate_fail_reasons": fail_reasons,
                     }
                 last_reason = reason
+                fail_reasons.append(reason)
                 fb = f"\nPrevious draft failed ({reason}). Keep strictly 4 sentences, 85-115 words, ZERO titles/banned/avoided words."
-            raise RuntimeError(f"Failed B3 slot {s['id']}: {last_reason}")
+            raise RuntimeError(f"Failed B3 slot {s['id']}: {last_reason} (tries=6)")
 
-        with open(RAW_JSONL, "a", encoding="utf-8") as out_f:
-            for g_idx, ((fk, s_idx), group_slots) in enumerate(todo_groups):
-                # Snapshot avoid lists & recent texts before parallelizing the 8 distinct roles in this setting
+        # Parallelize across the 4 independent role families for each setting_idx (32 slots/setting -> full 16w saturation!)
+        by_sidx: Dict[int, List[Tuple[str, int, List[Dict[str, Any]]]]] = defaultdict(list)
+        for (fk, s_idx), group_slots in todo_groups:
+            by_sidx[s_idx].append((fk, s_idx, group_slots))
+
+        with open(RAW_JSONL, "a", encoding="utf-8") as out_f, open(fail_log, "a", encoding="utf-8") as ff:
+            sorted_sidxs = sorted(by_sidx.keys())
+            for si_pos, s_idx in enumerate(sorted_sidxs):
                 work_items = []
-                for s in group_slots:
-                    rkey = (fk, s["role"])
-                    avoid = [w for w, c in role_word_counts[rkey].most_common(35) if c >= 2]
-                    work_items.append((s, avoid, list(role_recent_texts[rkey])))
+                for fk, _, group_slots in by_sidx[s_idx]:
+                    for s in group_slots:
+                        rkey = (fk, s["role"])
+                        avoid = [w for w, c in role_word_counts[rkey].most_common(35) if c >= 2]
+                        work_items.append((s, avoid, list(role_recent_texts[rkey])))
                 with concurrent.futures.ThreadPoolExecutor(max_workers=n_workers) as ex:
                     futs = {ex.submit(gen_slot, s, av, rec): s for (s, av, rec) in work_items}
                     for fut in concurrent.futures.as_completed(futs):
+                        s_meta = futs[fut]
                         try:
                             row = fut.result()
                             done[row["id"]] = row
@@ -426,19 +451,26 @@ def cmd_generate(n_workers: int = 4, port: int = 8184, max_settings: int = CAND_
                             role_word_counts[rkey].update(set(content_tokens(row["text"])))
                             role_recent_texts[rkey].append(row["text"])
                             out_f.write(json.dumps(row) + "\n")
+                        except OR_CLI.SpendCapReachedError:
+                            raise
                         except Exception as e:
                             errs += 1
-                            print(f"  WARN {futs[fut]['id']}: {e}", flush=True)
+                            ff.write(json.dumps({"id": s_meta["id"], "role_family": s_meta["role_family"], "role": s_meta["role"], "setting_idx": s_meta["setting_idx"], "error": str(e), "tries": 6}) + "\n")
+                            print(f"  WARN {s_meta['id']}: {e}", flush=True)
                 out_f.flush()
-                if (g_idx + 1) % 10 == 0 or g_idx == len(todo_groups) - 1:
-                    print(f"  B3 GEN groups {g_idx+1}/{len(todo_groups)} stories={len(done)}/{len(slots)} errs={errs} ({time.time()-t0:.0f}s)", flush=True)
+                ff.flush()
+                if (si_pos + 1) % 5 == 0 or si_pos == len(sorted_sidxs) - 1:
+                    sp = OR_CLI.get_spend_summary()["total_cost_usd"] if writer_backend == "openrouter" else 0.0
+                    print(f"  B3 GEN setting_idx {si_pos+1}/{len(sorted_sidxs)} stories={len(done)}/{len(slots)} errs={errs} spend=${sp:.4f} ({time.time()-t0:.0f}s)", flush=True)
     finally:
-        proc.terminate()
-        try:
-            proc.wait(timeout=10)
-        except Exception:
-            proc.kill()
-    print(f"B3_GENERATE_DONE stories={len(done)}/{len(slots)} errs={errs} in {time.time()-t0:.0f}s", flush=True)
+        if proc is not None:
+            proc.terminate()
+            try:
+                proc.wait(timeout=10)
+            except Exception:
+                proc.kill()
+    sp = OR_CLI.get_spend_summary()["total_cost_usd"] if writer_backend == "openrouter" else 0.0
+    print(f"B3_GENERATE_DONE stories={len(done)}/{len(slots)} errs={errs} spend=${sp:.4f} in {time.time()-t0:.0f}s", flush=True)
 
 
 def cmd_verify() -> None:
@@ -500,10 +532,10 @@ def cmd_verify() -> None:
                 f"For each vignette 0..7, output 1 ONLY if it: (a) faithfully portrays the described behavioral role "
                 f"purely through actions, (b) stays strictly disguised with no job titles or archetype labels, and "
                 f"(c) is clearly distinct from the other 7 roles in this setting. Otherwise output 0.\n"
-                f'Reply with ONLY valid JSON: {{"ok":[0 or 1, ... 8 ints]}}'
+                f'Reply with ONLY valid JSON (verdict FIRST, brief note last): {{"ok":[0 or 1, ... 8 ints], "note":"brief reason if any 0"}}'
             )
             chat_s = tok.apply_chat_template([{"role": "user", "content": prompt}], tokenize=False, add_generation_prompt=True, enable_thinking=False)
-            resp = generate(model, tok, prompt=chat_s, max_tokens=200, sampler=sampler, verbose=False)
+            resp = generate(model, tok, prompt=chat_s, max_tokens=600, sampler=sampler, verbose=False)
             resp_c = re.sub(r"<think>.*?(?:</think>|$)", "", resp, flags=re.S).strip()
             m_js = re.search(r"\{.*\}", resp_c, flags=re.S)
             ok_vec = [0] * 8
@@ -759,15 +791,17 @@ def run_self_test() -> None:
 def main() -> None:
     ap = argparse.ArgumentParser(description="Item 133 Part B3 (133ac, 214+214 settings): Generation & Pure Lexical Filtering ONLY.")
     ap.add_argument("--phase", choices=("self-test", "generate", "verify", "lex-filter"), default="self-test")
-    ap.add_argument("--workers", type=int, default=4)
+    ap.add_argument("--writer", choices=("openrouter", "inkling_local"), default="openrouter")
+    ap.add_argument("--workers", type=int, default=16)
     ap.add_argument("--port", type=int, default=8184)
     ap.add_argument("--max-settings", type=int, default=CAND_SETTINGS_PER_FAMILY)
+    ap.add_argument("--cap-usd", type=float, default=OR_CLI.DEFAULT_SPEND_CAP_USD)
     args = ap.parse_args()
 
     if args.phase == "self-test":
         run_self_test()
     elif args.phase == "generate":
-        cmd_generate(n_workers=args.workers, port=args.port, max_settings=args.max_settings)
+        cmd_generate(n_workers=args.workers, port=args.port, max_settings=args.max_settings, writer_backend=args.writer, cap_usd=args.cap_usd)
     elif args.phase == "verify":
         cmd_verify()
     elif args.phase == "lex-filter":

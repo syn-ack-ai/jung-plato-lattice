@@ -1485,6 +1485,376 @@ def run_planted_signal_133n(
 
 
 # ---------------------------------------------------------------------------
+# Deviation 3 (D3-a, D3-b, D3-c, D3-d) Final Confirmatory Scoring Primitives
+# ---------------------------------------------------------------------------
+
+def _row_zscore_2d(S: np.ndarray) -> np.ndarray:
+    A = np.asarray(S, dtype=np.float64)
+    mu = A.mean(axis=1, keepdims=True)
+    sd = A.std(axis=1, keepdims=True)
+    return np.where(sd > 1e-12, (A - mu) / np.maximum(1e-12, sd), 0.0)
+
+
+def _fit_pooled_convex_fusion_weights(
+    class_blocks: Sequence[Tuple[np.ndarray, np.ndarray]],
+    l2_reg: float = 1.0,
+) -> np.ndarray:
+    """D3-a: Fit ONE shared non-negative weight vector w (M,) across pooled selection-half
+    classes simultaneously. Each block is `(Z_cls (M, N_cls, F_cls), fam_codes_cls (N_cls,))`."""
+    M = int(class_blocks[0][0].shape[0])
+    total_N = float(sum(int(b[0].shape[1]) for b in class_blocks))
+    assert total_N > 0
+
+    def loss_and_grad(w: np.ndarray) -> Tuple[float, np.ndarray]:
+        ce_sum = 0.0
+        grad_ce = np.zeros(M, dtype=np.float64)
+        for Z_c, fc_c in class_blocks:
+            N_c = len(fc_c)
+            rows_c = np.arange(N_c)
+            logits = np.tensordot(w, Z_c, axes=(0, 0))  # (N_c, F_c)
+            lmax = logits.max(axis=1, keepdims=True)
+            ex = np.exp(logits - lmax)
+            se = ex.sum(axis=1, keepdims=True)
+            probs = ex / se
+            own_lp = (logits[rows_c, fc_c] - lmax[:, 0]) - np.log(se[:, 0])
+            ce_sum += -float(own_lp.sum())
+            dlog = probs
+            dlog[rows_c, fc_c] -= 1.0
+            grad_ce += np.tensordot(Z_c, dlog, axes=([1, 2], [0, 1]))
+        loss = ce_sum / total_N + 0.5 * l2_reg * float(np.sum(w * w))
+        grad = grad_ce / total_N + l2_reg * w
+        return loss, grad
+
+    w0 = np.full(M, 1.0 / float(M), dtype=np.float64)
+    res = optimize.minimize(
+        loss_and_grad,
+        w0,
+        jac=True,
+        method="L-BFGS-B",
+        bounds=[(0.0, None)] * M,
+        options={"maxiter": 150, "ftol": 1e-9},
+    )
+    w = np.maximum(0.0, res.x)
+    if float(w.sum()) <= 1e-12:
+        w = np.full(M, 1.0 / float(M), dtype=np.float64)
+    return w
+
+
+def fit_pooled_fusion_weights_d3a(
+    sel_sims_by_class: Dict[str, Dict[str, np.ndarray]],
+    sel_cluster_codes_by_class: Dict[str, np.ndarray],
+    sel_n_clusters_by_class: Dict[str, int],
+    n_cv_folds: int = 5,
+    seed: int = 13361,
+    reg_grid: Sequence[float] = (0.05, 0.25, 1.0, 5.0, 20.0),
+) -> Dict[str, Any]:
+    """D3-a: Choose L2 reg via cluster-grouped CV strictly on the pooled selection half
+    (all classes together) and fit ONE shared fusion weight vector across all classes."""
+    classes = sorted(sel_sims_by_class.keys())
+    names = list(sel_sims_by_class[classes[0]].keys())
+    for c in classes:
+        assert list(sel_sims_by_class[c].keys()) == names
+
+    Z_by_cls = {c: np.stack([_row_zscore_2d(sel_sims_by_class[c][k]) for k in names], axis=0) for c in classes}
+    rng = np.random.default_rng(seed)
+    folds_by_cls: Dict[str, np.ndarray] = {}
+    for c in classes:
+        Fc = int(sel_n_clusters_by_class[c])
+        nf = min(n_cv_folds, max(2, Fc))
+        perm = rng.permutation(Fc)
+        c2f = np.empty(Fc, dtype=np.int32)
+        for idx, cl_id in enumerate(perm):
+            c2f[cl_id] = idx % nf
+        folds_by_cls[c] = c2f[sel_cluster_codes_by_class[c]]
+
+    best_reg = float(reg_grid[0])
+    best_cv_t1 = -1.0
+    for reg in reg_grid:
+        cv_hits: List[float] = []
+        for fd in range(n_cv_folds):
+            tr_blocks = []
+            va_blocks = []
+            for c in classes:
+                tr_i = np.flatnonzero(folds_by_cls[c] != fd)
+                va_i = np.flatnonzero(folds_by_cls[c] == fd)
+                if len(tr_i) > 0:
+                    tr_blocks.append((Z_by_cls[c][:, tr_i, :], sel_cluster_codes_by_class[c][tr_i]))
+                if len(va_i) > 0:
+                    va_blocks.append((Z_by_cls[c][:, va_i, :], sel_cluster_codes_by_class[c][va_i]))
+            if not tr_blocks or not va_blocks:
+                continue
+            w_in = _fit_pooled_convex_fusion_weights(tr_blocks, l2_reg=float(reg))
+            for Z_va, fc_va in va_blocks:
+                S_va = np.tensordot(w_in, Z_va, axes=(0, 0))
+                t1_va, _ = score_loro_sim_matrix(S_va, fc_va)
+                cv_hits.extend(t1_va.tolist())
+        sc = float(np.mean(cv_hits)) if cv_hits else 0.0
+        if sc > best_cv_t1 + 1e-12:
+            best_cv_t1 = sc
+            best_reg = float(reg)
+
+    full_blocks = [(Z_by_cls[c], sel_cluster_codes_by_class[c]) for c in classes]
+    w_fit = _fit_pooled_convex_fusion_weights(full_blocks, l2_reg=best_reg)
+    w_norm = w_fit / max(1e-12, float(w_fit.sum()))
+    return {
+        "member_names": names,
+        "classes_pooled": classes,
+        "selected_l2_reg": best_reg,
+        "pooled_selection_cv_top1": round(best_cv_t1, 6),
+        "weights": w_fit,
+        "normalized_weights": {k: round(float(v), 5) for k, v in zip(names, w_norm)},
+    }
+
+
+def apply_fusion_weights_to_test_d3a(
+    weights: np.ndarray,
+    member_names: Sequence[str],
+    test_sims_dict: Dict[str, np.ndarray],
+    test_target_codes: np.ndarray,
+    test_cluster_codes: np.ndarray,
+    test_n_clusters: int,
+    test_boot_draws: np.ndarray,
+) -> Dict[str, Any]:
+    """Apply frozen D3-a selection weights ONCE to a test class (supports both family-clustered
+    B1 where target_codes == cluster_codes and setting-clustered B3 where target_codes == role_codes
+    and cluster_codes == setting_codes)."""
+    Z_te = np.stack([_row_zscore_2d(test_sims_dict[k]) for k in member_names], axis=0)
+    S_te = np.tensordot(np.asarray(weights, dtype=np.float64), Z_te, axes=(0, 0))
+    t1_vec, t5_vec = score_loro_sim_matrix(S_te, test_target_codes)
+    b1 = cluster_bootstrap_mean(t1_vec, test_cluster_codes, test_n_clusters, test_boot_draws)
+    b5 = cluster_bootstrap_mean(t5_vec, test_cluster_codes, test_n_clusters, test_boot_draws)
+    return {
+        "test_top1": round(float(t1_vec.mean()), 6),
+        "test_top1_ci95": ci_95(b1),
+        "test_top1_ci9875": ci_9875(b1),
+        "test_top5": round(float(t5_vec.mean()), 6),
+        "_t1_vec": t1_vec,
+        "_boot_t1": b1,
+        "_boot_t5": b5,
+    }
+
+
+def eval_d3a_pooled_fusion_gain_contrast(
+    sel_word_sims_by_class: Dict[str, Dict[str, np.ndarray]],
+    sel_model_sims_by_class: Dict[str, np.ndarray],
+    sel_target_codes_by_class: Dict[str, np.ndarray],
+    sel_n_clusters_by_class: Dict[str, int],
+    test_word_sims_by_class: Dict[str, Dict[str, np.ndarray]],
+    test_model_sims_by_class: Dict[str, np.ndarray],
+    test_target_codes_by_class: Dict[str, np.ndarray],
+    test_cluster_codes_by_class: Dict[str, np.ndarray],
+    test_n_clusters_by_class: Dict[str, int],
+    test_boot_draws_by_class: Dict[str, np.ndarray],
+    arch_class: str = "myth",
+    ctrl_class: str = "control",
+    model_key: str = "model",
+    seed: int = 13361,
+    pre_fitted_word_fit: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    """D3-a + D3-c: Fit word-only fusion weights and word+model fusion weights ONCE on the
+    pooled selection half (all classes together), apply ONCE to each test class, and compute
+    fusion gain per class, privileged contrast (arch_gain - ctrl_gain), and D3-c headroom share."""
+    w_fit = pre_fitted_word_fit or fit_pooled_fusion_weights_d3a(
+        sel_word_sims_by_class, sel_target_codes_by_class, sel_n_clusters_by_class, seed=seed
+    )
+    sel_plus = {
+        c: dict(sel_word_sims_by_class[c], **{f"model_{model_key}": sel_model_sims_by_class[c]})
+        for c in sel_word_sims_by_class
+    }
+    p_fit = fit_pooled_fusion_weights_d3a(
+        sel_plus, sel_target_codes_by_class, sel_n_clusters_by_class, seed=seed + 1
+    )
+
+    per_cls: Dict[str, Any] = {}
+    for c in (arch_class, ctrl_class):
+        w_te = apply_fusion_weights_to_test_d3a(
+            w_fit["weights"], w_fit["member_names"], test_word_sims_by_class[c],
+            test_target_codes_by_class[c], test_cluster_codes_by_class[c],
+            test_n_clusters_by_class[c], test_boot_draws_by_class[c],
+        )
+        te_plus = dict(test_word_sims_by_class[c], **{f"model_{model_key}": test_model_sims_by_class[c]})
+        p_te = apply_fusion_weights_to_test_d3a(
+            p_fit["weights"], p_fit["member_names"], te_plus,
+            test_target_codes_by_class[c], test_cluster_codes_by_class[c],
+            test_n_clusters_by_class[c], test_boot_draws_by_class[c],
+        )
+        g_pt = float(p_te["test_top1"] - w_te["test_top1"])
+        g_boot = p_te["_boot_t1"] - w_te["_boot_t1"]
+        hr_pt = g_pt / max(1e-6, 1.0 - float(w_te["test_top1"]))
+        hr_boot = g_boot / np.maximum(1e-6, 1.0 - w_te["_boot_t1"])
+        per_cls[c] = {
+            "word_only_top1": w_te["test_top1"],
+            "word_only_ci9875": w_te["test_top1_ci9875"],
+            "with_model_top1": p_te["test_top1"],
+            "with_model_ci9875": p_te["test_top1_ci9875"],
+            "fusion_gain": round(g_pt, 6),
+            "fusion_gain_ci95": ci_95(g_boot),
+            "fusion_gain_ci9875": ci_9875(g_boot),
+            "headroom_share": round(float(hr_pt), 6),
+            "headroom_share_ci9875": ci_9875(hr_boot),
+            "_boot_word": w_te["_boot_t1"],
+            "_boot_gain": g_boot,
+            "_boot_hr": hr_boot,
+        }
+
+    diff_pt = float(per_cls[arch_class]["fusion_gain"] - per_cls[ctrl_class]["fusion_gain"])
+    diff_boot = per_cls[arch_class]["_boot_gain"] - per_cls[ctrl_class]["_boot_gain"]
+    hr_diff_pt = float(per_cls[arch_class]["headroom_share"] - per_cls[ctrl_class]["headroom_share"])
+    hr_diff_boot = per_cls[arch_class]["_boot_hr"] - per_cls[ctrl_class]["_boot_hr"]
+    abs_base_gap = abs(float(per_cls[arch_class]["word_only_top1"] - per_cls[ctrl_class]["word_only_top1"]))
+
+    return {
+        "model_key": model_key,
+        "pooled_word_only_selected_reg": w_fit["selected_l2_reg"],
+        "pooled_with_model_selected_reg": p_fit["selected_l2_reg"],
+        "model_weight_share": p_fit["normalized_weights"].get(f"model_{model_key}", 0.0),
+        "by_class": {
+            c: {k: v for k, v in per_cls[c].items() if not k.startswith("_")}
+            for c in (arch_class, ctrl_class)
+        },
+        "contrast_arch_minus_ctrl": {
+            "diff_fusion_gain": round(diff_pt, 6),
+            "diff_ci95": ci_95(diff_boot),
+            "diff_ci9875": ci_9875(diff_boot),
+            "half_width_9875": round(0.5 * (ci_9875(diff_boot)[1] - ci_9875(diff_boot)[0]), 6),
+        },
+        "headroom_d3c": {
+            "word_only_abs_class_gap": round(abs_base_gap, 6),
+            "headroom_reporting_triggered_gt_002": bool(abs_base_gap > 0.02),
+            "diff_headroom_share": round(hr_diff_pt, 6),
+            "diff_headroom_share_ci9875": ci_9875(hr_diff_boot),
+        },
+        "_boot_diff_gain": diff_boot,
+        "_boot_diff_hr": hr_diff_boot,
+    }
+
+
+def aggregate_single_verdict_d3b(
+    per_model_pts: Dict[str, float],
+    per_model_boots: Dict[str, np.ndarray],
+    excluded_models: Sequence[str] = ("qwen38_27b",),
+    margin: float = 0.10,
+    is_privileged: bool = True,
+    target_hw: float = 0.05,
+) -> Dict[str, Any]:
+    """D3-b: Compute ONE confirmatory verdict per primary on the mean over all scored models
+    that neither wrote nor verified the stories, using joint family/setting bootstrap draws.
+    Prints achieved 98.75% half-width and, if > 0.05, smallest margin at which absence could be shown."""
+    excl_set = set(excluded_models)
+    included = [m for m in per_model_pts if m not in excl_set]
+    assert included, "No non-excluded models available for D3-b verdict!"
+
+    pt_mean = float(np.mean([per_model_pts[m] for m in included]))
+    boot_mean = np.mean(np.stack([per_model_boots[m] for m in included], axis=0), axis=0)
+    ci9875 = ci_9875(boot_mean)
+    ci95 = ci_95(boot_mean)
+    hw9875 = 0.5 * (ci9875[1] - ci9875[0])
+    verdict = classify_verdict_133f(ci9875, margin=margin, is_privileged=is_privileged)
+    smallest_abs_margin = round(max(abs(ci9875[0]), abs(ci9875[1])), 6) if hw9875 > target_hw else None
+
+    per_model_table = {}
+    for m in per_model_pts:
+        m_ci = ci_9875(per_model_boots[m])
+        per_model_table[m] = {
+            "point": round(float(per_model_pts[m]), 6),
+            "ci9875": m_ci,
+            "included_in_primary_verdict": m not in excl_set,
+        }
+    return {
+        "included_models": included,
+        "excluded_models": sorted(excl_set & set(per_model_pts.keys())),
+        "mean_point": round(pt_mean, 6),
+        "mean_ci95": ci95,
+        "mean_ci9875": ci9875,
+        "achieved_half_width_9875": round(hw9875, 6),
+        "margin": float(margin),
+        "smallest_absence_margin_if_hw_gt_005": smallest_abs_margin,
+        "verdict": verdict,
+        "per_model": per_model_table,
+    }
+
+
+def summarize_length_distribution_d3d(word_counts_by_class: Dict[str, Sequence[int]]) -> Dict[str, Any]:
+    """D3-d: Pre-extraction word-count distribution audit by class."""
+    out: Dict[str, Any] = {}
+    for c, wcs in word_counts_by_class.items():
+        a = np.asarray(wcs, dtype=np.float64)
+        out[c] = {
+            "n": int(len(a)),
+            "mean": round(float(a.mean()), 3),
+            "sd": round(float(a.std(ddof=0)), 3),
+            "min": int(a.min()),
+            "p10": round(float(np.percentile(a, 10)), 2),
+            "median": round(float(np.median(a)), 2),
+            "p90": round(float(np.percentile(a, 90)), 2),
+            "max": int(a.max()),
+        }
+    classes = list(word_counts_by_class.keys())
+    if len(classes) >= 2:
+        means = [out[c]["mean"] for c in classes]
+        out["max_class_mean_gap_words"] = round(float(max(means) - min(means)), 3)
+    return out
+
+
+def match_length_strata_d3d(
+    wcs_a: Sequence[int],
+    wcs_b: Sequence[int],
+    bin_width: int = 10,
+    seed: int = 13364,
+) -> Tuple[np.ndarray, np.ndarray, Dict[str, Any]]:
+    """D3-d: Seeded equal-count length-bin matching across two classes (10-word bins).
+    Returns sorted matched integer index arrays `(idx_a, idx_b, diagnostics)`."""
+    rng = np.random.default_rng(seed)
+    wa = np.asarray(wcs_a, dtype=np.int32)
+    wb = np.asarray(wcs_b, dtype=np.int32)
+    bins_a: Dict[int, List[int]] = {}
+    bins_b: Dict[int, List[int]] = {}
+    for i, w in enumerate(wa.tolist()):
+        b = int((w // bin_width) * bin_width)
+        bins_a.setdefault(b, []).append(i)
+    for i, w in enumerate(wb.tolist()):
+        b = int((w // bin_width) * bin_width)
+        bins_b.setdefault(b, []).append(i)
+
+    sel_a: List[int] = []
+    sel_b: List[int] = []
+    bin_diag: Dict[str, Any] = {}
+    for b in sorted(set(bins_a.keys()) | set(bins_b.keys())):
+        la = list(bins_a.get(b, []))
+        lb = list(bins_b.get(b, []))
+        m = min(len(la), len(lb))
+        if m > 0:
+            rng.shuffle(la)
+            rng.shuffle(lb)
+            sel_a.extend(la[:m])
+            sel_b.extend(lb[:m])
+        bin_diag[f"{b}_{b + bin_width - 1}"] = {"raw_a": len(la), "raw_b": len(lb), "matched_each": m}
+    idx_a = np.array(sorted(sel_a), dtype=np.int32)
+    idx_b = np.array(sorted(sel_b), dtype=np.int32)
+    diag = {
+        "bin_width": int(bin_width),
+        "seed": int(seed),
+        "n_matched_each": int(len(idx_a)),
+        "mean_a_matched": round(float(wa[idx_a].mean()), 3) if len(idx_a) else None,
+        "mean_b_matched": round(float(wb[idx_b].mean()), 3) if len(idx_b) else None,
+        "bins": bin_diag,
+    }
+    return idx_a, idx_b, diag
+
+
+def apply_d3d_length_verdict_rule(verdict_unmatched: str, verdict_matched: str) -> Dict[str, Any]:
+    """D3-d: If matched and unmatched length-strata analyses carry different verdict words,
+    read the primary as UNDETERMINED."""
+    agree = (verdict_unmatched == verdict_matched)
+    return {
+        "verdict_unmatched": verdict_unmatched,
+        "verdict_length_matched": verdict_matched,
+        "length_strata_agree": bool(agree),
+        "final_primary_verdict": verdict_unmatched if agree else "UNDETERMINED",
+    }
+
+
+# ---------------------------------------------------------------------------
 # 133x / 133af Unified Model Scorecard Schema Builder (probe version v1.0)
 # ---------------------------------------------------------------------------
 
@@ -1503,8 +1873,9 @@ def build_model_scorecard_v1(
     depths_tested: Sequence[int] = (15, 30, 50, 70, 85, 90),
     nonlinear_133ad: Optional[Dict[str, Any]] = None,
     continuation_133ae: Optional[Dict[str, Any]] = None,
+    verifier_model_id: str = "Qwen3.8-27B",
 ) -> Dict[str, Any]:
-    """133x + 133af + 133z-2: One entry point -> scorecard JSON.
+    """133x + 133af + 133z-2 + Point F Qwen verifier disclosure: One entry point -> scorecard JSON.
     HARD GATE: A model that fails Part A receives NO Part B verdict!
     Mandatory 133af limits block is always printed on every scorecard.
     """
@@ -1519,6 +1890,12 @@ def build_model_scorecard_v1(
             "status": "PENDING_AUTHOR_GO_133o",
             "primaries_bonferroni_4": None,
         }
+    is_qwen = "qwen" in model_id.lower()
+    verifier_note = (
+        f"A Qwen model ({verifier_model_id}) was the verifier for Parts B1 and B3."
+        if is_qwen
+        else None
+    )
     return {
         "probe_version": PROBE_VERSION,
         "bonferroni_family_size": 4,
@@ -1526,6 +1903,8 @@ def build_model_scorecard_v1(
         "model_id": model_id,
         "checkpoint_flag": checkpoint_flag,
         "authorship_role": authorship_role,
+        "verifier_model_id": verifier_model_id,
+        "verifier_same_family_disclosure": verifier_note,
         "stack": stack,
         "part_a_passed": part_a_passed,
         "part_a": part_a_checks,
@@ -1607,14 +1986,67 @@ def run_self_test() -> None:
     f1 = fit_and_apply_cross_script_fusion_d2a(sel_m, ch_f, 10, te_m, ch_f, 10, draws_f, seed=2)
     assert f1["test_top1"] - f0["test_top1"] > 0.70, (f0["test_top1"], f1["test_top1"])
 
-    # 4. Scorecard Part A hard gate + 133af limits block
+    # 3c. Deviation 3 (D3-a pooled weights, D3-b single verdict, D3-c headroom, D3-d length matching)
+    F_d3 = 16
+    N_d3 = F_d3 * 4
+    fc_d3 = np.repeat(np.arange(F_d3), 4).astype(np.int32)
+    onehot_d3 = np.eye(F_d3, dtype=np.float64)[fc_d3]
+    draws_a = make_cluster_bootstrap_draws(F_d3, 300, 13395)
+    draws_c = make_cluster_bootstrap_draws(F_d3, 300, 13396)
+    sel_word_d3 = {
+        "myth": {"w0": onehot_d3 * 0.4 + rng.normal(0, 1.0, (N_d3, F_d3)), "w1": rng.normal(0, 1.0, (N_d3, F_d3))},
+        "control": {"w0": onehot_d3 * 1.4 + rng.normal(0, 1.0, (N_d3, F_d3)), "w1": rng.normal(0, 1.0, (N_d3, F_d3))},
+    }
+    te_word_d3 = {
+        "myth": {"w0": onehot_d3 * 0.4 + rng.normal(0, 1.0, (N_d3, F_d3)), "w1": rng.normal(0, 1.0, (N_d3, F_d3))},
+        "control": {"w0": onehot_d3 * 1.4 + rng.normal(0, 1.0, (N_d3, F_d3)), "w1": rng.normal(0, 1.0, (N_d3, F_d3))},
+    }
+    sel_mod_d3 = {
+        "myth": onehot_d3 * 3.5 + rng.normal(0, 0.5, (N_d3, F_d3)),
+        "control": rng.normal(0, 1.0, (N_d3, F_d3)),
+    }
+    te_mod_d3 = {
+        "myth": onehot_d3 * 3.5 + rng.normal(0, 0.5, (N_d3, F_d3)),
+        "control": rng.normal(0, 1.0, (N_d3, F_d3)),
+    }
+    d3_res = eval_d3a_pooled_fusion_gain_contrast(
+        sel_word_d3, sel_mod_d3, {"myth": fc_d3, "control": fc_d3}, {"myth": F_d3, "control": F_d3},
+        te_word_d3, te_mod_d3, {"myth": fc_d3, "control": fc_d3}, {"myth": fc_d3, "control": fc_d3},
+        {"myth": F_d3, "control": F_d3}, {"myth": draws_a, "control": draws_c},
+        model_key="m1", seed=13397,
+    )
+    assert d3_res["contrast_arch_minus_ctrl"]["diff_fusion_gain"] > 0.30, d3_res["contrast_arch_minus_ctrl"]
+    assert d3_res["contrast_arch_minus_ctrl"]["diff_ci9875"][0] > 0.0, d3_res["contrast_arch_minus_ctrl"]
+    assert d3_res["headroom_d3c"]["headroom_reporting_triggered_gt_002"] is True, d3_res["headroom_d3c"]
+
+    d3b = aggregate_single_verdict_d3b(
+        {"m1": d3_res["contrast_arch_minus_ctrl"]["diff_fusion_gain"], "qwen38_27b": -0.50},
+        {"m1": d3_res["_boot_diff_gain"], "qwen38_27b": np.full(300, -0.50)},
+        excluded_models=("qwen38_27b",),
+        margin=0.10,
+        is_privileged=True,
+    )
+    assert d3b["verdict"] == "SHOWN" and d3b["included_models"] == ["m1"] and d3b["excluded_models"] == ["qwen38_27b"], d3b
+
+    ld_sum = summarize_length_distribution_d3d({"myth": [105, 115, 125, 135], "control": [104, 114, 124, 134]})
+    assert ld_sum["max_class_mean_gap_words"] == 1.0, ld_sum
+    ia, ib, ldiag = match_length_strata_d3d([102, 108, 125, 135], [105, 115, 122, 132], bin_width=10, seed=13364)
+    assert len(ia) == len(ib) == 3 and ldiag["n_matched_each"] == 3, ldiag
+    assert apply_d3d_length_verdict_rule("SHOWN", "UNDETERMINED")["final_primary_verdict"] == "UNDETERMINED"
+    assert apply_d3d_length_verdict_rule("SHOWN", "SHOWN")["final_primary_verdict"] == "SHOWN"
+
+    # 4. Scorecard Part A hard gate + 133af limits block + Point F Qwen verifier disclosure
     sc = build_model_scorecard_v1("test_m", "chat-tuned", "independent", {"overall_passed": False}, {"p1": "SHOWN"}, None, None, ["word_mean"], {}, stack="mlx_4bit")
     assert sc["part_b"]["primaries_bonferroni_4"] is None and not sc["part_a_passed"]
     assert sc["limits_133af"]["modality"] == "text only" and sc["ci_level_pct"] == 98.75
+    assert sc["verifier_same_family_disclosure"] is None
+    sc_q = build_model_scorecard_v1("qwen35_9b", "chat-tuned", "independent", {"overall_passed": True}, {"p1": "SHOWN"}, None, None, ["word_mean"], {}, stack="mlx_8bit")
+    assert sc_q["verifier_same_family_disclosure"] is not None and "Qwen" in sc_q["verifier_same_family_disclosure"]
 
     print(
         f"ARCHETYPE_PROBE_V1_SELF_TEST_OK ridge_r2={diag['eval_lexical_r2_frob']:.4f} "
-        f"xscript_sig={cs['top1_mean']:.4f} xscript_zero={cs_zero['top1_mean']:.4f}",
+        f"xscript_sig={cs['top1_mean']:.4f} xscript_zero={cs_zero['top1_mean']:.4f} "
+        f"d3a_diff={d3_res['contrast_arch_minus_ctrl']['diff_fusion_gain']:.4f}",
         flush=True,
     )
 
