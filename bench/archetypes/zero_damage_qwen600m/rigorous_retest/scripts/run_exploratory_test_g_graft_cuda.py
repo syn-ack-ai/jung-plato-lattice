@@ -415,13 +415,357 @@ def eval_graft_dataset_fp32(
     }
 
 
+def eval_random_g1_head_fp32(H_tr: np.ndarray, H_ev: np.ndarray, seed: int, dev):
+    """Item 47a (`Control_A_mlp_random`): exact `make_g1_predictor_head` architecture (658,176 params)
+    at random init, frozen, NEVER trained; input = full 1,024-d student state, output = 256-d."""
+    import torch
+
+    torch.manual_seed(seed)
+    np.random.seed(seed)
+    head = make_g1_predictor_head(H_tr.shape[1], 512, 256).to(dev, dtype=torch.float32)
+    head.eval()
+    for p in head.parameters():
+        p.requires_grad_(False)
+
+    H_tr_t = torch.from_numpy(H_tr).to(dev, dtype=torch.float32)
+    H_ev_t = torch.from_numpy(H_ev).to(dev, dtype=torch.float32)
+    with torch.no_grad():
+        pred_tr = np.concatenate([head(H_tr_t[i : i + 1024]).cpu().numpy() for i in range(0, len(H_tr), 1024)], axis=0).astype(np.float32)
+        pred_ev = np.concatenate([head(H_ev_t[i : i + 1024]).cpu().numpy() for i in range(0, len(H_ev), 1024)], axis=0).astype(np.float32)
+    n_head_params = sum(int(p.numel()) for p in head.parameters())
+    return head, pred_tr, pred_ev, n_head_params
+
+
+def run_item47_mlp_controls(args):
+    """Item 47 (labelled: 'control added after Test G results were seen'): matched frozen-MLP self-controls
+    (`Control_A_mlp_random` [47a], `Control_A_mlp_self` [47b]) plus exact-parity `G1_learned` on `g4`,
+    same script, budget, seeds 101-105, blocks 6/8/14, both datasets. Reports `G1_learned` minus each
+    control per cell and per A1 bin with BOTH 10k group-bootstrap and 5-seed t-CIs (47c-47d)."""
+    t0 = time.time()
+    import torch
+    from transformers import AutoModelForCausalLM, AutoTokenizer
+
+    sys.path.insert(0, str(SCRIPT_DIR))
+    import run_exploratory_test_s_swap_ceiling_cuda as ts
+
+    assert args.donors_npz.exists(), f"Missing frozen donor bundle: {args.donors_npz}"
+    dt = dict(np.load(args.donors_npz, allow_pickle=True))
+    meta = json.loads(str(dt["meta_json"]))
+    committed_g = json.loads(args.committed_test_g_report.read_text()) if (args.committed_test_g_report and args.committed_test_g_report.exists()) else None
+
+    dev = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    gpu_name = torch.cuda.get_device_name(0) if torch.cuda.is_available() else "cpu"
+    print(f"[TEST_G:ITEM47] Device={dev} ({gpu_name}) | Loading FROZEN base {MODEL_ID} in exact FP32...", flush=True)
+
+    tok = AutoTokenizer.from_pretrained(MODEL_ID)
+    pad_id = tok.pad_token_id if tok.pad_token_id is not None else tok.eos_token_id
+    model = AutoModelForCausalLM.from_pretrained(MODEL_ID, dtype=torch.float32).to(dev)
+    model.eval()
+    for p in model.parameters():
+        p.requires_grad_(False)
+
+    ARMS_47 = ("G1_learned", "Control_A_mlp_random", "Control_A_mlp_self")
+    results_by_dataset = {}
+    n_cells_passing_both = 0
+    cells_summary = []
+
+    def _norm_tr_ev(z_tr, z_ev):
+        z_tr64 = np.asarray(z_tr, dtype=np.float64)
+        z_ev64 = np.asarray(z_ev, dtype=np.float64)
+        rms = max(1e-12, float(np.sqrt(np.mean(z_tr64 ** 2))))
+        return (z_tr64 / rms).astype(np.float32), (z_ev64 / rms).astype(np.float32)
+
+    for ds_label, ds_info in meta["datasets"].items():
+        pfx = ds_info["prefix"]
+        tr_if, tr_io = dt[f"{pfx}_tr_ids_flat"], dt[f"{pfx}_tr_ids_off"]
+        tr_pf, tr_po = dt[f"{pfx}_tr_pts_flat"], dt[f"{pfx}_tr_pts_off"]
+        ev_if, ev_io = dt[f"{pfx}_ev_ids_flat"], dt[f"{pfx}_ev_ids_off"]
+        ev_pf, ev_po = dt[f"{pfx}_ev_pts_flat"], dt[f"{pfx}_ev_pts_off"]
+
+        n_tr = len(tr_io) - 1
+        n_ev = len(ev_io) - 1
+        tr_seqs = [tr_if[int(tr_io[i]) : int(tr_io[i + 1])].astype(np.int64)[:512].tolist() for i in range(n_tr)]
+        tr_pts_list = [np.clip(tr_pf[int(tr_po[i]) : int(tr_po[i + 1])].astype(np.int64), 0, len(tr_seqs[i]) - 1).tolist() for i in range(n_tr)]
+        ev_seqs = [ev_if[int(ev_io[i]) : int(ev_io[i + 1])].astype(np.int64)[:512].tolist() for i in range(n_ev)]
+        ev_pts_list = [np.clip(ev_pf[int(ev_po[i]) : int(ev_po[i + 1])].astype(np.int64), 0, len(ev_seqs[i]) - 1).tolist() for i in range(n_ev)]
+        ev_dists_list = [ts.compute_signed_distances_for_passage(len(ev_seqs[i]), ev_pts_list[i]) for i in range(n_ev)]
+
+        print(f"\n[TEST_G:ITEM47:{ds_label}] Extracting frozen base student states (train={n_tr}, eval={n_ev})...", flush=True)
+        H_tr = ts.extract_student_states_fp32(model, tr_if, tr_io, tr_pf, tr_po, pad_id, dev, batch_size=args.batch_size)
+        H_ev = ts.extract_student_states_fp32(model, ev_if, ev_io, ev_pf, ev_po, pad_id, dev, batch_size=args.batch_size)
+
+        no_graft = eval_graft_dataset_fp32(
+            model, ev_seqs, ev_pts_list, ev_po, ev_dists_list, pad_id, dev,
+            block_idx=DEPTH_TO_BLOCK[30], W=None, c=None, s_ev=None, batch_size=args.batch_size, ts_mod=ts,
+        )
+
+        ds_out = {
+            "n_train_passages": n_tr,
+            "n_eval_passages": n_ev,
+            "n_scored_tokens_after_first_read": no_graft["n_tokens"],
+            "base_no_graft": {
+                "nll_T1": no_graft["nll_T1"],
+                "cv2_nll": no_graft["cv2_nll"],
+                "cv2_T": no_graft["cv2_T"],
+                "inf_ms_per_passage": no_graft["inf_ms_per_passage"],
+            },
+            "by_depth": {},
+        }
+
+        for dep in DEPTHS:
+            blk = DEPTH_TO_BLOCK[dep]
+            dk = f"d{dep}_L{blk}"
+
+            # Zero-graft parity assertion (exact FP32 guard)
+            W0 = torch.zeros((model.config.hidden_size, 256), dtype=torch.float32, device=dev)
+            c0 = torch.zeros((model.config.hidden_size,), dtype=torch.float32, device=dev)
+            gpa_tr_raw = dt[f"{pfx}_d{dep}_GPA_5Fam_tr"].astype(np.float32)
+            gpa_ev_raw = dt[f"{pfx}_d{dep}_GPA_5Fam_ev"].astype(np.float32)
+            parity = eval_graft_dataset_fp32(
+                model, ev_seqs, ev_pts_list, ev_po, ev_dists_list, pad_id, dev,
+                block_idx=blk, W=W0, c=c0, s_ev=gpa_ev_raw, batch_size=args.batch_size, ts_mod=ts,
+            )
+            max_lg_diff = float(np.max(np.abs(parity["sample_logits"] - no_graft["sample_logits"])))
+            assert max_lg_diff < 1e-5 and abs(parity["nll_T1"] - no_graft["nll_T1"]) < 1e-6
+
+            # Student top-256 PCA target strictly on training passages (exact Control_A target for 47b)
+            Ht = H_tr[dep].astype(np.float64)
+            mu_S = Ht.mean(axis=0, keepdims=True)
+            Hc = Ht - mu_S
+            vals, vecs = np.linalg.eigh((Hc.T @ Hc) / float(len(Hc)))
+            V_S = vecs[:, np.argsort(vals)[::-1][:256]]
+            U_tr = Hc @ V_S
+            U_ev = (H_ev[dep].astype(np.float64) - mu_S) @ V_S
+            u_rms = max(1e-12, float(np.sqrt(np.mean(U_tr ** 2))))
+            ctrl_a_tr = (U_tr / u_rms).astype(np.float32)
+            ctrl_a_ev = (U_ev / u_rms).astype(np.float32)
+
+            g0_tr, g0_ev = _norm_tr_ev(gpa_tr_raw, gpa_ev_raw)
+
+            arm_evals = {a: [] for a in ARMS_47}
+            arm_train_diags = {a: [] for a in ARMS_47}
+            g1_r2s, self_r2s = [], []
+            n_hp_chk = None
+
+            for sd in SEEDS:
+                # 1. Exact G1_learned reproduction for exact paired bootstrap & 5-seed t parity
+                _, g1_tr_raw, g1_ev_raw, r2_g1, _cos_g1, n_hp = fit_g1_predictor_head_fp32(
+                    H_tr[dep], g0_tr, H_ev[dep], g0_ev, seed=sd * 31 + blk, dev=dev
+                )
+                g1_tr, g1_ev = _norm_tr_ev(g1_tr_raw, g1_ev_raw)
+                g1_r2s.append(r2_g1)
+                n_hp_chk = n_hp
+
+                # 2. Item 47a: Control_A_mlp_random (658,176-param g_phi at random init, frozen, never trained)
+                _, rnd_tr_raw, rnd_ev_raw, n_hp_rnd = eval_random_g1_head_fp32(
+                    H_tr[dep], H_ev[dep], seed=sd * 31 + blk, dev=dev
+                )
+                assert n_hp_rnd == n_hp == 658176, f"Param count mismatch: {n_hp_rnd} vs {n_hp}"
+                rnd_tr, rnd_ev = _norm_tr_ev(rnd_tr_raw, rnd_ev_raw)
+
+                # 3. Item 47b: Control_A_mlp_self (exact g_phi recipe & 400 steps predicting student top-256 PCA)
+                _, slf_tr_raw, slf_ev_raw, r2_slf, _cos_slf, n_hp_slf = fit_g1_predictor_head_fp32(
+                    H_tr[dep], ctrl_a_tr, H_ev[dep], ctrl_a_ev, seed=sd * 31 + blk, dev=dev
+                )
+                assert n_hp_slf == n_hp == 658176
+                slf_tr, slf_ev = _norm_tr_ev(slf_tr_raw, slf_ev_raw)
+                self_r2s.append(r2_slf)
+
+                side_states = {
+                    "G1_learned": (g1_tr, g1_ev),
+                    "Control_A_mlp_random": (rnd_tr, rnd_ev),
+                    "Control_A_mlp_self": (slf_tr, slf_ev),
+                }
+                for arm in ARMS_47:
+                    s_tr_a, s_ev_a = side_states[arm]
+                    W_a, c_a, tdiag = train_graft_wc_fp32(
+                        model, tr_seqs, tr_pts_list, tr_po, s_tr_a,
+                        block_idx=blk, pad_id=pad_id, dev=dev, seed=sd,
+                    )
+                    ev_r = eval_graft_dataset_fp32(
+                        model, ev_seqs, ev_pts_list, ev_po, ev_dists_list, pad_id, dev,
+                        block_idx=blk, W=W_a, c=c_a, s_ev=s_ev_a, batch_size=args.batch_size, ts_mod=ts,
+                    )
+                    arm_evals[arm].append(ev_r)
+                    arm_train_diags[arm].append({"seed": sd, **tdiag})
+                    del W_a, c_a
+
+                print(
+                    f"  [ITEM47 {ds_label[:10]} {dk} s={sd}] "
+                    + " | ".join(f"{a}={arm_evals[a][-1]['cv2_nll'] - no_graft['cv2_nll']:+.5f}" for a in ARMS_47)
+                    + f" | self_R2={r2_slf:.4f}",
+                    flush=True,
+                )
+
+            # Verify parity of G1_learned against committed Test G JSON (if provided)
+            g1_mean_cv2 = round(float(np.mean([r["cv2_nll"] for r in arm_evals["G1_learned"]])), 6)
+            g1_parity_diff = None
+            if committed_g is not None:
+                ref_g1 = committed_g["results_by_dataset"][ds_label]["by_depth"][dk]["by_arm"]["G1_learned"]["mean_cv2_nll"]
+                g1_parity_diff = round(abs(g1_mean_cv2 - ref_g1), 6)
+                print(f"  [ITEM47 PARITY {ds_label[:10]} {dk}] G1_learned cv2={g1_mean_cv2:.6f} vs committed={ref_g1:.6f} (abs_diff={g1_parity_diff:.6f})", flush=True)
+                assert g1_parity_diff < 2e-3, f"G1_learned parity drift too large at {ds_label} {dk}: {g1_parity_diff}"
+
+            def _paired_summary_with_bin_t(runs_a: list, runs_b: list, seed_b: int):
+                mean_cv2_a = np.mean([r["item_cv2_sum"] for r in runs_a], axis=0)
+                mean_cv2_b = np.mean([r["item_cv2_sum"] for r in runs_b], axis=0)
+                mean_raw_a = np.mean([r["item_raw_sum"] for r in runs_a], axis=0)
+                mean_raw_b = np.mean([r["item_raw_sum"] for r in runs_b], axis=0)
+                boot_cv2 = ts.paired_group_boot_nll_diff(mean_cv2_a, mean_cv2_b, no_graft["item_tok"], seed=seed_b)
+                boot_raw = ts.paired_group_boot_nll_diff(mean_raw_a, mean_raw_b, no_graft["item_tok"], seed=seed_b + 1)
+                if len(runs_a) == len(runs_b) and len(runs_a) > 1:
+                    s_cv2 = [ra["cv2_nll"] - rb["cv2_nll"] for ra, rb in zip(runs_a, runs_b)]
+                    s_raw = [ra["nll_T1"] - rb["nll_T1"] for ra, rb in zip(runs_a, runs_b)]
+                else:
+                    s_cv2 = [ra["cv2_nll"] - runs_b[0]["cv2_nll"] for ra in runs_a]
+                    s_raw = [ra["nll_T1"] - runs_b[0]["nll_T1"] for ra in runs_a]
+                by_bin = {}
+                for bi, (bname, _) in enumerate(ts.A1_BINS):
+                    btok = no_graft["bin_tok"][bi]
+                    tot_bt = max(1.0, float(btok.sum()))
+                    ba = np.mean([r["bin_cv2_sum"][bi] for r in runs_a], axis=0)
+                    bb = np.mean([r["bin_cv2_sum"][bi] for r in runs_b], axis=0)
+                    b_boot = ts.paired_group_boot_nll_diff(ba, bb, btok, seed=seed_b + 10 + bi)
+                    if len(runs_a) == len(runs_b) and len(runs_a) > 1:
+                        sb = [float(ra["bin_cv2_sum"][bi].sum() - rb["bin_cv2_sum"][bi].sum()) / tot_bt for ra, rb in zip(runs_a, runs_b)]
+                    else:
+                        sb = [float(ra["bin_cv2_sum"][bi].sum() - runs_b[0]["bin_cv2_sum"][bi].sum()) / tot_bt for ra in runs_a]
+                    by_bin[bname] = {
+                        "boot_cv2": b_boot,
+                        "seed_t_cv2": five_seed_t_ci(sb),
+                    }
+                return {
+                    "boot_cv2": boot_cv2,
+                    "boot_raw": boot_raw,
+                    "seed_t_cv2": five_seed_t_ci(s_cv2),
+                    "seed_t_raw": five_seed_t_ci(s_raw),
+                    "by_a1_bin_cv2": by_bin,
+                }
+
+            by_arm_summary = {}
+            for ai, arm in enumerate(ARMS_47):
+                by_arm_summary[arm] = {
+                    "mean_cv2_nll": round(float(np.mean([r["cv2_nll"] for r in arm_evals[arm]])), 6),
+                    "mean_raw_nll": round(float(np.mean([r["nll_T1"] for r in arm_evals[arm]])), 6),
+                    "mean_inf_ms_per_passage": round(float(np.mean([r["inf_ms_per_passage"] for r in arm_evals[arm]])), 3),
+                    "minus_no_graft": _paired_summary_with_bin_t(arm_evals[arm], [no_graft], seed_b=11000 + blk * 100 + ai * 20),
+                    "train_diags_by_seed": arm_train_diags[arm],
+                }
+
+            g1_vs_rnd = _paired_summary_with_bin_t(arm_evals["G1_learned"], arm_evals["Control_A_mlp_random"], seed_b=15000 + blk * 100)
+            g1_vs_slf = _paired_summary_with_bin_t(arm_evals["G1_learned"], arm_evals["Control_A_mlp_self"], seed_b=15100 + blk * 100)
+            slf_vs_rnd = _paired_summary_with_bin_t(arm_evals["Control_A_mlp_self"], arm_evals["Control_A_mlp_random"], seed_b=15200 + blk * 100)
+
+            beats_rnd_both = bool(g1_vs_rnd["boot_cv2"]["sig_improves_lt_0"] and g1_vs_rnd["seed_t_cv2"]["sig_improves_lt_0"])
+            beats_slf_both = bool(g1_vs_slf["boot_cv2"]["sig_improves_lt_0"] and g1_vs_slf["seed_t_cv2"]["sig_improves_lt_0"])
+            cell_pass = bool(beats_rnd_both and beats_slf_both)
+            if cell_pass:
+                n_cells_passing_both += 1
+            cells_summary.append({
+                "dataset": ds_label,
+                "cell": dk,
+                "G1_minus_mlp_random_cv2": g1_vs_rnd["boot_cv2"]["diff"],
+                "G1_minus_mlp_random_both_ci_lt0": beats_rnd_both,
+                "G1_minus_mlp_self_cv2": g1_vs_slf["boot_cv2"]["diff"],
+                "G1_minus_mlp_self_both_ci_lt0": beats_slf_both,
+                "passes_47d_cell": cell_pass,
+            })
+
+            ds_out["by_depth"][dk] = {
+                "block_idx": blk,
+                "graft_removed_parity_verified": True,
+                "graft_removed_max_abs_logit_diff": float(f"{max_lg_diff:.3e}"),
+                "g1_parity_abs_diff_vs_committed_test_g": g1_parity_diff,
+                "g1_predictor_head_params": n_hp_chk,
+                "g1_predictor_head_heldout_r2_mean": round(float(np.mean(g1_r2s)), 5),
+                "control_a_mlp_self_heldout_r2_by_seed": self_r2s,
+                "control_a_mlp_self_heldout_r2_mean": round(float(np.mean(self_r2s)), 5),
+                "by_arm": by_arm_summary,
+                "item47c_contrasts": {
+                    "G1_learned_minus_Control_A_mlp_random": g1_vs_rnd,
+                    "G1_learned_minus_Control_A_mlp_self": g1_vs_slf,
+                    "Control_A_mlp_self_minus_Control_A_mlp_random": slf_vs_rnd,
+                },
+                "cell_verdict_47d": {
+                    "beats_mlp_random_both_cis": beats_rnd_both,
+                    "beats_mlp_self_both_cis": beats_slf_both,
+                    "passes_cell": cell_pass,
+                },
+            }
+            print(
+                f"  [ITEM47 SUMMARY {ds_label[:10]} {dk}] G1-mlp_rnd={g1_vs_rnd['boot_cv2']['diff']:+.6f} (both={beats_rnd_both}) | "
+                f"G1-mlp_self={g1_vs_slf['boot_cv2']['diff']:+.6f} (both={beats_slf_both}) | pass={cell_pass}",
+                flush=True,
+            )
+
+        results_by_dataset[ds_label] = ds_out
+
+    verdict_47 = {
+        "n_cells_passing_both_controls_and_both_cis": n_cells_passing_both,
+        "n_cells_total": 6,
+        "threshold_cells": 4,
+        "passes_47d": bool(n_cells_passing_both >= 4),
+        "plain_reading": (
+            "TEACHER_SUPERVISION_ADDS_USABLE_INFO_NO_TEACHER_AT_INFERENCE"
+            if n_cells_passing_both >= 4
+            else "G1_EDGE_IS_NONLINEAR_SELF_FEATURES"
+        ),
+        "cells": cells_summary,
+    }
+
+    report = {
+        "status": "EXPLORATORY_UNREGISTERED",
+        "exploratory_only": True,
+        "amendment_label": "control added after Test G results were seen",
+        "mandatory_note_item31b": "The result is the student plus a module (W + c: 263,168 params; frozen MLP head: 658,176 params = 921,344 total added params), not the student alone.",
+        "test": "TEST_G_ITEM47_MATCHED_FROZEN_MLP_SELF_CONTROLS",
+        "model_id": MODEL_ID,
+        "dtype": "float32",
+        "base_model_frozen": True,
+        "lora_used": False,
+        "gpu_name": gpu_name,
+        "locked_train_budget": {
+            "seeds": list(SEEDS),
+            "steps": GRAFT_STEPS,
+            "batch_size_passages": GRAFT_BATCH_SIZE,
+            "optimizer": "AdamW",
+            "lr": GRAFT_LR,
+            "lr_min_cosine": GRAFT_LR_MIN,
+            "weight_decay": 0.0,
+            "g1_head_steps": GRAFT_HEAD_STEPS,
+            "g1_head_batch_pts": GRAFT_HEAD_BATCH,
+            "g1_head_lr": GRAFT_HEAD_LR,
+        },
+        "locked_verdict_item47": verdict_47,
+        "results_by_dataset": results_by_dataset,
+        "elapsed_sec": round(time.time() - t0, 1),
+    }
+
+    args.out_json.parent.mkdir(parents=True, exist_ok=True)
+    txt = json.dumps(report, indent=2)
+    if len(txt.encode("utf-8")) > 1_800_000:
+        txt = json.dumps(report, separators=(",", ":"))
+    args.out_json.write_text(txt)
+    print(
+        f"\n[TEST_G:ITEM47 DONE] passes={n_cells_passing_both}/6 verdict={verdict_47['plain_reading']} | "
+        f"saved -> {args.out_json} ({args.out_json.stat().st_size / 1e6:.2f} MB) in {report['elapsed_sec']}s",
+        flush=True,
+    )
+
+
 def main():
     ap = argparse.ArgumentParser()
+    ap.add_argument("--mode", choices=("full", "item47-mlp-controls"), default="full")
     ap.add_argument("--donors-npz", type=Path, default=SCRIPT_DIR / "cache" / "test_s_frozen_donors_22_30_50.npz")
     ap.add_argument("--test-s-report", type=Path, default=SCRIPT_DIR / "results_phase_a_isolation" / "exploratory_test_s_swap_ceiling_report.json")
+    ap.add_argument("--committed-test-g-report", type=Path, default=None)
     ap.add_argument("--out-json", type=Path, default=SCRIPT_DIR / "results_phase_a_isolation" / "exploratory_test_g_graft_report.json")
     ap.add_argument("--batch-size", type=int, default=8)
     args = ap.parse_args()
+
+    if args.mode == "item47-mlp-controls":
+        run_item47_mlp_controls(args)
+        return
 
     t0 = time.time()
     import torch
