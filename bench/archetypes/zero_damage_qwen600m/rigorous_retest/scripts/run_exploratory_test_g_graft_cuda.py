@@ -1192,11 +1192,12 @@ def run_item51_rand_linear(args):
         rms = max(1e-12, float(np.sqrt(np.mean(z_tr64 ** 2))))
         return (z_tr64 / rms).astype(np.float32), (z_ev64 / rms).astype(np.float32)
 
-    ARMS_51 = ("Control_A_rand_linear_256", "Control_A_mlp_random", "Control_A_256")
+    ARMS_51 = ("Control_A_rand_linear_256", "Control_A_mlp_random", "Control_A_256", "G1_learned")
     results_by_dataset = {}
     cells_summary = []
     n_within_003_mlp = 0
     n_within_003_ca256_while_mlp_ahead = 0
+    n_g1_beats_rand_linear_both = 0
 
     for ds_label, ds_info in meta["datasets"].items():
         pfx = ds_info["prefix"]
@@ -1242,7 +1243,9 @@ def run_item51_rand_linear(args):
             # Zero-graft parity guard
             W0 = torch.zeros((model.config.hidden_size, 256), dtype=torch.float32, device=dev)
             c0 = torch.zeros((model.config.hidden_size,), dtype=torch.float32, device=dev)
+            gpa_tr_raw = dt[f"{pfx}_d{dep}_GPA_5Fam_tr"].astype(np.float32)
             gpa_ev_raw = dt[f"{pfx}_d{dep}_GPA_5Fam_ev"].astype(np.float32)
+            g0_tr, g0_ev = _norm_tr_ev(gpa_tr_raw, gpa_ev_raw)
             parity = eval_graft_dataset_fp32(
                 model, ev_seqs, ev_pts_list, ev_po, ev_dists_list, pad_id, dev,
                 block_idx=blk, W=W0, c=c0, s_ev=gpa_ev_raw, batch_size=args.batch_size, ts_mod=ts,
@@ -1262,6 +1265,7 @@ def run_item51_rand_linear(args):
 
             arm_evals = {a: [] for a in ARMS_51}
             arm_diags = {a: [] for a in ARMS_51}
+            g1_r2s = []
 
             for sd in SEEDS:
                 h_seed = sd * 31 + blk
@@ -1276,10 +1280,19 @@ def run_item51_rand_linear(args):
                 lin_tr, lin_ev = _norm_tr_ev(lin_tr_raw, lin_ev_raw)
                 mlp_tr, mlp_ev = _norm_tr_ev(mlp_tr_raw, mlp_ev_raw)
 
+                # Item 53b: re-evaluate G1_learned with asserted parity so G1 - Control_A_rand_linear_256 has paired CIs
+                _, g1_tr_raw, g1_ev_raw, r2_g1, _cos_g1, n_hp_g1 = fit_g1_predictor_head_fp32(
+                    H_tr[dep], g0_tr, H_ev[dep], g0_ev, seed=h_seed, dev=dev
+                )
+                assert n_hp_g1 == 658176
+                g1_tr, g1_ev = _norm_tr_ev(g1_tr_raw, g1_ev_raw)
+                g1_r2s.append(r2_g1)
+
                 side_states = {
                     "Control_A_rand_linear_256": (lin_tr, lin_ev),
                     "Control_A_mlp_random": (mlp_tr, mlp_ev),
                     "Control_A_256": (ca256_tr, ca256_ev),
+                    "G1_learned": (g1_tr, g1_ev),
                 }
                 for arm in ARMS_51:
                     s_tr_a, s_ev_a = side_states[arm]
@@ -1301,21 +1314,30 @@ def run_item51_rand_linear(args):
                     flush=True,
                 )
 
-            # Assert parity against committed Test G (`Control_A_256`) and committed Item 47 (`Control_A_mlp_random`)
+            # Assert parity against committed Test G (`Control_A_256`, `G1_learned`) and committed Item 47 (`Control_A_mlp_random`, `G1_learned`)
             parity_refs = {}
             ca256_m = round(float(np.mean([r["cv2_nll"] for r in arm_evals["Control_A_256"]])), 6)
             mlp_m = round(float(np.mean([r["cv2_nll"] for r in arm_evals["Control_A_mlp_random"]])), 6)
             lin_m = round(float(np.mean([r["cv2_nll"] for r in arm_evals["Control_A_rand_linear_256"]])), 6)
+            g1_m = round(float(np.mean([r["cv2_nll"] for r in arm_evals["G1_learned"]])), 6)
             if committed_g is not None:
                 ref_ca = committed_g["results_by_dataset"][ds_label]["by_depth"][dk]["by_arm"]["Control_A"]["mean_cv2_nll"]
                 d_ca = round(abs(ca256_m - ref_ca), 6)
                 parity_refs["Control_A_256_abs_diff_vs_committed_test_g"] = d_ca
                 assert d_ca < 2e-3, f"Control_A_256 parity drift at {ds_label} {dk}: {d_ca}"
+                ref_g1_g = committed_g["results_by_dataset"][ds_label]["by_depth"][dk]["by_arm"]["G1_learned"]["mean_cv2_nll"]
+                d_g1_g = round(abs(g1_m - ref_g1_g), 6)
+                parity_refs["G1_learned_abs_diff_vs_committed_test_g"] = d_g1_g
+                assert d_g1_g < 2e-3, f"G1_learned parity drift vs Test G at {ds_label} {dk}: {d_g1_g}"
             if committed_47 is not None:
                 ref_mlp = committed_47["results_by_dataset"][ds_label]["by_depth"][dk]["by_arm"]["Control_A_mlp_random"]["mean_cv2_nll"]
                 d_mlp = round(abs(mlp_m - ref_mlp), 6)
                 parity_refs["Control_A_mlp_random_abs_diff_vs_committed_item47"] = d_mlp
                 assert d_mlp < 2e-3, f"Control_A_mlp_random parity drift at {ds_label} {dk}: {d_mlp}"
+                ref_g1_47 = committed_47["results_by_dataset"][ds_label]["by_depth"][dk]["by_arm"]["G1_learned"]["mean_cv2_nll"]
+                d_g1_47 = round(abs(g1_m - ref_g1_47), 6)
+                parity_refs["G1_learned_abs_diff_vs_committed_item47"] = d_g1_47
+                assert d_g1_47 < 2e-3, f"G1_learned parity drift vs Item 47 at {ds_label} {dk}: {d_g1_47}"
             print(f"  [ITEM51 PARITY {ds_label[:10]} {dk}] {parity_refs}", flush=True)
 
             def _paired_summary_51(runs_a: list, runs_b: list, seed_b: int):
@@ -1364,13 +1386,16 @@ def run_item51_rand_linear(args):
             lin_vs_mlp = _paired_summary_51(arm_evals["Control_A_rand_linear_256"], arm_evals["Control_A_mlp_random"], seed_b=35000 + blk * 100)
             lin_vs_ca = _paired_summary_51(arm_evals["Control_A_rand_linear_256"], arm_evals["Control_A_256"], seed_b=35100 + blk * 100)
             mlp_vs_ca = _paired_summary_51(arm_evals["Control_A_mlp_random"], arm_evals["Control_A_256"], seed_b=35200 + blk * 100)
+            g1_vs_lin = _paired_summary_51(arm_evals["G1_learned"], arm_evals["Control_A_rand_linear_256"], seed_b=35300 + blk * 100)
 
             diff_lin_mlp = float(lin_vs_mlp["boot_cv2"]["diff"])
             diff_lin_ca = float(lin_vs_ca["boot_cv2"]["diff"])
             diff_mlp_ca = float(mlp_vs_ca["boot_cv2"]["diff"])
+            diff_g1_lin = float(g1_vs_lin["boot_cv2"]["diff"])
             mlp_ahead_of_ca = bool(mlp_vs_ca["boot_cv2"]["sig_improves_lt_0"] and mlp_vs_ca["seed_t_cv2"]["sig_improves_lt_0"])
             within_mlp = bool(abs(diff_lin_mlp) <= 0.003)
             within_ca_while_mlp = bool(abs(diff_lin_ca) <= 0.003 and mlp_ahead_of_ca)
+            g1_beats_lin_both = bool(g1_vs_lin["boot_cv2"]["sig_improves_lt_0"] and g1_vs_lin["seed_t_cv2"]["sig_improves_lt_0"])
             # Fraction of (Control_A_256 -> Control_A_mlp_random) gap captured by Control_A_rand_linear_256
             frac_between = round(diff_lin_ca / diff_mlp_ca, 4) if abs(diff_mlp_ca) > 1e-6 else None
 
@@ -1378,18 +1403,26 @@ def run_item51_rand_linear(args):
                 n_within_003_mlp += 1
             if within_ca_while_mlp:
                 n_within_003_ca256_while_mlp_ahead += 1
+            if g1_beats_lin_both:
+                n_g1_beats_rand_linear_both += 1
 
+            rl_bins = by_arm_summary["Control_A_rand_linear_256"]["minus_no_graft"]["by_a1_bin_cv2"]
             cells_summary.append({
                 "dataset": ds_label,
                 "cell": dk,
                 "rand_linear_minus_no_graft_cv2": by_arm_summary["Control_A_rand_linear_256"]["minus_no_graft"]["boot_cv2"]["diff"],
                 "mlp_random_minus_no_graft_cv2": by_arm_summary["Control_A_mlp_random"]["minus_no_graft"]["boot_cv2"]["diff"],
                 "ctrl_a_256_minus_no_graft_cv2": by_arm_summary["Control_A_256"]["minus_no_graft"]["boot_cv2"]["diff"],
+                "g1_learned_minus_no_graft_cv2": by_arm_summary["G1_learned"]["minus_no_graft"]["boot_cv2"]["diff"],
                 "rand_linear_minus_mlp_random_cv2": diff_lin_mlp,
                 "rand_linear_minus_ctrl_a_256_cv2": diff_lin_ca,
+                "g1_learned_minus_rand_linear_cv2": diff_g1_lin,
+                "g1_beats_rand_linear_both_cis": g1_beats_lin_both,
                 "within_003_of_mlp_random": within_mlp,
                 "within_003_of_ctrl_a_256_while_mlp_ahead": within_ca_while_mlp,
                 "fraction_of_mlp_over_ca256_gap": frac_between,
+                "rand_linear_d0_minus_no_graft_cv2": rl_bins["d_0"]["boot_cv2"]["diff"],
+                "rand_linear_dplus1_minus_no_graft_cv2": rl_bins["d_plus1"]["boot_cv2"]["diff"],
             })
 
             ds_out["by_depth"][dk] = {
@@ -1397,22 +1430,29 @@ def run_item51_rand_linear(args):
                 "graft_removed_parity_verified": True,
                 "graft_removed_max_abs_logit_diff": float(f"{max_lg_diff:.3e}"),
                 "bit_exact_random_init_verified_vs_mlp_random": True,
+                "g1_predictor_head_heldout_r2_mean": round(float(np.mean(g1_r2s)), 4),
                 "parity_vs_committed_reports": parity_refs,
                 "by_arm": by_arm_summary,
                 "item51_contrasts": {
                     "Control_A_rand_linear_256_minus_Control_A_mlp_random": lin_vs_mlp,
                     "Control_A_rand_linear_256_minus_Control_A_256": lin_vs_ca,
                     "Control_A_mlp_random_minus_Control_A_256": mlp_vs_ca,
+                    "G1_learned_minus_Control_A_rand_linear_256": g1_vs_lin,
                 },
                 "cell_reading_51c": {
                     "within_003_of_mlp_random": within_mlp,
                     "within_003_of_ctrl_a_256_while_mlp_ahead": within_ca_while_mlp,
                     "fraction_of_mlp_over_ca256_gap": frac_between,
                 },
+                "cell_reading_53b": {
+                    "g1_learned_minus_rand_linear_cv2": diff_g1_lin,
+                    "g1_beats_rand_linear_both_cis": g1_beats_lin_both,
+                },
             }
             print(
                 f"  [ITEM51 SUMMARY {ds_label[:10]} {dk}] lin-mlp={diff_lin_mlp:+.6f} (<=.003:{within_mlp}) | "
-                f"lin-ca256={diff_lin_ca:+.6f} | frac={frac_between}",
+                f"lin-ca256={diff_lin_ca:+.6f} | frac={frac_between} | g1-lin={diff_g1_lin:+.6f} (both<0:{g1_beats_lin_both}) | "
+                f"rl_d0={rl_bins['d_0']['boot_cv2']['diff']:+.4f} rl_d+1={rl_bins['d_plus1']['boot_cv2']['diff']:+.4f}",
                 flush=True,
             )
 
@@ -1425,12 +1465,25 @@ def run_item51_rand_linear(args):
     else:
         reading_51c = "mixed"
 
+    if n_g1_beats_rand_linear_both >= 4:
+        reading_53b = (
+            "the teacher-chosen summary beats both the variance-chosen and the random linear summary; "
+            "only the nonlinear random module beats it."
+        )
+    else:
+        reading_53b = (
+            "G1's edge over mlp_self is not evidence of teacher information; "
+            "a teacher-free random linear summary does as well or better."
+        )
+
     verdict_51 = {
         "n_cells_total": 6,
         "threshold_cells": 4,
         "n_cells_within_003_of_mlp_random": n_within_003_mlp,
         "n_cells_within_003_of_ctrl_a_256_while_mlp_ahead": n_within_003_ca256_while_mlp_ahead,
         "pre_stated_reading_51c": reading_51c,
+        "n_cells_g1_beats_rand_linear_both_cis": n_g1_beats_rand_linear_both,
+        "pre_stated_reading_53b": reading_53b,
         "cells": cells_summary,
     }
 
