@@ -250,10 +250,11 @@ def _load_model_and_tok_bf16(model_key: str):
     return model, tok, layers, info
 
 
-def _tokenize_and_locate_subject(records: list, tok) -> tuple:
+def _tokenize_and_locate_subject(records: list, tok, allow_missing_bos: bool = False) -> tuple:
     """Tokenize all prompts with `add_special_tokens=True`, explicitly prepend `tok.bos_token_id`
     when defined and not already at index 0 (required for Gemma 4 fast tokenizer where
-    `add_bos_token=False` in transformers 5.x), and locate exact last-subject-token index via char offsets."""
+    `add_bos_token=False` in transformers 5.x), enforce Item 84f 100% BOS gate, and locate exact
+    last-subject-token index via char offsets."""
     ids_list = []
     subj_pos = np.full(len(records), -1, dtype=np.int32)
     bos_id = tok.bos_token_id
@@ -279,35 +280,49 @@ def _tokenize_and_locate_subject(records: list, tok) -> tuple:
         subj_pos[i] = pos
         if pos == 0:
             n_tok0 += 1
+    if bos_id is not None and not allow_missing_bos and n_bos < len(records):
+        raise RuntimeError(
+            f"Item 84f BOS gate failed: tokenizer defines bos_token_id={bos_id} but only "
+            f"{n_bos}/{len(records)} texts began with BOS (pass --allow-missing-bos to override)."
+        )
     tok_meta = {
         "add_special_tokens": True,
-        "bos_token_id": bos_id,
-        "explicit_bos_prepended_count": int(n_bos_prepended),
+        "tokenizer_bos_token_id": int(bos_id) if bos_id is not None else None,
+        "bos_token_id": int(bos_id) if bos_id is not None else None,
+        "n_texts": int(len(records)),
+        "n_texts_began_with_bos": int(n_bos),
         "n_prompts_began_with_bos": int(n_bos),
+        "explicit_bos_prepended_count": int(n_bos_prepended),
+        "allow_missing_bos_override": bool(allow_missing_bos),
         "n_prompts_last_subj_is_tok0": int(n_tok0),
         "n_prompts_missing_subj_span": int(np.sum(subj_pos < 0)),
     }
     return ids_list, subj_pos, tok_meta
 
 
+def _iter_exact_length_batches(indices: list, seq_lens: list, batch_size: int):
+    """Group items strictly by identical sequence length so EVERY batch has ZERO padding tokens
+    (eliminating BF16 mixed-length left-padding SDPA jitter while staying fully batched)."""
+    by_len = defaultdict(list)
+    for k, sl in zip(indices, seq_lens):
+        by_len[int(sl)].append(k)
+    for sl in sorted(by_len.keys()):
+        grp = by_len[sl]
+        for st in range(0, len(grp), batch_size):
+            yield sl, grp[st : st + batch_size]
+
+
 def _batch_greedy_decode(model, tok, ids_list: list, idxs: list, batch_size: int = 64, max_new_tokens: int = MAX_NEW_TOKENS) -> list:
-    """Fast left-padded batched greedy decoding without changing prompt tokenization."""
+    """Zero-padding exact-length batched greedy decoding without changing prompt tokenization."""
     import torch
 
     pad_id = int(tok.pad_token_id)
     out_texts = [None] * len(idxs)
-    # Sort by length to minimize padding waste
-    order = sorted(range(len(idxs)), key=lambda k: len(ids_list[idxs[k]]))
-    for st in range(0, len(order), batch_size):
-        chunk = order[st : st + batch_size]
+    lens = [len(ids_list[idxs[k]]) for k in range(len(idxs))]
+    for sl, chunk in _iter_exact_length_batches(list(range(len(idxs))), lens, batch_size):
         seqs = [ids_list[idxs[k]] for k in chunk]
-        mx = max(len(s) for s in seqs)
-        B = len(seqs)
-        inp = torch.full((B, mx), pad_id, dtype=torch.long, device="cuda")
-        am = torch.zeros((B, mx), dtype=torch.long, device="cuda")
-        for bi, s in enumerate(seqs):
-            inp[bi, mx - len(s) :] = torch.tensor(s, dtype=torch.long, device="cuda")
-            am[bi, mx - len(s) :] = 1
+        inp = torch.tensor(seqs, dtype=torch.long, device="cuda")
+        am = torch.ones_like(inp)
         with torch.no_grad():
             gen = model.generate(
                 input_ids=inp,
@@ -316,22 +331,22 @@ def _batch_greedy_decode(model, tok, ids_list: list, idxs: list, batch_size: int
                 do_sample=False,
                 pad_token_id=pad_id,
             )
-        new_toks = gen[:, mx:].cpu().tolist()
+        new_toks = gen[:, sl:].cpu().tolist()
         for bi, k in enumerate(chunk):
             out_texts[k] = tok.decode(new_toks[bi], skip_special_tokens=True)
     return out_texts
 
 
 def _extract_all_layer_keys(model, layers, tok, ids_list: list, subj_pos: np.ndarray, keep_idxs: np.ndarray, batch_size: int = 64) -> np.ndarray:
-    """Extract hidden state at exact `last_subj_tok` across ALL decoder layers `(N_keep, n_layers, D)` in float16."""
+    """Extract hidden state at exact `last_subj_tok` across ALL decoder layers `(N_keep, n_layers, D)` in lossless float32
+    using exact-length zero-padding batches (preserving every bfloat16 bit with zero padding jitter)."""
     import torch
 
     n_keep = len(keep_idxs)
     n_layers = len(layers)
     cfg = model.config
     d_model = int(getattr(getattr(cfg, "text_config", cfg), "hidden_size"))
-    keys = np.empty((n_keep, n_layers, d_model), dtype=np.float16)
-    pad_id = int(tok.pad_token_id)
+    keys = np.empty((n_keep, n_layers, d_model), dtype=np.float32)
 
     cur_pos = [None]
     cur_slot = [None]
@@ -342,7 +357,7 @@ def _extract_all_layer_keys(model, layers, tok, ids_list: list, subj_pos: np.nda
             h = out[0] if isinstance(out, tuple) else out  # (B, T, D)
             b_idx = torch.arange(h.shape[0], device=h.device)
             p_idx = cur_pos[0]
-            sel = h[b_idx, p_idx, :].detach().to(torch.float16).cpu().numpy()
+            sel = h[b_idx, p_idx, :].detach().to(torch.float32).cpu().numpy()
             keys[cur_slot[0], li, :] = sel
         return _hk
 
@@ -350,21 +365,13 @@ def _extract_all_layer_keys(model, layers, tok, ids_list: list, subj_pos: np.nda
         hooks.append(blk.register_forward_hook(_mk_hook(li)))
 
     try:
-        order = sorted(range(n_keep), key=lambda k: len(ids_list[int(keep_idxs[k])]))
-        for st in range(0, n_keep, batch_size):
-            chunk = order[st : st + batch_size]
+        lens = [len(ids_list[int(keep_idxs[k])]) for k in range(n_keep)]
+        for _sl, chunk in _iter_exact_length_batches(list(range(n_keep)), lens, batch_size):
             seqs = [ids_list[int(keep_idxs[k])] for k in chunk]
-            mx = max(len(s) for s in seqs)
-            B = len(seqs)
-            inp = torch.full((B, mx), pad_id, dtype=torch.long, device="cuda")
-            am = torch.zeros((B, mx), dtype=torch.long, device="cuda")
-            pos_shifted = []
-            for bi, (k, s) in enumerate(zip(chunk, seqs)):
-                pad_len = mx - len(s)
-                inp[bi, pad_len:] = torch.tensor(s, dtype=torch.long, device="cuda")
-                am[bi, pad_len:] = 1
-                pos_shifted.append(pad_len + int(subj_pos[int(keep_idxs[k])]))
-            cur_pos[0] = torch.tensor(pos_shifted, dtype=torch.long, device="cuda")
+            inp = torch.tensor(seqs, dtype=torch.long, device="cuda")
+            am = torch.ones_like(inp)
+            pos_exact = [int(subj_pos[int(keep_idxs[k])]) for k in chunk]
+            cur_pos[0] = torch.tensor(pos_exact, dtype=torch.long, device="cuda")
             cur_slot[0] = np.array(chunk, dtype=np.int64)
             with torch.no_grad():
                 _ = model(input_ids=inp, attention_mask=am, use_cache=False)
@@ -387,7 +394,8 @@ def _batch_swapped_greedy_eval(
     patch_vecs_f32: np.ndarray,
     batch_size: int = 64,
 ) -> np.ndarray:
-    """Run recipient on prompt B with its key at `last_subj_tok` in `layer_idx` replaced by `patch_vecs_f32`.
+    """Run recipient on prompt B (exact-length zero-padding batches) with its key at `last_subj_tok`
+    in `layer_idx` replaced by `patch_vecs_f32`.
     Returns binary hit array `(N,)` = 1 iff greedy output matches subject A's target object."""
     import torch
 
@@ -409,21 +417,13 @@ def _batch_swapped_greedy_eval(
 
     hk = layers[layer_idx].register_forward_hook(_swap_hook)
     try:
-        order = sorted(range(n), key=lambda k: len(ids_list[int(b_fact_idxs[k])]))
-        for st in range(0, n, batch_size):
-            chunk = order[st : st + batch_size]
+        lens = [len(ids_list[int(b_fact_idxs[k])]) for k in range(n)]
+        for sl, chunk in _iter_exact_length_batches(list(range(n)), lens, batch_size):
             seqs = [ids_list[int(b_fact_idxs[k])] for k in chunk]
-            mx = max(len(s) for s in seqs)
-            B = len(seqs)
-            inp = torch.full((B, mx), pad_id, dtype=torch.long, device="cuda")
-            am = torch.zeros((B, mx), dtype=torch.long, device="cuda")
-            pos_shifted = []
-            for bi, (k, s) in enumerate(zip(chunk, seqs)):
-                pad_len = mx - len(s)
-                inp[bi, pad_len:] = torch.tensor(s, dtype=torch.long, device="cuda")
-                am[bi, pad_len:] = 1
-                pos_shifted.append(pad_len + int(subj_pos[int(b_fact_idxs[k])]))
-            patch_state["pos"] = torch.tensor(pos_shifted, dtype=torch.long, device="cuda")
+            inp = torch.tensor(seqs, dtype=torch.long, device="cuda")
+            am = torch.ones_like(inp)
+            pos_exact = [int(subj_pos[int(b_fact_idxs[k])]) for k in chunk]
+            patch_state["pos"] = torch.tensor(pos_exact, dtype=torch.long, device="cuda")
             patch_state["vecs"] = torch.from_numpy(patch_vecs_f32[chunk]).to(device="cuda", dtype=torch.float32)
             patch_state["fired"] = 0
             with torch.no_grad():
@@ -435,7 +435,7 @@ def _batch_swapped_greedy_eval(
                     pad_token_id=pad_id,
                 )
             assert patch_state["fired"] == 1, f"Swap hook fired {patch_state['fired']} times on prefill (expected 1)"
-            new_toks = gen[:, mx:].cpu().tolist()
+            new_toks = gen[:, sl:].cpu().tolist()
             for bi, k in enumerate(chunk):
                 gtxt = tok.decode(new_toks[bi], skip_special_tokens=True)
                 target_obj = records[int(a_fact_idxs[k])]["object"]
@@ -914,6 +914,7 @@ def main():
     ap.add_argument("--cache-dir", type=Path, required=True)
     ap.add_argument("--out-json", type=Path, required=True)
     ap.add_argument("--batch-size", type=int, default=64)
+    ap.add_argument("--allow-missing-bos", action="store_true", help="Item 84f explicit override if BOS < 100%")
     args = ap.parse_args()
 
     import torch
@@ -931,7 +932,7 @@ def main():
 
     def _run_model_extract(mkey: str, model, tok, layers, info: dict) -> tuple:
         tm = time.time()
-        ids_list, subj_pos, tok_meta = _tokenize_and_locate_subject(records, tok)
+        ids_list, subj_pos, tok_meta = _tokenize_and_locate_subject(records, tok, allow_missing_bos=args.allow_missing_bos)
         valid_idxs = [i for i in range(len(records)) if subj_pos[i] > 0]
         print(f"[ITEM71:{mkey}] Greedy decoding {len(valid_idxs)} valid facts (excl tok0={tok_meta['n_prompts_last_subj_is_tok0']}, missing={tok_meta['n_prompts_missing_subj_span']})...", flush=True)
         gens = _batch_greedy_decode(model, tok, ids_list, valid_idxs, batch_size=args.batch_size)
@@ -993,6 +994,43 @@ def main():
             "our line-up uses instruction-tuned checkpoints (google/gemma-4-31B-it, Qwen/Qwen3.8-27B, Qwen/Qwen3-0.6B). "
             "Exact Hugging Face model IDs and commit revision hashes are recorded in `models`."
         ),
+        "prior_attempts_record_item83": {
+            "attempt_1_failed": {
+                "gemma4_31b_known_facts": "0/9696 (0.0%)",
+                "qwen38_27b_known_facts": "2938/9696 (30.3%)",
+                "root_cause": (
+                    "google/gemma-4-31B-it fast tokenizer in transformers 5.x sets add_bos_token=False, so "
+                    "add_special_tokens=True omitted BOS (id=2), causing Gemma 4 to collapse into repetition."
+                ),
+                "fix": "Explicitly prepend tokenizer.bos_token_id when defined and absent at index 0, plus fail-fast >=50 known-facts guard.",
+                "fix_commit": "544f8b7",
+            },
+            "attempt_2_exited_on_guard": {
+                "gemma4_31b_known_facts": "3095/9696 (31.9%, bos_began=9696, explicit_bos=9696)",
+                "qwen38_27b_known_facts": "2938/9696 (30.3%, no BOS defined)",
+                "qwen3_06b_known_facts": "691/9696 (7.1%, no BOS defined)",
+                "gemma4_31b_to_qwen38_27b_preview": "rot=0.6098 vs self=0.5902 (ratio=1.03333), ctrls=0.0557/0.0492/0.0525, r256=0.5410, MNN_sel=0.3115 (recipe reproduces)",
+                "root_cause": (
+                    "Left-padding mixed-length prompts in bfloat16 SDPA perturbed Qwen3-0.6B borderline greedy decisions "
+                    "(unpatched mixed-pad=0.857 vs unpatched bs=1=1.000), dropping the 16-item identity self-patch guard to 0.8125."
+                ),
+                "fix": "Group all decode, extraction, and swap batches strictly by exact sequence length (zero padding tokens) and store keys in lossless float32; added Item 84f 100% BOS gate.",
+            },
+        },
+        "bos_summary_per_model_item83_84f": {
+            mk: {
+                "tokenizer_bos_token_id": mv["tokenization_and_bos"]["tokenizer_bos_token_id"],
+                "bos_present_on_all_prompts": bool(
+                    mv["tokenization_and_bos"]["tokenizer_bos_token_id"] is not None
+                    and mv["tokenization_and_bos"]["n_texts_began_with_bos"] == mv["tokenization_and_bos"]["n_texts"]
+                ),
+                "n_texts_began_with_bos": mv["tokenization_and_bos"]["n_texts_began_with_bos"],
+                "n_texts": mv["tokenization_and_bos"]["n_texts"],
+                "explicit_bos_prepended_count": mv["tokenization_and_bos"]["explicit_bos_prepended_count"],
+                "allow_missing_bos_override": mv["tokenization_and_bos"]["allow_missing_bos_override"],
+            }
+            for mk, mv in model_infos.items()
+        },
         "stack": "PyTorch + Transformers",
         "precision": "bfloat16",
         "gpu_name": torch.cuda.get_device_name(0),
