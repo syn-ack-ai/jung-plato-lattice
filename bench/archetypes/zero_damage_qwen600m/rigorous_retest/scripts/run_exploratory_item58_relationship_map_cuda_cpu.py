@@ -96,7 +96,7 @@ def _phase_student_gpu(args):
     import torch
     from transformers import AutoModelForCausalLM, AutoTokenizer
 
-    import run_exploratory_test_r_relational_cuda as tr  # noqa: E402
+    import run_phase_a_isolation_stage1_cuda as s1  # noqa: E402
 
     assert args.donors_npz.exists(), f"Missing frozen donor bundle: {args.donors_npz}"
     dt = np.load(args.donors_npz, allow_pickle=True)
@@ -123,11 +123,8 @@ def _phase_student_gpu(args):
     for p in model.parameters():
         p.requires_grad_(False)
 
-    lora_mods = tr.inject_lora_modules(model, rank=16, alpha=32.0)
-    tr.set_lora_enabled(lora_mods, False)
-    probe_inp = torch.tensor([datasets["world_myth_eval_380"]["seqs"][0][:64]], dtype=torch.long, device=dev)
-    with torch.no_grad():
-        base_probe_logits = model(input_ids=probe_inp).logits.detach().cpu().numpy()
+    guard_seqs = [datasets["world_myth_eval_380"]["seqs"][i][:128] for i in range(4)]
+    guard_tuple = s1.capture_unwrapped_guard_logits(model, guard_seqs, pad_id, dev)
 
     def _extract_ds(ds_info: dict):
         seqs, pts_l = ds_info["seqs"], ds_info["pts_l"]
@@ -144,7 +141,7 @@ def _phase_student_gpu(args):
                 for bi, s in enumerate(b_s):
                     inp[bi, : len(s)] = torch.tensor(s, dtype=torch.long, device=dev)
                     am[bi, : len(s)] = 1
-                out = model(input_ids=inp, attention_mask=am, output_hidden_states=True)
+                out = model.model(input_ids=inp, attention_mask=am, output_hidden_states=True)
                 for d in DEPTHS:
                     hs = out.hidden_states[DEPTH_TO_BLOCK[d] + 1].cpu().numpy()
                     for bi, p_idxs in enumerate(b_p):
@@ -153,39 +150,45 @@ def _phase_student_gpu(args):
                         out_by_dep[d].append(arr.astype(np.float16))
         return {d: np.concatenate(out_by_dep[d], axis=0) for d in DEPTHS}
 
-    tags = [("base", None)] + [
-        (f"{short}_s{sd}", args.adapters_dir / f"{full}_s{sd}.pt")
-        for short, full in STUDENT_ARMS.items()
-        for sd in SEEDS
-    ]
-
     save_pack = {}
     meta_tags = {}
     t_all = time.time()
-    for tg, apath in tags:
-        t0 = time.time()
-        toggle_diff = 0.0
-        if apath is not None:
-            assert apath.exists(), f"Missing adapter: {apath}"
-            tr.load_lora_state_dict(lora_mods, apath, dev)
-            tr.set_lora_enabled(lora_mods, False)
-            with torch.no_grad():
-                off_lg = model(input_ids=probe_inp).logits.detach().cpu().numpy()
-            toggle_diff = float(np.max(np.abs(off_lg - base_probe_logits)))
-            assert toggle_diff < 1e-5, f"LoRA toggle guard FAILED on {tg}: {toggle_diff}"
-            tr.set_lora_enabled(lora_mods, True)
-        else:
-            tr.set_lora_enabled(lora_mods, False)
 
-        for ds_key, dinfo in datasets.items():
-            pfx = dinfo["pfx"]
-            ext = _extract_ds(dinfo)
-            for d in DEPTHS:
-                assert ext[d].shape == (dinfo["n_pts"], 1024)
-                save_pack[f"{pfx}__{tg}__d{d}"] = ext[d]
-        tr.set_lora_enabled(lora_mods, False)
-        meta_tags[tg] = {"toggle_guard_max_abs_diff": float(f"{toggle_diff:.3e}"), "elapsed_sec": round(time.time() - t0, 2)}
-        print(f"  [ITEM58:GPU] {tg:22s} done (toggle_diff={toggle_diff:.2e}, {meta_tags[tg]['elapsed_sec']}s)", flush=True)
+    # 1. Base student (unwrapped)
+    t0 = time.time()
+    for ds_key, dinfo in datasets.items():
+        ext = _extract_ds(dinfo)
+        for d in DEPTHS:
+            assert ext[d].shape == (dinfo["n_pts"], 1024)
+            save_pack[f"{dinfo['pfx']}__base__d{d}"] = ext[d]
+    meta_tags["base"] = {"toggle_guard_max_abs_diff": 0.0, "elapsed_sec": round(time.time() - t0, 2)}
+    print(f"  [ITEM58:GPU] {'base':22s} done ({meta_tags['base']['elapsed_sec']}s)", flush=True)
+
+    # 2. All 4 Stage 1 arms x 5 seeds via Stage 1 LoRA wrappers + verify_lora_toggle_guard
+    wrappers = s1.attach_lora_wrappers(model, rank=16)
+    try:
+        for short, full in STUDENT_ARMS.items():
+            for sd in SEEDS:
+                tg = f"{short}_s{sd}"
+                apath = args.adapters_dir / f"{full}_s{sd}.pt"
+                assert apath.exists(), f"Missing adapter: {apath}"
+                t0 = time.time()
+                st_dict = torch.load(apath, map_location="cpu", weights_only=True)
+                b_scales = s1.load_adapter_into_wrappers(wrappers, st_dict, dev)
+                tgres = s1.verify_lora_toggle_guard(model, wrappers, b_scales, guard_tuple, dev, label=f"ITEM58:{tg}")
+                tdiff = float(tgres["all_off_max_abs_diff_vs_unwrapped_fp32"])
+                for wtag, _li, _, _, w in wrappers:
+                    w.scale = float(b_scales[wtag])
+                    w.enabled = True
+                for ds_key, dinfo in datasets.items():
+                    ext = _extract_ds(dinfo)
+                    for d in DEPTHS:
+                        assert ext[d].shape == (dinfo["n_pts"], 1024)
+                        save_pack[f"{dinfo['pfx']}__{tg}__d{d}"] = ext[d]
+                meta_tags[tg] = {"toggle_guard_max_abs_diff": float(f"{tdiff:.3e}"), "elapsed_sec": round(time.time() - t0, 2)}
+                print(f"  [ITEM58:GPU] {tg:22s} done (toggle_diff={tdiff:.2e}, {meta_tags[tg]['elapsed_sec']}s)", flush=True)
+    finally:
+        s1.detach_lora_wrappers(wrappers)
 
     save_pack["meta_json"] = np.array(json.dumps({
         "gpu_name": gpu_name,

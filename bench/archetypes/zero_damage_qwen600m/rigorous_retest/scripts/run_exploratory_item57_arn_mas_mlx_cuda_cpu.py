@@ -268,7 +268,7 @@ def _phase_student_gpu(args):
     import torch
     from transformers import AutoModelForCausalLM, AutoTokenizer
 
-    import run_exploratory_test_r_relational_cuda as tr  # noqa: E402
+    import run_phase_a_isolation_stage1_cuda as s1  # noqa: E402
 
     triples, arn_meta = r1.load_arn_csv(args.arn_csv)
     uniq_texts, q_idx, a_idx, d_idx = _dedup_stories(triples)
@@ -299,29 +299,11 @@ def _phase_student_gpu(args):
             n_began_bos += 1
         seqs.append(ids)
 
-    lora_mods = tr.inject_lora_modules(model, rank=16, alpha=32.0)
-    tr.set_lora_enabled(lora_mods, False)
+    guard_seqs = [seqs[i][:128] for i in range(min(4, len(seqs)))]
+    guard_tuple = s1.capture_unwrapped_guard_logits(model, guard_seqs, pad_id, dev)
 
-    # Reference logits for verify_lora_toggle_guard
-    probe_inp = torch.tensor([seqs[0][:64]], dtype=torch.long, device=dev)
-    with torch.no_grad():
-        base_probe_logits = model(input_ids=probe_inp).logits.detach().cpu().numpy()
-
-    def _extract_and_mas(tag_name: str, adapter_path: Path = None):
+    def _run_current_model(tag_name: str, toggle_diff: float):
         t0 = time.time()
-        toggle_diff = 0.0
-        if adapter_path is not None:
-            assert adapter_path.exists(), f"Missing adapter: {adapter_path}"
-            tr.load_lora_state_dict(lora_mods, adapter_path, dev)
-            tr.set_lora_enabled(lora_mods, False)
-            with torch.no_grad():
-                off_lg = model(input_ids=probe_inp).logits.detach().cpu().numpy()
-            toggle_diff = float(np.max(np.abs(off_lg - base_probe_logits)))
-            assert toggle_diff < 1e-5, f"LoRA toggle guard FAILED on {tag_name}: {toggle_diff}"
-            tr.set_lora_enabled(lora_mods, True)
-        else:
-            tr.set_lora_enabled(lora_mods, False)
-
         norm_states = {dtg: [None] * len(seqs) for dtg in DEPTH_TAGS}
         bs = args.batch_size
         with torch.no_grad():
@@ -334,7 +316,7 @@ def _phase_student_gpu(args):
                 for bi, s in enumerate(batch):
                     inp[bi, : len(s)] = torch.tensor(s, dtype=torch.long, device=dev)
                     am[bi, : len(s)] = 1
-                out = model(input_ids=inp, attention_mask=am, output_hidden_states=True)
+                out = model.model(input_ids=inp, attention_mask=am, output_hidden_states=True)
                 # hidden_states[0] = embed_tokens output; hidden_states[blk + 1] = output after block blk
                 hs_map = {
                     "emb": out.hidden_states[0],
@@ -351,7 +333,6 @@ def _phase_student_gpu(args):
                         arr = arr / np.maximum(1e-12, np.linalg.norm(arr, axis=1, keepdims=True))
                         norm_states[dtg][st + bi] = arr.astype(np.float16)
 
-        tr.set_lora_enabled(lora_mods, False)
         mas_qa, mas_qd = _compute_mas_for_triples(norm_states, q_idx, a_idx, d_idx)
         del norm_states
         gc.collect()
@@ -372,11 +353,6 @@ def _phase_student_gpu(args):
             "elapsed_sec": elapsed,
         }
 
-    arms = [
-        ("base_student", None),
-        ("pure_jpl_s101", args.adapters_dir / "pure_jpl_all4_mega_4d_s101.pt"),
-        ("pure_shuf_s101", args.adapters_dir / "pure_shuf_all4_mega_4d_s101.pt"),
-    ]
     args.cache_dir.mkdir(parents=True, exist_ok=True)
     out_npz = args.cache_dir / "mas_student_cuda.npz"
     save_pack = {
@@ -384,11 +360,35 @@ def _phase_student_gpu(args):
         "depth_tags": np.array(list(DEPTH_TAGS), dtype=object),
     }
     meta_models = {}
-    for tg, apath in arms:
-        qa, qd, mm = _extract_and_mas(tg, apath)
-        save_pack[f"{tg}__mas_qa"] = qa
-        save_pack[f"{tg}__mas_qd"] = qd
-        meta_models[tg] = mm
+
+    # 1. Base student (unwrapped)
+    qa, qd, mm = _run_current_model("base_student", 0.0)
+    save_pack["base_student__mas_qa"] = qa
+    save_pack["base_student__mas_qd"] = qd
+    meta_models["base_student"] = mm
+
+    # 2. pure_jpl_s101 & pure_shuf_s101 via Stage 1 LoRA wrappers + verify_lora_toggle_guard
+    wrappers = s1.attach_lora_wrappers(model, rank=16)
+    try:
+        for tg, apath in (
+            ("pure_jpl_s101", args.adapters_dir / "pure_jpl_all4_mega_4d_s101.pt"),
+            ("pure_shuf_s101", args.adapters_dir / "pure_shuf_all4_mega_4d_s101.pt"),
+        ):
+            assert apath.exists(), f"Missing adapter: {apath}"
+            st_dict = torch.load(apath, map_location="cpu", weights_only=True)
+            b_scales = s1.load_adapter_into_wrappers(wrappers, st_dict, dev)
+            tgres = s1.verify_lora_toggle_guard(model, wrappers, b_scales, guard_tuple, dev, label=f"ITEM57:{tg}")
+            tdiff = float(tgres["all_off_max_abs_diff_vs_unwrapped_fp32"])
+            for wtag, _li, _, _, w in wrappers:
+                w.scale = float(b_scales[wtag])
+                w.enabled = True
+            qa, qd, mm = _run_current_model(tg, tdiff)
+            save_pack[f"{tg}__mas_qa"] = qa
+            save_pack[f"{tg}__mas_qd"] = qd
+            meta_models[tg] = mm
+    finally:
+        s1.detach_lora_wrappers(wrappers)
+
     save_pack["meta_json"] = np.array(json.dumps({"arn_meta": arn_meta, "models": meta_models}))
     np.savez(out_npz, **save_pack)
     print(f"[ITEM57:GPU SAVED] -> {out_npz} ({out_npz.stat().st_size / 1e6:.2f} MB)", flush=True)
