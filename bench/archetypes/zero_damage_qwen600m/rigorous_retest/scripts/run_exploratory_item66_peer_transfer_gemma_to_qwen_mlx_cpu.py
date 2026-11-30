@@ -486,6 +486,10 @@ def _phase_cpu_ab(args):
         "phase": "cpu-ab",
         "exploratory_only": True,
         "item": "Item 66a-66b (Peer transfer gemma4_31b -> qwen38_27b: headroom 2x2 counts + rung-1 readability & shared-code check)",
+        "model_stack_and_quantisation_78b": {
+            "gemma4_31b": "MLX, 4-bit (mlx-community/gemma-4-31b-it-4bit)",
+            "qwen38_27b": "MLX, 8-bit (lmstudio-community/Qwen3.8-27B-MLX-8bit)",
+        },
         "gemma_depth_map": meta_g["depth_layer_or_visit_map"],
         "qwen_depth_map": meta_q["depth_layer_or_visit_map"],
         "zero_arn_text_stored": True,
@@ -909,6 +913,10 @@ def _phase_patch_mlx(args):
         "phase": "patch-mlx",
         "exploratory_only": True,
         "item": "Item 66c, 66e & Item 68a-68c (Causal final-position patch test gemma4_31b -> qwen38_27b: Ridge primary + Plato's Key full/256 + self-swap & cross opposite-order flip ceiling across 30/50/70/85%)",
+        "model_stack_and_quantisation_78b": {
+            "gemma4_31b": "MLX, 4-bit (mlx-community/gemma-4-31b-it-4bit)",
+            "qwen38_27b": "MLX, 8-bit (lmstudio-community/Qwen3.8-27B-MLX-8bit)",
+        },
         "model_patched": "qwen38_27b",
         "donor_states_model": "gemma4_31b",
         "fit_partitions": list(FIT_PARTITIONS),

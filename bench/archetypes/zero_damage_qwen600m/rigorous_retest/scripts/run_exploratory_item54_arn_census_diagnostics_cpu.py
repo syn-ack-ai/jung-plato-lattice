@@ -654,6 +654,17 @@ def main():
         "exploratory_only": True,
         "zero_arn_text_stored": True,
         "test": "ITEM_54_ARN_CENSUS_DIAGNOSTICS_SURFACE_SLOPE_PRIOR_CORRECTED_AND_ERRORS",
+        "model_stack_and_quantisation_78b": {
+            "gemma4_31b": "MLX, 4-bit (mlx-community/gemma-4-31b-it-4bit)",
+            "qwen38_27b": "MLX, 8-bit (lmstudio-community/Qwen3.8-27B-MLX-8bit)",
+            "inkling2_mini": "MLX, 4-bit (mlx-community/Inkling-2-Mini-4bit)",
+            "llama31_8b": "MLX, 4-bit (mlx-community/Meta-Llama-3.1-8B-Instruct-4bit)",
+            "mistral7b": "MLX, 4-bit (mlx-community/Mistral-7B-Instruct-v0.3-4bit)",
+            "phi4_mini": "MLX, 4-bit (mlx-community/Phi-4-mini-instruct-4bit)",
+            "olmo3_7b": "MLX, 4-bit (mlx-community/Olmo-3-7B-Instruct-4bit)",
+            "base_student_census": "MLX, bfloat16 (Qwen/Qwen3-0.6B)",
+            "base_student_and_stage1_arms_44b": "PyTorch + Transformers CUDA, float32 (Qwen/Qwen3-0.6B + LoRA)",
+        },
         "paper_reference_54a": {
             "citation": "Sourati et al., TACL 2024, Table 2 (zero-shot)",
             "partition_order": list(PARTITIONS_54),
