@@ -9,8 +9,8 @@ Pure-NumPy + scipy.sparse reusable probe library implementing:
           outside the test half (balancing word TF-IDF, char 3-5-gram TF-IDF, and
           mean static input embedding blocks with equal RMS variance), plus secondary
           head-to-head strongest-lexical comparison.
-  - 133f: Fixed verdict words at 98.33% CI (Bonferroni-3, alpha = 0.05/3) and margin
-          m = 0.05 (or empirically determined smallest resolvable margin m*):
+  - 133f: Fixed verdict words at 98.75% CI (Bonferroni-4, alpha = 0.05/4) and registered
+          margin m = 0.10 (with 98.75% CI half-width target 0.05):
           SHOWN | CONTROL AHEAD | SHOWN ABSENT AT THE MARGIN | UNDETERMINED.
   - 133g: Cluster-level bootstrap strictly over families / tale types / chapters / works
           (NEVER resampling passages).
@@ -64,7 +64,8 @@ ALPHA_BONF3 = 0.05 / 3.0
 CI_LO_PCT_9833 = 100.0 * (ALPHA_BONF3 / 2.0)
 CI_HI_PCT_9833 = 100.0 * (1.0 - ALPHA_BONF3 / 2.0)
 Z_9833 = 2.393979799818588
-DEFAULT_MARGIN = 0.05
+DEFAULT_MARGIN = 0.10  # Registered Item 133 margin (top-1); 98.75% CI half-width target is 0.05
+DEFAULT_HALF_WIDTH_TARGET = 0.05
 
 WORD_RE = re.compile(r"(?u)\b\w\w+\b")
 
@@ -197,7 +198,7 @@ def resolve_model_embed_specs() -> Dict[str, Dict[str, Any]]:
             "biases": "model.language_model.embed_tokens.biases",
             "bits": 4, "group_size": 64,
             "checkpoint_flag": "chat-tuned",
-            "authorship_role": "writer_reported_separately_per_133i",
+            "authorship_role": "independent",  # Deviation 4: DeepSeek V4.1 Flash is writer; Inkling 2 Mini is an ordinary scored model
         },
         "phi4_mini": {
             "dir": latest_snap("models--mlx-community--Phi-4-mini-instruct-4bit"),
@@ -1257,7 +1258,7 @@ def run_negative_controls_133l(
     """Run all three 133l negative controls on held-out 256-d states:
       (1) 1,000 shuffled family labels preserving exact group sizes.
       (2) n_rand_grp random labelings with exact true myth/mech group sizes, scoring
-          each full LORO myth, mech, and privileged (myth - mech) difference with 98.33% CIs.
+          each full LORO myth, mech, and privileged (myth - mech) difference with 98.75% CIs.
       (3) 1,000 pairs of random equal-dimension orthogonal subspaces in R^d for Part C (133u)
           variance-share difference null.
     """
@@ -1278,7 +1279,7 @@ def run_negative_controls_133l(
     chance_my = 1.0 / F_myth
     chance_me = 1.0 / F_mech
 
-    # (2) Random labels with exact true myth & mech group sizes (+ 98.33% CI calibration)
+    # (2) Random labels with exact true myth & mech group sizes (+ 98.75% CI calibration)
     d_my = make_cluster_bootstrap_draws(F_myth, 500, seed + 10)
     d_me = make_cluster_bootstrap_draws(F_mech, 500, seed + 11)
     rg_my = np.empty(n_rand_grp, dtype=np.float64)
@@ -1381,7 +1382,7 @@ def run_planted_signal_133n(
 ) -> Dict[str, Any]:
     """133n: Add synthetic group structure of known strength, orthogonal to the lexical
     family, to held-out states. Run the exact 133e cross-fitted ridge residualizer +
-    133f 98.33% CI SHOWN detector across n_runs Monte Carlo draws per strength.
+    133f 98.75% CI SHOWN detector across n_runs Monte Carlo draws per strength.
     """
     rng = np.random.default_rng(seed)
     N_ev, D = Y_eval.shape
@@ -1480,7 +1481,8 @@ def run_planted_signal_133n(
         "curve": curve,
         "mde_90_strength_rms_ratio": mde90_row["strength_rms_ratio"] if mde90_row else None,
         "mde_90_top1_lift": mde90_row["mean_top1_lift_above_chance"] if mde90_row else None,
-        "resolves_0_05_margin_at_pilot_n": bool(mde90_row is not None and mde90_row["mean_top1_lift_above_chance"] <= DEFAULT_MARGIN),
+        "resolves_registered_0_10_margin_at_pilot_n": bool(mde90_row is not None and mde90_row["mean_top1_lift_above_chance"] <= DEFAULT_MARGIN),
+        "resolves_0_05_half_width_target_at_pilot_n": bool(mde90_row is not None and mde90_row["mean_top1_lift_above_chance"] <= DEFAULT_HALF_WIDTH_TARGET),
     }
 
 
@@ -1733,9 +1735,9 @@ def aggregate_single_verdict_d3b(
     per_model_pts: Dict[str, float],
     per_model_boots: Dict[str, np.ndarray],
     excluded_models: Sequence[str] = ("qwen38_27b",),
-    margin: float = 0.10,
+    margin: float = DEFAULT_MARGIN,
     is_privileged: bool = True,
-    target_hw: float = 0.05,
+    target_hw: float = DEFAULT_HALF_WIDTH_TARGET,
 ) -> Dict[str, Any]:
     """D3-b: Compute ONE confirmatory verdict per primary on the mean over all scored models
     that neither wrote nor verified the stories, using joint family/setting bootstrap draws.
@@ -1941,12 +1943,14 @@ def build_model_scorecard_v1(
 
 def run_self_test() -> None:
     rng = np.random.default_rng(13399)
-    # 1. Verdict classifier 133f
-    assert classify_verdict_133f([0.01, 0.08], margin=0.05, is_privileged=True) == "SHOWN"
-    assert classify_verdict_133f([-0.09, -0.02], margin=0.05, is_privileged=True) == "CONTROL AHEAD"
-    assert classify_verdict_133f([-0.04, 0.04], margin=0.05, is_privileged=True) == "SHOWN ABSENT AT THE MARGIN"
-    assert classify_verdict_133f([-0.02, 0.07], margin=0.05, is_privileged=True) == "UNDETERMINED"
-    assert classify_verdict_133f([-0.09, -0.02], margin=0.05, is_privileged=False) == "UNDETERMINED"
+    # 1. Verdict classifier 133f + single registered margin constant (DEFAULT_MARGIN == 0.10)
+    assert DEFAULT_MARGIN == 0.10 and DEFAULT_HALF_WIDTH_TARGET == 0.05
+    assert classify_verdict_133f([0.01, 0.08], is_privileged=True) == "SHOWN"
+    assert classify_verdict_133f([-0.09, -0.02], is_privileged=True) == "CONTROL AHEAD"
+    assert classify_verdict_133f([-0.08, 0.08], is_privileged=True) == "SHOWN ABSENT AT THE MARGIN"
+    assert classify_verdict_133f([-0.02, 0.11], is_privileged=True) == "UNDETERMINED"
+    assert classify_verdict_133f([-0.09, -0.02], is_privileged=False) == "SHOWN ABSENT AT THE MARGIN"
+    assert classify_verdict_133f([-0.12, -0.02], is_privileged=False) == "UNDETERMINED"
 
     # 2. Cross-fitted ridge residualizer removes pure lexical signal and preserves orthogonal signal
     N_tr, N_te, D = 120, 80, 32
@@ -2023,10 +2027,17 @@ def run_self_test() -> None:
         {"m1": d3_res["contrast_arch_minus_ctrl"]["diff_fusion_gain"], "qwen38_27b": -0.50},
         {"m1": d3_res["_boot_diff_gain"], "qwen38_27b": np.full(300, -0.50)},
         excluded_models=("qwen38_27b",),
-        margin=0.10,
         is_privileged=True,
     )
-    assert d3b["verdict"] == "SHOWN" and d3b["included_models"] == ["m1"] and d3b["excluded_models"] == ["qwen38_27b"], d3b
+    assert d3b["verdict"] == "SHOWN" and d3b["margin"] == DEFAULT_MARGIN == 0.10, d3b
+    assert d3b["included_models"] == ["m1"] and d3b["excluded_models"] == ["qwen38_27b"], d3b
+    d3b_abs = aggregate_single_verdict_d3b(
+        {"m1": 0.01},
+        {"m1": np.linspace(-0.075, 0.075, 300)},
+        excluded_models=("qwen38_27b",),
+        is_privileged=True,
+    )
+    assert d3b_abs["margin"] == DEFAULT_MARGIN == 0.10 and d3b_abs["verdict"] == "SHOWN ABSENT AT THE MARGIN", d3b_abs
 
     ld_sum = summarize_length_distribution_d3d({"myth": [105, 115, 125, 135], "control": [104, 114, 124, 134]})
     assert ld_sum["max_class_mean_gap_words"] == 1.0, ld_sum
@@ -2035,12 +2046,14 @@ def run_self_test() -> None:
     assert apply_d3d_length_verdict_rule("SHOWN", "UNDETERMINED")["final_primary_verdict"] == "UNDETERMINED"
     assert apply_d3d_length_verdict_rule("SHOWN", "SHOWN")["final_primary_verdict"] == "SHOWN"
 
-    # 4. Scorecard Part A hard gate + 133af limits block + Point F Qwen verifier disclosure
+    # 4. Scorecard Part A hard gate + 133af limits block (margin_top1 == 0.10) + Point F Qwen verifier disclosure
     sc = build_model_scorecard_v1("test_m", "chat-tuned", "independent", {"overall_passed": False}, {"p1": "SHOWN"}, None, None, ["word_mean"], {}, stack="mlx_4bit")
     assert sc["part_b"]["primaries_bonferroni_4"] is None and not sc["part_a_passed"]
     assert sc["limits_133af"]["modality"] == "text only" and sc["ci_level_pct"] == 98.75
+    assert sc["limits_133af"]["margin_top1"] == DEFAULT_MARGIN == 0.10
     assert sc["verifier_same_family_disclosure"] is None
     sc_q = build_model_scorecard_v1("qwen35_9b", "chat-tuned", "independent", {"overall_passed": True}, {"p1": "SHOWN"}, None, None, ["word_mean"], {}, stack="mlx_8bit")
+    assert sc_q["limits_133af"]["margin_top1"] == DEFAULT_MARGIN == 0.10
     assert sc_q["verifier_same_family_disclosure"] is not None and "Qwen" in sc_q["verifier_same_family_disclosure"]
 
     print(
