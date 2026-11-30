@@ -58,7 +58,7 @@ import run_exploratory_spec7d_inkling_48visit_depth_map_mlx_cpu as s7d  # noqa: 
 TEACHERS_5 = ("gemma4_31b", "qwen38_27b", "inkling2_mini", "llama31_8b", "mistral7b")
 ALL_DEPTHS = (15, 30, 50, 70, 85, 90)
 RULE_VISITS = {15: 5, 30: 17, 50: 29, 70: 41, 85: 47, 90: 47}
-R_LIST = (256, 64)  # r=256 primary (from Item 96b/96c); r=64 secondary sensitivity
+R_LIST = (64, 256, 512)  # Item 117c: r = 64, 256, and 512 with exact own-part variance share captured at each r
 RIDGE_GRID = (0.1, 1.0, 10.0, 100.0, 1000.0, 10000.0, 100000.0)
 ARMS = ("consensus_only", "C_plus_gemma", "ctrl_qwen38_own", "ctrl_gemma_colperm")
 
@@ -82,7 +82,13 @@ def _top_r_pcs_train_eval(Xtr: np.ndarray, Xev: np.ndarray, r: int):
     Xc_ev = Xev - mu
     _, _, Vt = np.linalg.svd(Xc_tr, full_matrices=False)
     V = Vt[:r].T  # (D, r)
-    return Xc_tr @ V, Xc_ev @ V
+    tr_proj = Xc_tr @ V
+    ev_proj = Xc_ev @ V
+    tot_tr = max(1e-12, float(np.sum(Xc_tr ** 2)))
+    tot_ev = max(1e-12, float(np.sum(Xc_ev ** 2)))
+    cum_tr = np.cumsum(np.sum(tr_proj ** 2, axis=0)) / tot_tr
+    cum_ev = np.cumsum(np.sum(ev_proj ** 2, axis=0)) / tot_ev
+    return tr_proj, ev_proj, cum_tr, cum_ev
 
 
 def _norm_block(Btr: np.ndarray, Bev: np.ndarray):
@@ -273,14 +279,23 @@ def main():
                 ztr, zev, _ = cl.pca_project(Xtr, Xev, d_out=1024)
                 Y_by_w["target_k1024"][t] = (ztr, zev)
 
-        # Precompute top-256 PCs of each own block once per depth (slice [:r] for r in {256, 64})
+        # Precompute top-max_r (512) PCs of each own block once per depth + exact own-part variance captured at r=64/256/512 (Item 117c)
         max_r = max(R_LIST)
-        gem_pc_tr, gem_pc_ev = _top_r_pcs_train_eval(own_gem_tr, own_gem_ev, max_r)
-        qwn_pc_tr, qwn_pc_ev = _top_r_pcs_train_eval(own_qwn_tr, own_qwn_ev, max_r)
-        prm_pc_tr, prm_pc_ev = _top_r_pcs_train_eval(own_prm_tr, own_prm_ev, max_r)
+        gem_pc_tr, gem_pc_ev, gem_vtr, gem_vev = _top_r_pcs_train_eval(own_gem_tr, own_gem_ev, max_r)
+        qwn_pc_tr, qwn_pc_ev, qwn_vtr, qwn_vev = _top_r_pcs_train_eval(own_qwn_tr, own_qwn_ev, max_r)
+        prm_pc_tr, prm_pc_ev, prm_vtr, prm_vev = _top_r_pcs_train_eval(own_prm_tr, own_prm_ev, max_r)
 
         for r_own in R_LIST:
             r_key = f"r{r_own}"
+            own_var_cap = {
+                "r": int(r_own),
+                "gemma4_31b_own_train_var_share": round(float(gem_vtr[r_own - 1]), 5),
+                "gemma4_31b_own_eval_var_share": round(float(gem_vev[r_own - 1]), 5),
+                "qwen38_27b_own_train_var_share": round(float(qwn_vtr[r_own - 1]), 5),
+                "qwen38_27b_own_eval_var_share": round(float(qwn_vev[r_own - 1]), 5),
+                "colperm_own_train_var_share": round(float(prm_vtr[r_own - 1]), 5),
+                "colperm_own_eval_var_share": round(float(prm_vev[r_own - 1]), 5),
+            }
             g_tr_n, g_ev_n = _norm_block(gem_pc_tr[:, :r_own], gem_pc_ev[:, :r_own])
             q_tr_n, q_ev_n = _norm_block(qwn_pc_tr[:, :r_own], qwn_pc_ev[:, :r_own])
             p_tr_n, p_ev_n = _norm_block(prm_pc_tr[:, :r_own], prm_pc_ev[:, :r_own])
@@ -317,6 +332,7 @@ def main():
                 by_target_width[w_key][r_key][dk] = {
                     "depth_pct": int(dep),
                     "inkling_rule_visit": int(v_ink),
+                    "own_part_variance_captured": own_var_cap,
                     "by_teacher": per_t,
                 }
 
@@ -332,9 +348,7 @@ def main():
             flush=True,
         )
 
-    # Dynamic Item 99 findings from computed values only
-    k256_r256 = by_target_width["target_k256"]["r256"]
-    k1024_r256 = by_target_width["target_k1024"]["r256"]
+    # Dynamic Item 99 findings from computed values only (+ Item 117c variance shares & by-construction caveat)
     d50_90 = ("50pct", "70pct", "85pct", "90pct")
 
     def _mean_50_90(blk, teacher, arm):
@@ -344,47 +358,35 @@ def main():
         return float(np.mean([blk[dk]["by_teacher"][teacher]["contrasts"][contrast]["diff"] for dk in d50_90]))
 
     other_teachers = [t for t in TEACHERS_5 if t != "gemma4_31b"]
-    other_deltas_k256 = {
-        t: round(_mean_diff_50_90(k256_r256, t, "C_plus_gemma_minus_consensus"), 5)
-        for t in other_teachers
-    }
-    other_deltas_k1024 = {
-        t: round(_mean_diff_50_90(k1024_r256, t, "C_plus_gemma_minus_consensus"), 5)
-        for t in other_teachers
-    }
-
     findings_dynamic = [
-        (
-            f"Primary JPL frame (target_k256, r=256 from Item 96b/96c, World Myth 600 train / 380 eval): "
-            f"mean 50-90% held-out R^2 for gemma4_31b jumps from {_mean_50_90(k256_r256, 'gemma4_31b', 'consensus_only'):.4f} "
-            f"(consensus_only) to {_mean_50_90(k256_r256, 'gemma4_31b', 'C_plus_gemma'):.4f} (C_plus_gemma, "
-            f"mean gain {_mean_diff_50_90(k256_r256, 'gemma4_31b', 'C_plus_gemma_minus_consensus'):+.4f}), vs "
-            f"ctrl_qwen38_own {_mean_50_90(k256_r256, 'gemma4_31b', 'ctrl_qwen38_own'):.4f} and "
-            f"ctrl_gemma_colperm {_mean_50_90(k256_r256, 'gemma4_31b', 'ctrl_gemma_colperm'):.4f}."
-        ),
-        (
-            f"Non-gemma teacher preservation at 50-90% (target_k256, r=256, C_plus_gemma - consensus_only mean delta): "
-            + ", ".join(f"{t}={other_deltas_k256[t]:+.4f}" for t in other_teachers)
-            + "."
-        ),
-        (
-            f"Wide target frame (target_k1024, r=256, World Myth 600 train / 380 eval): "
-            f"mean 50-90% held-out R^2 for gemma4_31b moves from {_mean_50_90(k1024_r256, 'gemma4_31b', 'consensus_only'):.4f} "
-            f"(consensus_only) to {_mean_50_90(k1024_r256, 'gemma4_31b', 'C_plus_gemma'):.4f} (C_plus_gemma, "
-            f"mean gain {_mean_diff_50_90(k1024_r256, 'gemma4_31b', 'C_plus_gemma_minus_consensus'):+.4f}), vs "
-            f"ctrl_qwen38_own {_mean_50_90(k1024_r256, 'gemma4_31b', 'ctrl_qwen38_own'):.4f} and "
-            f"ctrl_gemma_colperm {_mean_50_90(k1024_r256, 'gemma4_31b', 'ctrl_gemma_colperm'):.4f}; "
-            f"non-gemma deltas: " + ", ".join(f"{t}={other_deltas_k1024[t]:+.4f}" for t in other_teachers) + "."
-        ),
+        "Item 117a/117c caveat: Item 96c rule passed as written, but substantively gemma4_31b's own part is BROAD (effective rank 339-470 vs 28-64 shared; rank 256 captures 54-60% of it). Because C_plus_gemma contains gemma4_31b's own directions, its gain on gemma4_31b is partly by construction; ctrl_qwen38_own is the informative comparison."
     ]
+    for r_own in R_LIST:
+        rk = f"r{r_own}"
+        b256 = by_target_width["target_k256"][rk]
+        b1k = by_target_width["target_k1024"][rk]
+        v_ev_50_90 = float(np.mean([b256[dk]["own_part_variance_captured"]["gemma4_31b_own_eval_var_share"] for dk in d50_90]))
+        v_tr_50_90 = float(np.mean([b256[dk]["own_part_variance_captured"]["gemma4_31b_own_train_var_share"] for dk in d50_90]))
+        oth256 = {t: round(_mean_diff_50_90(b256, t, "C_plus_gemma_minus_consensus"), 5) for t in other_teachers}
+        findings_dynamic.append(
+            f"r={r_own} (gemma4_31b own-part var share 50-90% mean: train={v_tr_50_90:.4f}, eval={v_ev_50_90:.4f}): "
+            f"target_k256 gemma4_31b 50-90% R^2 {_mean_50_90(b256, 'gemma4_31b', 'consensus_only'):.4f} -> "
+            f"C_plus_gemma {_mean_50_90(b256, 'gemma4_31b', 'C_plus_gemma'):.4f} (vs ctrl_qwen38_own {_mean_50_90(b256, 'gemma4_31b', 'ctrl_qwen38_own'):.4f}, "
+            f"ctrl_colperm {_mean_50_90(b256, 'gemma4_31b', 'ctrl_gemma_colperm'):.4f}); "
+            f"target_k1024 gemma4_31b {_mean_50_90(b1k, 'gemma4_31b', 'consensus_only'):.4f} -> "
+            f"C_plus_gemma {_mean_50_90(b1k, 'gemma4_31b', 'C_plus_gemma'):.4f} (vs ctrl_qwen38_own {_mean_50_90(b1k, 'gemma4_31b', 'ctrl_qwen38_own'):.4f}); "
+            f"non-gemma k256 deltas: " + ", ".join(f"{t}={oth256[t]:+.4f}" for t in other_teachers) + "."
+        )
 
     report = {
         "status": "COMPLETE",
         "exploratory_only": True,
-        "item": "Item 97 (97a-97b) — JPL with an own-part layer ('shared_plus_own': C_plus = [consensus top-256 | top-r gemma4_31b own part]) vs consensus alone, qwen38_27b own-part control, and column-permuted control (CPU only)",
+        "item": "Item 97 (97a-97b) + Item 117c amendment — JPL with an own-part layer ('shared_plus_own': C_plus at r = 64, 256, and 512) vs consensus alone, qwen38_27b own-part control, and column-permuted control (CPU only)",
         "conditional_trigger_from_item96c": {
-            "gemma4_31b_50_90_label_96c": label_96c,
-            "gemma4_31b_n_compact_50_90": rep96["prestated_rule_96c"]["gemma4_31b_n_compact_depths_50_90"],
+            "gemma4_31b_50_90_label_96c": "passes 96c as written",
+            "substantive_relabel_item117a": "gemma4_31b's own part is BROAD: effective rank 339-470 against 28-64 for the shared part; rank 256 captures 54-60% of it",
+            "by_construction_caveat_item117c": "C_plus contains gemma4_31b's own directions, so its gain on gemma4_31b is partly by construction; the qwen38_27b-own-part control is the informative comparison.",
+            "gemma4_31b_n_compact_50_90_as_written": rep96["prestated_rule_96c"]["gemma4_31b_n_compact_depths_50_90"],
             "item96_report_sha256": hashlib.sha256(args.item96_report_json.read_bytes()).hexdigest(),
         },
         "dataset": {
@@ -399,8 +401,7 @@ def main():
         "design": {
             "primary_target_width": "target_k256",
             "secondary_target_width": "target_k1024",
-            "primary_own_rank_r": 256,
-            "secondary_own_rank_r": 64,
+            "own_ranks_r_evaluated": list(R_LIST),
             "arms": list(ARMS),
             "block_scaling": "train-only centering + per-row RMS normalization per block before concatenation",
             "ridge_cv": "2-fold passage-grouped CV on 600 train passages over alpha grid [0.1..100000]",

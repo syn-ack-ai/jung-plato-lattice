@@ -44,17 +44,36 @@ NATIVE_NONE_MODELS = {"phi4_mini", "olmo3_7b", "qwen35_9b", "inkling2_mini"}
 WORD_VARIANTS = ("W_last", "W_mean", "CONTENT")
 
 
+def _olmo_alone_verdicts(mblk: dict) -> tuple:
+    v = mblk["verdicts"]
+    va = v["verdict_A_agreement"]
+    vb = v["verdict_B_blend_advantage"]["C5_minus_best_single"]["by_target"]["olmo3_7b"]
+    olmo_a = all(
+        bool(va[k]["by_target"]["olmo3_7b"]["delta_r2_frob"] > 0.0 and va[k]["by_target"]["olmo3_7b"]["r2_excludes_zero"])
+        for k in (
+            "C5_minus_all_shuffled_null",
+            "C5_minus_static_embedding",
+            "C5_minus_own_type_mean",
+            "best_single_minus_all_shuffled_null",
+            "best_single_minus_static_embedding",
+            "best_single_minus_own_type_mean",
+        )
+    )
+    olmo_b = bool(vb["delta_r2_frob"] > 0.0 and vb["r2_excludes_zero"])
+    return olmo_a, olmo_b
+
+
 def _extract_12cell_summary(frame_dict: dict) -> dict:
     out = {}
     for vn in WORD_VARIANTS:
         for dep in s8.DEPTHS:
             dkey = f"depth_{dep}"
-            cell = frame_dict["by_variant"][vn][dkey]
+            cell = frame_dict["by_variant"][vn]["by_depth"][dkey]
             rd = cell["ge20_reading_4way_ridge"]
             pr = cell["ge20_reading_4way_procrustes"]
-            ge20_rem = cell["ii_word_type_mean_removed"]["ge20_identity_controlled"]
-            olmo_rd = cell.get("olmo3_7b_alone_ge20_rem_ridge", {})
-            olmo_pr = cell.get("olmo3_7b_alone_ge20_rem_procrustes", {})
+            ge20_rem = cell["ii_word_type_mean_removed_by_stratum"]["ge20_identity_controlled"]
+            oa_rd, ob_rd = _olmo_alone_verdicts(ge20_rem["ridge"])
+            oa_pr, ob_pr = _olmo_alone_verdicts(ge20_rem["procrustes"])
             out[f"{vn}_d{dep}"] = {
                 "variant": vn,
                 "depth_pct": int(dep),
@@ -70,9 +89,9 @@ def _extract_12cell_summary(frame_dict: dict) -> dict:
                     "C5_mean": ge20_rem["ridge"]["by_source"]["C5"]["mean_r2_frob"],
                     "best_single": ge20_rem["ridge"]["best_single_teacher"],
                     "dB_mean": ge20_rem["ridge"]["C5_minus_best_single"]["delta_r2_frob"],
-                    "dB_ci95": ge20_rem["ridge"]["C5_minus_best_single"]["ci95"],
-                    "olmo_alone_A": olmo_rd.get("verdict_A_agreement_holds"),
-                    "olmo_alone_B": olmo_rd.get("verdict_B_blend_advantage_holds"),
+                    "dB_ci95": ge20_rem["ridge"]["C5_minus_best_single"]["r2_boot_ci95"],
+                    "olmo_alone_A": oa_rd,
+                    "olmo_alone_B": ob_rd,
                 },
                 "procrustes": {
                     "verdict_A": bool(pr["verdict_A_agreement_holds"]),
@@ -83,9 +102,9 @@ def _extract_12cell_summary(frame_dict: dict) -> dict:
                     "C5_mean": ge20_rem["procrustes"]["by_source"]["C5"]["mean_r2_frob"],
                     "best_single": ge20_rem["procrustes"]["best_single_teacher"],
                     "dB_mean": ge20_rem["procrustes"]["C5_minus_best_single"]["delta_r2_frob"],
-                    "dB_ci95": ge20_rem["procrustes"]["C5_minus_best_single"]["ci95"],
-                    "olmo_alone_A": olmo_pr.get("verdict_A_agreement_holds"),
-                    "olmo_alone_B": olmo_pr.get("verdict_B_blend_advantage_holds"),
+                    "dB_ci95": ge20_rem["procrustes"]["C5_minus_best_single"]["r2_boot_ci95"],
+                    "olmo_alone_A": oa_pr,
+                    "olmo_alone_B": ob_pr,
                 },
             }
     return out
@@ -129,7 +148,7 @@ def main():
         shutil.rmtree(tmp_dir, ignore_errors=True)
 
     # Strict Item 84f / 85 native-format BOS gate verification on the scored frame
-    ft_log = native_frame["first_token_bos_audit_84f"]
+    ft_log = native_frame["first_token_logged_by_model"]
     bos_85_audit = {}
     for m in s8.ALL_7:
         rec = ft_log[m]

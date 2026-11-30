@@ -305,19 +305,33 @@ def _score_item110_role_pair(
         b_dd = dd[idx].mean(axis=1)
         lo95, hi95 = np.percentile(b_dd, [2.5, 97.5])
         lo_b3, hi_b3 = np.percentile(b_dd, [0.833333, 99.166667])
+        # Item 121b: share of headroom (model - tfidf) / (1 - tfidf) per set (paired setting-cluster bootstrap)
+        hj = dj / np.maximum(1e-6, 1.0 - aj_t)
+        hw = dw / np.maximum(1e-6, 1.0 - aw_t)
+        # Overall ratio-of-means headroom share + paired bootstrap
+        hj_obs = float(dj.mean() / max(1e-6, 1.0 - aj_t.mean()))
+        hw_obs = float(dw.mean() / max(1e-6, 1.0 - aw_t.mean()))
+        b_hj = dj[idx].mean(axis=1) / np.maximum(1e-6, 1.0 - aj_t[idx].mean(axis=1))
+        b_hw = dw[idx].mean(axis=1) / np.maximum(1e-6, 1.0 - aw_t[idx].mean(axis=1))
+        b_dh = b_hj - b_hw
         out[mode] = {
             "jung_model_acc": round(float(aj_m.mean()), 5),
             "jung_tfidf_acc": round(float(aj_t.mean()), 5),
             "jung_minus_tfidf": round(float(dj.mean()), 5),
             "jung_minus_tfidf_ci95": [round(float(np.percentile(b_dj, 2.5)), 5), round(float(np.percentile(b_dj, 97.5)), 5)],
+            "jung_headroom_share_item121b": round(hj_obs, 5),
             "workplace_model_acc": round(float(aw_m.mean()), 5),
             "workplace_tfidf_acc": round(float(aw_t.mean()), 5),
             "workplace_minus_tfidf": round(float(dw.mean()), 5),
             "workplace_minus_tfidf_ci95": [round(float(np.percentile(b_dw, 2.5)), 5), round(float(np.percentile(b_dw, 97.5)), 5)],
+            "workplace_headroom_share_item121b": round(hw_obs, 5),
             "paired_jung_minus_workplace_of_model_minus_tfidf": round(float(dd.mean()), 5),
             "paired_ci95": [round(float(lo95), 5), round(float(hi95), 5)],
             "paired_ci_bonf3": [round(float(lo_b3), 5), round(float(hi_b3), 5)],
+            "paired_headroom_share_diff_jung_minus_workplace_item121b": round(hj_obs - hw_obs, 5),
+            "paired_headroom_share_ci95_item121b": [round(float(np.percentile(b_dh, 2.5)), 5), round(float(np.percentile(b_dh, 97.5)), 5)],
             "passes_privilege_bonf3": bool(lo_b3 > 0.0),
+            "item121b_ceiling_caveat": "Workplace model accuracy is near ceiling (0.90-0.97), capping (model - tfidf); passes_privilege_bonf3 on far_vs_far alone is NOT a privilege verdict (read alongside far_vs_near, lexically matched far_vs_far, and headroom share)." if mode == "far_vs_far_any_other_s" else None,
         }
 
     # Exact lexically matched reweighting on far_vs_far: reweight TF-IDF-hit vs TF-IDF-miss triplets in each set
@@ -651,15 +665,25 @@ def main():
                     f"n_comp={st.get('n_competitors_compared')})."
                 )
     c5_110 = res110_published_30["published_neutral_C5_30pct"]["far_vs_far_any_other_s"]
+    c5_110_fvn = res110_published_30["published_neutral_C5_30pct"]["far_vs_near"]
     c5_110_rw = res110_published_30["published_neutral_C5_30pct"]["lexically_matched_reweighted_far_vs_far"]
+    f108.append(
+        "Item 121c published-30% reading: no model exceeds the lexical baseline (models 0.696-0.751, TF-IDF 0.730); "
+        "where TF-IDF picks the wrong tale, models are right 46-53% of the time, 0 of 7 CIs above 0.50. Deeper layers and larger models pending."
+    )
     f110 = [
         (
-            f"Item 110 published neutral C5 (30%, far_vs_far): Jung model={c5_110['jung_model_acc']:.4f} (model-TFIDF={c5_110['jung_minus_tfidf']:+.4f}), "
-            f"workplace model={c5_110['workplace_model_acc']:.4f} (model-TFIDF={c5_110['workplace_minus_tfidf']:+.4f}), "
-            f"paired diff (Jung-workplace of model-TFIDF)={c5_110['paired_jung_minus_workplace_of_model_minus_tfidf']:+.4f} "
-            f"95% CI {c5_110['paired_ci95']}; lexically reweighted (equal TF-IDF={c5_110_rw['target_equal_tfidf_acc']:.4f}): "
-            f"Jung={c5_110_rw['jung_reweighted_model_acc']:.4f} vs workplace={c5_110_rw['workplace_reweighted_model_acc']:.4f} "
-            f"(diff={c5_110_rw['diff_jung_minus_workplace']:+.4f} {c5_110_rw['paired_ci95']})."
+            f"Item 110 + Item 121a/121b published neutral C5 (30%, all three readings): "
+            f"(1) far_vs_far model-TFIDF: Jung={c5_110['jung_minus_tfidf']:+.4f} (headroom share={c5_110['jung_headroom_share_item121b']:.4f}) vs "
+            f"workplace={c5_110['workplace_minus_tfidf']:+.4f} (headroom share={c5_110['workplace_headroom_share_item121b']:.4f}), "
+            f"diff={c5_110['paired_jung_minus_workplace_of_model_minus_tfidf']:+.4f} {c5_110['paired_ci95']} "
+            f"[headroom diff={c5_110['paired_headroom_share_diff_jung_minus_workplace_item121b']:+.4f} {c5_110['paired_headroom_share_ci95_item121b']}; ceiling caveat: workplace is near 0.90-0.97 ceiling]; "
+            f"(2) far_vs_near: Jung={c5_110_fvn['jung_model_acc']:.4f} vs workplace={c5_110_fvn['workplace_model_acc']:.4f}, "
+            f"diff of gains={c5_110_fvn['paired_jung_minus_workplace_of_model_minus_tfidf']:+.4f} {c5_110_fvn['paired_ci95']}; "
+            f"(3) lexically matched far_vs_far (equal TF-IDF={c5_110_rw['target_equal_tfidf_acc']:.4f}): "
+            f"Jung={c5_110_rw['jung_reweighted_model_acc']:.4f} vs workplace={c5_110_rw['workplace_reweighted_model_acc']:.4f}, "
+            f"diff={c5_110_rw['diff_jung_minus_workplace']:+.4f} {c5_110_rw['paired_ci95']}. "
+            f"passes_privilege_bonf3 on far_vs_far alone is NOT a privilege verdict."
         )
     ]
     if privilege_110:

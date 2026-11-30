@@ -67,6 +67,21 @@ MODEL_REGISTRY = {
     # Gated — strictly read-only check; skipped automatically if not already approved
     "llama31_8b":       "meta-llama/Llama-3.1-8B-Instruct",
     "llama31_8b_base":  "meta-llama/Llama-3.1-8B",
+    # Item 116h secondary size ladders (Gemma 4 & Qwen3.5, all public ungated HF repos)
+    "gemma4_e2b":       "google/gemma-4-E2B-it",
+    "gemma4_e2b_base":  "google/gemma-4-E2B",
+    "gemma4_12b":       "google/gemma-4-12B-it",
+    "gemma4_12b_base":  "google/gemma-4-12B",
+    "gemma4_26b_a4b":       "google/gemma-4-26B-A4B-it",
+    "gemma4_26b_a4b_base":  "google/gemma-4-26B-A4B",
+    "qwen35_08b":       "Qwen/Qwen3.5-0.8B",
+    "qwen35_08b_base":  "Qwen/Qwen3.5-0.8B-Base",
+    "qwen35_2b":        "Qwen/Qwen3.5-2B",
+    "qwen35_2b_base":   "Qwen/Qwen3.5-2B-Base",
+    "qwen35_4b":        "Qwen/Qwen3.5-4B",
+    "qwen35_4b_base":   "Qwen/Qwen3.5-4B-Base",
+    "qwen35_35b_a3b":       "Qwen/Qwen3.5-35B-A3B",
+    "qwen35_35b_a3b_base":  "Qwen/Qwen3.5-35B-A3B-Base",
 }
 
 
@@ -406,25 +421,32 @@ def _extract_corpus_109b_pools(model, tok, layers, texts: list, depths: tuple = 
 
 
 @torch.no_grad()
-def _extract_world_myth_113b(model, tok, layers, wm_segs_list: list, depths: tuple = DEPTHS_6, batch_size: int = 8, max_len: int = 2048):
-    """Extract exact PUNCT boundary_token_indices states on World Myth 600 train / 380 eval for Item 113b."""
+def _extract_segs_corpus_6depth(model, tok, layers, segs_list: list, depths: tuple = DEPTHS_6, batch_size: int = 8, max_len: int = 2048, allow_skip_mismatch: bool = True):
+    """Extract exact PUNCT boundary_token_indices states on a segmented corpus (Sec. 4.1 for Items 114/116, or WM 600/380 for Item 113b)."""
     dev = next(model.parameters()).device
     pad_id = int(tok.pad_token_id)
     n_layers = len(layers)
     d2li = {d: _depth_to_layer_idx(n_layers, d) for d in depths}
     uniq_lis = sorted(set(d2li.values()))
 
+    N = len(segs_list)
     seqs, pts_list = [], []
-    for segs in wm_segs_list:
+    ok_flags = np.zeros(N, dtype=bool)
+    cnts = np.zeros(N, dtype=np.int32)
+    valid_indices = []
+    for i, segs in enumerate(segs_list):
         ids, pts = _boundary_token_indices(tok, segs, max_len=max_len)
-        assert len(pts) == len(segs), f"Segment count mismatch: {len(pts)} vs {len(segs)}"
-        seqs.append(ids)
-        pts_list.append(pts)
+        if len(pts) == len(segs) and len(ids) >= 2:
+            ok_flags[i] = True
+            cnts[i] = len(pts)
+            valid_indices.append(i)
+            seqs.append(ids)
+            pts_list.append(pts)
+        elif not allow_skip_mismatch:
+            raise AssertionError(f"Segment count mismatch at row {i}: {len(pts)} vs {len(segs)}")
 
-    N = len(seqs)
-    cnts = np.array([len(p) for p in pts_list], dtype=np.int32)
-    offs = np.zeros(N + 1, dtype=np.int32)
-    offs[1:] = np.cumsum(cnts)
+    offs = np.zeros(len(valid_indices) + 1, dtype=np.int32)
+    offs[1:] = np.cumsum([len(p) for p in pts_list])
     tot_pts = int(offs[-1])
     d_model = int(model.get_input_embeddings().weight.shape[1])
     pts_out = {d: np.zeros((tot_pts, d_model), dtype=np.float16) for d in depths}
@@ -437,14 +459,43 @@ def _extract_world_myth_113b(model, tok, layers, wm_segs_list: list, depths: tup
         for li in uniq_lis
     ]
     try:
-        order = sorted(range(N), key=lambda i: len(seqs[i]))
-        for s0 in range(0, N, batch_size):
-            b_idx = order[s0 : s0 + batch_size]
+        # Automatic padded-vs-B=1 parity check
+        eff_bs = int(batch_size)
+        if eff_bs > 1 and len(seqs) >= 2:
+            s0_t, s1_t = seqs[0], seqs[1]
+            for kk in range(1, min(len(seqs), 20)):
+                if len(seqs[kk]) != len(s0_t):
+                    s1_t = seqs[kk]
+                    break
+            if len(s0_t) != len(s1_t):
+                short_s, long_s = (s0_t, s1_t) if len(s0_t) < len(s1_t) else (s1_t, s0_t)
+                cap.clear()
+                inp1 = torch.tensor([short_s], dtype=torch.long, device=dev)
+                with torch.autocast("cuda", dtype=torch.bfloat16):
+                    _forward_hidden_only(model, inp1, torch.ones_like(inp1))
+                h_single = cap[d2li[depths[-1]]][0, len(short_s) - 1].float().cpu().numpy()
+                cap.clear()
+                inp2 = torch.full((2, len(long_s)), pad_id, dtype=torch.long, device=dev)
+                att2 = torch.zeros((2, len(long_s)), dtype=torch.long, device=dev)
+                inp2[0, : len(short_s)] = torch.tensor(short_s, dtype=torch.long, device=dev); att2[0, : len(short_s)] = 1
+                inp2[1, : len(long_s)] = torch.tensor(long_s, dtype=torch.long, device=dev); att2[1, : len(long_s)] = 1
+                with torch.autocast("cuda", dtype=torch.bfloat16):
+                    _forward_hidden_only(model, inp2, att2)
+                h_pad = cap[d2li[depths[-1]]][0, len(short_s) - 1].float().cpu().numpy()
+                cap.clear()
+                rel_diff = float(np.linalg.norm(h_single - h_pad) / max(1e-8, np.linalg.norm(h_single)))
+                if rel_diff > 0.01:
+                    print(f"  [SEGS:PAD_GUARD] padded rel_diff={rel_diff:.4f} > 0.01 -> falling back to batch_size=1", flush=True)
+                    eff_bs = 1
+
+        order = sorted(range(len(seqs)), key=lambda i: len(seqs[i]))
+        for s0 in range(0, len(seqs), eff_bs):
+            b_idx = order[s0 : s0 + eff_bs]
             ml = max(len(seqs[i]) for i in b_idx)
             inp = torch.full((len(b_idx), ml), pad_id, dtype=torch.long, device=dev)
             att = torch.zeros((len(b_idx), ml), dtype=torch.long, device=dev)
-            for bi, orig_i in enumerate(b_idx):
-                s = seqs[orig_i]
+            for bi, vi in enumerate(b_idx):
+                s = seqs[vi]
                 inp[bi, : len(s)] = torch.tensor(s, dtype=torch.long, device=dev)
                 att[bi, : len(s)] = 1
             cap.clear()
@@ -452,15 +503,22 @@ def _extract_world_myth_113b(model, tok, layers, wm_segs_list: list, depths: tup
                 _forward_hidden_only(model, inp, att)
             for d in depths:
                 h_d = cap[d2li[d]].float()
-                for bi, orig_i in enumerate(b_idx):
-                    pts = pts_list[orig_i]
-                    a, b = int(offs[orig_i]), int(offs[orig_i + 1])
+                for bi, vi in enumerate(b_idx):
+                    pts = pts_list[vi]
+                    a, b = int(offs[vi]), int(offs[vi + 1])
                     pts_out[d][a:b] = h_d[bi, pts].cpu().numpy().astype(np.float16)
             cap.clear()
             del inp, att
     finally:
         for hk in hooks:
             hk.remove()
+    return seqs, ok_flags, cnts, pts_out, d2li
+
+
+def _extract_world_myth_113b(model, tok, layers, wm_segs_list: list, depths: tuple = DEPTHS_6, batch_size: int = 8, max_len: int = 2048):
+    seqs, _ok, cnts, pts_out, d2li = _extract_segs_corpus_6depth(
+        model, tok, layers, wm_segs_list, depths=depths, batch_size=batch_size, max_len=max_len, allow_skip_mismatch=False
+    )
     return seqs, cnts, pts_out, d2li
 
 
@@ -628,7 +686,7 @@ def main():
     ap.add_argument("--data-dir", type=Path, required=True, help="Directory with public JSON inputs ONLY")
     ap.add_argument("--out-dir", type=Path, required=True, help="Output directory for NPZs and metadata JSON")
     ap.add_argument("--models", required=True, help="Comma-separated model keys from MODEL_REGISTRY")
-    ap.add_argument("--tasks", required=True, help="Comma-separated tasks from: 108_110,109b,108d,113b")
+    ap.add_argument("--tasks", required=True, help="Comma-separated tasks from: 108_110,109b,108d,113b,sec41")
     ap.add_argument("--batch-size", type=int, default=8)
     ap.add_argument("--batch-size-ab", type=int, default=1)
     args = ap.parse_args()
@@ -669,6 +727,11 @@ def main():
     if "113b" in tasks:
         wm_data = json.loads((args.data_dir / "wm600_ev380_segs.json").read_text(encoding="utf-8"))
         assert len(wm_data["train_segs"]) == 600 and len(wm_data["eval_segs"]) == 380
+
+    sec41_data = None
+    if "sec41" in tasks:
+        sec41_data = json.loads((args.data_dir / "sec41_passages_segs.json").read_text(encoding="utf-8"))
+        assert len(sec41_data["train_segs"]) == 3598 and len(sec41_data["eval_segs"]) == 1000
 
     gpu_name = torch.cuda.get_device_name(0) if torch.cuda.is_available() else "cpu"
     run_meta = {
@@ -786,6 +849,29 @@ def main():
                 np.savez(out_npz, **save_dict)
                 m_rec["tasks"]["113b"] = {"out_file": out_npz.name, "depth_to_layer_idx": d2li, "bos_audit": bos_rec}
                 print(f"  [PARTB:113b] Saved {out_npz.name} | BOS={bos_rec['native_bos_status']}", flush=True)
+
+            if "sec41" in tasks:
+                out_npz = args.out_dir / f"sec41_states_{mkey}.npz"
+                tr_seqs, tr_ok, tr_cnt, tr_pts, d2li = _extract_segs_corpus_6depth(
+                    model, tok, layers, sec41_data["train_segs"], DEPTHS_6, batch_size=bs_eff, allow_skip_mismatch=True
+                )
+                ev_seqs, ev_ok, ev_cnt, ev_pts, _ = _extract_segs_corpus_6depth(
+                    model, tok, layers, sec41_data["eval_segs"], DEPTHS_6, batch_size=bs_eff, allow_skip_mismatch=True
+                )
+                bos_rec = _check_native_bos_84f_85(f"{mkey}_sec41", tok, tr_seqs + ev_seqs)
+                save_dict = {"tr_ok": tr_ok, "ev_ok": ev_ok, "tr_cnt": tr_cnt, "ev_cnt": ev_cnt}
+                for d in DEPTHS_6:
+                    save_dict[f"tr_pts_{d}"] = tr_pts[d]
+                    save_dict[f"ev_pts_{d}"] = ev_pts[d]
+                np.savez(out_npz, **save_dict)
+                m_rec["tasks"]["sec41"] = {
+                    "out_file": out_npz.name,
+                    "n_tr_ok": int(tr_ok.sum()),
+                    "n_ev_ok": int(ev_ok.sum()),
+                    "depth_to_layer_idx": d2li,
+                    "bos_audit": bos_rec,
+                }
+                print(f"  [PARTB:sec41] Saved {out_npz.name} | tr_ok={int(tr_ok.sum())}/3598 ev_ok={int(ev_ok.sum())}/1000 | BOS={bos_rec['native_bos_status']}", flush=True)
 
             m_rec["elapsed_sec"] = round(time.time() - tm0, 1)
             run_meta["models_completed"][mkey] = m_rec

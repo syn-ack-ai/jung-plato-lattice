@@ -23,10 +23,13 @@
     "gemma4_31b_50_90_overall_label": "compact",
     "gemma4_31b_n_compact_depths_50_90": 4,
     "item97a_gate_triggered_any_50_90_compact": true,
-    "item97a_gate_triggered_all4_50_90_compact": true
+    "item97a_gate_triggered_all4_50_90_compact": true,
+    "rule_outcome_record": "passes 96c as written",
+    "item117a_substantive_reading": "passes 96c as written; substantively, at k = 1,024 gemma4_31b's own part is BROAD: effective rank 339-470 against 28-64 for the shared part; rank 256 captures 54-60% of it (vs column-permuted control 0.50-0.57, own-minus-permuted margin +0.020 to +0.036). The >= 0.50 rule threshold at rank 256 was mis-specified by the referee because the column-permuted control meets it itself."
   },
   "findings_dynamic_item99": {
-    "summary": "At k=1,024 on World Myth eval (380 passages, 2,750 pts), gemma4_31b's own part at 50-90% is labelled 'compact' (4/4 depths compact; mean rank-256 variance captured = 0.5686 vs column-permuted control 0.5417; mean eval SVD eff. rank = 395.8): 50%=0.576 (vs perm 0.553, compact), 70%=0.599 (vs perm 0.569, compact), 85%=0.562 (vs perm 0.542, compact), 90%=0.538 (vs perm 0.502, compact). Other 4 teachers at k=1,024 (50-90%): qwen38_27b=mixed (2/4, mean r256=0.592 vs perm 0.571), inkling2_mini=compact (4/4, mean r256=0.605 vs perm 0.588), llama31_8b=mixed (3/4, mean r256=0.532 vs perm 0.509), mistral7b=mixed (3/4, mean r256=0.510 vs perm 0.485). At k=256, rank 256 spans 100% of the 256-d subspace for both own part and permuted control, so 96c is evaluated at k=1,024 while rank 16 and rank 64 are reported at both k=256 and k=1,024."
+    "summary": "At k=1,024 on World Myth eval (380 passages, 2,750 pts), gemma4_31b's own part at 50-90% is labelled 'compact' (4/4 depths compact; mean rank-256 variance captured = 0.5686 vs column-permuted control 0.5417; mean eval SVD eff. rank = 395.8): 50%=0.576 (vs perm 0.553, compact), 70%=0.599 (vs perm 0.569, compact), 85%=0.562 (vs perm 0.542, compact), 90%=0.538 (vs perm 0.502, compact). Other 4 teachers at k=1,024 (50-90%): qwen38_27b=mixed (2/4, mean r256=0.592 vs perm 0.571), inkling2_mini=compact (4/4, mean r256=0.605 vs perm 0.588), llama31_8b=mixed (3/4, mean r256=0.532 vs perm 0.509), mistral7b=mixed (3/4, mean r256=0.510 vs perm 0.485). At k=256, rank 256 spans 100% of the 256-d subspace for both own part and permuted control, so 96c is evaluated at k=1,024 while rank 16 and rank 64 are reported at both k=256 and k=1,024.",
+    "item117_amended_summary": "passes 96c as written; substantively, at k = 1,024 gemma4_31b's own part is BROAD: effective rank 339-470 against 28-64 for the shared part; rank 256 captures 54-60% of it (vs column-permuted control 0.50-0.57, own-minus-permuted margin +0.020 to +0.036). The >= 0.50 rule threshold at rank 256 was mis-specified by the referee because the column-permuted control meets it itself. gemma4_31b's own share of its k = 1,024 state is 0.250 / 0.607 / 0.734 / 0.878 / 0.925 at 15 / 50 / 70 / 85 / 90% (and 0.370 at 30%); the other four teachers stay between 0.336 and 0.504 at 15/50/70/85/90% (reaching 0.543 for inkling2_mini at 30%); at 15% (and 30%) gemma4_31b has the smallest own share of the five. In the k = 256 training frame the own part has effective rank about 91-147 and 64 own directions already add +0.125 to +0.252 at 50-90%; at k = 1,024 the effective rank is 339-470."
   },
   "by_k": {
     "k256": {
@@ -7822,5 +7825,11 @@
   },
   "cache_out_basename": "item96_shared_own_wm600_ev380.npz",
   "script_sha256": "7ac8bcd4d347d3e19fe7c92f20945ae8bf599e1847bddc84ca91efd3e4d8fe26",
-  "elapsed_sec": 1005.96
+  "elapsed_sec": 1005.96,
+  "item117_relabel_and_reading": {
+    "item117a_rule_outcome_kept_on_record": "passes 96c as written",
+    "item117a_substantive_reading": "passes 96c as written; substantively, at k = 1,024 gemma4_31b's own part is BROAD: effective rank 339-470 against 28-64 for the shared part; rank 256 captures 54-60% of it (vs column-permuted control 0.50-0.57, own-minus-permuted margin +0.020 to +0.036). The >= 0.50 rule threshold at rank 256 was mis-specified by the referee because the column-permuted control meets it itself.",
+    "item117b_depth_profile_headline": "gemma4_31b's own share of its k = 1,024 state is 0.250 / 0.607 / 0.734 / 0.878 / 0.925 at 15 / 50 / 70 / 85 / 90% (and 0.370 at 30%); the other four teachers stay between 0.336 and 0.504 at 15/50/70/85/90% (reaching 0.543 for inkling2_mini at 30%); at 15% (and 30%) gemma4_31b has the smallest own share of the five.",
+    "item117e_reconciliation_with_item97": "In the k = 256 training frame the own part has effective rank about 91-147 and 64 own directions already add +0.125 to +0.252 at 50-90%; at k = 1,024 the effective rank is 339-470."
+  }
 }
