@@ -61,15 +61,18 @@ import item133_b1_taxonomy as TAX
 OUT_DATA_DIR = SYSTEMONE_ROOT / "item133_probe_v1_data" / "part_b1_disguised_stories"
 RAW_JSONL = OUT_DATA_DIR / "b1_raw.jsonl"
 VER_JSONL = OUT_DATA_DIR / "b1_verified.jsonl"
-ACCEPTED_JSONL = OUT_DATA_DIR / "b1_accepted_432fams.jsonl"
+ACCEPTED_JSONL = OUT_DATA_DIR / "b1_accepted_960fams.jsonl"
 V4_DIR = REPO_ROOT / "bench/archetypes/zero_damage_qwen600m/rigorous_retest/v4_reasoning_unlock"
 MANIFEST_JSON = V4_DIR / "item133_b1_manifest.json"
 FILTER_REPORT_JSON = V4_DIR / "prereg_item133_b1_generation_and_lex_filter_report.json"
 
-TARGET_MYTH_FAMS = 216
-TARGET_PER_CTRL_KIND = 54
-SEL_MYTH_FAMS = 108
-SEL_PER_CTRL_KIND = 27
+TARGET_MYTH_FAMS = 480        # Author Final Choice 1: 240 selection + 240 test
+TARGET_PER_CTRL_KIND = 120    # 60 selection + 60 test per control kind (x4 = 480 controls)
+SEL_MYTH_FAMS = 240
+SEL_PER_CTRL_KIND = 60
+CAND_MYTH_FAMS = 552
+CAND_PER_CTRL_KIND = 138
+CAND_TOTAL_FAMS = 1104
 LEX_TOP1_TARGET = 0.20
 SEED_SPLIT_B1 = 13371
 
@@ -166,7 +169,7 @@ def check_b1_story_deterministic(
         if re.search(r"\b" + re.escape(bt) + r"\b", txt, re.I):
             return False, f"fam_ban:{bt}"
     wc = len(txt.split())
-    if wc < 95 or wc > 148:
+    if wc < 102 or wc > 138:
         return False, f"word_count:{wc}"
     sents = [s.strip() for s in re.split(r"(?<=[.!?])\s+", txt) if s.strip()]
     if len(sents) != 4:
@@ -312,7 +315,7 @@ def _gen_one_b1_story(
     raise RuntimeError(f"Failed B1 story {fam['fam_id']} r{r_idx}: {last_reason}")
 
 
-def cmd_generate(n_workers: int = 4, port: int = 8183, max_fams: int = 496) -> None:
+def cmd_generate(n_workers: int = 4, port: int = 8183, max_fams: int = CAND_TOTAL_FAMS) -> None:
     OUT_DATA_DIR.mkdir(parents=True, exist_ok=True)
     fams = TAX.get_all_b1_families()[:max_fams]
     done: Dict[str, Dict[str, Any]] = {}
@@ -624,6 +627,19 @@ def cmd_lex_filter() -> None:
     }
     MANIFEST_JSON.write_text(json.dumps(manifest, indent=2) + "\n")
 
+    def _wc_summary(rows_sub: Sequence[Dict[str, Any]]) -> Dict[str, Any]:
+        ws = np.array([int(r.get("wc", len(r["text"].split()))) for r in rows_sub], dtype=np.float64)
+        if len(ws) == 0:
+            return {"n": 0}
+        return {
+            "n": int(len(ws)),
+            "mean": round(float(ws.mean()), 3),
+            "std": round(float(ws.std()), 3),
+            "median": round(float(np.median(ws)), 2),
+            "min": int(ws.min()),
+            "max": int(ws.max()),
+        }
+
     strip_priv = lambda d: {k: v for k, v in d.items() if not k.startswith("_")}
     report = {
         "item": "133_part_b1_generation_and_lex_filter",
@@ -633,6 +649,13 @@ def cmd_lex_filter() -> None:
         "taxonomy_sha256": AP.sha256_file(SCRIPT_DIR / "item133_b1_taxonomy.py"),
         "accepted_jsonl_sha256": acc_sha,
         "manifest_sha256": AP.sha256_file(MANIFEST_JSON),
+        "length_distribution_d3d_pre_extraction": {
+            "myth": _wc_summary([r for r in accepted_rows if r["half"] == "myth"]),
+            "control_pooled": _wc_summary([r for r in accepted_rows if r["half"] == "control"]),
+            "by_control_kind": {
+                ck: _wc_summary([r for r in accepted_rows if r["control_kind"] == ck]) for ck in CONTROL_KINDS
+            },
+        },
         "acceptance_rate_check_133p2": {
             "myth_acceptance_rate": round(myth_acc, 6),
             "control_pooled_acceptance_rate": round(ctrl_acc, 6),
@@ -659,12 +682,12 @@ def cmd_lex_filter() -> None:
 def run_self_test() -> None:
     fams = TAX.get_all_b1_families()
     counts = Counter(f["control_kind"] for f in fams)
-    assert len(fams) == 496, f"Expected 496 candidate fams, got {len(fams)}"
-    assert counts["myth"] == 248, counts
+    assert len(fams) == CAND_TOTAL_FAMS, f"Expected {CAND_TOTAL_FAMS} candidate fams, got {len(fams)}"
+    assert counts["myth"] == CAND_MYTH_FAMS, counts
     for ck in CONTROL_KINDS:
-        assert counts[ck] == 62, f"{ck}={counts[ck]} != 62"
+        assert counts[ck] == CAND_PER_CTRL_KIND, f"{ck}={counts[ck]} != {CAND_PER_CTRL_KIND}"
     fids = [f["fam_id"] for f in fams]
-    assert len(set(fids)) == 496, "Duplicate fam_id in B1 taxonomy!"
+    assert len(set(fids)) == CAND_TOTAL_FAMS, f"Duplicate fam_id in B1 taxonomy: {CAND_TOTAL_FAMS - len(set(fids))}"
 
     # Verify ZERO overlap with myth229's 200 families!
     sys.path.insert(0, str(REPO_ROOT / "bench/archetypes/fluent"))
@@ -689,18 +712,18 @@ def run_self_test() -> None:
     ev = eval_pure_lexical_family_loo(syn_rows)
     assert 0.0 <= ev["strongest_lexical_top1"] <= 1.0
     print(
-        f"B1_BUILDER_SELF_TEST_OK fams=496 (248_myth+62x4_ctrl) zero_overlap_myth229=True "
-        f"settings=50 syn_lex_t1={ev['strongest_lexical_top1']:.4f}",
+        f"B1_BUILDER_SELF_TEST_OK fams={CAND_TOTAL_FAMS} ({CAND_MYTH_FAMS}_myth+{CAND_PER_CTRL_KIND}x4_ctrl) "
+        f"target_accepted=960 (240+240/class) zero_overlap_myth229=True settings=50 syn_lex_t1={ev['strongest_lexical_top1']:.4f}",
         flush=True,
     )
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description="Item 133 Part B1 (133p/133ab): Generation & Pure Lexical Filtering ONLY.")
+    ap = argparse.ArgumentParser(description="Item 133 Part B1 (133p/133ab, 240+240/class): Generation & Pure Lexical Filtering ONLY.")
     ap.add_argument("--phase", choices=("self-test", "generate", "verify", "lex-filter"), default="self-test")
     ap.add_argument("--workers", type=int, default=4)
     ap.add_argument("--port", type=int, default=8183)
-    ap.add_argument("--max-fams", type=int, default=496)
+    ap.add_argument("--max-fams", type=int, default=CAND_TOTAL_FAMS)
     args = ap.parse_args()
 
     if args.phase == "self-test":

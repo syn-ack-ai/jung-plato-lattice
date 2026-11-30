@@ -347,7 +347,7 @@ B3_GEN_SYS = (
 )
 
 
-def cmd_generate(n_workers: int = 4, port: int = 8184, max_settings: int = 124) -> None:
+def cmd_generate(n_workers: int = 4, port: int = 8184, max_settings: int = CAND_SETTINGS_PER_FAMILY) -> None:
     OUT_DATA_DIR.mkdir(parents=True, exist_ok=True)
     slots = [s for s in build_all_slots() if s["setting_idx"] < max_settings]
     done: Dict[str, Dict[str, Any]] = {}
@@ -638,7 +638,7 @@ def cmd_lex_filter() -> None:
             "n_verified_all8_settings": len(ver_pass_sids),
             "verification_acceptance_rate": round(ver_acc_rate, 6),
             "n_selected_accepted_settings": len(chosen_sids),
-            "meets_target_108": len(chosen_sids) == TARGET_SETTINGS_PER_FAMILY,
+            "meets_target_428": len(chosen_sids) == TARGET_SETTINGS_PER_FAMILY,
             "pre_filter_lexical_loso": {k: v for k, v in pre_lex.items() if not k.startswith("_")},
             "selection_lexical_loso": {k: v for k, v in sel_lex.items() if not k.startswith("_")},
             "test_lexical_loso": {k: v for k, v in test_lex.items() if not k.startswith("_")},
@@ -678,6 +678,19 @@ def cmd_lex_filter() -> None:
     }
     MANIFEST_JSON.write_text(json.dumps(manifest, indent=2) + "\n")
 
+    def _wc_summary(rows_sub: Sequence[Dict[str, Any]]) -> Dict[str, Any]:
+        ws = np.array([int(r.get("wc", len(r["text"].split()))) for r in rows_sub], dtype=np.float64)
+        if len(ws) == 0:
+            return {"n": 0}
+        return {
+            "n": int(len(ws)),
+            "mean": round(float(ws.mean()), 3),
+            "std": round(float(ws.std()), 3),
+            "median": round(float(np.median(ws)), 2),
+            "min": int(ws.min()),
+            "max": int(ws.max()),
+        }
+
     report = {
         "item": "133_part_b3_generation_and_lex_filter",
         "status": "STOP_ACCEPTANCE_DISPARITY_GT_0_10" if stop_triggered else "ACCEPTED_LEXICAL_FILTER_ONLY_NO_MODEL_SCORED",
@@ -685,6 +698,13 @@ def cmd_lex_filter() -> None:
         "script_sha256": AP.sha256_file(Path(__file__).resolve()),
         "accepted_jsonl_sha256": acc_sha,
         "manifest_sha256": AP.sha256_file(MANIFEST_JSON),
+        "length_distribution_d3d_pre_extraction": {
+            "jung_figures": _wc_summary([r for r in accepted_rows if r["role_family"] == "jung_figures"]),
+            "control_pooled": _wc_summary([r for r in accepted_rows if r["role_family"] != "jung_figures"]),
+            "by_family": {
+                fk: _wc_summary([r for r in accepted_rows if r["role_family"] == fk]) for fk in ROLE_FAMILIES
+            },
+        },
         "acceptance_rate_check_133p2": {
             "jung_figures": jung_acc,
             "pooled_controls": round(pooled_ctrl_acc, 6),

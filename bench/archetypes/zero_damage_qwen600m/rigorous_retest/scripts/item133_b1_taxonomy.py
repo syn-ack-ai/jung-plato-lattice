@@ -570,13 +570,17 @@ B1_CTRL_SPORTS: List[PatternSpec] = [
 
 
 def get_all_b1_families() -> List[Dict[str, object]]:
-    """Return all 496 candidate B1 families (248 myths + 62x4 = 248 controls across 4 control kinds)."""
+    """Return all 1,104 candidate B1 families (552 myths + 138x4 = 552 controls across 4 control kinds;
+    Author Choice 1: builds 240 test + 240 selection = 480 accepted families per class)."""
+    import item133_b1_taxonomy_ext_myths as EXTM
+    import item133_b1_taxonomy_ext_controls as EXTC
+
     groups = [
-        ("myth", "myth", B1_MYTH_FAMILIES),
-        ("control", "technical_mechanisms", B1_CTRL_TECHNICAL),
-        ("control", "everyday_procedures", B1_CTRL_EVERYDAY),
-        ("control", "institutional_business", B1_CTRL_INSTITUTIONAL),
-        ("control", "sports_game_narratives", B1_CTRL_SPORTS),
+        ("myth", "myth", list(B1_MYTH_FAMILIES) + list(EXTM.B1_MYTH_FAMILIES_EXT)),
+        ("control", "technical_mechanisms", list(B1_CTRL_TECHNICAL) + list(EXTC.B1_CTRL_TECHNICAL_EXT)),
+        ("control", "everyday_procedures", list(B1_CTRL_EVERYDAY) + list(EXTC.B1_CTRL_EVERYDAY_EXT)),
+        ("control", "institutional_business", list(B1_CTRL_INSTITUTIONAL) + list(EXTC.B1_CTRL_INSTITUTIONAL_EXT)),
+        ("control", "sports_game_narratives", list(B1_CTRL_SPORTS) + list(EXTC.B1_CTRL_SPORTS_EXT)),
     ]
     out: List[Dict[str, object]] = []
     fidx = 0

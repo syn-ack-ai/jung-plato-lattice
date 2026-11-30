@@ -311,6 +311,274 @@ def cmd_generate_stories(target_per_class: int = 216, workers: int = 4, port: in
             proc.kill()
 
 
+def cmd_verify() -> None:
+    """Qwen3.8-27B 5-retelling faithfulness + disguise check on novel-arm stories (exact classic B1 rubric)."""
+    import mlx.core as mx
+    from mlx_lm import generate, load
+    from mlx_lm.sample_utils import make_sampler
+
+    _, _, _, qwen27_mlx = B1C._resolve_gen_paths()
+    assert RAW_JSONL.exists() and OUTLINES_JSONL.exists(), "Run generate-outlines, novelty-check, and generate-stories first!"
+    outlines = {int(json.loads(l)["novel_idx"]): json.loads(l) for l in OUTLINES_JSONL.read_text().splitlines() if l.strip()}
+    by_fam: Dict[int, List[Dict[str, Any]]] = defaultdict(list)
+    with open(RAW_JSONL, encoding="utf-8") as f:
+        for line in f:
+            if line.strip():
+                r = json.loads(line)
+                by_fam[int(r["fam_idx"])].append(r)
+
+    ver_map: Dict[int, Dict[str, Any]] = {}
+    if VER_JSONL.exists():
+        with open(VER_JSONL, encoding="utf-8") as f:
+            for line in f:
+                if line.strip():
+                    v = json.loads(line)
+                    ver_map[int(v["fam_idx"])] = v
+
+    todo = []
+    for fi, rows in sorted(by_fam.items()):
+        rs = sorted(rows, key=lambda x: int(x["retelling"]))
+        if len(rs) != 5:
+            continue
+        sig = hashlib.sha1("|".join(r["text"] for r in rs).encode("utf-8")).hexdigest()
+        if fi not in ver_map or ver_map[fi].get("sig") != sig:
+            todo.append((fi, rs, sig))
+    print(f"B1 NOVEL VERIFY: {len(todo)} complete 5-retelling novel families to verify with Qwen3.8-27B", flush=True)
+    if not todo:
+        return
+
+    def _save():
+        tmp = VER_JSONL.with_suffix(".tmp.jsonl")
+        with open(tmp, "w", encoding="utf-8") as wf:
+            for k in sorted(ver_map):
+                wf.write(json.dumps(ver_map[k]) + "\n")
+        os.replace(tmp, VER_JSONL)
+
+    t0 = time.time()
+    mx.set_cache_limit(2 << 30)
+    model = tok = None
+    try:
+        model, tok = load(qwen27_mlx)
+        sampler = make_sampler(temp=0.0)
+        for idx, (fi, rs, sig) in enumerate(todo):
+            outl = outlines[fi]
+            block = "\n".join(f"[{r['retelling']}] (Setting: {r['setting']}):\n{r['text']}" for r in rs)
+            prompt = (
+                f"Target novel structural pattern ({outl['novel_id']}): {outl['pattern']}\n\n"
+                f"{block}\n\n"
+                f"For each story 0..4, output 1 ONLY if it: (a) faithfully realizes all causal stages of the target "
+                f"pattern, (b) stays strictly disguised in its modern setting with ZERO archaic/mythic/textbook names, "
+                f"and (c) tells a concrete independent story. Otherwise output 0.\n"
+                f'Reply with ONLY valid JSON: {{"ok":[0 or 1, 0 or 1, 0 or 1, 0 or 1, 0 or 1]}}'
+            )
+            chat_s = tok.apply_chat_template([{"role": "user", "content": prompt}], tokenize=False, add_generation_prompt=True, enable_thinking=False)
+            resp = generate(model, tok, prompt=chat_s, max_tokens=160, sampler=sampler, verbose=False)
+            resp_c = re.sub(r"<think>.*?(?:</think>|$)", "", resp, flags=re.S).strip()
+            m_js = re.search(r"\{.*\}", resp_c, flags=re.S)
+            ok_vec = [0] * 5
+            if m_js:
+                try:
+                    p = json.loads(m_js.group(0))
+                    if isinstance(p.get("ok"), list) and len(p["ok"]) == 5:
+                        ok_vec = [int(bool(x)) for x in p["ok"]]
+                except Exception:
+                    pass
+            ver_map[fi] = {
+                "fam_idx": fi,
+                "fam_id": outl["novel_id"],
+                "half": outl["half"],
+                "control_kind": outl["control_kind"],
+                "sig": sig,
+                "ok": ok_vec,
+                "all5_pass": all(x == 1 for x in ok_vec),
+            }
+            if (idx + 1) % 25 == 0 or idx == len(todo) - 1:
+                n_all = sum(1 for v in ver_map.values() if v["all5_pass"])
+                print(f"  B1 NOVEL VERIFIED {idx+1}/{len(todo)} | all5_pass={n_all}/{len(ver_map)} ({time.time()-t0:.0f}s)", flush=True)
+                _save()
+    finally:
+        if ver_map:
+            _save()
+        del model, tok
+        gc.collect()
+        mx.clear_cache()
+
+
+def cmd_lex_filter(target_per_class: int = 480) -> None:
+    """PURE LEXICAL-ONLY filter + 133p-2 / A4-3 stop gates + D3-d length audit + zero-text split manifest."""
+    assert RAW_JSONL.exists() and VER_JSONL.exists() and NOVELTY_JSONL.exists(), "Run generate-stories and verify first!"
+    by_fam: Dict[int, List[Dict[str, Any]]] = defaultdict(list)
+    with open(RAW_JSONL, encoding="utf-8") as f:
+        for line in f:
+            if line.strip():
+                r = json.loads(line)
+                by_fam[int(r["fam_idx"])].append(r)
+
+    ver_map: Dict[int, Dict[str, Any]] = {}
+    with open(VER_JSONL, encoding="utf-8") as f:
+        for line in f:
+            if line.strip():
+                v = json.loads(line)
+                ver_map[int(v["fam_idx"])] = v
+
+    nov_map = {int(json.loads(l)["novel_idx"]): json.loads(l) for l in NOVELTY_JSONL.read_text().splitlines() if l.strip()}
+    myth_nov = [v for v in nov_map.values() if v["half"] == "myth"]
+    ctrl_nov = [v for v in nov_map.values() if v["half"] == "control"]
+    nov_myth_acc = sum(v["novelty_accepted"] for v in myth_nov) / max(1, len(myth_nov))
+    nov_ctrl_acc = sum(v["novelty_accepted"] for v in ctrl_nov) / max(1, len(ctrl_nov))
+    nov_disp = abs(nov_myth_acc - nov_ctrl_acc)
+
+    groups: Dict[str, List[int]] = {"myth": sorted(fi for fi, rs in by_fam.items() if rs[0]["half"] == "myth")}
+    for ck in NM.CONTROL_KINDS:
+        groups[ck] = sorted(fi for fi, rs in by_fam.items() if rs[0]["control_kind"] == ck)
+
+    ver_pass: Dict[str, List[int]] = {}
+    acc_rates: Dict[str, float] = {}
+    for gname, cands in groups.items():
+        comp = [fi for fi in cands if len(by_fam.get(fi, [])) == 5]
+        passed = [fi for fi in comp if ver_map.get(fi, {}).get("all5_pass", False)]
+        ver_pass[gname] = passed
+        acc_rates[gname] = len(passed) / max(1, len(cands))
+
+    myth_acc = acc_rates["myth"]
+    ctrl_acc = float(np.mean([acc_rates[ck] for ck in NM.CONTROL_KINDS]))
+    acc_disparity = abs(myth_acc - ctrl_acc)
+    stop_triggered = (nov_disp > 0.10) or (acc_disparity > 0.10)
+
+    myth_ver_rows = [r for fi in ver_pass["myth"] for r in sorted(by_fam[fi], key=lambda x: x["retelling"])]
+    ctrl_ver_fams = [fi for ck in NM.CONTROL_KINDS for fi in ver_pass[ck]]
+    ctrl_ver_rows = [r for fi in ctrl_ver_fams for r in sorted(by_fam[fi], key=lambda x: x["retelling"])]
+    pre_myth_lex = B1C.eval_pure_lexical_family_loo(myth_ver_rows) if myth_ver_rows else {}
+    pre_ctrl_lex = B1C.eval_pure_lexical_family_loo(ctrl_ver_rows) if ctrl_ver_rows else {}
+
+    # Size-match myth & pooled controls evenly across 4 control kinds (up to target_per_class, multiple of 8 for clean 50/50 x 4 splits)
+    max_per_ck = min(target_per_class // 4, min(len(ver_pass[ck]) for ck in NM.CONTROL_KINDS))
+    max_per_ck = (max_per_ck // 2) * 2  # even for exact 50/50 sel/test split
+    eff_per_class = min(target_per_class, len(ver_pass["myth"]), 4 * max_per_ck)
+    eff_per_ck = eff_per_class // 4
+    eff_per_class = 4 * eff_per_ck
+    sel_per_class = eff_per_class // 2
+    sel_per_ck = eff_per_ck // 2
+
+    myth_ranked = sorted(ver_pass["myth"], key=lambda fi: (pre_myth_lex.get("_fam_mean_leak", {}).get(fi, 1.0), fi))
+    chosen_myth = myth_ranked[:eff_per_class]
+    chosen_ctrl_by_kind: Dict[str, List[int]] = {}
+    for ck in NM.CONTROL_KINDS:
+        ck_ranked = sorted(ver_pass[ck], key=lambda fi: (pre_ctrl_lex.get("_fam_mean_leak", {}).get(fi, 1.0), fi))
+        chosen_ctrl_by_kind[ck] = ck_ranked[:eff_per_ck]
+
+    rng = np.random.default_rng(SEED_SPLIT_NOVEL)
+    pm = rng.permutation(chosen_myth).tolist()
+    sel_myth, test_myth = sorted(pm[:sel_per_class]), sorted(pm[sel_per_class:eff_per_class])
+
+    sel_ctrl_by_kind, test_ctrl_by_kind = {}, {}
+    for ck in NM.CONTROL_KINDS:
+        pc = rng.permutation(chosen_ctrl_by_kind[ck]).tolist()
+        sel_ctrl_by_kind[ck] = sorted(pc[:sel_per_ck])
+        test_ctrl_by_kind[ck] = sorted(pc[sel_per_ck:eff_per_ck])
+
+    accepted_rows: List[Dict[str, Any]] = []
+    for sp, fis in (("selection", sel_myth), ("test", test_myth)):
+        for fi in fis:
+            for r in sorted(by_fam[fi], key=lambda x: x["retelling"]):
+                accepted_rows.append({**r, "split": sp})
+    for ck in NM.CONTROL_KINDS:
+        for sp, fis in (("selection", sel_ctrl_by_kind[ck]), ("test", test_ctrl_by_kind[ck])):
+            for fi in fis:
+                for r in sorted(by_fam[fi], key=lambda x: x["retelling"]):
+                    accepted_rows.append({**r, "split": sp})
+
+    post_myth_sel = B1C.eval_pure_lexical_family_loo([r for r in accepted_rows if r["half"] == "myth" and r["split"] == "selection"])
+    post_myth_test = B1C.eval_pure_lexical_family_loo([r for r in accepted_rows if r["half"] == "myth" and r["split"] == "test"])
+    post_ctrl_sel = B1C.eval_pure_lexical_family_loo([r for r in accepted_rows if r["half"] == "control" and r["split"] == "selection"])
+    post_ctrl_test = B1C.eval_pure_lexical_family_loo([r for r in accepted_rows if r["half"] == "control" and r["split"] == "test"])
+
+    tmp_acc = ACCEPTED_JSONL.with_suffix(".tmp.jsonl")
+    with open(tmp_acc, "w", encoding="utf-8") as wf:
+        for r in accepted_rows:
+            wf.write(json.dumps(r) + "\n")
+    os.replace(tmp_acc, ACCEPTED_JSONL)
+    acc_sha = AP.sha256_file(ACCEPTED_JSONL)
+
+    manifest = {
+        "item": "133_part_b1_novel_arm_manifest",
+        "zero_text_manifest": True,
+        "seed": SEED_SPLIT_NOVEL,
+        "target_per_class": target_per_class,
+        "achieved_per_class": eff_per_class,
+        "meets_a4_4_floor_216_per_class": eff_per_class >= MIN_FAMS_PER_CLASS,
+        "n_accepted_stories": len(accepted_rows),
+        "accepted_jsonl_sha256": acc_sha,
+        "splits": {
+            "myth": {"selection_fam_indices": sel_myth, "test_fam_indices": test_myth},
+            "controls_by_kind": {
+                ck: {"selection_fam_indices": sel_ctrl_by_kind[ck], "test_fam_indices": test_ctrl_by_kind[ck]}
+                for ck in NM.CONTROL_KINDS
+            },
+        },
+    }
+    MANIFEST_JSON.write_text(json.dumps(manifest, indent=2) + "\n")
+
+    def _wc_summary(rows_sub: Sequence[Dict[str, Any]]) -> Dict[str, Any]:
+        ws = np.array([int(r.get("wc", len(r["text"].split()))) for r in rows_sub], dtype=np.float64)
+        if len(ws) == 0:
+            return {"n": 0}
+        return {
+            "n": int(len(ws)),
+            "mean": round(float(ws.mean()), 3),
+            "std": round(float(ws.std()), 3),
+            "median": round(float(np.median(ws)), 2),
+            "min": int(ws.min()),
+            "max": int(ws.max()),
+        }
+
+    strip_priv = lambda d: {k: v for k, v in d.items() if not k.startswith("_")}
+    report = {
+        "item": "133_part_b1_novel_generation_and_lex_filter",
+        "status": "STOP_ACCEPTANCE_DISPARITY_GT_0_10" if stop_triggered else "ACCEPTED_LEXICAL_FILTER_ONLY_NO_MODEL_SCORED",
+        "model_states_extracted_or_scored": False,
+        "script_sha256": AP.sha256_file(Path(__file__).resolve()),
+        "motifs_sha256": AP.sha256_file(SCRIPT_DIR / "item133_b1_novel_motifs.py"),
+        "accepted_jsonl_sha256": acc_sha,
+        "manifest_sha256": AP.sha256_file(MANIFEST_JSON),
+        "achieved_per_class": eff_per_class,
+        "meets_a4_4_floor_216_per_class": eff_per_class >= MIN_FAMS_PER_CLASS,
+        "length_distribution_d3d_pre_extraction": {
+            "myth": _wc_summary([r for r in accepted_rows if r["half"] == "myth"]),
+            "control_pooled": _wc_summary([r for r in accepted_rows if r["half"] == "control"]),
+            "by_control_kind": {
+                ck: _wc_summary([r for r in accepted_rows if r["control_kind"] == ck]) for ck in NM.CONTROL_KINDS
+            },
+        },
+        "novelty_gate_a4_3": {
+            "myth_novelty_acceptance_rate": round(nov_myth_acc, 6),
+            "control_novelty_acceptance_rate": round(nov_ctrl_acc, 6),
+            "abs_disparity": round(nov_disp, 6),
+            "stop_rule_triggered": nov_disp > 0.10,
+        },
+        "acceptance_rate_check_133p2": {
+            "myth_acceptance_rate": round(myth_acc, 6),
+            "control_pooled_acceptance_rate": round(ctrl_acc, 6),
+            "by_control_kind": {ck: round(acc_rates[ck], 6) for ck in NM.CONTROL_KINDS},
+            "abs_disparity_myth_vs_control": round(acc_disparity, 6),
+            "stop_rule_triggered": acc_disparity > 0.10,
+        },
+        "pre_filter_lexical_loo": {"myth": strip_priv(pre_myth_lex), "control": strip_priv(pre_ctrl_lex)},
+        "post_filter_lexical_loo": {
+            "myth_selection": strip_priv(post_myth_sel),
+            "myth_test": strip_priv(post_myth_test),
+            "control_selection": strip_priv(post_ctrl_sel),
+            "control_test": strip_priv(post_ctrl_test),
+            "all_splits_le_0_20": all(
+                x["strongest_lexical_top1"] <= B1C.LEX_TOP1_TARGET
+                for x in (post_myth_sel, post_myth_test, post_ctrl_sel, post_ctrl_test)
+            ),
+        },
+    }
+    REPORT_JSON.write_text(json.dumps(report, indent=2) + "\n")
+    print(f"B1_NOVEL_LEX_FILTER_DONE accepted={len(accepted_rows)} ({eff_per_class}/class) sha256={acc_sha[:12]} stop={stop_triggered}", flush=True)
+
+
 def run_self_test() -> None:
     assert len(NM.MYTHIC_MOTIFS) == 24
     # Verify all 10 motifs explicitly named in A4-2 are present
@@ -323,27 +591,28 @@ def run_self_test() -> None:
         assert req in m_text, f"Missing required A4-2 motif: {req}"
     for ck in NM.CONTROL_KINDS:
         assert len(NM.CONTROL_MOTIFS_BY_KIND[ck]) == 24
-    specs = NM.draw_novel_motif_specs(n_myth_cands=360, n_per_ctrl_kind=90)
-    assert len(specs) == 720
+    # Test full 240+240 size-matched candidate pool (720 mythic + 180x4 control = 1440 unique motif specs!)
+    specs = NM.draw_novel_motif_specs(n_myth_cands=720, n_per_ctrl_kind=180)
+    assert len(specs) == 1440
     counts = Counter(s["control_kind"] for s in specs)
-    assert counts["myth"] == 360 and all(counts[ck] == 90 for ck in NM.CONTROL_KINDS)
-    # Verify exact 50/50 2-motif vs 3-motif balance per group
+    assert counts["myth"] == 720 and all(counts[ck] == 180 for ck in NM.CONTROL_KINDS)
+    # Verify exact matched 1/3 2-motif and 2/3 3-motif balance per group (myth=240/480, ctrl pooled=240/480)
     for ck in ("myth",) + NM.CONTROL_KINDS:
         ns = Counter(s["n_motifs"] for s in specs if s["control_kind"] == ck)
-        assert ns[2] == ns[3], f"Imbalanced 2/3 motif draws for {ck}: {ns}"
+        assert ns[3] == 2 * ns[2], f"Imbalanced 2/3 motif draws for {ck}: {ns}"
     print(
         f"B1_NOVEL_ARM_SELF_TEST_OK mythic_motifs=24 ctrl_motifs=24x4 "
-        f"drawn_specs=720 (360_myth+90x4_ctrl) a4_required_10_verified=True",
+        f"drawn_specs=1440 (720_myth+180x4_ctrl) motif_ratio_2vs3=1:2 a4_required_10_verified=True",
         flush=True,
     )
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description="Item 133 Amendment 4 (A4-1..A4-7): B1 Novel-Plot Arm Builder.")
-    ap.add_argument("--phase", choices=("self-test", "generate-outlines", "novelty-check", "generate-stories"), default="self-test")
-    ap.add_argument("--n-myth-cands", type=int, default=360)
-    ap.add_argument("--n-per-ctrl-kind", type=int, default=90)
-    ap.add_argument("--target-per-class", type=int, default=216)
+    ap = argparse.ArgumentParser(description="Item 133 Amendment 4 (A4-1..A4-7, 240+240 size-matched): B1 Novel-Plot Arm Builder.")
+    ap.add_argument("--phase", choices=("self-test", "generate-outlines", "novelty-check", "generate-stories", "verify", "lex-filter"), default="self-test")
+    ap.add_argument("--n-myth-cands", type=int, default=720)
+    ap.add_argument("--n-per-ctrl-kind", type=int, default=180)
+    ap.add_argument("--target-per-class", type=int, default=480)
     ap.add_argument("--workers", type=int, default=4)
     ap.add_argument("--port", type=int, default=8185)
     args = ap.parse_args()
@@ -356,6 +625,10 @@ def main() -> None:
         cmd_novelty_check()
     elif args.phase == "generate-stories":
         cmd_generate_stories(args.target_per_class, args.workers, args.port)
+    elif args.phase == "verify":
+        cmd_verify()
+    elif args.phase == "lex-filter":
+        cmd_lex_filter(args.target_per_class)
 
 
 if __name__ == "__main__":

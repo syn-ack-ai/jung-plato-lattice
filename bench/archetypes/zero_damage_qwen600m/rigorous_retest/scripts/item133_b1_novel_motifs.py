@@ -166,8 +166,9 @@ def draw_novel_motif_specs(n_myth_cands: int = 300, n_per_ctrl_kind: int = 75, s
         nonlocal fidx
         seen = set()
         for k in range(count):
-            # Strictly alternate 2-motif and 3-motif draws (50/50 balanced across every class & kind!)
-            m_len = 2 if (k % 2 == 0) else 3
+            # Strictly balance 1/3 2-motif and 2/3 3-motif draws across every class & kind
+            # (keeps unique 2-motif draws <= C(24,2)=276 up to count=828 while keeping motif pools untouched!)
+            m_len = 2 if (k % 3 == 0) else 3
             while True:
                 idxs = tuple(sorted(int(x) for x in rng.choice(len(pool), size=m_len, replace=False)))
                 if idxs not in seen:
