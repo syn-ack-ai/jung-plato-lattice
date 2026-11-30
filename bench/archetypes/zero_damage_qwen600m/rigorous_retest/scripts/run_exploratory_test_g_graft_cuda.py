@@ -753,10 +753,384 @@ def run_item47_mlp_controls(args):
     )
 
 
+def run_item48_wider_graft(args):
+    """Item 48 (optional Test G extension on g4, after Item 47): Wider Graft, Matched Pairs (`k in {512, 1024}`
+    beside parity-verified `k = 256`). Same script, frozen base Qwen3-0.6B FP32, budget, seeds 101-105,
+    blocks 6 / 8 / 14, both datasets; ONLY side-state width `k` changes (`W` is `1024 x k`).
+    Mandatory note (48d / 31b): the result is the student plus a module, not the student alone."""
+    t0 = time.time()
+    import torch
+    from transformers import AutoModelForCausalLM, AutoTokenizer
+
+    sys.path.insert(0, str(SCRIPT_DIR))
+    import run_exploratory_test_s_swap_ceiling_cuda as ts
+
+    assert args.donors_npz.exists(), f"Missing k=256 donor bundle: {args.donors_npz}"
+    assert args.donors_wide_npz is not None and args.donors_wide_npz.exists(), f"Missing Spec 5b wide donor bundle: {args.donors_wide_npz}"
+    assert args.committed_test_g_report is not None and args.committed_test_g_report.exists(), (
+        f"Missing committed Test G report for k=256 parity & train-selected single teacher: {args.committed_test_g_report}"
+    )
+
+    dt256 = dict(np.load(args.donors_npz, allow_pickle=True))
+    dtW = dict(np.load(args.donors_wide_npz, allow_pickle=True))
+    meta = json.loads(str(dt256["meta_json"]))
+    committed_g = json.loads(args.committed_test_g_report.read_text())
+
+    dev = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    gpu_name = torch.cuda.get_device_name(0) if torch.cuda.is_available() else "cpu"
+    print(f"[TEST_G:ITEM48] Device={dev} ({gpu_name}) | Loading FROZEN base {MODEL_ID} in exact FP32 (k=256/512/1024)...", flush=True)
+
+    tok = AutoTokenizer.from_pretrained(MODEL_ID)
+    pad_id = tok.pad_token_id if tok.pad_token_id is not None else tok.eos_token_id
+    model = AutoModelForCausalLM.from_pretrained(MODEL_ID, dtype=torch.float32).to(dev)
+    model.eval()
+    for p in model.parameters():
+        p.requires_grad_(False)
+
+    def _norm_tr_ev(z_tr, z_ev):
+        z_tr64 = np.asarray(z_tr, dtype=np.float64)
+        z_ev64 = np.asarray(z_ev, dtype=np.float64)
+        rms = max(1e-12, float(np.sqrt(np.mean(z_tr64 ** 2))))
+        return (z_tr64 / rms).astype(np.float32), (z_ev64 / rms).astype(np.float32)
+
+    WIDE_KS = (512, 1024)
+    ARMS_K = ("G0_oracle", "G0_single", "Control_A", "Control_B")
+    results_by_dataset = {}
+    cells_summary = []
+    n_512_gt_256_both = 0
+    n_1024_gt_512_both = 0
+    n_1024_gt_256_both = 0
+    n_512_gt_256_boot = 0
+    n_1024_gt_512_boot = 0
+
+    for ds_label, ds_info in meta["datasets"].items():
+        pfx = ds_info["prefix"]
+        tr_if, tr_io = dt256[f"{pfx}_tr_ids_flat"], dt256[f"{pfx}_tr_ids_off"]
+        tr_pf, tr_po = dt256[f"{pfx}_tr_pts_flat"], dt256[f"{pfx}_tr_pts_off"]
+        ev_if, ev_io = dt256[f"{pfx}_ev_ids_flat"], dt256[f"{pfx}_ev_ids_off"]
+        ev_pf, ev_po = dt256[f"{pfx}_ev_pts_flat"], dt256[f"{pfx}_ev_pts_off"]
+        # Verify exact alignment between k=256 bundle and Spec 5b wide bundle
+        assert np.array_equal(tr_if, dtW[f"{pfx}_tr_ids_flat"]) and np.array_equal(ev_if, dtW[f"{pfx}_ev_ids_flat"])
+        assert np.array_equal(tr_pf, dtW[f"{pfx}_tr_pts_flat"]) and np.array_equal(ev_pf, dtW[f"{pfx}_ev_pts_flat"])
+
+        n_tr = len(tr_io) - 1
+        n_ev = len(ev_io) - 1
+        tr_seqs = [tr_if[int(tr_io[i]) : int(tr_io[i + 1])].astype(np.int64)[:512].tolist() for i in range(n_tr)]
+        tr_pts_list = [np.clip(tr_pf[int(tr_po[i]) : int(tr_po[i + 1])].astype(np.int64), 0, len(tr_seqs[i]) - 1).tolist() for i in range(n_tr)]
+        ev_seqs = [ev_if[int(ev_io[i]) : int(ev_io[i + 1])].astype(np.int64)[:512].tolist() for i in range(n_ev)]
+        ev_pts_list = [np.clip(ev_pf[int(ev_po[i]) : int(ev_po[i + 1])].astype(np.int64), 0, len(ev_seqs[i]) - 1).tolist() for i in range(n_ev)]
+        ev_dists_list = [ts.compute_signed_distances_for_passage(len(ev_seqs[i]), ev_pts_list[i]) for i in range(n_ev)]
+
+        print(f"\n[TEST_G:ITEM48:{ds_label}] Extracting frozen base student states (train={n_tr}, eval={n_ev})...", flush=True)
+        H_tr = ts.extract_student_states_fp32(model, tr_if, tr_io, tr_pf, tr_po, pad_id, dev, batch_size=args.batch_size)
+        H_ev = ts.extract_student_states_fp32(model, ev_if, ev_io, ev_pf, ev_po, pad_id, dev, batch_size=args.batch_size)
+
+        no_graft = eval_graft_dataset_fp32(
+            model, ev_seqs, ev_pts_list, ev_po, ev_dists_list, pad_id, dev,
+            block_idx=DEPTH_TO_BLOCK[30], W=None, c=None, s_ev=None, batch_size=args.batch_size, ts_mod=ts,
+        )
+
+        ds_out = {
+            "n_train_passages": n_tr,
+            "n_eval_passages": n_ev,
+            "n_scored_tokens_after_first_read": no_graft["n_tokens"],
+            "base_no_graft": {
+                "nll_T1": no_graft["nll_T1"],
+                "cv2_nll": no_graft["cv2_nll"],
+                "cv2_T": no_graft["cv2_T"],
+                "inf_ms_per_passage": no_graft["inf_ms_per_passage"],
+            },
+            "by_depth": {},
+        }
+
+        for dep in DEPTHS:
+            blk = DEPTH_TO_BLOCK[dep]
+            dk = f"d{dep}_L{blk}"
+            ref_dep = committed_g["results_by_dataset"][ds_label]["by_depth"][dk]
+            best_single_t = ref_dep["g0_single_teacher"]
+
+            # Full 1,024-dim train-only student PCA basis (prefixes [:256], [:512], [:1024] give exact Control_A_k!)
+            Ht = H_tr[dep].astype(np.float64)
+            mu_S = Ht.mean(axis=0, keepdims=True)
+            Hc = Ht - mu_S
+            vals, vecs = np.linalg.eigh((Hc.T @ Hc) / float(len(Hc)))
+            V_full = vecs[:, np.argsort(vals)[::-1]]  # (1024, 1024)
+            U_tr_full = Hc @ V_full
+            U_ev_full = (H_ev[dep].astype(np.float64) - mu_S) @ V_full
+
+            # Exact cross-passage derangements matching committed Test G
+            perm_tr_b = ts.make_cross_passage_derangement(tr_po, seed=55000 + blk)
+            perm_ev_b = ts.make_cross_passage_derangement(ev_po, seed=66000 + blk)
+
+            # Build normalized side states for k=256 (G0_oracle & Control_A parity pair) and k in (512, 1024) (all 4 arms)
+            side_by_k = {}
+            g0_256_tr, g0_256_ev = _norm_tr_ev(dt256[f"{pfx}_d{dep}_GPA_5Fam_tr"], dt256[f"{pfx}_d{dep}_GPA_5Fam_ev"])
+            ca_256_tr, ca_256_ev = _norm_tr_ev(U_tr_full[:, :256], U_ev_full[:, :256])
+            side_by_k[256] = {
+                "G0_oracle": (g0_256_tr, g0_256_ev),
+                "Control_A": (ca_256_tr, ca_256_ev),
+            }
+
+            parity_max_diff_by_k = {}
+            for kw in WIDE_KS:
+                g0_tr, g0_ev = _norm_tr_ev(dtW[f"{pfx}_k{kw}_d{dep}_GPA_5Fam_tr"], dtW[f"{pfx}_k{kw}_d{dep}_GPA_5Fam_ev"])
+                gs_tr, gs_ev = _norm_tr_ev(dtW[f"{pfx}_k{kw}_d{dep}_{best_single_t}_tr"], dtW[f"{pfx}_k{kw}_d{dep}_{best_single_t}_ev"])
+                ca_tr, ca_ev = _norm_tr_ev(U_tr_full[:, :kw], U_ev_full[:, :kw])
+                cb_tr, cb_ev = g0_tr[perm_tr_b], g0_ev[perm_ev_b]
+                side_by_k[kw] = {
+                    "G0_oracle": (g0_tr, g0_ev),
+                    "G0_single": (gs_tr, gs_ev),
+                    "Control_A": (ca_tr, ca_ev),
+                    "Control_B": (cb_tr, cb_ev),
+                }
+                # Zero-graft parity guard for width kw
+                W0 = torch.zeros((model.config.hidden_size, kw), dtype=torch.float32, device=dev)
+                c0 = torch.zeros((model.config.hidden_size,), dtype=torch.float32, device=dev)
+                par = eval_graft_dataset_fp32(
+                    model, ev_seqs, ev_pts_list, ev_po, ev_dists_list, pad_id, dev,
+                    block_idx=blk, W=W0, c=c0, s_ev=g0_ev, batch_size=args.batch_size, ts_mod=ts,
+                )
+                md = float(np.max(np.abs(par["sample_logits"] - no_graft["sample_logits"])))
+                assert md < 1e-5 and abs(par["nll_T1"] - no_graft["nll_T1"]) < 1e-6, f"Parity failed k={kw} {dk}: {md}"
+                parity_max_diff_by_k[f"k{kw}"] = float(f"{md:.3e}")
+
+            arm_evals = {kw: {a: [] for a in side_by_k[kw]} for kw in (256, 512, 1024)}
+            arm_diags = {kw: {a: [] for a in side_by_k[kw]} for kw in (256, 512, 1024)}
+
+            for sd in SEEDS:
+                for kw in (256, 512, 1024):
+                    for arm, (s_tr_a, s_ev_a) in side_by_k[kw].items():
+                        W_a, c_a, tdiag = train_graft_wc_fp32(
+                            model, tr_seqs, tr_pts_list, tr_po, s_tr_a,
+                            block_idx=blk, pad_id=pad_id, dev=dev, seed=sd,
+                        )
+                        ev_r = eval_graft_dataset_fp32(
+                            model, ev_seqs, ev_pts_list, ev_po, ev_dists_list, pad_id, dev,
+                            block_idx=blk, W=W_a, c=c_a, s_ev=s_ev_a, batch_size=args.batch_size, ts_mod=ts,
+                        )
+                        arm_evals[kw][arm].append(ev_r)
+                        arm_diags[kw][arm].append({"seed": sd, **tdiag})
+                        del W_a, c_a
+                print(
+                    f"  [ITEM48 {ds_label[:10]} {dk} s={sd}] "
+                    + " | ".join(
+                        f"k{kw}:G0-CA={(arm_evals[kw]['G0_oracle'][-1]['cv2_nll'] - arm_evals[kw]['Control_A'][-1]['cv2_nll']):+.5f}"
+                        for kw in (256, 512, 1024)
+                    ),
+                    flush=True,
+                )
+
+            # Assert k=256 parity against committed Test G report
+            g0_256_m = round(float(np.mean([r["cv2_nll"] for r in arm_evals[256]["G0_oracle"]])), 6)
+            ca_256_m = round(float(np.mean([r["cv2_nll"] for r in arm_evals[256]["Control_A"]])), 6)
+            ref_g0_256 = ref_dep["by_arm"]["G0_oracle"]["mean_cv2_nll"]
+            ref_ca_256 = ref_dep["by_arm"]["Control_A"]["mean_cv2_nll"]
+            par_256 = {
+                "G0_oracle_256_abs_diff": round(abs(g0_256_m - ref_g0_256), 6),
+                "Control_A_256_abs_diff": round(abs(ca_256_m - ref_ca_256), 6),
+            }
+            print(f"  [ITEM48 PARITY256 {ds_label[:10]} {dk}] {par_256}", flush=True)
+            assert par_256["G0_oracle_256_abs_diff"] < 2e-3 and par_256["Control_A_256_abs_diff"] < 2e-3
+
+            def _paired_summary_48(runs_a: list, runs_b: list, seed_b: int):
+                mean_cv2_a = np.mean([r["item_cv2_sum"] for r in runs_a], axis=0)
+                mean_cv2_b = np.mean([r["item_cv2_sum"] for r in runs_b], axis=0)
+                mean_raw_a = np.mean([r["item_raw_sum"] for r in runs_a], axis=0)
+                mean_raw_b = np.mean([r["item_raw_sum"] for r in runs_b], axis=0)
+                boot_cv2 = ts.paired_group_boot_nll_diff(mean_cv2_a, mean_cv2_b, no_graft["item_tok"], seed=seed_b)
+                boot_raw = ts.paired_group_boot_nll_diff(mean_raw_a, mean_raw_b, no_graft["item_tok"], seed=seed_b + 1)
+                if len(runs_a) == len(runs_b) and len(runs_a) > 1:
+                    s_cv2 = [ra["cv2_nll"] - rb["cv2_nll"] for ra, rb in zip(runs_a, runs_b)]
+                    s_raw = [ra["nll_T1"] - rb["nll_T1"] for ra, rb in zip(runs_a, runs_b)]
+                else:
+                    s_cv2 = [ra["cv2_nll"] - runs_b[0]["cv2_nll"] for ra in runs_a]
+                    s_raw = [ra["nll_T1"] - runs_b[0]["nll_T1"] for ra in runs_a]
+                return {
+                    "boot_cv2": boot_cv2,
+                    "boot_raw": boot_raw,
+                    "seed_t_cv2": five_seed_t_ci(s_cv2),
+                    "seed_t_raw": five_seed_t_ci(s_raw),
+                }
+
+            def _did_teacher_only(kw_hi: int, kw_lo: int, seed_b: int):
+                """Paired diff-in-diff of teacher-only NLL delta: (G0_hi - CA_hi) - (G0_lo - CA_lo).
+                Negative means kw_hi has a LARGER teacher-only gain (lower NLL) than kw_lo."""
+                d_hi_cv2 = np.mean([ra["item_cv2_sum"] - rb["item_cv2_sum"] for ra, rb in zip(arm_evals[kw_hi]["G0_oracle"], arm_evals[kw_hi]["Control_A"])], axis=0)
+                d_lo_cv2 = np.mean([ra["item_cv2_sum"] - rb["item_cv2_sum"] for ra, rb in zip(arm_evals[kw_lo]["G0_oracle"], arm_evals[kw_lo]["Control_A"])], axis=0)
+                d_hi_raw = np.mean([ra["item_raw_sum"] - rb["item_raw_sum"] for ra, rb in zip(arm_evals[kw_hi]["G0_oracle"], arm_evals[kw_hi]["Control_A"])], axis=0)
+                d_lo_raw = np.mean([ra["item_raw_sum"] - rb["item_raw_sum"] for ra, rb in zip(arm_evals[kw_lo]["G0_oracle"], arm_evals[kw_lo]["Control_A"])], axis=0)
+                boot_cv2 = ts.paired_group_boot_nll_diff(d_hi_cv2, d_lo_cv2, no_graft["item_tok"], seed=seed_b)
+                boot_raw = ts.paired_group_boot_nll_diff(d_hi_raw, d_lo_raw, no_graft["item_tok"], seed=seed_b + 1)
+                s_cv2 = [
+                    (arm_evals[kw_hi]["G0_oracle"][i]["cv2_nll"] - arm_evals[kw_hi]["Control_A"][i]["cv2_nll"])
+                    - (arm_evals[kw_lo]["G0_oracle"][i]["cv2_nll"] - arm_evals[kw_lo]["Control_A"][i]["cv2_nll"])
+                    for i in range(len(SEEDS))
+                ]
+                s_raw = [
+                    (arm_evals[kw_hi]["G0_oracle"][i]["nll_T1"] - arm_evals[kw_hi]["Control_A"][i]["nll_T1"])
+                    - (arm_evals[kw_lo]["G0_oracle"][i]["nll_T1"] - arm_evals[kw_lo]["Control_A"][i]["nll_T1"])
+                    for i in range(len(SEEDS))
+                ]
+                t_cv2 = five_seed_t_ci(s_cv2)
+                t_raw = five_seed_t_ci(s_raw)
+                return {
+                    "boot_cv2_neg_means_wider_grows_teacher_only": boot_cv2,
+                    "seed_t_cv2_neg_means_wider_grows_teacher_only": t_cv2,
+                    "boot_raw_neg_means_wider_grows_teacher_only": boot_raw,
+                    "seed_t_raw_neg_means_wider_grows_teacher_only": t_raw,
+                    "teacher_only_gain_increase_nats": round(-boot_cv2["diff"], 6),
+                    "grows_boot_ci_excl_0": bool(boot_cv2["sig_improves_lt_0"]),
+                    "grows_both_cis_excl_0": bool(boot_cv2["sig_improves_lt_0"] and t_cv2["sig_improves_lt_0"]),
+                }
+
+            by_k_out = {
+                "k256_committed_reference": {
+                    "trainable_params_W_plus_c": 1024 * 256 + 1024,
+                    "G0_oracle_minus_no_graft_cv2": ref_dep["by_arm"]["G0_oracle"]["minus_no_graft"]["boot_cv2"],
+                    "G0_single_minus_no_graft_cv2": ref_dep["by_arm"]["G0_single"]["minus_no_graft"]["boot_cv2"],
+                    "Control_A_minus_no_graft_cv2": ref_dep["by_arm"]["Control_A"]["minus_no_graft"]["boot_cv2"],
+                    "Control_B_minus_no_graft_cv2": ref_dep["by_arm"]["Control_B"]["minus_no_graft"]["boot_cv2"],
+                    "teacher_only_G0_minus_Control_A": {
+                        "boot_cv2": ref_dep["locked_contrasts"]["G0_oracle_minus_Control_A"]["boot_cv2"],
+                        "seed_t_cv2": ref_dep["locked_contrasts"]["G0_oracle_minus_Control_A"]["seed_t_cv2"],
+                    },
+                    "parity_rerun_check": par_256,
+                }
+            }
+
+            for kw in WIDE_KS:
+                by_arm_k = {}
+                for ai, arm in enumerate(ARMS_K):
+                    by_arm_k[arm] = {
+                        "mean_cv2_nll": round(float(np.mean([r["cv2_nll"] for r in arm_evals[kw][arm]])), 6),
+                        "mean_raw_nll": round(float(np.mean([r["nll_T1"] for r in arm_evals[kw][arm]])), 6),
+                        "mean_inf_ms_per_passage": round(float(np.mean([r["inf_ms_per_passage"] for r in arm_evals[kw][arm]])), 3),
+                        "minus_no_graft": _paired_summary_48(arm_evals[kw][arm], [no_graft], seed_b=21000 + kw * 10 + blk * 100 + ai * 7),
+                        "train_diags_by_seed": arm_diags[kw][arm],
+                    }
+                g0_vs_ca_k = _paired_summary_48(arm_evals[kw]["G0_oracle"], arm_evals[kw]["Control_A"], seed_b=25000 + kw * 10 + blk * 100)
+                g0_vs_cb_k = _paired_summary_48(arm_evals[kw]["G0_oracle"], arm_evals[kw]["Control_B"], seed_b=25100 + kw * 10 + blk * 100)
+                g0_vs_gs_k = _paired_summary_48(arm_evals[kw]["G0_oracle"], arm_evals[kw]["G0_single"], seed_b=25200 + kw * 10 + blk * 100)
+                tot_g0 = -by_arm_k["G0_oracle"]["minus_no_graft"]["boot_cv2"]["diff"]
+                te_only = -g0_vs_ca_k["boot_cv2"]["diff"]
+                by_k_out[f"k{kw}"] = {
+                    "trainable_params_W_plus_c": int(1024 * kw + 1024),
+                    "by_arm": by_arm_k,
+                    "teacher_only_G0_minus_Control_A": g0_vs_ca_k,
+                    "G0_minus_Control_B": g0_vs_cb_k,
+                    "G0_minus_G0_single": g0_vs_gs_k,
+                    "teacher_only_share_of_total_graft_gain": round(te_only / max(1e-12, tot_g0), 4),
+                }
+
+            did_512_256 = _did_teacher_only(512, 256, seed_b=28000 + blk * 100)
+            did_1024_512 = _did_teacher_only(1024, 512, seed_b=28100 + blk * 100)
+            did_1024_256 = _did_teacher_only(1024, 256, seed_b=28200 + blk * 100)
+
+            if did_512_256["grows_both_cis_excl_0"]:
+                n_512_gt_256_both += 1
+            if did_512_256["grows_boot_ci_excl_0"]:
+                n_512_gt_256_boot += 1
+            if did_1024_512["grows_both_cis_excl_0"]:
+                n_1024_gt_512_both += 1
+            if did_1024_512["grows_boot_ci_excl_0"]:
+                n_1024_gt_512_boot += 1
+            if did_1024_256["grows_both_cis_excl_0"]:
+                n_1024_gt_256_both += 1
+
+            cells_summary.append({
+                "dataset": ds_label,
+                "cell": dk,
+                "te_only_256_cv2": ref_dep["locked_contrasts"]["G0_oracle_minus_Control_A"]["boot_cv2"]["diff"],
+                "te_only_512_cv2": by_k_out["k512"]["teacher_only_G0_minus_Control_A"]["boot_cv2"]["diff"],
+                "te_only_1024_cv2": by_k_out["k1024"]["teacher_only_G0_minus_Control_A"]["boot_cv2"]["diff"],
+                "did_512_vs_256_cv2": did_512_256["boot_cv2_neg_means_wider_grows_teacher_only"]["diff"],
+                "512_above_256_both_cis": did_512_256["grows_both_cis_excl_0"],
+                "did_1024_vs_512_cv2": did_1024_512["boot_cv2_neg_means_wider_grows_teacher_only"]["diff"],
+                "1024_above_512_both_cis": did_1024_512["grows_both_cis_excl_0"],
+            })
+
+            ds_out["by_depth"][dk] = {
+                "block_idx": blk,
+                "g0_single_teacher_matched_to_k256": best_single_t,
+                "graft_removed_parity_max_abs_diff_by_k": parity_max_diff_by_k,
+                "by_k": by_k_out,
+                "item48c_teacher_only_growth": {
+                    "k512_minus_k256": did_512_256,
+                    "k1024_minus_k512": did_1024_512,
+                    "k1024_minus_k256": did_1024_256,
+                },
+            }
+            print(
+                f"  [ITEM48 SUMMARY {ds_label[:10]} {dk}] te_only 256/512/1024 = "
+                f"{ref_dep['locked_contrasts']['G0_oracle_minus_Control_A']['boot_cv2']['diff']:+.5f} / "
+                f"{by_k_out['k512']['teacher_only_G0_minus_Control_A']['boot_cv2']['diff']:+.5f} / "
+                f"{by_k_out['k1024']['teacher_only_G0_minus_Control_A']['boot_cv2']['diff']:+.5f} | "
+                f"512>256(both)={did_512_256['grows_both_cis_excl_0']} 1024>512(both)={did_1024_512['grows_both_cis_excl_0']}",
+                flush=True,
+            )
+
+        results_by_dataset[ds_label] = ds_out
+
+    verdict_48 = {
+        "n_cells_total": 6,
+        "threshold_cells": 4,
+        "n_cells_512_above_256_both_cis": n_512_gt_256_both,
+        "n_cells_512_above_256_boot_ci": n_512_gt_256_boot,
+        "passes_512_above_256": bool(n_512_gt_256_both >= 4),
+        "n_cells_1024_above_512_both_cis": n_1024_gt_512_both,
+        "n_cells_1024_above_512_boot_ci": n_1024_gt_512_boot,
+        "passes_1024_above_512": bool(n_1024_gt_512_both >= 4),
+        "n_cells_1024_above_256_both_cis": n_1024_gt_256_both,
+        "cells": cells_summary,
+    }
+
+    report = {
+        "status": "EXPLORATORY_UNREGISTERED",
+        "exploratory_only": True,
+        "mandatory_note_item31b_48d": "The result is the student plus a module (frozen Qwen3-0.6B + linear write-back W s + c), not the student alone.",
+        "test": "TEST_G_ITEM48_WIDER_GRAFT_MATCHED_PAIRS_K512_K1024",
+        "model_id": MODEL_ID,
+        "dtype": "float32",
+        "base_model_frozen": True,
+        "lora_used": False,
+        "gpu_name": gpu_name,
+        "parameter_counts_by_k": {
+            "base_model_trainable_params": 0,
+            "k256_W_plus_c_params": 1024 * 256 + 1024,
+            "k512_W_plus_c_params": 1024 * 512 + 1024,
+            "k1024_W_plus_c_params": 1024 * 1024 + 1024,
+        },
+        "locked_train_budget": {
+            "seeds": list(SEEDS),
+            "steps": GRAFT_STEPS,
+            "batch_size_passages": GRAFT_BATCH_SIZE,
+            "optimizer": "AdamW",
+            "lr": GRAFT_LR,
+            "lr_min_cosine": GRAFT_LR_MIN,
+            "weight_decay": 0.0,
+        },
+        "locked_verdict_item48": verdict_48,
+        "results_by_dataset": results_by_dataset,
+        "elapsed_sec": round(time.time() - t0, 1),
+    }
+
+    args.out_json.parent.mkdir(parents=True, exist_ok=True)
+    txt = json.dumps(report, indent=2)
+    if len(txt.encode("utf-8")) > 1_800_000:
+        txt = json.dumps(report, separators=(",", ":"))
+    args.out_json.write_text(txt)
+    print(
+        f"\n[TEST_G:ITEM48 DONE] 512>256={n_512_gt_256_both}/6 1024>512={n_1024_gt_512_both}/6 | "
+        f"saved -> {args.out_json} ({args.out_json.stat().st_size / 1e6:.2f} MB) in {report['elapsed_sec']}s",
+        flush=True,
+    )
+
+
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--mode", choices=("full", "item47-mlp-controls"), default="full")
+    ap.add_argument("--mode", choices=("full", "item47-mlp-controls", "item48-wider-graft"), default="full")
     ap.add_argument("--donors-npz", type=Path, default=SCRIPT_DIR / "cache" / "test_s_frozen_donors_22_30_50.npz")
+    ap.add_argument("--donors-wide-npz", type=Path, default=None)
     ap.add_argument("--test-s-report", type=Path, default=SCRIPT_DIR / "results_phase_a_isolation" / "exploratory_test_s_swap_ceiling_report.json")
     ap.add_argument("--committed-test-g-report", type=Path, default=None)
     ap.add_argument("--out-json", type=Path, default=SCRIPT_DIR / "results_phase_a_isolation" / "exploratory_test_g_graft_report.json")
@@ -765,6 +1139,9 @@ def main():
 
     if args.mode == "item47-mlp-controls":
         run_item47_mlp_controls(args)
+        return
+    if args.mode == "item48-wider-graft":
+        run_item48_wider_graft(args)
         return
 
     t0 = time.time()
