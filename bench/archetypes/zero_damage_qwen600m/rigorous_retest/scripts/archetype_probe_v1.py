@@ -904,6 +904,77 @@ def eval_multi_sim_nested_cv_fusion_d1d(
     }
 
 
+def fit_and_apply_selection_to_test_fusion_d2a(
+    sel_sims_dict: Dict[str, np.ndarray],
+    sel_fam_codes: np.ndarray,
+    sel_F: int,
+    test_sims_dict: Dict[str, np.ndarray],
+    test_fam_codes: np.ndarray,
+    test_F: int,
+    test_boot_draws: np.ndarray,
+    n_cv_folds: int = 5,
+    seed: int = 13355,
+    reg_grid: Sequence[float] = (0.05, 0.25, 1.0, 5.0, 20.0),
+) -> Dict[str, Any]:
+    """D2-a confirmatory protocol: choose L2 regularization via family-grouped CV strictly on the
+    selection half, fit convex non-negative weights strictly on the selection half, and apply ONCE
+    to the held-out test half (zero test-half information in weight selection)."""
+    names = list(sel_sims_dict.keys())
+    assert list(test_sims_dict.keys()) == names
+
+    def row_z(S: np.ndarray) -> np.ndarray:
+        mu = S.mean(axis=1, keepdims=True)
+        sd = S.std(axis=1, keepdims=True)
+        return np.where(sd > 1e-12, (S - mu) / np.maximum(1e-12, sd), 0.0)
+
+    Z_sel = np.stack([row_z(sel_sims_dict[k]) for k in names], axis=0)
+    Z_test = np.stack([row_z(test_sims_dict[k]) for k in names], axis=0)
+
+    rng = np.random.default_rng(seed)
+    perm_f = rng.permutation(sel_F)
+    f_to_fold = np.empty(sel_F, dtype=np.int32)
+    for idx, f in enumerate(perm_f):
+        f_to_fold[f] = idx % n_cv_folds
+    sel_row_folds = f_to_fold[sel_fam_codes]
+
+    best_reg = float(reg_grid[0])
+    best_cv_t1 = -1.0
+    for reg in reg_grid:
+        cv_t1 = np.zeros(len(sel_fam_codes), dtype=np.float64)
+        for fd in range(n_cv_folds):
+            va = np.flatnonzero(sel_row_folds == fd)
+            tr = np.flatnonzero(sel_row_folds != fd)
+            w_in = _fit_convex_sim_fusion_weights(Z_sel[:, tr, :], sel_fam_codes[tr], l2_reg=float(reg))
+            S_va = np.tensordot(w_in, Z_sel[:, va, :], axes=(0, 0))
+            t1_va, _ = score_loro_sim_matrix(S_va, sel_fam_codes[va])
+            cv_t1[va] = t1_va
+        sc = float(cv_t1.mean())
+        if sc > best_cv_t1 + 1e-12:
+            best_cv_t1 = sc
+            best_reg = float(reg)
+
+    w_sel = _fit_convex_sim_fusion_weights(Z_sel, sel_fam_codes, l2_reg=best_reg)
+    w_norm = w_sel / max(1e-12, float(w_sel.sum()))
+    S_test = np.tensordot(w_sel, Z_test, axes=(0, 0))
+    t1_test, t5_test = score_loro_sim_matrix(S_test, test_fam_codes)
+    b1 = cluster_bootstrap_mean(t1_test, test_fam_codes, test_F, test_boot_draws)
+    b5 = cluster_bootstrap_mean(t5_test, test_fam_codes, test_F, test_boot_draws)
+    return {
+        "member_names": names,
+        "selected_l2_reg": best_reg,
+        "selection_cv_top1": round(best_cv_t1, 6),
+        "test_top1": round(float(t1_test.mean()), 6),
+        "test_top1_ci95": ci_95(b1),
+        "test_top1_ci9875": ci_9875(b1),
+        "test_top5": round(float(t5_test.mean()), 6),
+        "test_top5_ci95": ci_95(b5),
+        "normalized_weights": {k: round(float(w), 4) for k, w in zip(names, w_norm)},
+        "_boot_t1": b1,
+        "_boot_t5": b5,
+        "_test_t1_vec": t1_test,
+    }
+
+
 def eval_cross_script_retrieval(
     X_a: Any, X_b: Any, center_within_lang: bool = True
 ) -> Dict[str, Any]:
