@@ -66,14 +66,33 @@ import run_exploratory_spec8_sec41_word_positions_mlx_cpu as s8  # noqa: E402
 
 SANITY_MAX_OVER_MED = 10.0
 SANITY_MAX_TOP1_VAR = 0.30
+# Item 33b calibration on committed exploratory_spec8_as_run_tok0_norm_audit.json (8d55862):
+# qwen35_9b PUNCT depth_85 has top1_pc_var_share = 0.47272 (tr) / 0.39541 (ev) > 0.30 with normal max/med = 2.94/2.58,
+# so per Item 33b pre-stated rule, top1_pc_var_share is REPORTED and NOT gating at PUNCT (still gates word variants).
+PUNCT_TOP1_GATING = False
+
+INKLING_RULE_BY_DEPTH = {30: 17, 50: 29, 70: 41, 85: 47}
 
 INKLING_VISIT_HEADER = {
-    "depth_30": 14,
-    "depth_50": 24,
-    "depth_70": 33,
-    "depth_85": 40,
-    "PUNCT_30_Table1_C5": "final_visit_v47 (layer_idx=-1)",
-    "note": "Exact Spec 8 / Sec. 4.1 linear visit mapping (round(d * 47) of 48 visits); 50% (v24) and 70% (v33) are mid-loop trough visits.",
+    "as_registered_linear": {
+        "depth_30": 14,
+        "depth_50": 24,
+        "depth_70": 33,
+        "depth_85": 40,
+        "PUNCT_30_Table1_C5": "final_visit_v47 (layer_idx=-1)",
+    },
+    "labelled_sensitivity_rule_loop_exit_item34": {
+        "depth_30": 17,
+        "depth_50": 29,
+        "depth_70": 41,
+        "depth_85": 47,
+        "PUNCT_30_Table1_C5_beside_v47": 17,
+    },
+    "note": (
+        "Table 1 parity, Verdicts A/B, and Paper Rule C3 stay on the as-registered linear mapping "
+        "(50% v24 & 70% v33 are mid-loop trough visits). Rule loop-exit visits v17/v29/v41/v47 are reported "
+        "beside as-registered cells as a labelled sensitivity (Item 34) and never replace them."
+    ),
 }
 
 
@@ -264,11 +283,15 @@ def extract_spec8b_mlx(cache_dir: Path, models_subset: list = None):
         n_visits = 48 if mkey == "inkling2_mini" else len(layers)
         d_to_v = {d: max(1, min(n_visits - 2, int(round(s8.DEPTH_FRACS[d] * (n_visits - 1))))) for d in s8.DEPTHS}
         want_final_punct = (mkey == "inkling2_mini")
+        want_ink_rule = (mkey == "inkling2_mini")
         v_to_tags = {}
         for d, vi in d_to_v.items():
             v_to_tags.setdefault(vi, []).append(d)
         if want_final_punct:
             v_to_tags.setdefault(n_visits - 1, []).append("final")
+        if want_ink_rule:
+            for d, rv in INKLING_RULE_BY_DEPTH.items():
+                v_to_tags.setdefault(rv, []).append(f"rule_{d}")
 
         rec_buf = {}
         visit_ctr = [0]
@@ -313,9 +336,10 @@ def extract_spec8b_mlx(cache_dir: Path, models_subset: list = None):
 
         def _extract_one_frame(prepend_bos: bool, frame_tag: str):
             def _extract_split(man, tag):
-                w_last_vecs = {d: [] for d in s8.DEPTHS}
-                w_mean_vecs = {d: [] for d in s8.DEPTHS}
-                punct_vecs = {d: [] for d in s8.DEPTHS}
+                cap_keys = list(s8.DEPTHS) + ([f"rule_{d}" for d in s8.DEPTHS] if want_ink_rule else [])
+                w_last_vecs = {k: [] for k in cap_keys}
+                w_mean_vecs = {k: [] for k in cap_keys}
+                punct_vecs = {k: [] for k in cap_keys}
                 punct_final_vecs = [] if want_final_punct else None
                 emb_w_last = []
                 emb_punct = [] if mkey in s8.BLINDS else None
@@ -352,20 +376,20 @@ def extract_spec8b_mlx(cache_dir: Path, models_subset: list = None):
                     hs = _fwd_capture(ids, check_visits=(idx_r == 0 and tag == "tr"))
                     if accum_full and type_sums_last is None:
                         D_hid = int(hs[s8.DEPTHS[0]].shape[1])
-                        type_sums_last = {d: np.zeros((n_freq, D_hid), dtype=np.float64) for d in s8.DEPTHS}
-                        type_sums_mean = {d: np.zeros((n_freq, D_hid), dtype=np.float64) for d in s8.DEPTHS}
-                        rare_sum_last = {d: np.zeros(D_hid, dtype=np.float64) for d in s8.DEPTHS}
-                        rare_sum_mean = {d: np.zeros(D_hid, dtype=np.float64) for d in s8.DEPTHS}
+                        type_sums_last = {k: np.zeros((n_freq, D_hid), dtype=np.float64) for k in cap_keys}
+                        type_sums_mean = {k: np.zeros((n_freq, D_hid), dtype=np.float64) for k in cap_keys}
+                        rare_sum_last = {k: np.zeros(D_hid, dtype=np.float64) for k in cap_keys}
+                        rare_sum_mean = {k: np.zeros(D_hid, dtype=np.float64) for k in cap_keys}
 
-                    for d in s8.DEPTHS:
-                        arr = hs[d]
+                    for ck in cap_keys:
+                        arr = hs[ck]
                         for wi, ok_flag in enumerate(w_oks):
                             if ok_flag:
-                                w_last_vecs[d].append(arr[wl_idxs[wi]])
-                                w_mean_vecs[d].append(arr[ws_toks[wi]].mean(axis=0))
+                                w_last_vecs[ck].append(arr[wl_idxs[wi]])
+                                w_mean_vecs[ck].append(arr[ws_toks[wi]].mean(axis=0))
                             else:
-                                w_last_vecs[d].append(np.zeros(arr.shape[1], dtype=np.float32))
-                                w_mean_vecs[d].append(np.zeros(arr.shape[1], dtype=np.float32))
+                                w_last_vecs[ck].append(np.zeros(arr.shape[1], dtype=np.float32))
+                                w_mean_vecs[ck].append(np.zeros(arr.shape[1], dtype=np.float32))
 
                     if accum_full:
                         all_clean = r["clean_all_spans"]
@@ -387,15 +411,15 @@ def extract_spec8b_mlx(cache_dir: Path, models_subset: list = None):
                                 rare_count += 1
                                 rare_wl.append(wli)
                                 rare_ws.append(wsi)
-                        for d in s8.DEPTHS:
-                            arr64 = hs[d].astype(np.float64)
+                        for ck in cap_keys:
+                            arr64 = hs[ck].astype(np.float64)
                             if freq_tids:
-                                np.add.at(type_sums_last[d], freq_tids, arr64[freq_wl])
+                                np.add.at(type_sums_last[ck], freq_tids, arr64[freq_wl])
                                 w_means_f = np.stack([arr64[ws].mean(axis=0) for ws in freq_ws], axis=0)
-                                np.add.at(type_sums_mean[d], freq_tids, w_means_f)
+                                np.add.at(type_sums_mean[ck], freq_tids, w_means_f)
                             if rare_wl:
-                                rare_sum_last[d] += arr64[rare_wl].sum(axis=0)
-                                rare_sum_mean[d] += sum(arr64[ws].mean(axis=0) for ws in rare_ws)
+                                rare_sum_last[ck] += arr64[rare_wl].sum(axis=0)
+                                rare_sum_mean[ck] += sum(arr64[ws].mean(axis=0) for ws in rare_ws)
 
                     emb_seq = emb_layer(mx.array([ids], dtype=mx.int32))[0].astype(mx.float32)
                     mx.eval(emb_seq)
@@ -405,8 +429,8 @@ def extract_spec8b_mlx(cache_dir: Path, models_subset: list = None):
 
                     if p_ok:
                         hsp = hs if (p_ids == ids) else _fwd_capture(p_ids, check_visits=False)
-                        for d in s8.DEPTHS:
-                            punct_vecs[d].append(hsp[d][p_pts])
+                        for ck in cap_keys:
+                            punct_vecs[ck].append(hsp[ck][p_pts])
                         if want_final_punct:
                             punct_final_vecs.append(hsp["final"][p_pts])
                         if emb_punct is not None:
@@ -431,20 +455,20 @@ def extract_spec8b_mlx(cache_dir: Path, models_subset: list = None):
                 }
                 if emb_punct is not None:
                     pack[f"{tag}_emb_punct"] = np.concatenate(emb_punct, axis=0)
-                for d in s8.DEPTHS:
-                    pack[f"{tag}_w_last_{d}"] = np.stack(w_last_vecs[d], axis=0).astype(np.float16)
-                    pack[f"{tag}_w_mean_{d}"] = np.stack(w_mean_vecs[d], axis=0).astype(np.float16)
-                    pack[f"{tag}_punct_{d}"] = np.concatenate(punct_vecs[d], axis=0).astype(np.float16)
+                for ck in cap_keys:
+                    pack[f"{tag}_w_last_{ck}"] = np.stack(w_last_vecs[ck], axis=0).astype(np.float16)
+                    pack[f"{tag}_w_mean_{ck}"] = np.stack(w_mean_vecs[ck], axis=0).astype(np.float16)
+                    pack[f"{tag}_punct_{ck}"] = np.concatenate(punct_vecs[ck], axis=0).astype(np.float16)
                 if want_final_punct:
                     pack[f"{tag}_punct_final"] = np.concatenate(punct_final_vecs, axis=0).astype(np.float16)
                 if accum_full:
                     pack["tr_type_counts"] = type_counts.astype(np.int32)
                     pack["tr_rare_count"] = np.array([rare_count], dtype=np.int64)
-                    for d in s8.DEPTHS:
-                        pack[f"tr_type_sums_w_last_{d}"] = type_sums_last[d].astype(np.float32)
-                        pack[f"tr_type_sums_w_mean_{d}"] = type_sums_mean[d].astype(np.float32)
-                        pack[f"tr_rare_sum_w_last_{d}"] = rare_sum_last[d].astype(np.float64)
-                        pack[f"tr_rare_sum_w_mean_{d}"] = rare_sum_mean[d].astype(np.float64)
+                    for ck in cap_keys:
+                        pack[f"tr_type_sums_w_last_{ck}"] = type_sums_last[ck].astype(np.float32)
+                        pack[f"tr_type_sums_w_mean_{ck}"] = type_sums_mean[ck].astype(np.float32)
+                        pack[f"tr_rare_sum_w_last_{ck}"] = rare_sum_last[ck].astype(np.float64)
+                        pack[f"tr_rare_sum_w_mean_{ck}"] = rare_sum_mean[ck].astype(np.float64)
                 return pack
 
             p_tr = _extract_split(tr_man, "tr")
@@ -478,8 +502,9 @@ def extract_spec8b_mlx(cache_dir: Path, models_subset: list = None):
     print(f"[SPEC8B:ALL EXTRACT DONE] in {time.time()-t0:.1f}s", flush=True)
 
 
-def _sanity_check_matrix(X: np.ndarray) -> dict:
-    """Item 26b: Sanity gate `max_norm / median_norm <= 10.0` AND `top1_pc_var_share <= 0.30`."""
+def _sanity_check_matrix(X: np.ndarray, gate_top1: bool = True) -> dict:
+    """Items 26b & 33b: `max_norm / median_norm <= 10.0` gates every variant; `top1_pc_var_share <= 0.30`
+    gates word variants (`W_last`, `W_mean`, `CONTENT`) and is reported (not gating) at `PUNCT`."""
     X64 = np.asarray(X, dtype=np.float64)
     norms = np.linalg.norm(X64, axis=1)
     med = float(np.median(norms))
@@ -491,6 +516,7 @@ def _sanity_check_matrix(X: np.ndarray) -> dict:
     eigs = np.linalg.eigvalsh(cov)
     tot = float(np.maximum(eigs, 0.0).sum())
     top1 = float(eigs[-1] / max(1e-12, tot))
+    passed = bool(ratio <= SANITY_MAX_OVER_MED and ((not gate_top1) or (top1 <= SANITY_MAX_TOP1_VAR)))
     return {
         "n_rows": int(X64.shape[0]),
         "median_norm": round(med, 4),
@@ -498,7 +524,8 @@ def _sanity_check_matrix(X: np.ndarray) -> dict:
         "max_norm": round(mx, 4),
         "max_over_median": round(ratio, 4),
         "top1_pc_var_share": round(top1, 5),
-        "passes_sanity_gate": bool(ratio <= SANITY_MAX_OVER_MED and top1 <= SANITY_MAX_TOP1_VAR),
+        "top1_gating_applied": bool(gate_top1),
+        "passes_sanity_gate": passed,
     }
 
 
@@ -584,7 +611,8 @@ def _score_one_frame(
 
     def _eval_block(
         Xtr_d, Xev_d, tag, var_name, dep, folds, grps, gids, n_grp, s_masks, s_counts, s_order,
-        own_mu, stat_emb, is_rem, invalid_models: set, override_ink_pair=None,
+        own_mu, stat_emb, is_rem, invalid_models: set, override_ink_pair=None, rule_ink_pair=None,
+        rule_ink_label: str = "C5_inkling_rule",
     ):
         Ztr, Zev, pca_p = {}, {}, {}
         for k in s8.ALL_7:
@@ -594,6 +622,18 @@ def _score_one_frame(
         ink_tr, ink_ev = override_ink_pair if override_ink_pair is not None else (Ztr["inkling2_mini"], Zev["inkling2_mini"])
         _, c4_ev = cl.gpa_consensus([Ztr[k] for k in s8.TEACHERS_4], [Zev[k] for k in s8.TEACHERS_4], n_iters=10)
         _, c5_ev = cl.gpa_consensus([Ztr[k] for k in s8.TEACHERS_4] + [ink_tr], [Zev[k] for k in s8.TEACHERS_4] + [ink_ev], n_iters=10)
+
+        # Item 34: Labelled sensitivity — Inkling at structural rule loop-exit visit (v17/v29/v41/v47) beside as-registered
+        extra_sens_sources = []
+        if rule_ink_pair is not None:
+            r_tr, r_ev = rule_ink_pair
+            _, c5_rule_ev = cl.gpa_consensus(
+                [Ztr[k] for k in s8.TEACHERS_4] + [r_tr],
+                [Zev[k] for k in s8.TEACHERS_4] + [r_ev],
+                n_iters=10,
+            )
+            extra_sens_sources.append(("inkling2_mini_rule_sensitivity", r_ev))
+            extra_sens_sources.append((rule_ink_label, c5_rule_ev))
 
         # Item 26b: if any teacher fails the sanity gate, ALSO report C5 / C4 without invalid teacher(s)
         extra_valid_sources = []
@@ -623,6 +663,7 @@ def _score_one_frame(
             [(t, Zev[t]) for t in s8.TEACHERS_4]
             + [("inkling2_mini", ink_ev), ("C4", c4_ev), ("C5", c5_ev), ("C5_all_shuffled_null", c5_null_ev)]
             + extra_valid_sources
+            + extra_sens_sources
         )
         scored_by_src = {
             sn: s8._eval_256_all_maps_by_strata(Zm, Ys, folds, grps, gids, n_grp, s_masks, cl, ul)
@@ -657,12 +698,38 @@ def _score_one_frame(
                     if sn in invalid_models:
                         rec["sanity_gate_status"] = "not_valid"
                     by_src_pub[sn] = rec
+                c5_minus_c4_asreg = s8._paired_group_boot_r2_with_targets(
+                    scored_mp["C5"], scored_mp["C4"], seed=s8._det_seed(f"s8b|c5c4|{frame_name}|{var_name}|d{dep}|{tag}|{sk}|{mp}")
+                )
+                sens_item34 = None
+                if rule_ink_pair is not None:
+                    c5r_minus_c4 = s8._paired_group_boot_r2_with_targets(
+                        scored_mp[rule_ink_label], scored_mp["C4"],
+                        seed=s8._det_seed(f"s8b|c5rc4|{frame_name}|{var_name}|d{dep}|{tag}|{sk}|{mp}"),
+                    )
+                    bt = c5r_minus_c4["by_target"]
+                    adds_both = bool(
+                        bt["phi4_mini"]["r2_excludes_zero"] and bt["phi4_mini"]["delta_r2_frob"] > 0.0
+                        and bt["olmo3_7b"]["r2_excludes_zero"] and bt["olmo3_7b"]["delta_r2_frob"] > 0.0
+                    )
+                    sens_item34 = {
+                        "label": "LABELLED_SENSITIVITY_INKLING_RULE_VISIT (Item 34; never replaces as-registered C5)",
+                        "rule_visit": int(INKLING_RULE_BY_DEPTH[dep]),
+                        "C5_rule_source_name": rule_ink_label,
+                        "C5_rule_r2": by_src_pub[rule_ink_label],
+                        "C4_r2": by_src_pub["C4"],
+                        "C5_rule_minus_C4": c5r_minus_c4,
+                        "C5_as_registered_minus_C4": c5_minus_c4_asreg,
+                        "adds_to_consensus_both_targets_gt0_ci_excl0": adds_both,
+                    }
                 st_out[mp] = {
                     "by_source": by_src_pub,
                     "best_single_teacher": best_single_t,
                     "C5_minus_best_single": verdicts["verdict_B_blend_advantage"]["C5_minus_best_single"],
                     "C5_minus_all_shuffled_null": verdicts["verdict_A_agreement"]["C5_minus_all_shuffled_null"],
+                    "C5_minus_C4": c5_minus_c4_asreg,
                     "verdicts": verdicts,
+                    "item34_inkling_rule_visit_sensitivity": sens_item34,
                 }
             out_by_stratum[sk] = st_out
         return out_by_stratum, own_res, stat_res
@@ -694,8 +761,14 @@ def _score_one_frame(
 
     Xtr_p30 = {k: _slice_p(raw[k]["tr_punct_30"], raw[k]["tr_p_cnt"], raw[k]["tr_p_ok"], p_ok_tr) for k in s8.ALL_7}
     Xev_p30 = {k: _slice_p(raw[k]["ev_punct_30"], raw[k]["ev_p_cnt"], raw[k]["ev_p_ok"], p_ok_ev) for k in s8.ALL_7}
-    # Sanity gate on PUNCT 30%
-    p30_san = {k: {"tr": _sanity_check_matrix(Xtr_p30[k]), "ev": _sanity_check_matrix(Xev_p30[k])} for k in s8.ALL_7}
+    # Item 33b: max/med <= 10 gates PUNCT; top1_pc_var_share is REPORTED and NOT gating at PUNCT
+    p30_san = {
+        k: {
+            "tr": _sanity_check_matrix(Xtr_p30[k], gate_top1=PUNCT_TOP1_GATING),
+            "ev": _sanity_check_matrix(Xev_p30[k], gate_top1=PUNCT_TOP1_GATING),
+        }
+        for k in s8.ALL_7
+    }
     sanity_audit["PUNCT"]["depth_30"] = p30_san
     inv_p30 = {k for k in s8.ALL_7 if not (p30_san[k]["tr"]["passes_sanity_gate"] and p30_san[k]["ev"]["passes_sanity_gate"])}
 
@@ -712,15 +785,24 @@ def _score_one_frame(
     Xtr_if_r, Xev_if_r, _ = s8._remove_train_type_means_direct(Xtr_if, p_toks_tr, Xev_if, p_toks_ev)
     ztr_ifr, zev_ifr, _, _, _, _ = s8._pca_project_with_params(Xtr_if_r, Xev_if_r, d_out=s8.K_DIM)
 
+    # Item 34: Table 1 config at 30% — C5 with Inkling at v17 beside C5 with Inkling at v47
+    Xtr_i17 = _slice_p(raw["inkling2_mini"]["tr_punct_rule_30"], raw["inkling2_mini"]["tr_p_cnt"], raw["inkling2_mini"]["tr_p_ok"], p_ok_tr)
+    Xev_i17 = _slice_p(raw["inkling2_mini"]["ev_punct_rule_30"], raw["inkling2_mini"]["ev_p_cnt"], raw["inkling2_mini"]["ev_p_ok"], p_ok_ev)
+    ztr_i17, zev_i17, _, _, _, _ = s8._pca_project_with_params(Xtr_i17, Xev_i17, d_out=s8.K_DIM)
+    Xtr_i17_r, Xev_i17_r, _ = s8._remove_train_type_means_direct(Xtr_i17, p_toks_tr, Xev_i17, p_toks_ev)
+    ztr_i17r, zev_i17r, _, _, _, _ = s8._pca_project_with_params(Xtr_i17_r, Xev_i17_r, d_out=s8.K_DIM)
+
     pt1_raw, _, _ = _eval_block(
         Xtr_p30, Xev_p30, "raw_table1", "PUNCT_Table1", 30,
         p_folds, p_grps_ev, p_gids, p_n_grp, p_s_masks, p_s_counts, ("all_punct_tokens",),
         p30_own, punct_stat_emb, False, inv_p30, override_ink_pair=(ztr_if, zev_if),
+        rule_ink_pair=(ztr_i17, zev_i17), rule_ink_label="C5_inkling_v17",
     )
     pt1_rem, _, _ = _eval_block(
         Xtr_p30_rem, Xev_p30_rem, "rem_table1", "PUNCT_Table1", 30,
         p_folds, p_grps_ev, p_gids, p_n_grp, p_s_masks, p_s_counts, ("all_punct_tokens",),
         p30_own, punct_stat_emb, True, inv_p30, override_ink_pair=(ztr_ifr, zev_ifr),
+        rule_ink_pair=(ztr_i17r, zev_i17r), rule_ink_label="C5_inkling_v17",
     )
 
     table1_cmp = {}
@@ -744,7 +826,11 @@ def _score_one_frame(
         Xev_pd = {k: _slice_p(raw[k][f"ev_punct_{dep}"], raw[k]["ev_p_cnt"], raw[k]["ev_p_ok"], p_ok_ev) for k in s8.ALL_7}
         if f"depth_{dep}" not in sanity_audit["PUNCT"]:
             sanity_audit["PUNCT"][f"depth_{dep}"] = {
-                k: {"tr": _sanity_check_matrix(Xtr_pd[k]), "ev": _sanity_check_matrix(Xev_pd[k])} for k in s8.ALL_7
+                k: {
+                    "tr": _sanity_check_matrix(Xtr_pd[k], gate_top1=PUNCT_TOP1_GATING),
+                    "ev": _sanity_check_matrix(Xev_pd[k], gate_top1=PUNCT_TOP1_GATING),
+                }
+                for k in s8.ALL_7
             }
         inv_pd = {
             k for k in s8.ALL_7
@@ -757,15 +843,23 @@ def _score_one_frame(
             Xtr_pr[k], Xev_pr[k] = xr_t, xr_e
             if k in s8.BLINDS:
                 pd_own[k] = mu_e
+        # Item 34: Inkling rule loop-exit visit at this depth (v17/v29/v41/v47)
+        Xtr_ir = _slice_p(raw["inkling2_mini"][f"tr_punct_rule_{dep}"], raw["inkling2_mini"]["tr_p_cnt"], raw["inkling2_mini"]["tr_p_ok"], p_ok_tr)
+        Xev_ir = _slice_p(raw["inkling2_mini"][f"ev_punct_rule_{dep}"], raw["inkling2_mini"]["ev_p_cnt"], raw["inkling2_mini"]["ev_p_ok"], p_ok_ev)
+        ztr_ir, zev_ir, _, _, _, _ = s8._pca_project_with_params(Xtr_ir, Xev_ir, d_out=s8.K_DIM)
+        Xtr_ir_r, Xev_ir_r, _ = s8._remove_train_type_means_direct(Xtr_ir, p_toks_tr, Xev_ir, p_toks_ev)
+        ztr_irr, zev_irr, _, _, _, _ = s8._pca_project_with_params(Xtr_ir_r, Xev_ir_r, d_out=s8.K_DIM)
         pr_raw, _, _ = _eval_block(
             Xtr_pd, Xev_pd, "raw", "PUNCT", dep,
             p_folds, p_grps_ev, p_gids, p_n_grp, p_s_masks, p_s_counts, ("all_punct_tokens",),
             pd_own, punct_stat_emb, False, inv_pd,
+            rule_ink_pair=(ztr_ir, zev_ir), rule_ink_label=f"C5_inkling_rule_v{INKLING_RULE_BY_DEPTH[dep]}",
         )
         pr_rem, _, _ = _eval_block(
             Xtr_pr, Xev_pr, "rem", "PUNCT", dep,
             p_folds, p_grps_ev, p_gids, p_n_grp, p_s_masks, p_s_counts, ("all_punct_tokens",),
             pd_own, punct_stat_emb, True, inv_pd,
+            rule_ink_pair=(ztr_irr, zev_irr), rule_ink_label=f"C5_inkling_rule_v{INKLING_RULE_BY_DEPTH[dep]}",
         )
         punct_by_depth[f"depth_{dep}"] = {
             "i_raw": pr_raw["all_punct_tokens"],
@@ -841,19 +935,35 @@ def _score_one_frame(
                 if k in s8.BLINDS:
                     own_mu[k] = mu_e
 
+            # Item 34: Inkling rule loop-exit visit (v17/v29/v41/v47) on this word variant & depth
+            Xtr_ink_r_raw = raw["inkling2_mini"][f"tr_{raw_pfx}_rule_{dep}"][mtr].astype(np.float64)
+            Xev_ink_r_raw = raw["inkling2_mini"][f"ev_{raw_pfx}_rule_{dep}"][mev].astype(np.float64)
+            ztr_ir_raw, zev_ir_raw, _, _, _, _ = s8._pca_project_with_params(Xtr_ink_r_raw, Xev_ink_r_raw, d_out=s8.K_DIM)
+            Xtr_ink_r_rem, Xev_ink_r_rem, _ = s8._remove_full_train_word_type_means(
+                Xtr_ink_r_raw, w_tr, Xev_ink_r_raw, w_ev,
+                raw["inkling2_mini"][f"tr_type_sums_{raw_pfx}_rule_{dep}"], raw["inkling2_mini"]["tr_type_counts"],
+                raw["inkling2_mini"][f"tr_rare_sum_{raw_pfx}_rule_{dep}"], int(raw["inkling2_mini"]["tr_rare_count"][0]),
+                word_to_tid,
+            )
+            ztr_ir_rem, zev_ir_rem, _, _, _, _ = s8._pca_project_with_params(Xtr_ink_r_rem, Xev_ink_r_rem, d_out=s8.K_DIM)
+            del Xtr_ink_r_raw, Xev_ink_r_raw, Xtr_ink_r_rem, Xev_ink_r_rem
+
+            rlbl = f"C5_inkling_rule_v{INKLING_RULE_BY_DEPTH[dep]}"
             raw_bs, own_raw, stat_raw = _eval_block(
                 Xtr_raw, Xev_raw, "raw", var_name, dep,
                 folds_v, grps_v, gids_v, n_grp_v, s_masks, s_counts, STRATA_ORDER,
                 own_mu, w_stat_emb, False, inv_m,
+                rule_ink_pair=(ztr_ir_raw, zev_ir_raw), rule_ink_label=rlbl,
             )
-            del Xtr_raw, Xev_raw
+            del Xtr_raw, Xev_raw, ztr_ir_raw, zev_ir_raw
             gc.collect()
             rem_bs, own_rem, stat_rem = _eval_block(
                 Xtr_rem, Xev_rem, "rem", var_name, dep,
                 folds_v, grps_v, gids_v, n_grp_v, s_masks, s_counts, STRATA_ORDER,
                 own_mu, w_stat_emb, True, inv_m,
+                rule_ink_pair=(ztr_ir_rem, zev_ir_rem), rule_ink_label=rlbl,
             )
-            del Xtr_rem, Xev_rem, own_mu
+            del Xtr_rem, Xev_rem, own_mu, ztr_ir_rem, zev_ir_rem
             gc.collect()
 
             g_rr = s8._classify_reading_4way(
