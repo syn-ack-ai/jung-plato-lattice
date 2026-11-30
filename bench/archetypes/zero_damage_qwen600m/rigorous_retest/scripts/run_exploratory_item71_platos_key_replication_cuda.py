@@ -251,16 +251,23 @@ def _load_model_and_tok_bf16(model_key: str):
 
 
 def _tokenize_and_locate_subject(records: list, tok) -> tuple:
-    """Tokenize all prompts with `add_special_tokens=True` and locate exact last-subject-token index via char offsets."""
+    """Tokenize all prompts with `add_special_tokens=True`, explicitly prepend `tok.bos_token_id`
+    when defined and not already at index 0 (required for Gemma 4 fast tokenizer where
+    `add_bos_token=False` in transformers 5.x), and locate exact last-subject-token index via char offsets."""
     ids_list = []
     subj_pos = np.full(len(records), -1, dtype=np.int32)
     bos_id = tok.bos_token_id
     n_bos = 0
+    n_bos_prepended = 0
     n_tok0 = 0
     for i, rec in enumerate(records):
         enc = tok(rec["prompt"], add_special_tokens=True, return_offsets_mapping=True)
         ids = list(enc["input_ids"])
         offs = list(enc["offset_mapping"])
+        if bos_id is not None and (not ids or int(ids[0]) != int(bos_id)):
+            ids = [int(bos_id)] + ids
+            offs = [(0, 0)] + offs
+            n_bos_prepended += 1
         if bos_id is not None and ids and int(ids[0]) == int(bos_id):
             n_bos += 1
         s0, s1 = rec["subj_start"], rec["subj_end"]
@@ -275,6 +282,7 @@ def _tokenize_and_locate_subject(records: list, tok) -> tuple:
     tok_meta = {
         "add_special_tokens": True,
         "bos_token_id": bos_id,
+        "explicit_bos_prepended_count": int(n_bos_prepended),
         "n_prompts_began_with_bos": int(n_bos),
         "n_prompts_last_subj_is_tok0": int(n_tok0),
         "n_prompts_missing_subj_span": int(np.sum(subj_pos < 0)),
@@ -931,7 +939,8 @@ def main():
             [valid_idxs[k] for k, g in enumerate(gens) if _greedy_matches_object(g, records[valid_idxs[k]]["object"])],
             dtype=np.int32,
         )
-        print(f"[ITEM71:{mkey}] Known facts: {len(known_idxs)}/{len(valid_idxs)} ({100.0*len(known_idxs)/max(1,len(valid_idxs)):.1f}%) | Extracting ALL {len(layers)} layers...", flush=True)
+        print(f"[ITEM71:{mkey}] Known facts: {len(known_idxs)}/{len(valid_idxs)} ({100.0*len(known_idxs)/max(1,len(valid_idxs)):.1f}%) [bos_began={tok_meta['n_prompts_began_with_bos']}, explicit_bos={tok_meta['explicit_bos_prepended_count']}] | Extracting ALL {len(layers)} layers...", flush=True)
+        assert len(known_idxs) >= 50, f"Too few known facts ({len(known_idxs)}) for {mkey}!"
         keys = _extract_all_layer_keys(model, layers, tok, ids_list, subj_pos, known_idxs, batch_size=args.batch_size)
         info["tokenization_and_bos"] = tok_meta
         info["n_valid_excl_tok0"] = int(len(valid_idxs))
