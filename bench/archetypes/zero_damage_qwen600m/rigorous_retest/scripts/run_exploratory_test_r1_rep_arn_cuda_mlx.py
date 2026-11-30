@@ -347,16 +347,33 @@ def extract_three_positions_fp32(model, uniq_texts: list, tok, pad_id: int, dev,
     return packed, {"n_unique_texts": len(uniq_texts), "n_last_word_differs_from_last_token": int(n_word_differs_from_last)}
 
 
-def _score_triples_from_state_table(H_table: np.ndarray, cat_triples: list, txt_to_idx: dict):
+def _score_triples_from_state_table(
+    H_table: np.ndarray,
+    cat_triples: list,
+    txt_to_idx: dict,
+    matrix_name: str = None,
+    svd_fallback_events: list = None,
+):
     """Assemble (3*N, D) ordered [q0, a0, d0, q1, ...] and score exact R1 centered & PC1-removed margins + hits."""
+    if not np.isfinite(H_table).all():
+        n_nan = int(np.isnan(H_table).sum())
+        n_inf = int(np.isinf(H_table).sum())
+        raise ValueError(
+            f"[ITEM41:NON_FINITE] Full state table non-finite before scoring matrix={matrix_name!r} "
+            f"shape={H_table.shape} n_nan={n_nan} n_inf={n_inf}"
+        )
     idxs = []
     for it in cat_triples:
         idxs.append(txt_to_idx[it["query"]])
         idxs.append(txt_to_idx[it["analogy"]])
         idxs.append(txt_to_idx[it["distractor"]])
     H_all = H_table[idxs]
-    mc, hc = tr.score_r1_from_states(H_all, len(cat_triples), remove_pc1=False)
-    mp, hp = tr.score_r1_from_states(H_all, len(cat_triples), remove_pc1=True)
+    mc, hc = tr.score_r1_from_states(
+        H_all, len(cat_triples), remove_pc1=False, matrix_name=matrix_name, svd_fallback_events=svd_fallback_events
+    )
+    mp, hp = tr.score_r1_from_states(
+        H_all, len(cat_triples), remove_pc1=True, matrix_name=matrix_name, svd_fallback_events=svd_fallback_events
+    )
     return {"centered_margin": mc, "centered_hits": hc, "pc1_removed_margin": mp, "pc1_removed_hits": hp}
 
 
@@ -950,6 +967,15 @@ def run_teachers_mlx(
                 cls.__call__ = orig
 
         packed = {tg: {pk: np.stack(vecs[tg][pk], axis=0) for pk in POS_KEYS} for tg in capture_tags}
+        # Item 41b: Assert finiteness on every extracted matrix before any saving or scoring
+        for tg in capture_tags:
+            for pk in POS_KEYS:
+                arr_chk = packed[tg][pk]
+                if not np.isfinite(arr_chk).all():
+                    raise ValueError(
+                        f"[ITEM41:NON_FINITE] Extracted matrix non-finite: model={tag_label} tag={tg} pos={pk} "
+                        f"shape={arr_chk.shape} nan={int(np.isnan(arr_chk).sum())} inf={int(np.isinf(arr_chk).sum())}"
+                    )
         tok0_stats = {}
         for tg in capture_tags:
             rs = np.asarray(tok0_ratios[tg], dtype=np.float64)
@@ -1055,7 +1081,19 @@ def run_teachers_mlx(
         Ztr /= rms
         return Ztr, (mu, V, rms)
 
-    def _score_src_mats(src_mats: dict, seed_base: int, return_per_item: bool = False):
+    svd_fallback_events = []
+    # Track Item 41c cell-level SVD fallback / >5x-median flags keyed by (frame, depth_or_block, pos, source_or_model)
+    cell_svd_flags = {}
+
+    def _score_src_mats(
+        src_mats: dict,
+        seed_base: int,
+        return_per_item: bool = False,
+        frame_tag: str = "unspecified",
+        depth_or_blk: str = "unspecified",
+        pos_tag: str = "unspecified",
+        model_override: str = None,
+    ):
         by_stratum_out = {}
         per_item = {} if return_per_item else None
         for st_k, by_cat_s in strata_t.items():
@@ -1064,7 +1102,32 @@ def run_teachers_mlx(
                 lst = by_cat_s[cat]
                 by_src = {}
                 for sname, mat in src_mats.items():
-                    sc = _score_triples_from_state_table(mat, lst, txt_to_idx)
+                    if model_override is not None:
+                        m_lbl, d_lbl = model_override, sname
+                    else:
+                        m_lbl, d_lbl = sname, depth_or_blk
+                    mat_name = f"model={m_lbl}|frame={frame_tag}|pos={pos_tag}|depth_or_block={d_lbl}|stratum={st_k}|cat={cat}"
+                    n_ev_before = len(svd_fallback_events)
+                    sc = _score_triples_from_state_table(
+                        mat, lst, txt_to_idx, matrix_name=mat_name, svd_fallback_events=svd_fallback_events
+                    )
+                    if len(svd_fallback_events) > n_ev_before:
+                        ev_new = svd_fallback_events[-1]
+                        ev_new.update({
+                            "model": m_lbl,
+                            "frame": frame_tag,
+                            "position": pos_tag,
+                            "depth_or_block": d_lbl,
+                            "stratum": st_k,
+                            "category": cat,
+                        })
+                        ck = (frame_tag, d_lbl, pos_tag, m_lbl)
+                        prev = cell_svd_flags.get(ck, {"svd_fallback_triggered": False, "not_interpreted_gt5x": False, "events": []})
+                        prev["svd_fallback_triggered"] = True
+                        if ev_new["not_interpreted_gt5x"]:
+                            prev["not_interpreted_gt5x"] = True
+                        prev["events"].append(ev_new)
+                        cell_svd_flags[ck] = prev
                     by_src[sname] = {
                         "centered_margin": tr.paired_item_boot_ci(sc["centered_margin"], None, seed=seed_base + 1000),
                         "centered_hits": tr.paired_item_boot_ci(sc["centered_hits"], None, seed=seed_base + 2000),
@@ -1120,8 +1183,14 @@ def run_teachers_mlx(
             src_pca = {tn: Z_arn[i] for i, tn in enumerate(TEACHERS_5)}
             src_pca["GPA_5Fam"] = gpa_arn
             need_pi = pk in ("gist_read", "control_read")
-            res_p = _score_src_mats(src_pca, seed_base=80000 + d, return_per_item=need_pi)
-            res_r = _score_src_mats(raw_mats, seed_base=85000 + d, return_per_item=need_pi)
+            res_p = _score_src_mats(
+                src_pca, seed_base=80000 + d, return_per_item=need_pi,
+                frame_tag="world_myth_pca256", depth_or_blk=f"depth_{d}", pos_tag=pk,
+            )
+            res_r = _score_src_mats(
+                raw_mats, seed_base=85000 + d, return_per_item=need_pi,
+                frame_tag="raw_full_D", depth_or_blk=f"depth_{d}", pos_tag=pk,
+            )
             if need_pi:
                 by_pos_pca[pk], pi_p = res_p
                 by_pos_raw[pk], pi_r = res_r
@@ -1198,15 +1267,31 @@ def run_teachers_mlx(
                 _, gpa_old_600 = cl.gpa_consensus(Z_tr_old_list, Z_arn_old, n_iters=10)
                 _, gpa_rule_600 = cl.gpa_consensus(Z_tr_rule_list, Z_arn_rule, n_iters=10)
                 idx_ink = TEACHERS_5.index("inkling2_mini")
-                src_sub = {
+                src_sub_pca = {
                     "inkling2_mini_old_pca256": Z_arn_old[idx_ink],
                     "inkling2_mini_loop_exit_pca256": Z_arn_rule[idx_ink],
                     "GPA_5Fam_old_wm600": gpa_old_600,
                     "GPA_5Fam_loop_exit_wm600": gpa_rule_600,
+                }
+                src_sub_raw = {
                     "inkling2_mini_old_raw_fullD": raw_by_t["inkling2_mini"][d][pk].astype(np.float64),
                     "inkling2_mini_loop_exit_raw_fullD": ink_rule_raw[rv][pk].astype(np.float64),
                 }
-                by_pos_sub[pk] = _score_src_mats(src_sub, seed_base=90000 + d)
+                sc_sub_p = _score_src_mats(
+                    src_sub_pca, seed_base=90000 + d,
+                    frame_tag="world_myth_pca256", depth_or_blk=f"depth_{d}", pos_tag=pk,
+                )
+                sc_sub_r = _score_src_mats(
+                    src_sub_raw, seed_base=90000 + d,
+                    frame_tag="raw_full_D", depth_or_blk=f"depth_{d}", pos_tag=pk,
+                )
+                by_pos_sub[pk] = {
+                    st_k: {
+                        cat: {**sc_sub_p[st_k][cat], **sc_sub_r[st_k][cat]}
+                        for cat in ("far_vs_near", "far_vs_far", "near_vs_near", "near_vs_far")
+                    }
+                    for st_k in strata_t
+                }
             by_depth_sub600[f"depth_{d}"] = {"old_visit": ov, "rule_visit": rv, "by_position": by_pos_sub}
 
         _, pca_v5 = _fit_pca256(ink_tr_48[5].astype(np.float64))
@@ -1214,10 +1299,21 @@ def run_teachers_mlx(
         for pk in POS_KEYS:
             mu5, V5, r5 = pca_v5
             z5 = ((ink_rule_raw[5][pk].astype(np.float64) - mu5) @ V5) / r5
-            v5_out[pk] = _score_src_mats(
-                {"inkling2_mini_loop_exit_v5_pca256": z5, "inkling2_mini_loop_exit_v5_raw_fullD": ink_rule_raw[5][pk].astype(np.float64)},
-                seed_base=90015,
+            v5_p = _score_src_mats(
+                {"inkling2_mini_loop_exit_v5_pca256": z5},
+                seed_base=90015, frame_tag="world_myth_pca256", depth_or_blk="depth_15_v5", pos_tag=pk,
             )
+            v5_r = _score_src_mats(
+                {"inkling2_mini_loop_exit_v5_raw_fullD": ink_rule_raw[5][pk].astype(np.float64)},
+                seed_base=90015, frame_tag="raw_full_D", depth_or_blk="depth_15_v5", pos_tag=pk,
+            )
+            v5_out[pk] = {
+                st_k: {
+                    cat: {**v5_p[st_k][cat], **v5_r[st_k][cat]}
+                    for cat in ("far_vs_near", "far_vs_far", "near_vs_near", "near_vs_far")
+                }
+                for st_k in strata_t
+            }
         ink_loop_exit_section = {
             "available": True,
             "wm600_subset_meta": s7d_meta,
@@ -1250,7 +1346,10 @@ def run_teachers_mlx(
     stu_pi_gist, stu_pi_ctrl = {}, {}
     for pk in ("gist_read", "control_read"):
         stu_mats = {f"L{b}": stu_pkd[f"L{b}"][pk].astype(np.float64) for b in BLOCKS}
-        st_scored, st_pi = _score_src_mats(stu_mats, seed_base=95000 if pk == "gist_read" else 96000, return_per_item=True)
+        st_scored, st_pi = _score_src_mats(
+            stu_mats, seed_base=95000 if pk == "gist_read" else 96000, return_per_item=True,
+            frame_tag="raw_full_D", depth_or_blk="block", pos_tag=pk, model_override="base_student_qwen06b",
+        )
         if pk == "gist_read":
             stu_pi_gist = st_pi
         else:
@@ -1272,7 +1371,10 @@ def run_teachers_mlx(
 
     # Item 29 (POST HOC): base student Qwen3-0.6B tok0_norm/median_norm + mean_all_tokens EXCLUDING token 0 beside committed mean_all_tokens
     stu_mean_excl0_mats = {f"L{b}": stu_pkd[f"L{b}"]["mean_all_tokens"].astype(np.float64) for b in BLOCKS}
-    stu_mean_excl0_scored = _score_src_mats(stu_mean_excl0_mats, seed_base=98000, return_per_item=False)
+    stu_mean_excl0_scored = _score_src_mats(
+        stu_mean_excl0_mats, seed_base=98000, return_per_item=False,
+        frame_tag="raw_full_D_posthoc_excl_tok0", depth_or_blk="block", pos_tag="mean_all_tokens", model_override="base_student_qwen06b",
+    )
     item29_base_student_posthoc = {
         "label": "POST_HOC (Item 29)",
         "model": "Qwen/Qwen3-0.6B (mlx_bf16_cast_fp32)",
@@ -1294,7 +1396,21 @@ def run_teachers_mlx(
                     "committed_incl_tok0_hits": base_student_ref[st_label]["mean_all_tokens"].get(cat, {}).get(blk, {}).get("centered_hits"),
                 }
 
-    # 4. Pre-stated Instrument Check on near_vs_far in BOTH frames (Item 2 + Item 15 + Item 18)
+    # 4. Pre-stated Instrument Check on near_vs_far in BOTH frames (Item 2 + Item 15 + Item 18 + Item 41c)
+    def _attach_item41_flags(row: dict, ck: tuple) -> dict:
+        fl = cell_svd_flags.get(ck)
+        triggered = bool(fl and fl["svd_fallback_triggered"])
+        not_interp = bool(fl and fl["not_interpreted_gt5x"])
+        row["svd_fallback_triggered"] = triggered
+        row["not_interpreted"] = not_interp
+        row["interpretation_status"] = "not interpreted" if not_interp else "ok"
+        if not_interp:
+            row["passes_instrument_check"] = False
+            row["not_interpreted_reason"] = (
+                "SVD fallback matrix had >0 rows above 5x median norm (applies to both centered margin and PC1-removed margin)"
+            )
+        return row
+
     stu_inst_table = []
     for pk in POS_KEYS:
         for blk in ("L8", "L14", "L19", "L23", "L27"):
@@ -1302,7 +1418,7 @@ def run_teachers_mlx(
             h_all = base_student_ref["all_13gram_only"][pk]["near_vs_far"][blk]["centered_hits"]
             m_cln = base_student_ref["clean"][pk]["near_vs_far"][blk]["centered_margin"]
             h_cln = base_student_ref["clean"][pk]["near_vs_far"][blk]["centered_hits"]
-            stu_inst_table.append({
+            stu_inst_table.append(_attach_item41_flags({
                 "model": "base_student_qwen06b",
                 "frame": "raw_full_D",
                 "block": blk,
@@ -1314,7 +1430,7 @@ def run_teachers_mlx(
                 "clean84_ci95": m_cln["ci95"],
                 "clean84_hits": h_cln["diff"],
                 "passes_instrument_check": bool(m_all["sig_gt_0"] and h_all["diff"] >= 0.70),
-            })
+            }, ("raw_full_D", blk, pk, "base_student_qwen06b")))
 
     teacher_inst_pca256 = []
     teacher_inst_raw_fullD = []
@@ -1325,7 +1441,7 @@ def run_teachers_mlx(
                 h_all = by_depth[f"depth_{d}"][pk]["all_13gram_only"]["near_vs_far"][sname]["centered_hits"]
                 m_cln = by_depth[f"depth_{d}"][pk]["clean"]["near_vs_far"][sname]["centered_margin"]
                 h_cln = by_depth[f"depth_{d}"][pk]["clean"]["near_vs_far"][sname]["centered_hits"]
-                teacher_inst_pca256.append({
+                teacher_inst_pca256.append(_attach_item41_flags({
                     "source": sname,
                     "frame": "world_myth_pca256",
                     "mapping": "full_wm_old_linear",
@@ -1338,13 +1454,13 @@ def run_teachers_mlx(
                     "clean84_ci95": m_cln["ci95"],
                     "clean84_hits": h_cln["diff"],
                     "passes_instrument_check": bool(m_all["sig_gt_0"] and h_all["diff"] >= 0.70),
-                })
+                }, ("world_myth_pca256", f"depth_{d}", pk, sname)))
             for sname in TEACHERS_5:
                 m_all = by_depth_raw_fullD[f"depth_{d}"][pk]["all_13gram_only"]["near_vs_far"][sname]["centered_margin"]
                 h_all = by_depth_raw_fullD[f"depth_{d}"][pk]["all_13gram_only"]["near_vs_far"][sname]["centered_hits"]
                 m_cln = by_depth_raw_fullD[f"depth_{d}"][pk]["clean"]["near_vs_far"][sname]["centered_margin"]
                 h_cln = by_depth_raw_fullD[f"depth_{d}"][pk]["clean"]["near_vs_far"][sname]["centered_hits"]
-                teacher_inst_raw_fullD.append({
+                teacher_inst_raw_fullD.append(_attach_item41_flags({
                     "source": sname,
                     "frame": "raw_full_D",
                     "mapping": "old_linear",
@@ -1357,7 +1473,7 @@ def run_teachers_mlx(
                     "clean84_ci95": m_cln["ci95"],
                     "clean84_hits": h_cln["diff"],
                     "passes_instrument_check": bool(m_all["sig_gt_0"] and h_all["diff"] >= 0.70),
-                })
+                }, ("raw_full_D", f"depth_{d}", pk, sname)))
             if ink_loop_exit_section.get("available"):
                 sub_pos = ink_loop_exit_section["by_depth_wm600"][f"depth_{d}"]["by_position"][pk]
                 for sname in ("inkling2_mini_loop_exit_pca256", "GPA_5Fam_loop_exit_wm600"):
@@ -1365,7 +1481,7 @@ def run_teachers_mlx(
                     h_all = sub_pos["all_13gram_only"]["near_vs_far"][sname]["centered_hits"]
                     m_cln = sub_pos["clean"]["near_vs_far"][sname]["centered_margin"]
                     h_cln = sub_pos["clean"]["near_vs_far"][sname]["centered_hits"]
-                    teacher_inst_pca256.append({
+                    teacher_inst_pca256.append(_attach_item41_flags({
                         "source": sname,
                         "frame": "world_myth_pca256",
                         "mapping": f"wm600_rule_v{INKLING_RULE_BY_DEPTH[d]}",
@@ -1378,12 +1494,12 @@ def run_teachers_mlx(
                         "clean84_ci95": m_cln["ci95"],
                         "clean84_hits": h_cln["diff"],
                         "passes_instrument_check": bool(m_all["sig_gt_0"] and h_all["diff"] >= 0.70),
-                    })
+                    }, ("world_myth_pca256", f"depth_{d}", pk, sname)))
                 m_all = sub_pos["all_13gram_only"]["near_vs_far"]["inkling2_mini_loop_exit_raw_fullD"]["centered_margin"]
                 h_all = sub_pos["all_13gram_only"]["near_vs_far"]["inkling2_mini_loop_exit_raw_fullD"]["centered_hits"]
                 m_cln = sub_pos["clean"]["near_vs_far"]["inkling2_mini_loop_exit_raw_fullD"]["centered_margin"]
                 h_cln = sub_pos["clean"]["near_vs_far"]["inkling2_mini_loop_exit_raw_fullD"]["centered_hits"]
-                teacher_inst_raw_fullD.append({
+                teacher_inst_raw_fullD.append(_attach_item41_flags({
                     "source": "inkling2_mini_loop_exit_raw_fullD",
                     "frame": "raw_full_D",
                     "mapping": f"rule_v{INKLING_RULE_BY_DEPTH[d]}",
@@ -1396,7 +1512,7 @@ def run_teachers_mlx(
                     "clean84_ci95": m_cln["ci95"],
                     "clean84_hits": h_cln["diff"],
                     "passes_instrument_check": bool(m_all["sig_gt_0"] and h_all["diff"] >= 0.70),
-                })
+                }, ("raw_full_D", f"depth_{d}", pk, "inkling2_mini_loop_exit_raw_fullD")))
 
     pass_pca = [r for r in teacher_inst_pca256 if r["passes_instrument_check"]]
     pass_raw = [r for r in teacher_inst_raw_fullD if r["passes_instrument_check"]]
@@ -1430,6 +1546,8 @@ def run_teachers_mlx(
             "gist_read": GIST_SUFFIX,
             "control_read": CTRL_SUFFIX,
         },
+        "n_svd_fallback_events": len(svd_fallback_events),
+        "svd_fallback_events": svd_fallback_events,
         "instrument_check_near_vs_far": {
             "pre_stated_question": (
                 "For which teacher x depth x position cells is the near_vs_far centered margin positive with 95% CI "

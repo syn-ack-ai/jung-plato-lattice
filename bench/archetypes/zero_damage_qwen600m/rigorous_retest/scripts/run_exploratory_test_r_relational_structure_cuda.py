@@ -520,11 +520,25 @@ def centered_cosine_matrix(H: np.ndarray) -> np.ndarray:
     return Hu @ Hu.T
 
 
-def score_r1_from_states(H_all: np.ndarray, n_items: int, remove_pc1: bool = False):
+def score_r1_from_states(
+    H_all: np.ndarray,
+    n_items: int,
+    remove_pc1: bool = False,
+    matrix_name: str = None,
+    svd_fallback_events: list = None,
+):
     """H_all has shape (3 * n_items, D) ordered [anchor_0, true_0, surf_0, anchor_1, ...].
-    Returns per-item margin `cos(anchor, true) - cos(anchor, surf)` and hit (`margin > 0`)."""
-    Hc = np.asarray(H_all, dtype=np.float64)
-    Hc = Hc - Hc.mean(axis=0, keepdims=True)
+    Returns per-item margin `cos(anchor, true) - cos(anchor, surf)` and hit (`margin > 0`).
+    Item 41: asserts finiteness before any scoring; logs and records diagnostics on any SVD fallback."""
+    H_raw = np.asarray(H_all, dtype=np.float64)
+    if not np.isfinite(H_raw).all():
+        n_nan = int(np.isnan(H_raw).sum())
+        n_inf = int(np.isinf(H_raw).sum())
+        raise ValueError(
+            f"[ITEM41:NON_FINITE] Non-finite values before scoring matrix={matrix_name!r} "
+            f"shape={H_raw.shape} n_nan={n_nan} n_inf={n_inf}"
+        )
+    Hc = H_raw - H_raw.mean(axis=0, keepdims=True)
     if remove_pc1:
         try:
             _, _, Vt = np.linalg.svd(Hc, full_matrices=False)
@@ -532,12 +546,40 @@ def score_r1_from_states(H_all: np.ndarray, n_items: int, remove_pc1: bool = Fal
         except np.linalg.LinAlgError:
             # Exact mathematically identical top-1 right singular vector fallback when LAPACK dgesdd fails to converge
             if Hc.shape[0] <= Hc.shape[1]:
-                _, U = np.linalg.eigh(Hc @ Hc.T)
+                evals, U = np.linalg.eigh(Hc @ Hc.T)
                 v = U[:, -1:].T @ Hc
                 pc1 = v / max(1e-12, float(np.linalg.norm(v)))
             else:
-                _, V = np.linalg.eigh(Hc.T @ Hc)
+                evals, V = np.linalg.eigh(Hc.T @ Hc)
                 pc1 = V[:, -1:].T
+            raw_norms = np.linalg.norm(H_raw, axis=1)
+            raw_med = float(np.median(raw_norms))
+            raw_max_med = float(raw_norms.max() / max(1e-12, raw_med))
+            raw_n_gt5 = int((raw_norms > 5.0 * raw_med).sum())
+            c_norms = np.linalg.norm(Hc, axis=1)
+            c_med = float(np.median(c_norms))
+            c_max_med = float(c_norms.max() / max(1e-12, c_med))
+            c_n_gt5 = int((c_norms > 5.0 * c_med).sum())
+            pos_ev = np.maximum(evals, 0.0)
+            top1_var = float(pos_ev[-1] / max(1e-12, float(pos_ev.sum())))
+            ev_rec = {
+                "matrix_name": str(matrix_name or "unnamed"),
+                "shape": [int(Hc.shape[0]), int(Hc.shape[1])],
+                "max_norm_over_median_norm": round(raw_max_med, 4),
+                "n_rows_gt_5x_median": raw_n_gt5,
+                "centered_max_norm_over_median_norm": round(c_max_med, 4),
+                "centered_n_rows_gt_5x_median": c_n_gt5,
+                "top1_pc_var_share": round(top1_var, 6),
+                "not_interpreted_gt5x": bool(raw_n_gt5 > 0),
+            }
+            print(
+                f"[ITEM41:SVD_FALLBACK] matrix={ev_rec['matrix_name']} shape={tuple(ev_rec['shape'])} "
+                f"max/med={ev_rec['max_norm_over_median_norm']:.4f} n_gt5x={raw_n_gt5} "
+                f"top1_var={ev_rec['top1_pc_var_share']:.6f} not_interpreted={ev_rec['not_interpreted_gt5x']}",
+                flush=True,
+            )
+            if svd_fallback_events is not None:
+                svd_fallback_events.append(ev_rec)
         Hc = Hc - (Hc @ pc1.T) @ pc1
     norms = np.maximum(1e-12, np.linalg.norm(Hc, axis=1, keepdims=True))
     Hu = Hc / norms
