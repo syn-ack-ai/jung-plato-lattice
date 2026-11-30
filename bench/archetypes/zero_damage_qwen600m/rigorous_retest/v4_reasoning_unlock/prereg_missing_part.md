@@ -799,3 +799,13 @@ All three gates run **before** any Arm 1–10 training and **never** touch `fres
     - `job_test_g_item48_g4.sh` (untracked scratch launcher): `548` bytes, SHA-256 `851f96d8448fd8fd6c4f7849712c8c5fff714d73fb6d4f328d73556dd0d26fe4`
     - Already on `g4` unchanged: `test_s_frozen_donors_22_30_50.npz` (`313,501,688` B, `ecbe8a33...`), `exploratory_test_g_graft_report.json` (`298,775` B, `fcb0ee5d...`), `run_exploratory_test_s_swap_ceiling_cuda.py` (`69,389` B, `719d2691...`), `colab_env.sh` (`1,631` B, `b86f2e8d...`).
     - Author directive (`2026-11-29T18:11-08:00`): Item `48` runs on `g4` immediately after Item `47` finishes (independent of Spec 5b's outcome); upon Item `48` completion, sync, hash, commit, and stop `g4` cleanly if no further eligible independent public-data job remains.
+- **2026-11-29T18:35-08:00 (Dated Pre-Stated Reading for Item `48` — Referee Note Item `49`, Committed Strictly BEFORE Any Item `48` Number Exists; No New Run):**
+  - *Question (arising from Item `47` preview):* Why does `Control_A_mlp_random` beat `G1_learned` and `G0_oracle`? **Two candidate causes; neither is asserted in the notes before Item `48` commits:**
+    - `(i) Dimensions:` the random MLP passes information from student directions `257..1,024` that the top-256 bottleneck drops;
+    - `(ii) Nonlinearity:` random GELU features give the linear write-back a richer function of the same state.
+  - *Pre-stated decision rule from Item `48`'s linear self arms (`Control_A_1024` vs. `Control_A_mlp_random` and `Control_A_256`):*
+    - If **`Control_A_1024`** (linear, full `1,024`-dim student state) reaches within **`0.003` nats** of `Control_A_mlp_random` in **at least `4` of `6` cells** $\implies$ record **`(i)`**;
+    - If **`Control_A_1024`** stays within **`0.003` nats** of `Control_A_256` while `Control_A_mlp_random` is ahead $\implies$ record **`(ii)`**;
+    - Otherwise $\implies$ record **`"mixed"`**.
+    - Note beside it the Spec 5b `band_only` (`257..512`) result once Spec 5b commits.
+  - *Item `47` reporting addition:* Report **`G1_learned − Control_A_mlp_self`** per cell explicitly as **the teacher-supervision effect at a matched bottleneck**.
