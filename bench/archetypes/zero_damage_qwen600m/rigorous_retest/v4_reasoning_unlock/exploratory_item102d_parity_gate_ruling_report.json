@@ -1,0 +1,86 @@
+{
+  "status": "COMPLETE",
+  "exploratory_only": true,
+  "notes_only": true,
+  "item": "Item 120b + 120e — Item 102d Parity Gate Diagnostic & Ruling Record (Option A Frozen Primary + Option B Trainable Sensitivity)",
+  "ruling_summary": {
+    "ruling": "OPTION A primary (frozen pre-warmed heads per 102b), with Option B (trainable heads, Stage 1 convention) as a labelled sensitivity pass run after primary completes.",
+    "halt_assessment": "The Item 102d halt was correct; the conflict was between 102b (frozen heads) and 102d (parity with Stage 1 run_phase_a_isolation_stage1_cuda.py:498 where jpl_mlps stayed trainable).",
+    "gate_resolution": "102d harness parity is satisfied by the trainable-head diagnostic (C0 x1 = -0.034556, abs_diff = 0.000105 from committed -0.034451). Frozen-head C0 x1 (-0.031423) becomes the primary frozen grid's own reference.",
+    "wave1_target_pack_status": "Wave 1's committed hashed target pack (targets_item102_wave1_targets_256.npz, sha256=85e357c64fdfce9fc5b85f92b96a0a26dab9ef95d41e7db4c27ebd13d273b798, 9 arms) is NOT reopened (Item 117f)."
+  },
+  "base_parity": {
+    "model_id": "Qwen/Qwen3-0.6B",
+    "dtype": "float32",
+    "eval_set": "world_myth_234_common (234 passages, 53,917 tokens)",
+    "committed_stage1_base_cv2_nll": 3.602828,
+    "observed_item102_base_cv2_nll": 3.602828,
+    "abs_diff": 0.0
+  },
+  "committed_stage1_reference": {
+    "script": "run_phase_a_isolation_stage1_cuda.py (line 498: jpl_mlps trainable)",
+    "arm": "pure_jpl_all4_mega_4d__all_on",
+    "seeds": [101, 102, 103, 104, 105],
+    "per_seed_cv2_gain": [-0.035408, -0.034718, -0.035561, -0.035912, -0.030655],
+    "mean_cv2_gain": -0.034451
+  },
+  "run_1_frozen_heads_102b_halted": {
+    "timestamp_local": "2026-11-30T08:08-08:00",
+    "machine": "dreamer (NVIDIA RTX 4090)",
+    "script": "run_exploratory_item102_teacher_dose_grid_cuda.py",
+    "script_sha256_at_run": "27c2d7d787bbbfb650077f0916493bfca6a15d0b1eee481f00ca3b47a965092e",
+    "targets_npz_sha256": "85e357c64fdfce9fc5b85f92b96a0a26dab9ef95d41e7db4c27ebd13d273b798",
+    "flags": {
+      "freeze_heads_after_prewarm": true,
+      "model_dtype": "float32",
+      "dose": "x1 (60 steps, 8 warmup)",
+      "seeds": [101, 102, 103, 104, 105]
+    },
+    "toggle_guards_all_passed": true,
+    "toggle_guard_off_max_diff": 0.0,
+    "per_seed_cv2_gain": [-0.032678, -0.031298, -0.033213, -0.032788, -0.027138],
+    "mean_cv2_gain": -0.031423,
+    "abs_diff_vs_committed_stage1": 0.003028,
+    "halted_before_any_other_arm": true
+  },
+  "run_2_trainable_heads_diagnostic_fp32": {
+    "timestamp_local": "2026-11-30T08:14-08:00",
+    "machine": "dreamer (NVIDIA RTX 4090)",
+    "script": "run_exploratory_item102_teacher_dose_grid_cuda.py (train_jpl_item102_arm called with freeze_heads_after_prewarm=False)",
+    "script_sha256_at_run": "27c2d7d787bbbfb650077f0916493bfca6a15d0b1eee481f00ca3b47a965092e",
+    "targets_npz_sha256": "85e357c64fdfce9fc5b85f92b96a0a26dab9ef95d41e7db4c27ebd13d273b798",
+    "flags": {
+      "freeze_heads_after_prewarm": false,
+      "model_dtype": "float32",
+      "dose": "x1 (60 steps, 8 warmup)",
+      "seeds": [101, 102, 103, 104, 105]
+    },
+    "per_seed_cv2_gain": [-0.035368, -0.034571, -0.036014, -0.035964, -0.030865],
+    "per_seed_fro": [0.54141, 0.55170, 0.54611, 0.53744, 0.55927],
+    "mean_cv2_gain": -0.034556,
+    "abs_diff_vs_committed_stage1": 0.000105,
+    "satisfies_item102d_harness_parity_within_0002": true
+  },
+  "run_2b_trainable_heads_diagnostic_bf16_initial": {
+    "timestamp_local": "2026-11-30T08:12-08:00",
+    "flags": {
+      "freeze_heads_after_prewarm": false,
+      "model_dtype": "bfloat16",
+      "base_234_cv2": 3.603937
+    },
+    "per_seed_cv2_gain": [-0.035876, -0.034616, -0.036690, -0.036206, -0.031098],
+    "mean_cv2_gain": -0.034897,
+    "abs_diff_vs_committed_stage1": 0.000446
+  },
+  "disclosure_120e": {
+    "outcomes_computed_and_read_before_ruling": [
+      "Unwrapped base Qwen3-0.6B reference values printed to stdout before C0 x1: wm234_cv2=3.602828, fl_conc_cv2=2.551533, bn_cv2=4.568106, code_cv2=1.226655, SA=27.22%, ARN_raw fvn=51.18% nvf=82.65%.",
+      "C0 x1 frozen heads (run 1): ONLY world_myth_234_common cv2 gain (-0.031423; per-seed [-0.032678, -0.031298, -0.033213, -0.032788, -0.027138]) and toggle guards (0.00e+00) and s101 training diag (fro=0.54523, prewarm_mlp_fit) were printed/read.",
+      "C0 x1 trainable heads (run 2): ONLY world_myth_234_common cv2 gain (-0.034556 fp32 / -0.034897 bf16) and fro were computed and read."
+    ],
+    "outcomes_computed_in_memory_during_run1_but_never_logged_saved_or_read": [
+      "During run 1 (frozen C0 x1), _eval_full_model_state computed wm234 slices, fl295 (including conclusion tokens), brand_new, code_eval, rsa58, storyanalogy, arn_raw, and arn_chat in memory for c0_x1_evals[sd], then discarded them on the Item 102d RuntimeError without printing or writing them to disk. ZERO Formal Logic, StoryAnalogy, ARN, RSA, or damage metrics for C0 x1 were ever read by agent or referee before this ruling."
+    ],
+    "referee_basis_for_ruling": "The referee chose Option A primary (120c) having seen only the two world_myth_234_common gains (-0.031423 frozen vs -0.034556 trainable)."
+  }
+}

@@ -85,8 +85,8 @@ DEPTHS = (30, 50, 70, 85)
 DEPTH_TO_BLOCK = {30: 8, 50: 14, 70: 19, 85: 23}
 SEEDS_DEFAULT = (101, 102, 103, 104, 105)
 DOSE_STEPS = {"x1": (60, 8), "x4": (240, 32), "x16": (960, 128)}  # (total_steps, warmup_steps)
-ARMS_JPL = ("C0", "C0s", "T1", "T1s", "T2", "T2s", "T8", "T8s")
-ARMS_ALL = ARMS_JPL + ("plain_ce",)
+ARMS_JPL_BASE = ("C0", "C0s", "T1", "T1s", "T2", "T2s", "T8", "T8s")
+ARMS_JPL_WIDE_117E = ("T1w512", "T1w512s", "T1w1024", "T1w1024s")
 COMMITTED_234_C0_GAIN = -0.034451
 PARITY_TOL = 0.002
 EXPECTED_FL_MASK_SHA256 = c234.EXPECTED_FL_CONCLUSION_MASK_SHA256
@@ -203,6 +203,10 @@ def _build_arm_targets(t_npz, arm: str, seed: int):
             raw = t_npz[f"T2_qwen38_{dep}_tr"].astype(np.float32)
         elif base_arm == "T8":
             raw = (t_npz[f"C0_{dep}_tr"] if dep == 30 else t_npz[f"T1_gemma_{dep}_tr"]).astype(np.float32)
+        elif base_arm == "T1w512":
+            raw = t_npz[f"T1w512_gemma_{dep}_tr"].astype(np.float32)
+        elif base_arm == "T1w1024":
+            raw = t_npz[f"T1w1024_gemma_{dep}_tr"].astype(np.float32)
         else:
             raise ValueError(f"Unknown JPL arm: {arm}")
 
@@ -259,7 +263,9 @@ def train_jpl_item102_arm(
     jpl_mlps = {}
     mlp_params = []
     for dep in DEPTHS:
-        mm = p2.DiscardableTransitionMLP(d_in=1024, d_hid=512, d_out=jpl_tgts[dep].shape[1]).to(dev)
+        d_out = int(jpl_tgts[dep].shape[1])
+        d_hid = max(512, d_out)  # Item 117e: k=256/512 -> d_hid=512; k=1024 -> d_hid=1024 (no rank-512 bottleneck)
+        mm = p2.DiscardableTransitionMLP(d_in=1024, d_hid=d_hid, d_out=d_out).to(dev)
         jpl_mlps[dep] = mm
         mlp_params.extend(list(mm.parameters()))
 
@@ -290,6 +296,8 @@ def train_jpl_item102_arm(
     tokens_seen = 0
     passages_seen = 0
     loss_step0, loss_final = None, None
+    grad_norms = []
+    grad_clip_active_steps = 0
 
     try:
         model.train()
@@ -356,7 +364,10 @@ def train_jpl_item102_arm(
             if step == 0:
                 loss_step0 = round(lval, 6)
             loss_final = round(lval, 6)
-            torch.nn.utils.clip_grad_norm_(train_params, 1.0)
+            gn = float(torch.nn.utils.clip_grad_norm_(train_params, 1.0).item())
+            grad_norms.append(gn)
+            if gn > 1.0:
+                grad_clip_active_steps += 1
             opt.step()
 
         state = {}
@@ -382,6 +393,11 @@ def train_jpl_item102_arm(
             "freeze_heads_after_prewarm": bool(freeze_heads_after_prewarm),
             "per_dim_standardization": std_meta,
             "prewarm_mlp_fit": prewarm_fit,
+            "grad_clip_max_norm": 1.0,
+            "grad_clip_active_steps": int(grad_clip_active_steps),
+            "grad_clip_active_frac": round(float(grad_clip_active_steps / max(1, len(grad_norms))), 5),
+            "grad_norm_mean": round(float(np.mean(grad_norms)), 5) if grad_norms else 0.0,
+            "grad_norm_max": round(float(np.max(grad_norms)), 5) if grad_norms else 0.0,
             "loss_step0": loss_step0,
             "loss_final": loss_final,
             "fro": round(math.sqrt(fro_sq), 5),
@@ -425,6 +441,8 @@ def train_plain_ce_norm_matched(model, t_npz, pad_id, dev, seed: int, target_fro
     tokens_seen = 0
     passages_seen = 0
     loss_step0, loss_final = None, None
+    ce_grad_norms = []
+    ce_clip_steps = 0
     try:
         model.train()
         for step in range(1, max_steps + 1):
@@ -461,7 +479,10 @@ def train_plain_ce_norm_matched(model, t_npz, pad_id, dev, seed: int, target_fro
                 loss_step0 = round(float(loss.item()), 6)
             loss_final = round(float(loss.item()), 6)
             loss.backward()
-            torch.nn.utils.clip_grad_norm_(train_params, 1.0)
+            gn_ce = float(torch.nn.utils.clip_grad_norm_(train_params, 1.0).item())
+            ce_grad_norms.append(gn_ce)
+            if gn_ce > 1.0:
+                ce_clip_steps += 1
             opt.step()
             fro_now = math.sqrt(sum(
                 float(torch.linalg.matrix_norm(((w.lora_B @ w.lora_A) * w.scale).detach().float()).item() ** 2)
@@ -495,6 +516,11 @@ def train_plain_ce_norm_matched(model, t_npz, pad_id, dev, seed: int, target_fro
             "passages_seen": int(passages_seen),
             "tokens_seen": int(tokens_seen),
             "passes_over_data": round(float(passages_seen / float(n_tot)), 5),
+            "grad_clip_max_norm": 1.0,
+            "grad_clip_active_steps": int(ce_clip_steps),
+            "grad_clip_active_frac": round(float(ce_clip_steps / max(1, len(ce_grad_norms))), 5),
+            "grad_norm_mean": round(float(np.mean(ce_grad_norms)), 5) if ce_grad_norms else 0.0,
+            "grad_norm_max": round(float(np.max(ce_grad_norms)), 5) if ce_grad_norms else 0.0,
             "loss_step0": loss_step0,
             "loss_final": loss_final,
             "elapsed_sec": round(time.time() - t0, 1),
@@ -733,12 +759,16 @@ def _load_storyanalogy_prompts(sa_json: Path, tok):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--targets-npz", type=Path, required=True)
+    ap.add_argument("--wide-targets-npz", type=Path, default=None, help="Optional Item 117e T1w512/T1w1024 targets NPZ")
+    ap.add_argument("--expected-wide-sha256", type=str, default=None)
     ap.add_argument("--rsa-ref-npz", type=Path, required=True)
     ap.add_argument("--donors-npz", type=Path, default=EXP263_DIR / "cache/test_s_frozen_donors_22_30_50.npz")
     ap.add_argument("--arn-csv", type=Path, default=EXP263_DIR / "cache/arn_dataset.csv")
     ap.add_argument("--storyanalogy-json", type=Path, required=True)
     ap.add_argument("--doses", type=str, default="x1,x4,x16")
     ap.add_argument("--seeds", type=str, default="101,102,103,104,105")
+    ap.add_argument("--freeze-heads-after-prewarm", choices=("true", "false"), default="true")
+    ap.add_argument("--allow-frozen-parity-baseline", action="store_true", help="Only set if author explicitly approves Option A (frozen heads -0.031423 after unfrozen parity 0.000105)")
     ap.add_argument("--out-dir", type=Path, default=EXP263_DIR / "results_item102_wave1")
     ap.add_argument("--out-json", type=Path, default=EXP263_DIR / "results_item102_wave1/exploratory_item102_teacher_dose_grid_report.json")
     ap.add_argument("--expected-targets-sha256", type=str, default=None)
@@ -747,6 +777,7 @@ def main():
     args = ap.parse_args()
 
     t_all = time.time()
+    freeze_heads_flag = (args.freeze_heads_after_prewarm == "true")
     doses = [d.strip() for d in args.doses.split(",") if d.strip()]
     seeds = [int(s.strip()) for s in args.seeds.split(",") if s.strip()]
     for d in doses:
@@ -755,9 +786,20 @@ def main():
 
     targets_sha = _sha256_file(args.targets_npz)
     rsa_sha = _sha256_file(args.rsa_ref_npz)
+    wide_sha = None
     if args.expected_targets_sha256:
         assert targets_sha == args.expected_targets_sha256, f"Targets SHA mismatch: {targets_sha} vs {args.expected_targets_sha256}"
-    print(f"[ITEM102] targets_sha256={targets_sha} | rsa_ref_sha256={rsa_sha} | doses={doses} | seeds={seeds}", flush=True)
+    if args.wide_targets_npz is not None:
+        wide_sha = _sha256_file(args.wide_targets_npz)
+        if args.expected_wide_sha256:
+            assert wide_sha == args.expected_wide_sha256, f"Wide targets SHA mismatch: {wide_sha} vs {args.expected_wide_sha256}"
+    ARMS_JPL = ARMS_JPL_BASE + (ARMS_JPL_WIDE_117E if args.wide_targets_npz is not None else ())
+    ARMS_ALL = ARMS_JPL + ("plain_ce",)
+    print(
+        f"[ITEM102] targets_sha256={targets_sha} | wide_sha256={wide_sha} | rsa_ref_sha256={rsa_sha} | "
+        f"freeze_heads={freeze_heads_flag} | arms={ARMS_ALL} | doses={doses} | seeds={seeds}",
+        flush=True,
+    )
 
     args.out_dir.mkdir(parents=True, exist_ok=True)
     adapter_dir = args.out_dir / "adapters"
@@ -777,6 +819,13 @@ def main():
     tok_A, tok_B = int(ids_pA[-1]), int(ids_pB[-1])
 
     t_npz = dict(np.load(args.targets_npz, allow_pickle=True))
+    if args.wide_targets_npz is not None:
+        w_npz = np.load(args.wide_targets_npz, allow_pickle=True)
+        assert np.array_equal(w_npz["tr_ids_flat"], t_npz["tr_ids_flat"]), "Wide targets ids mismatch!"
+        assert np.array_equal(w_npz["tr_pts_flat"], t_npz["tr_pts_flat"]), "Wide targets pts mismatch!"
+        for k in w_npz.files:
+            if k.startswith("T1w"):
+                t_npz[k] = w_npz[k]
     dt = np.load(args.donors_npz, allow_pickle=True)
     d_c = dict(np.load(EXP263_DIR.parent / "exp258_code_lattice" / "targets_qwen600m_code_lattice_30_50_70.npz", allow_pickle=True))
     d_m_eval = dict(np.load(EXP263_DIR / "cache" / "targets_myth_epic_31b_gpa_gcca.npz", allow_pickle=True))
@@ -943,11 +992,11 @@ def main():
         return pt_p, dg
 
     # === STRICT ITEM 102d PARITY GATE: C0 at x1 MUST run FIRST before ANY other arm! ===
-    print("\n[ITEM102d:PARITY GATE] Running C0 at x1 (5 seeds, frozen pre-warmed heads per 102b) FIRST...", flush=True)
+    print(f"\n[ITEM102d:PARITY GATE] Running C0 at x1 (5 seeds, freeze_heads={freeze_heads_flag}) FIRST...", flush=True)
     c0_x1_diags = {}
     c0_x1_evals = {}
     for sd in seeds:
-        pt_p, dg = _train_or_load_jpl("x1", "C0", sd, freeze_heads=True)
+        pt_p, dg = _train_or_load_jpl("x1", "C0", sd, freeze_heads=freeze_heads_flag)
         c0_x1_diags[sd] = dg
         c0_x1_evals[sd] = _eval_saved_adapter(pt_p, label=f"102d:x1_C0_s{sd}")
 
@@ -956,17 +1005,24 @@ def main():
     c0_x1_234_mean = float(np.mean(c0_x1_234_deltas))
     parity_abs_diff = abs(c0_x1_234_mean - COMMITTED_234_C0_GAIN)
     parity_passed = bool(parity_abs_diff <= PARITY_TOL)
+    FROZEN_REF_GAIN_120B = -0.031423
+    frozen_ref_abs_diff = abs(c0_x1_234_mean - FROZEN_REF_GAIN_120B)
     parity_gate_record = {
         "committed_pure_jpl_234_common_cv2_gain": COMMITTED_234_C0_GAIN,
+        "item120b_frozen_reference_gain": FROZEN_REF_GAIN_120B,
         "tolerance": PARITY_TOL,
         "observed_C0_x1_234_common_cv2_gain": round(c0_x1_234_mean, 6),
         "per_seed_gains": [round(float(x), 6) for x in c0_x1_234_deltas],
-        "abs_diff": round(parity_abs_diff, 6),
-        "freeze_heads_after_prewarm": True,
-        "passed": parity_passed,
+        "abs_diff_vs_committed_trainable": round(parity_abs_diff, 6),
+        "abs_diff_vs_item120b_frozen_ref": round(frozen_ref_abs_diff, 6),
+        "freeze_heads_after_prewarm": freeze_heads_flag,
+        "allow_frozen_parity_baseline": bool(args.allow_frozen_parity_baseline),
+        "passed_trainable_102d": parity_passed,
+        "passed_frozen_120f_exact": bool(frozen_ref_abs_diff <= 0.0005),
+        "passed": bool(frozen_ref_abs_diff <= 0.0005) if (freeze_heads_flag and args.allow_frozen_parity_baseline) else parity_passed,
     }
     print(f"[ITEM102d:PARITY GATE] {json.dumps(parity_gate_record)}", flush=True)
-    if not parity_passed:
+    if not parity_gate_record["passed"]:
         fail_rep = {
             "status": "STOPPED_AT_ITEM102D_PARITY_GATE",
             "exploratory_only": True,
@@ -975,8 +1031,8 @@ def main():
         }
         args.out_json.write_text(json.dumps(fail_rep, indent=2) + "\n", encoding="utf-8")
         raise RuntimeError(
-            f"Item 102d PARITY GATE FAILED: observed C0 x1 gain={c0_x1_234_mean:.6f} vs committed {COMMITTED_234_C0_GAIN:.6f} "
-            f"(abs_diff={parity_abs_diff:.6f} > {PARITY_TOL}). Halted before training any other arm!"
+            f"Item 102d/120f PARITY GATE FAILED: observed C0 x1 gain={c0_x1_234_mean:.6f} "
+            f"(diff_trainable={parity_abs_diff:.6f}, diff_frozen_ref={frozen_ref_abs_diff:.6f}). Halted before training any other arm!"
         )
 
     # Helper to summarize a completed dose cleanly into JSON-serializable report dicts
@@ -992,6 +1048,8 @@ def main():
                     "tokens_seen_mean": round(float(np.mean([d["tokens_seen"] for d in dgs])), 1),
                     "passages_seen_mean": round(float(np.mean([d["passages_seen"] for d in dgs])), 1),
                     "passes_over_data_mean": round(float(np.mean([d["passes_over_data"] for d in dgs])), 5),
+                    "grad_clip_active_frac_mean": round(float(np.mean([d.get("grad_clip_active_frac", 0.0) for d in dgs])), 5),
+                    "grad_norm_mean_across_seeds": round(float(np.mean([d.get("grad_norm_mean", 0.0) for d in dgs])), 5),
                     "fro": _five_seed_t_ci([d["fro"] for d in dgs]),
                     "per_seed_diags": dgs,
                 },
@@ -1080,7 +1138,7 @@ def main():
         contrasts = {}
         for ds_k, sn in (("fl295", "conclusion_tokens"), ("fl295", "all_tokens"), ("wm234", "all_tokens")):
             ck = f"{ds_k}__{sn}"
-            contrasts[ck] = {
+            cblk = {
                 "P1_T1_minus_C0": _diff_in_diff(ds_k, sn, "T1", "T1s", "C0", "C0s", "P1"),
                 "P2_T1_minus_T2": _diff_in_diff(ds_k, sn, "T1", "T1s", "T2", "T2s", "P2"),
                 "T8_minus_C0": _diff_in_diff(ds_k, sn, "T8", "T8s", "C0", "C0s", "T8_C0"),
@@ -1088,16 +1146,25 @@ def main():
                 "T8_minus_T1": _diff_in_diff(ds_k, sn, "T8", "T8s", "T1", "T1s", "T8_T1"),
                 "T2_minus_C0": _diff_in_diff(ds_k, sn, "T2", "T2s", "C0", "C0s", "T2_C0"),
             }
+            if "T1w512" in arm_evals:
+                cblk["secondary_117e_T1w512_minus_C0"] = _diff_in_diff(ds_k, sn, "T1w512", "T1w512s", "C0", "C0s", "T1w512_C0")
+                cblk["secondary_117e_T1w512_minus_T1"] = _diff_in_diff(ds_k, sn, "T1w512", "T1w512s", "T1", "T1s", "T1w512_T1")
+                cblk["secondary_117e_T1w1024_minus_C0"] = _diff_in_diff(ds_k, sn, "T1w1024", "T1w1024s", "C0", "C0s", "T1w1024_C0")
+                cblk["secondary_117e_T1w1024_minus_T1"] = _diff_in_diff(ds_k, sn, "T1w1024", "T1w1024s", "T1", "T1s", "T1w1024_T1")
+            contrasts[ck] = cblk
 
         # Item 43 slice share of plain_ce gain: (arm - arm_s) / (plain_ce - base)
         share_of_plain_ce = {}
+        ratio_pairs = [("C0", "C0s"), ("T1", "T1s"), ("T2", "T2s"), ("T8", "T8s")]
+        if "T1w512" in arm_evals:
+            ratio_pairs.extend([("T1w512", "T1w512s"), ("T1w1024", "T1w1024s")])
         for ds_k, sl_names in (("fl295", list(fl295_slices.keys())), ("wm234", list(wm234_slices.keys()))):
             share_of_plain_ce[ds_k] = {}
             for sn in sl_names:
                 bs = base_eval[ds_k]["slices"][sn]
                 ce_vec = np.mean([arm_evals["plain_ce"][sd][ds_k]["slices"][sn]["item_cv2_sum"] - bs["item_cv2_sum"] for sd in seeds], axis=0)
                 share_of_plain_ce[ds_k][sn] = {}
-                for a_t, a_s in (("C0", "C0s"), ("T1", "T1s"), ("T2", "T2s"), ("T8", "T8s")):
+                for a_t, a_s in ratio_pairs:
                     num_vec = np.mean(
                         [arm_evals[a_t][sd][ds_k]["slices"][sn]["item_cv2_sum"] - arm_evals[a_s][sd][ds_k]["slices"][sn]["item_cv2_sum"] for sd in seeds],
                         axis=0,
@@ -1143,7 +1210,7 @@ def main():
             if dose == "x1" and arm == "C0":
                 continue
             for sd in seeds:
-                pt_p, dg = _train_or_load_jpl(dose, arm, sd, freeze_heads=True)
+                pt_p, dg = _train_or_load_jpl(dose, arm, sd, freeze_heads=freeze_heads_flag)
                 arm_diags[arm][sd] = dg
                 arm_evals[arm][sd] = _eval_saved_adapter(pt_p, label=f"102:{dose}_{arm}_s{sd}")
             fl_c = float(np.mean([arm_evals[arm][sd]["fl295"]["slices"]["conclusion_tokens"]["nll_cv2"] - base_eval["fl295"]["slices"]["conclusion_tokens"]["nll_cv2"] for sd in seeds]))
@@ -1170,9 +1237,10 @@ def main():
 
         findings_dynamic = [
             (
-                f"Item 102d Parity Gate PASSED: C0 at x1 (frozen pre-warmed heads, 5 seeds) gave "
+                f"Item 102d/120f Parity Gate PASSED (freeze_heads={freeze_heads_flag}): C0 at x1 (5 seeds) gave "
                 f"world_myth_234_common cv2 gain = {parity_gate_record['observed_C0_x1_234_common_cv2_gain']:+.6f} "
-                f"vs committed {COMMITTED_234_C0_GAIN:+.6f} (abs_diff = {parity_gate_record['abs_diff']:.6f} <= 0.002)."
+                f"(diff vs committed trainable -0.034451 = {parity_gate_record['abs_diff_vs_committed_trainable']:.6f}; "
+                f"diff vs Item 120b frozen ref -0.031423 = {parity_gate_record['abs_diff_vs_item120b_frozen_ref']:.6f})."
             ),
             (
                 f"Item 102e PRIMARY outcome (Formal Logic conclusion tokens, n=6,879, mask SHA {EXPECTED_FL_MASK_SHA256[:12]}..., "
@@ -1201,6 +1269,7 @@ def main():
             "zero_dataset_text_stored": True,
             "input_hashes": {
                 "targets_item102_wave1_targets_256_sha256": targets_sha,
+                "targets_item102_wave1_wide_512_1024_sha256": wide_sha,
                 "eval_item102_rsa_targets_sha256": rsa_sha,
                 "fl_conclusion_mask_sha256": EXPECTED_FL_MASK_SHA256,
             },
