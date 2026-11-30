@@ -1275,6 +1275,54 @@ def score_spec8b_cpu(cache_dir: Path, out_json: Path):
         "test": "SPEC8B_CLEAN_SEC41_WORD_POSITIONS_REANALYSIS",
         "registration_label": "registered after Spec 8 as-run numbers were seen; the exclusion rule is mechanical, not outcome-based",
         "item36_rule_label": "set from the norm audit only; no agreement score informed it",
+        "item40_bos_configurations_side_by_side": {
+            "item40a_methods_note_26f_verbatim": (
+                "The published Sec. 4.1 extraction ran gemma4_e4b, llama31_8b, and mistral7b with BOS, "
+                "phi4_mini and olmo3_7b (both held-out targets) without it, and qwen35_9b and inkling2_mini define none."
+            ),
+            "item40b_clause_end_bos_sensitivity": (
+                "Spec 8 as-run differs from the published Sec. 4.1 extraction for gemma4_e4b and llama31_8b "
+                "(BOS not prepended), yet Table 1 parity passed 12/12 within 0.00002-0.00139: BOS on or off for "
+                "those two teachers moves no Table 1 cell by more than 0.0014 at clause-end (PUNCT) positions."
+            ),
+            "configurations": {
+                "published_sec41": {
+                    "n_with_bos": 3,
+                    "models_with_bos": ["gemma4_e4b", "llama31_8b", "mistral7b"],
+                    "models_bos_defined_not_prepended": ["phi4_mini", "olmo3_7b"],
+                    "models_no_bos_defined": ["qwen35_9b", "inkling2_mini"],
+                    "targets_have_bos": False,
+                    "cells_present": [
+                        "Published Table 1 (PUNCT 30%, 12 cells: {C5, C4, mistral7b, qwen35_9b, llama31_8b, gemma4_e4b} x {phi4_mini, olmo3_7b}; Inkling at final visit / GGUF)",
+                        "Published Sec. 4.1 depth sweeps (PUNCT only; no word-position cells)",
+                    ],
+                },
+                "spec8b_as_run_primary": {
+                    "n_with_bos": 1,
+                    "models_with_bos": ["mistral7b"],
+                    "models_bos_defined_not_prepended": ["gemma4_e4b", "llama31_8b", "phi4_mini", "olmo3_7b"],
+                    "models_no_bos_defined": ["qwen35_9b", "inkling2_mini"],
+                    "targets_have_bos": False,
+                    "cells_present": [
+                        "PUNCT 30% Table 1 as-published (no row exclusion, 12-cell parity check vs. published)",
+                        "PUNCT 30% Table 1 + depth-matched 30/50/70/85% with rule 36a (5x-median union exclusion)",
+                        "W_last, W_mean, CONTENT at 30/50/70/85% x 4 frequency strata (excl. tok0 + rule 36a), Ridge & Procrustes, both targets + mean + olmo3_7b alone + Inkling rule-visit sensitivity",
+                    ],
+                },
+                "spec8b_bos_prepended": {
+                    "n_with_bos": 5,
+                    "models_with_bos": ["gemma4_e4b", "llama31_8b", "mistral7b", "phi4_mini", "olmo3_7b"],
+                    "models_bos_defined_not_prepended": [],
+                    "models_no_bos_defined": ["qwen35_9b", "inkling2_mini"],
+                    "targets_have_bos": True,
+                    "first_config_with_bos_on_both_targets": True,
+                    "cells_present": [
+                        "PUNCT 30% Table 1 sensitivity (as-published & rule 36a) + depth-matched 30/50/70/85% with rule 36a (incl. Item 36e phi4_mini >5x persistence check)",
+                        "W_last, W_mean, CONTENT at 30/50/70/85% x 4 frequency strata (excl. tok0 + rule 36a), Ridge & Procrustes, both targets + mean + olmo3_7b alone + Inkling rule-visit sensitivity",
+                    ],
+                },
+            },
+        },
         "inkling_visit_by_depth": INKLING_VISIT_HEADER,
         "manifest_meta": meta_all,
         "item36e_phi4_punct_high_norm_persistence_with_bos": {
