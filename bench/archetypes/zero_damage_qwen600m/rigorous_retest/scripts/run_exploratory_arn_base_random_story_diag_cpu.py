@@ -1,16 +1,21 @@
-r"""Exploratory Item 4 (Low Priority, No Claim Rests On It) — Base Qwen3-0.6B ARN Random-Story Cosine & Role Token/Ending Diagnostic.
+r"""Exploratory Item 4 + Item 17 + Item 45e (Low Priority, No Claim Rests On It) — Base Qwen3-0.6B ARN Random-Story Cosine, Role Token/Ending, & Authorship Probe Diagnostic (including `gist_read`).
 
 STATUS: EXPLORATORY_UNREGISTERED (dated pre-run amendment committed BEFORE execution; low priority; no claim rests on it).
 Zero ARN narrative text ever enters git, JSON, notes, or logs (counts, means, quantiles, and CIs only).
 
 Protocol:
-  - Base `Qwen/Qwen3-0.6B` only, all four ARN categories (`far_vs_near`, `far_vs_far`, `near_vs_near`, `near_vs_far`;
-    clean and all), all three positions (`last_token`, `mean_all_tokens`, `last_word_token`), blocks `8, 14, 19, 23, 27`:
+  - Base `Qwen/Qwen3-0.6B` only (plus cached teachers in Item 17 + 45e authorship probe when `--cached-5pos-dir` is supplied),
+    all four ARN categories (`far_vs_near`, `far_vs_far`, `near_vs_near`, `near_vs_far`; clean and all), positions
+    (`last_token`, `mean_all_tokens` [excl. token 0], `last_word_token`, plus `gist_read` and `control_read` per Item 45e),
+    blocks `8, 14, 19, 23, 27`:
       * Mean centered cosine `cos(query, analogy)`, `cos(query, distractor)`, and `cos(query, random_story)` (a story
         drawn uniformly from a different triple, 1,000 draws), with 95% item-bootstrap CIs;
       * By role (`query`, `analogy`, `distractor`): token count summary (mean, median, min, p10, p90, max) and final
         character class counts (`period`, `exclamation`, `question`, `quote`, `alnum`, `other` — zero text).
-  - Pre-stated question:
+      * Item 17 + 45e authorship probe: 5-fold stratified L2 logistic regression (`near-analogy` [GPT-3.5 + manual edit]
+        vs. `query` [crowd-written]) across ALL positions including `gist_read` and `control_read` (base student + cached
+        teachers): pre-stated question (45e) — is authorship what `gist_read` picks up?
+  - Pre-stated question (Item 4):
       Are analogies farther from the query than a random story, or are distractors closer than random?
 """
 import argparse
@@ -22,6 +27,7 @@ import time
 import zlib
 
 import numpy as np
+from scipy.optimize import minimize
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 RIG_DIR = SCRIPT_DIR.parent
@@ -32,12 +38,14 @@ if str(SCRIPT_DIR) not in sys.path:
 
 from run_exploratory_test_r1_rep_arn_cuda_mlx import (  # noqa: E402
     BLOCKS,
+    TEACHERS_5,
     _find_last_word_token_idx,
     load_arn_csv,
 )
 
 PARTITIONS = ("far_vs_near", "far_vs_far", "near_vs_near", "near_vs_far")
-POS_KEYS = ("last_token", "mean_all_tokens", "last_word_token")
+POS_KEYS_BASE = ("last_token", "mean_all_tokens", "last_word_token")
+POS_KEYS_5 = ("last_token", "mean_all_tokens", "last_word_token", "gist_read", "control_read")
 
 
 def _det_seed(tag: str) -> int:
@@ -105,8 +113,10 @@ def _extract_base_qwen06b_mlx(uniq_texts: list):
 
             cls.__call__ = make_hk(orig)
 
-    out = {pk: {b: [] for b in BLOCKS} for pk in POS_KEYS}
+    out = {pk: {b: [] for b in BLOCKS} for pk in POS_KEYS_5}
     tok_lens = []
+    GIST_SUFFIX = "\n\nThe moral of this story is"
+    CTRL_SUFFIX = "\n\nThe first word of this story is"
     try:
         for i, txt in enumerate(uniq_texts):
             ids = tok.encode(txt)[:512]
@@ -121,24 +131,72 @@ def _extract_base_qwen06b_mlx(uniq_texts: list):
             for b, a_mx in zip(BLOCKS, arrs):
                 arr = np.asarray(a_mx, dtype=np.float32)
                 out["last_token"][b].append(arr[-1])
-                out["mean_all_tokens"][b].append(arr.mean(axis=0))
+                out["mean_all_tokens"][b].append(arr[1:].mean(axis=0) if len(arr) >= 2 else arr.mean(axis=0))
                 out["last_word_token"][b].append(arr[wi])
             rec.clear()
+            for pk_s, suf in (("gist_read", GIST_SUFFIX), ("control_read", CTRL_SUFFIX)):
+                ids_s = tok.encode(txt + suf)
+                if len(ids_s) > 544:
+                    ids_s = ids_s[-544:]
+                if len(ids_s) < 2:
+                    ids_s = ids_s + [ids_s[-1]]
+                rec.clear()
+                _ = model(mx.array([ids_s], dtype=mx.int32))
+                arrs_s = [rec[b][-1].astype(mx.float32) for b in BLOCKS]
+                mx.eval(*arrs_s)
+                for b, a_mx in zip(BLOCKS, arrs_s):
+                    out[pk_s][b].append(np.asarray(a_mx, dtype=np.float32))
+                rec.clear()
             if (i + 1) % 300 == 0 or (i + 1) == len(uniq_texts):
                 print(f"  [BASE-RAND-DIAG] {i+1}/{len(uniq_texts)}", flush=True)
     finally:
         for cls, orig in patched.items():
             cls.__call__ = orig
 
-    for pk in POS_KEYS:
+    for pk in POS_KEYS_5:
         for b in BLOCKS:
             out[pk][b] = np.stack(out[pk][b], axis=0).astype(np.float64)
     return out, tok_lens
 
 
+def _load_base_and_teachers_from_5pos_cache(cache_dir: Path, uniq_texts: list):
+    """Pure-CPU fast loader from outside-git R1-rep 5-position MLX cache (zero GPU/MLX contention)."""
+    from transformers import AutoTokenizer
+
+    stu_npz = cache_dir / "r1_rep_5pos_base_student_qwen06b.npz"
+    assert stu_npz.exists(), f"Missing cached base student 5-pos NPZ: {stu_npz}"
+    d_stu = np.load(stu_npz)
+    out = {pk: {} for pk in POS_KEYS_5}
+    for pk in POS_KEYS_5:
+        for b in BLOCKS:
+            arr = d_stu[f"L{b}__{pk}"].astype(np.float64)
+            assert arr.shape[0] == len(uniq_texts), f"Cached text count mismatch: {arr.shape[0]} vs {len(uniq_texts)}"
+            out[pk][b] = arr
+    tok = AutoTokenizer.from_pretrained("Qwen/Qwen3-0.6B")
+    tok_lens = [max(2, len(tok.encode(txt, add_special_tokens=False)[:512])) for txt in uniq_texts]
+
+    teachers_cached = {}
+    for tn in TEACHERS_5:
+        tp = cache_dir / f"r1_rep_5pos_{tn}.npz"
+        if tp.exists():
+            dt = np.load(tp)
+            t_map = {}
+            for k_arr in dt.files:
+                tg_k, pk_k = k_arr.split("__", 1)
+                t_map.setdefault(pk_k, {})[tg_k] = dt[k_arr].astype(np.float64)
+            teachers_cached[tn] = t_map
+    return out, tok_lens, teachers_cached
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--arn-csv", type=Path, required=True)
+    ap.add_argument(
+        "--cached-5pos-dir",
+        type=Path,
+        default=None,
+        help="Optional outside-git R1-rep 5-pos cache dir (pure CPU load; also enables teacher Item 17+45e authorship probes)",
+    )
     ap.add_argument("--out-json", type=Path, default=JPL_V4 / "exploratory_arn_base_random_story_diag_report.json")
     args = ap.parse_args()
 
@@ -151,7 +209,12 @@ def main():
 
     uniq_texts = sorted({s for it in triples for s in (it["query"], it["analogy"], it["distractor"])})
     t2i = {s: i for i, s in enumerate(uniq_texts)}
-    states, tok_lens = _extract_base_qwen06b_mlx(uniq_texts)
+    teachers_cached = {}
+    if args.cached_5pos_dir is not None and (args.cached_5pos_dir / "r1_rep_5pos_base_student_qwen06b.npz").exists():
+        print(f"[BASE-RAND-DIAG] Pure-CPU load from 5-pos cache: {args.cached_5pos_dir.name}", flush=True)
+        states, tok_lens, teachers_cached = _load_base_and_teachers_from_5pos_cache(args.cached_5pos_dir, uniq_texts)
+    else:
+        states, tok_lens = _extract_base_qwen06b_mlx(uniq_texts)
 
     # Role stats (token count & final character class, zero text)
     role_stats = {}
@@ -178,7 +241,7 @@ def main():
     cos_results = {}
     for st_name, pred in (("all", lambda it: True), ("clean", lambda it: bool(it["is_clean"]))):
         cos_results[st_name] = {}
-        for pk in POS_KEYS:
+        for pk in POS_KEYS_5:
             cos_results[st_name][pk] = {}
             for cat in PARTITIONS:
                 sub = [it for it in triples if it["category"] == cat and pred(it)]
@@ -220,30 +283,30 @@ def main():
                         "distractor_minus_random": _boot_mean(cos_qd - cos_qr, _det_seed(f"dmr|{st_name}|{pk}|{cat}|{b}")),
                     }
 
-    # Item 17: 5-fold stratified L2-regularized logistic regression authorship probe
-    #          (near-analogy texts [GPT-3.5 + manual edit] vs. query texts [crowd-written]), per position & block.
+    # Item 17 + Item 45e: 5-fold stratified L2-regularized logistic regression authorship probe
+    #                     (near-analogy texts [GPT-3.5 + manual edit] vs. query texts [crowd-written]),
+    #                     across ALL 5 positions INCLUDING `gist_read` and `control_read` (base student + cached teachers).
     def _fit_logreg_l2_predict(X_tr: np.ndarray, y_tr: np.ndarray, X_va: np.ndarray, lam: float = 10.0) -> np.ndarray:
         mu = X_tr.mean(axis=0, keepdims=True)
         sd = np.maximum(1e-6, X_tr.std(axis=0, keepdims=True))
         Ztr = (X_tr - mu) / sd
         Zva = (X_va - mu) / sd
-        n_s, d_f = Ztr.shape
-        Xb = np.hstack([Ztr, np.ones((n_s, 1), dtype=np.float64)])
-        Xv = np.hstack([Zva, np.ones((len(Zva), 1), dtype=np.float64)])
-        w = np.zeros(d_f + 1, dtype=np.float64)
-        reg = np.full(d_f + 1, lam, dtype=np.float64)
-        reg[-1] = 0.0
-        for _ in range(15):
-            z = np.clip(Xb @ w, -30.0, 30.0)
-            p = 1.0 / (1.0 + np.exp(-z))
-            g = Xb.T @ (p - y_tr) + reg * w
-            W = np.maximum(1e-6, p * (1.0 - p))
-            H = (Xb.T * W) @ Xb + np.diag(reg)
-            step = np.linalg.solve(H, g)
-            w -= step
-            if float(np.linalg.norm(step)) < 1e-5:
-                break
-        return (Xv @ w) > 0.0
+        s_y = np.where(y_tr > 0.5, 1.0, -1.0)
+        p_dim = Ztr.shape[1]
+
+        def _obj_grad(theta):
+            w = theta[:p_dim]
+            b = theta[p_dim]
+            m = s_y * (Ztr @ w + b)
+            loss = float(np.logaddexp(0.0, -m).sum() + 0.5 * lam * np.dot(w, w))
+            pneg = np.where(m >= 0.0, np.exp(-m) / (1.0 + np.exp(-m)), 1.0 / (1.0 + np.exp(m)))
+            coef = -s_y * pneg
+            gw = Ztr.T @ coef + lam * w
+            gb = float(coef.sum())
+            return loss, np.concatenate([gw, [gb]])
+
+        res = minimize(_obj_grad, np.zeros(p_dim + 1, dtype=np.float64), jac=True, method="L-BFGS-B", options={"maxiter": 400, "ftol": 1e-11, "gtol": 1e-7})
+        return (Zva @ res.x[:p_dim] + float(res.x[p_dim])) > 0.0
 
     near_ana_texts = sorted({it["analogy"] for it in triples if it["category"] in ("near_vs_near", "near_vs_far")})
     query_texts_all = sorted({it["query"] for it in triples} - set(near_ana_texts))
@@ -261,31 +324,60 @@ def main():
         for ii, idx_p in enumerate(perm_c):
             folds[idx_p] = int(ii % 5)
 
+    def _score_5fold_authorship(X_full: np.ndarray) -> dict:
+        Xp = X_full[all_probe_idx]
+        preds = np.zeros(len(y_probe), dtype=bool)
+        for fv in range(5):
+            mt, mv = folds != fv, folds == fv
+            preds[mv] = _fit_logreg_l2_predict(Xp[mt], y_probe[mt], Xp[mv], lam=10.0)
+        acc_all = float(np.mean(preds == (y_probe > 0.5)))
+        bal_acc = 0.5 * (
+            float(np.mean(preds[y_probe == 1.0])) + float(np.mean(~preds[y_probe == 0.0]))
+        )
+        return {
+            "accuracy_5fold": round(acc_all, 5),
+            "balanced_accuracy_5fold": round(bal_acc, 5),
+        }
+
     authorship_probe = {
         "n_near_analogy_unique_texts": int(len(na_idx)),
         "n_query_unique_texts": int(len(qu_idx)),
-        "pre_stated_reading": (
+        "pre_stated_reading_item17": (
             "5-fold logistic regression accuracy >= 0.90 at last_token, and lower at last_word_token, "
             "supports authorship style as the cause of the negative near-partition margins."
         ),
+        "pre_stated_question_item45e": (
+            "With gist_read included (alongside last_token, last_word_token, mean_all_tokens, control_read): "
+            "is authorship what gist_read picks up?"
+        ),
         "by_position_block": {},
+        "teachers_by_model_position_depth": {},
     }
-    for pk in POS_KEYS:
+    for pk in POS_KEYS_5:
         authorship_probe["by_position_block"][pk] = {}
         for b in BLOCKS:
-            Xp = states[pk][b][all_probe_idx]
-            preds = np.zeros(len(y_probe), dtype=bool)
-            for fv in range(5):
-                mt, mv = folds != fv, folds == fv
-                preds[mv] = _fit_logreg_l2_predict(Xp[mt], y_probe[mt], Xp[mv], lam=10.0)
-            acc_all = float(np.mean(preds == (y_probe > 0.5)))
-            bal_acc = 0.5 * (
-                float(np.mean(preds[y_probe == 1.0])) + float(np.mean(~preds[y_probe == 0.0]))
+            authorship_probe["by_position_block"][pk][f"L{b}"] = _score_5fold_authorship(states[pk][b])
+        print(
+            f"  [ITEM17+45E:BASE] {pk:16s} | "
+            + " ".join(f"L{b}={authorship_probe['by_position_block'][pk][f'L{b}']['balanced_accuracy_5fold']:.4f}" for b in BLOCKS),
+            flush=True,
+        )
+
+    for tn, t_map in teachers_cached.items():
+        authorship_probe["teachers_by_model_position_depth"][tn] = {}
+        for pk in POS_KEYS_5:
+            if pk not in t_map:
+                continue
+            authorship_probe["teachers_by_model_position_depth"][tn][pk] = {}
+            for tg_k in sorted(t_map[pk].keys()):
+                authorship_probe["teachers_by_model_position_depth"][tn][pk][tg_k] = _score_5fold_authorship(t_map[pk][tg_k])
+        if "gist_read" in authorship_probe["teachers_by_model_position_depth"][tn]:
+            gr = authorship_probe["teachers_by_model_position_depth"][tn]["gist_read"]
+            print(
+                f"  [ITEM45E:TEACHER] {tn:15s} gist_read bal_acc: "
+                + " ".join(f"{k}={v['balanced_accuracy_5fold']:.4f}" for k, v in gr.items()),
+                flush=True,
             )
-            authorship_probe["by_position_block"][pk][f"L{b}"] = {
-                "accuracy_5fold": round(acc_all, 5),
-                "balanced_accuracy_5fold": round(bal_acc, 5),
-            }
 
     report = {
         "status": "EXPLORATORY_UNREGISTERED",
