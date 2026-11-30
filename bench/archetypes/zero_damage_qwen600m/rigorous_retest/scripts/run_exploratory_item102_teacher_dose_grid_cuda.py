@@ -61,7 +61,12 @@ from transformers import AutoModelForCausalLM, AutoTokenizer
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 EXP263_DIR = SCRIPT_DIR if (SCRIPT_DIR / "cache").exists() else SCRIPT_DIR.parent
-for _p in (str(SCRIPT_DIR), str(EXP263_DIR)):
+for _p in (
+    str(SCRIPT_DIR),
+    str(EXP263_DIR),
+    str(EXP263_DIR.parent / "exp258_code_lattice"),
+    str(EXP263_DIR.parent / "exp257_rigorous"),
+):
     if _p not in sys.path:
         sys.path.insert(0, _p)
 
