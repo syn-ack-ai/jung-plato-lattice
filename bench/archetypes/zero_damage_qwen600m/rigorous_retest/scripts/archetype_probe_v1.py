@@ -711,6 +711,199 @@ def eval_nested_cv_fusion_132l(
     }
 
 
+# ---------------------------------------------------------------------------
+# Item 133 Deviation 1: D1-a Words-Only Pseudo-Models & D1-d Lexical-Family Fusion
+# ---------------------------------------------------------------------------
+
+def _term_hashed_rp_matrix(vocab: Dict[str, int], d_out: int, seed_tag: str) -> np.ndarray:
+    """Build a deterministic term-hashed Gaussian random projection matrix R (V, d_out)
+    where each row depends ONLY on the term string and seed_tag (zero vocab-order dependence,
+    zero cross-split leakage)."""
+    V = len(vocab)
+    R = np.empty((V, d_out), dtype=np.float64)
+    scale = 1.0 / math.sqrt(float(d_out))
+    for term, col in vocab.items():
+        digest = hashlib.blake2b(f"{seed_tag}:{term}".encode("utf-8"), digest_size=8).digest()
+        term_seed = int.from_bytes(digest, "little")
+        R[col] = np.random.default_rng(term_seed).normal(0.0, scale, size=d_out)
+    return R
+
+
+def build_words_only_pseudo_models_d1a(
+    texts: Sequence[str],
+    static_embs: Dict[str, np.ndarray],
+    d_out: int = 256,
+    seed_word: str = "item133_d1a_word_rp256_v1",
+    seed_char: str = "item133_d1a_char_rp256_v1",
+    seed_tanh: int = 13353,
+) -> Dict[str, np.ndarray]:
+    """D1-a declared words-only pseudo-models (each 256-dim, passed through the identical
+    133e residual pipeline as real neural models):
+      (i)   pseudo_word_tfidf_rp256: full-vocab word TF-IDF under one fixed random projection to 256
+      (ii)  pseudo_char_3_5_tfidf_rp256: char 3-5-gram TF-IDF under one fixed random projection to 256
+      (iii) pseudo_static_emb_tanh256_<m>: mean static input embedding through one fixed random
+            2-layer tanh network (D -> 512 -> tanh -> 512 -> tanh -> 256)
+    """
+    out: Dict[str, np.ndarray] = {}
+
+    # (i) Word TF-IDF fixed random projection to 256
+    tf_w = TfidfModel("word")
+    Xw = tf_w.fit_transform(texts)
+    Rw = _term_hashed_rp_matrix(tf_w.vocab, d_out, seed_word)
+    out["pseudo_word_tfidf_rp256"] = np.asarray(Xw @ Rw, dtype=np.float64)
+
+    # (ii) Char 3-5-gram TF-IDF fixed random projection to 256
+    tf_c = TfidfModel("char_3_5")
+    Xc = tf_c.fit_transform(texts)
+    Rc = _term_hashed_rp_matrix(tf_c.vocab, d_out, seed_char)
+    out["pseudo_char_3_5_tfidf_rp256"] = np.asarray(Xc @ Rc, dtype=np.float64)
+
+    # (iii) Fixed random 2-layer tanh MLP on mean static input embeddings (one per model)
+    for m_idx, (mname, Xe) in enumerate(sorted(static_embs.items())):
+        X = np.asarray(Xe, dtype=np.float64)
+        Xc_e = X - X.mean(axis=0, keepdims=True)
+        rms = max(1e-12, float(np.sqrt(np.mean(Xc_e ** 2))))
+        Xn = Xc_e / rms
+        D = Xn.shape[1]
+        rng = np.random.default_rng(seed_tanh + m_idx)
+        W1 = rng.normal(0.0, 1.0 / math.sqrt(D), size=(D, 512))
+        b1 = rng.normal(0.0, 0.1, size=(1, 512))
+        W2 = rng.normal(0.0, 1.0 / math.sqrt(512.0), size=(512, 512))
+        b2 = rng.normal(0.0, 0.1, size=(1, 512))
+        W3 = rng.normal(0.0, 1.0 / math.sqrt(512.0), size=(512, d_out))
+        b3 = rng.normal(0.0, 0.1, size=(1, d_out))
+        h1 = np.tanh(Xn @ W1 + b1)
+        h2 = np.tanh(h1 @ W2 + b2)
+        out[f"pseudo_static_emb_tanh256_{mname}"] = h2 @ W3 + b3
+
+    return out
+
+
+def _fit_convex_sim_fusion_weights(
+    Z_stack_tr: np.ndarray,
+    fam_codes_tr: np.ndarray,
+    l2_reg: float = 1.0,
+) -> np.ndarray:
+    """Fit non-negative weights w (M,) minimizing L2-regularized multi-class cross-entropy
+    over combined row-z-scored similarity matrices sum_k w_k Z_k[i, c]. Strictly convex."""
+    from scipy.optimize import minimize
+
+    M, N, F = Z_stack_tr.shape
+    rows_idx = np.arange(N)
+
+    def loss_and_grad(w: np.ndarray) -> Tuple[float, np.ndarray]:
+        logits = np.tensordot(w, Z_stack_tr, axes=(0, 0))  # (N, F)
+        logits_max = logits.max(axis=1, keepdims=True)
+        exp_l = np.exp(logits - logits_max)
+        sum_exp = exp_l.sum(axis=1, keepdims=True)
+        probs = exp_l / sum_exp
+        # CE loss
+        own_logp = (logits[rows_idx, fam_codes_tr] - logits_max[:, 0]) - np.log(sum_exp[:, 0])
+        loss = -float(own_logp.mean()) + 0.5 * l2_reg * float(np.sum(w * w))
+        # Gradient wrt logits: (probs - Y_onehot) / N
+        dlogits = probs
+        dlogits[rows_idx, fam_codes_tr] -= 1.0
+        dlogits /= float(N)
+        grad = np.tensordot(Z_stack_tr, dlogits, axes=([1, 2], [0, 1])) + l2_reg * w
+        return loss, grad
+
+    w0 = np.full(M, 1.0 / float(M), dtype=np.float64)
+    res = minimize(
+        loss_and_grad,
+        w0,
+        jac=True,
+        method="L-BFGS-B",
+        bounds=[(0.0, None)] * M,
+        options={"maxiter": 150, "ftol": 1e-9},
+    )
+    return np.maximum(0.0, res.x)
+
+
+def eval_multi_sim_nested_cv_fusion_d1d(
+    sims_dict: Dict[str, np.ndarray],
+    fam_codes: np.ndarray,
+    F: int,
+    boot_draws: np.ndarray,
+    n_folds: int = 5,
+    seed: int = 13354,
+    reg_grid: Sequence[float] = (0.05, 0.25, 1.0, 5.0, 20.0),
+) -> Dict[str, Any]:
+    """D1-d: Nested family-grouped CV fusion over an arbitrary dictionary of (N, F) similarity
+    matrices (e.g. the whole 16-member lexical family alone, OR lexical family + model).
+    Every outer fold selects l2_reg and non-negative weights STRICTLY on the other 4 family folds."""
+    names = list(sims_dict.keys())
+    M = len(names)
+    N = len(fam_codes)
+
+    def row_z(S: np.ndarray) -> np.ndarray:
+        mu = S.mean(axis=1, keepdims=True)
+        sd = S.std(axis=1, keepdims=True)
+        return np.where(sd > 1e-12, (S - mu) / np.maximum(1e-12, sd), 0.0)
+
+    Z_stack = np.stack([row_z(sims_dict[k]) for k in names], axis=0)  # (M, N, F)
+
+    rng = np.random.default_rng(seed)
+    perm_f = rng.permutation(F)
+    f_to_fold = np.empty(F, dtype=np.int32)
+    for idx, f in enumerate(perm_f):
+        f_to_fold[f] = idx % n_folds
+    row_folds = f_to_fold[fam_codes]
+
+    oof_t1 = np.zeros(N, dtype=np.float64)
+    oof_t5 = np.zeros(N, dtype=np.float64)
+    fold_weights: List[np.ndarray] = []
+    chosen_regs: List[float] = []
+
+    for fd in range(n_folds):
+        va = np.flatnonzero(row_folds == fd)
+        tr = np.flatnonzero(row_folds != fd)
+        tr_folds = row_folds[tr]
+        inner_fold_vals = sorted(set(tr_folds.tolist()))
+
+        # Inner CV strictly inside tr to select l2_reg
+        best_reg = float(reg_grid[0])
+        best_inner_t1 = -1.0
+        for reg in reg_grid:
+            in_t1 = np.zeros(len(tr), dtype=np.float64)
+            for ifd in inner_fold_vals:
+                iva = np.flatnonzero(tr_folds == ifd)
+                itr = np.flatnonzero(tr_folds != ifd)
+                w_in = _fit_convex_sim_fusion_weights(Z_stack[:, tr[itr], :], fam_codes[tr[itr]], l2_reg=float(reg))
+                S_iva = np.tensordot(w_in, Z_stack[:, tr[iva], :], axes=(0, 0))
+                t1_iva, _ = score_loro_sim_matrix(S_iva, fam_codes[tr[iva]])
+                in_t1[iva] = t1_iva
+            sc = float(in_t1.mean())
+            if sc > best_inner_t1 + 1e-12:
+                best_inner_t1 = sc
+                best_reg = float(reg)
+
+        w_fd = _fit_convex_sim_fusion_weights(Z_stack[:, tr, :], fam_codes[tr], l2_reg=best_reg)
+        chosen_regs.append(best_reg)
+        w_norm = w_fd / max(1e-12, float(w_fd.sum()))
+        fold_weights.append(w_norm)
+        S_va = np.tensordot(w_fd, Z_stack[:, va, :], axes=(0, 0))
+        t1_va, t5_va = score_loro_sim_matrix(S_va, fam_codes[va])
+        oof_t1[va] = t1_va
+        oof_t5[va] = t5_va
+
+    b1 = cluster_bootstrap_mean(oof_t1, fam_codes, F, boot_draws)
+    b5 = cluster_bootstrap_mean(oof_t5, fam_codes, F, boot_draws)
+    mean_w = np.mean(np.stack(fold_weights, axis=0), axis=0)
+    return {
+        "member_names": names,
+        "top1": round(float(oof_t1.mean()), 6),
+        "top1_ci95": ci_95(b1),
+        "top1_ci9875": ci_9875(b1),
+        "top5": round(float(oof_t5.mean()), 6),
+        "top5_ci95": ci_95(b5),
+        "chosen_regs_by_fold": chosen_regs,
+        "mean_normalized_weights": {k: round(float(w), 4) for k, w in zip(names, mean_w)},
+        "_boot_t1": b1,
+        "_boot_t5": b5,
+        "_oof_t1": oof_t1,
+    }
+
+
 def eval_cross_script_retrieval(
     X_a: Any, X_b: Any, center_within_lang: bool = True
 ) -> Dict[str, Any]:
