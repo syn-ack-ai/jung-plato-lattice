@@ -797,9 +797,9 @@ def main():
     wm380_pts = [np.clip(wm_pf[int(wm_po[i]) : int(wm_po[i + 1])].astype(np.int64), 1, len(wm380_seqs[i]) - 1).tolist() for i in range(len(wm_o) - 1)]
 
     hm_f, hm_o = d_m_eval["ev_ids_flat"], d_m_eval["ev_ids_off"]
-    hm_seqs = [hm_f[int(hm_o[i]) : int(hm_o[i + 1])].astype(np.int64).tolist() for i in range(len(hm_o) - 1)]
-    hm_set = {tuple(s[:64]) for s in hm_seqs}
-    common_234_idxs = [i for i, s in enumerate(wm380_seqs) if tuple(s[:64]) in hm_set]
+    hm_seqs = [hm_f[int(hm_o[i]) : int(hm_o[i + 1])].astype(np.int64)[:512].tolist() for i in range(len(hm_o) - 1)]
+    hm_set = {tuple(s) for s in hm_seqs}
+    common_234_idxs = [i for i, s in enumerate(wm380_seqs) if tuple(s) in hm_set]
     assert len(common_234_idxs) == 234, f"Expected 234 common WM passages, got {len(common_234_idxs)}"
     wm234_seqs = [wm380_seqs[i] for i in common_234_idxs]
     wm234_pts = [wm380_pts[i] for i in common_234_idxs]
