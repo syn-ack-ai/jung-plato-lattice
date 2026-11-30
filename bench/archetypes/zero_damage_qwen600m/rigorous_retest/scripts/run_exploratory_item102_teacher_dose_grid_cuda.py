@@ -76,6 +76,7 @@ import run_dev_code_cuda as base258  # noqa: E402
 import run_exploratory_item58_relationship_map_cuda_cpu as i58  # noqa: E402
 import run_exploratory_stage1_vs_test_s_234_common_cuda as c234  # noqa: E402
 import run_exploratory_test_r_relational_structure_cuda as tr_mod  # noqa: E402
+import run_exploratory_test_r1_rep_arn_cuda_mlx as r1_mod  # noqa: E402
 import run_p2_jpl_5fam_4depth_showdown as s4d  # noqa: E402
 import run_phase_a_isolation_stage1_cuda as s1  # noqa: E402
 
@@ -687,16 +688,8 @@ def eval_ab_prompts_fp32(model, prompt_id_pairs: list, tok_A: int, tok_B: int, p
 
 
 def _load_arn_prompts(arn_csv: Path, tok):
-    """Load ARN triples locally on dreamer (NEVER logged or stored in repo)."""
-    rows = []
-    with arn_csv.open("r", encoding="utf-8") as f:
-        for r in csv.DictReader(f):
-            rows.append({
-                "category": str(r["category"]).strip(),
-                "query": str(r["query"]).strip(),
-                "analogy": str(r["analogy"]).strip(),
-                "distractor": str(r["distractor"]).strip(),
-            })
+    """Load ARN triples locally on dreamer via r1_mod.load_arn_csv (NEVER logged or stored in repo)."""
+    rows, _arn_meta = r1_mod.load_arn_csv(arn_csv)
     cats = np.array([r["category"] for r in rows])
     raw_pairs, chat_pairs = [], []
     for r in rows:
@@ -728,7 +721,7 @@ def _load_storyanalogy_prompts(sa_json: Path, tok):
         ans = int(row["answer"])
         assert types[ans] == "target"
         noun_i = [j for j, t in enumerate(types) if t == "noun"][0]
-        q = str(row["story"]).strip()
+        q = str(row["source"]).strip()
         a = str(choices[ans]).strip()
         d = str(choices[noun_i]).strip()
         p_ab = R2_PROMPT_TEMPLATE.format(anchor=q, cand_a=a, cand_b=d)
