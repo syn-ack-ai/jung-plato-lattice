@@ -19168,5 +19168,23 @@
     "Item 93b three-way 73b outcome = \"uninformative\" (route = \"undetermined at this site\") because evidence-depth (30% & 50%) self-swap opposite-order ceilings on content-driven prompts (both test partitions, n=383/548 items) are 1.57% and 1.96%, both strictly below 20%.",
     "Item 93c split counts (qwen38_27b unpatched Condition 1 raw, all): both_test_partitions = 383 content-driven / 165 position-driven (total 548); far_vs_near = 163 / 91 (total 254); near_vs_far = 220 / 74 (total 294).",
     "Non-evidence d85 (L54, reported only) self-swap flips 81.07% of content-driven prompts vs 2.12% of position-driven prompts (both test partitions, all); yet on far_vs_near (all, n=254) sham exceeds patched across all 3 maps: ridge pat=61.42% vs sham=64.17% (unp=49.61%), pk_full pat=65.75% vs sham=69.29%, pk_256 pat=64.57% vs sham=67.72%."
-  ]
+  ],
+  "item126_record_and_checks": {
+    "item126a_d85_non_evidence_reading": "at 85% the final-position patch hands over gemma4_31b's letter choice. On far_vs_near the sham (a different item in the same option order, hence the same correct letter) matches or exceeds the true patch on all three maps (64.2 / 69.3 / 67.7% against 61.4 / 65.7 / 64.6%; unpatched 49.6%, gemma4_31b 69.3%), and with the two rotation maps near_vs_far moves from 76.5% to 73.8 / 73.1%, gemma4_31b's own level. This is an output-letter copy; it is not evidence for or against a route for analogy content.",
+    "item126b_direct_letter_copy_check": "SKIPPED \u2014 per-prompt patched and sham margins were not saved on disk by 66c or 93c (only aggregate and bootstrap tables were written; no new forward passes run).",
+    "item126c_d30_platos_key_top256_note": "platos_key_top256 at 30% shows patched minus sham = +0.028 [+0.004, +0.055] on far_vs_near. It is one of six non-primary cells at a site whose self-swap ceiling is about 2%. It is not a finding and is not to be followed up selectively.",
+    "item126d_item94_parity_gate_before_reading_94b": {
+      "site": "final_pos",
+      "model": "qwen38_27b",
+      "subset": "content-driven items of the two test partitions (far_vs_near + near_vs_far, n=383)",
+      "expected_item93c_flip_pct": {
+        "d30": 1.57,
+        "d50": 1.96,
+        "d70": 2.09,
+        "d85": 81.07
+      },
+      "max_allowed_abs_diff_pct_pts": 1.0
+    },
+    "item126e_future_cross_model_patch_requirement": "Any later cross-model patch (Items 66d, 74, 104) must include a second sham from a different item in the OPPOSITE option order (the other correct letter) so letter copy and content can be separated, and must save per-prompt margins and report the direct letter-copy rate (126b) alongside."
+  }
 }

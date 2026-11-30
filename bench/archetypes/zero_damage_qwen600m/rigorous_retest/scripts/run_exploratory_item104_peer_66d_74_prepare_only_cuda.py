@@ -25,6 +25,10 @@ Design (Referee Note Items 66d, 74, & 104):
       3. Apply adapters locally on Mac Studio (where `arn_dataset.csv` and `storyanalogy_multiple_choice.json`
          live) under exact toggle-off == base parity guard and native BOS gate (`Item 84f/85`), scoring
          ARN `far_vs_near` & `near_vs_far` (raw + chat, both orders) and StoryAnalogy locally.
+  - Item 126e Pre-Registration Rule (for any cross-model patching evaluation attached to Items 66d / 74 / 104):
+      Include a SECOND sham from a different item in the OPPOSITE option order (the other correct letter)
+      so output-letter copy and analogy content can be separated, save per-prompt patched and sham margins
+      strictly outside git, and report the direct letter-copy rate (Item 126b) alongside.
 """
 import argparse
 import hashlib
