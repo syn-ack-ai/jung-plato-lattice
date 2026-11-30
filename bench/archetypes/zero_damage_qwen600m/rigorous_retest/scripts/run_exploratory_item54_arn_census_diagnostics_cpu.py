@@ -219,6 +219,8 @@ def _score_condition_orders(
             ]
             idx_arr = np.array(idxs, dtype=np.int64)
             acc_s = _boot_mean(hits[idx_arr], _det_seed(f"{seed_prefix}|{st_name}|{part}|acc"), n_boot=n_boot)
+            both_ok_arr = ((h1[idx_arr] == 1) & (h2[idx_arr] == 1)).astype(np.float64) if len(idx_arr) else np.array([], dtype=np.float64)
+            both_ok_s = _boot_mean(both_ok_arr, _det_seed(f"{seed_prefix}|{st_name}|{part}|bothok"), n_boot=n_boot)
             row = {
                 "n": int(len(idx_arr)),
                 "acc": acc_s["mean"],
@@ -226,7 +228,8 @@ def _score_condition_orders(
                 "order1_acc": round(float(h1[idx_arr].mean()), 5) if len(idx_arr) else None,
                 "order2_acc": round(float(h2[idx_arr].mean()), 5) if len(idx_arr) else None,
                 "order_disagree_share": round(float(disagree[idx_arr].mean()), 5) if len(idx_arr) else None,
-                "both_orders_correct_share": round(float(((h1[idx_arr] == 1) & (h2[idx_arr] == 1)).mean()), 5) if len(idx_arr) else None,
+                "both_orders_correct_share": both_ok_s["mean"],
+                "both_orders_correct_ci95": both_ok_s["ci95"],
                 "both_orders_wrong_share": round(float(((h1[idx_arr] == 0) & (h2[idx_arr] == 0)).mean()), 5) if len(idx_arr) else None,
                 "mean_margin": round(float(margins[idx_arr].mean()), 5) if len(idx_arr) else None,
             }
@@ -253,9 +256,35 @@ def _score_condition_orders(
             _det_seed(f"{seed_prefix}|{st_name}|slope"),
             n_boot=n_boot,
         )
+        blank_split_63a = None
+        if has_blank:
+            near_idx = np.array([
+                i for i, tid in enumerate(ids)
+                if tid not in EX_IDS and (st_name == "all_excl_3ex" or id_clean[tid])
+                and id_cat[tid] in ("near_vs_far", "near_vs_near")
+            ], dtype=np.int64)
+            far_idx = np.array([
+                i for i, tid in enumerate(ids)
+                if tid not in EX_IDS and (st_name == "all_excl_3ex" or id_clean[tid])
+                and id_cat[tid] in ("far_vs_far", "far_vs_near")
+            ], dtype=np.int64)
+            bn = (b_margins[near_idx] > 0.0).astype(np.float64)
+            bf = (b_margins[far_idx] > 0.0).astype(np.float64)
+            blank_split_63a = {
+                "near_analogy_correct": {
+                    **_boot_mean(bn, _det_seed(f"{seed_prefix}|{st_name}|blk_near"), n_boot=n_boot),
+                    "mean_margin": round(float(b_margins[near_idx].mean()), 5) if len(near_idx) else None,
+                },
+                "far_analogy_correct": {
+                    **_boot_mean(bf, _det_seed(f"{seed_prefix}|{st_name}|blk_far"), n_boot=n_boot),
+                    "mean_margin": round(float(b_margins[far_idx].mean()), 5) if len(far_idx) else None,
+                },
+                "near_minus_far_blanked_acc": _boot_surface_slope(bn, bf, _det_seed(f"{seed_prefix}|{st_name}|blk_nf"), n_boot=n_boot),
+            }
         out[st_name] = {
             "by_partition": by_part,
             "surface_slope_54c": slope_54c,
+            "blanked_query_by_analogy_level_63a": blank_split_63a,
         }
     return out
 

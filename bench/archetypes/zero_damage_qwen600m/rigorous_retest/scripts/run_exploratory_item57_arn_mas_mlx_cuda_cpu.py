@@ -1,36 +1,31 @@
-r"""Exploratory Item 57 — Token-Level Mutual Alignment Score (MAS, Lee et al. 2025, arXiv 2511.20344) on ARN (Forward Passes Only; Zero Training; Zero ARN Text Stored).
+r"""Exploratory Item 57 & Item 61 — Token-Level & Content-Word Mutual Alignment Score (MAS, Lee et al. 2025, arXiv 2511.20344) on ARN (Forward Passes Only; Zero Training; Zero ARN Text Stored).
 
-STATUS: EXPLORATORY_UNREGISTERED (Referee Note Item 57a–57e; dated pre-run amendment committed BEFORE execution).
+STATUS: EXPLORATORY_UNREGISTERED (Referee Note Item 57a–57e + Item 61a–61e pre-teacher amendment labelled
+"added after the student preview, before any teacher MAS number"; committed strictly BEFORE `--phase teachers-mlx` runs).
 
-Protocol (Referee Note Item 57a–57e):
-  - (57a) Method: Mutual Alignment Score (MAS), Lee et al. 2025 (arXiv 2511.20344).
-          Encode each unique ARN story (`query`, `analogy`, `distractor`) alone.
-          BOS as in Spec 8b (`bos_prepended`: explicitly prepend `bos_token_id` wherever the tokenizer
-          defines one, logging `first_token_id` & `began_with_bos`); token 0 ALWAYS excluded (`h[1:]`).
-          At each depth (`emb` [embedding output before layer 0], `30%`, `50%`, `70%`, `85%`), L2-normalise
-          token states, compute cosine matrix `C = Q @ K.T`, count mutual nearest-neighbour token pairs
-          `(i in query, j in candidate)` where `argmax_j C[i, j] == j` AND `argmax_i C[i, j] == i`, and
-          divide by `min(len_q, len_c)`. `Relative MAS = MAS(query, analogy) - MAS(query, distractor)`.
-  - (57b) Models:
-          - `--phase teachers-mlx` (Mac MLX, after Part B): `gemma4_31b`, `qwen38_27b`, `llama31_8b`.
-          - `--phase student-gpu` (CUDA FP32, `verify_lora_toggle_guard`): `base_student`, `pure_jpl_s101`,
-            `pure_shuf_s101` (`Qwen/Qwen3-0.6B` blocks `emb`, `L8 [30%]`, `L14 [50%]`, `L19 [70%]`, `L23 [85%]`).
-          - `--phase analyze-cpu`: combines saved numeric MAS arrays (zero ARN text) with lexical MAS &
-            TF-IDF margin correlations and produces `exploratory_item57_arn_mas_report.json`.
-  - (57c) Report per partition (`near_vs_far`, `near_vs_near`, `far_vs_far`, `far_vs_near`, `overall`),
-          all (`1,095`) and clean (`394`: `84/93/119/98`): mean relative MAS and hit rate (`rel_mas > 0`)
-          with 10,000-draw item-bootstrap 95% CIs; lexical MAS (same lower-cased word: multiset 1-to-1
-          primary + unique-word mutual secondary); Pearson & Spearman correlation of relative MAS with
-          own-corpus TF-IDF margin.
-  - (57d) ONE PRIMARY CELL, FIXED PRE-RUN: `far_vs_near`, `clean` subset (`n = 98`), `50%` depth (`d50`).
-          Pre-stated questions:
-            1. `gemma4_31b`: hit rate > 50% (10k bootstrap CI > 0.50) AND > embedding-output hit rate
-               (10k paired bootstrap CI > 0)?
-            2. `base_student`: same two checks?
-            3. `pure_jpl_s101 - pure_shuf_s101`: paired difference (10k paired bootstrap CI on hit rate & mean).
-          Every other cell is explicitly marked `descriptive = True`.
-  - (57e) ARN handling: outside-git cache stores ONLY numeric MAS arrays & SHA-256 digests; ZERO ARN text
-          ever enters git, JSON reports, or logs.
+Protocol:
+  - (57a) Token-level MAS: encode each unique ARN story alone (Spec 8b BOS convention; token 0 strictly
+          excluded `h[1:]`). At each depth (`emb` [embedding output before layer 0], `30/50/70/85%`), L2-normalise
+          token states, compute cosine matrix `C = Q @ K.T`, count mutual nearest-neighbour pairs `(i, j)` where
+          `argmax_j C[i, j] == j` AND `argmax_i C[i, j] == i`, divide by `min(len_q, len_c)`.
+          `Relative MAS = MAS(query, analogy) - MAS(query, distractor)`.
+  - (61b) Content-word MAS variant ("added after the student preview, before any teacher MAS number"):
+          pool token states to non-punctuation words by exact tokenizer char offsets (mean over each word's
+          overlapping `tok_idx >= 1` tokens), drop pure-punctuation words AND the 100 words with the highest
+          document frequency across all unique ARN stories (fixed from data, saved as SHA-256 digest ONLY),
+          L2-normalise pooled word states, and compute MAS identically. Report EVERY cell for BOTH versions
+          side by side.
+  - (61c) Pre-stated positive control at `emb` per (model, version):
+          `far_vs_near (all)` hit rate < 50% (10k bootstrap 95% CI upper < 0.50) AND `near_vs_far (all)`
+          hit rate > 50% (10k bootstrap 95% CI lower > 0.50). A version failing this for a model is marked
+          `"insensitive for this model"` and its mid-layer cells are not read.
+  - (57d / 61d) ONE REGISTERED PRIMARY CELL: `token_level`, `far_vs_near`, `clean` (`n = 98`), `50%` depth (`d50`),
+          reported whatever happens; if `token_level` fails `61c` and `content_word` passes `61c`, state so plainly
+          and report the `content_word` primary cell (`far_vs_near`, `clean`, `d50`) as the secondary result.
+          Every other cell is descriptive.
+  - (61e) Report exact tie share (`|rel_mas| <= 1e-12`) per cell, and the share of mutual pairs that are the
+          same lower-cased word per depth.
+  - (57e) Zero ARN text stored in git, JSON, or logs; outside-git cache holds numeric arrays & digests only.
 """
 import argparse
 from collections import Counter
@@ -59,33 +54,16 @@ import run_exploratory_test_r1_rep_arn_cuda_mlx as r1  # noqa: E402
 
 PARTITIONS = ("near_vs_far", "near_vs_near", "far_vs_far", "far_vs_near")
 DEPTH_TAGS = ("emb", "d30", "d50", "d70", "d85")
+VERSIONS = ("token_level", "content_word")
 STUDENT_DEPTH_BLOCKS = {"d30": 8, "d50": 14, "d70": 19, "d85": 23}
 MODEL_ID_STUDENT = "Qwen/Qwen3-0.6B"
+WORD_SPAN_RE = re.compile(r"[A-Za-z0-9]+(?:'[A-Za-z0-9]+)*")
 WORD_RE = re.compile(r"[a-z0-9]+")
-
-LMS_MODELS = Path(os.environ.get("LMSTUDIO_MODELS_DIR", str(Path.home() / ".lmstudio" / "models")))
-MLX_TEACHERS = {
-    "gemma4_31b": str(LMS_MODELS / "mlx-community" / "gemma-4-31b-it-8bit"),
-    "qwen38_27b": str(LMS_MODELS / "lmstudio-community" / "Qwen3.8-27B-MLX-8bit"),
-    "llama31_8b": str(LMS_MODELS / "mlx-community" / "Meta-Llama-3.1-8B-Instruct-8bit"),
-}
+TIE_EPS = 1e-12
 
 
 def _det_seed(tag: str) -> int:
     return int(zlib.crc32(tag.encode("utf-8")) & 0x7FFFFFFF)
-
-
-def _mas_pair_f32(Q: np.ndarray, K: np.ndarray) -> float:
-    """Exact Mutual Alignment Score (Lee et al. 2025): mutual nearest neighbours by cosine / min(L_q, L_k).
-    Inputs Q (L_q, D) and K (L_k, D) are already L2-normalised float16/float32 token states (token 0 excluded)."""
-    Lq, Lk = int(Q.shape[0]), int(K.shape[0])
-    if Lq == 0 or Lk == 0:
-        return 0.0
-    C = Q.astype(np.float32) @ K.astype(np.float32).T  # (Lq, Lk)
-    row_best = np.argmax(C, axis=1)  # (Lq,)
-    col_best = np.argmax(C, axis=0)  # (Lk,)
-    n_mut = int(np.sum(col_best[row_best] == np.arange(Lq)))
-    return float(n_mut) / float(min(Lq, Lk))
 
 
 def _dedup_stories(triples: list):
@@ -105,33 +83,175 @@ def _dedup_stories(triples: list):
     return uniq_texts, np.array(q_idx, dtype=np.int32), np.array(a_idx, dtype=np.int32), np.array(d_idx, dtype=np.int32)
 
 
-def _compute_mas_for_triples(norm_states_by_depth: dict, q_idx: np.ndarray, a_idx: np.ndarray, d_idx: np.ndarray) -> tuple:
-    """Compute exact (N, 5) float32 mas_qa and mas_qd arrays across DEPTH_TAGS."""
+def _build_top100_df_stopwords(uniq_texts: list):
+    """Item 61b: Fixed top-100 highest document-frequency non-punctuation words across all unique ARN stories.
+    Returns (stopword_set, metadata_digest_only) — ZERO words ever written to JSON or logs."""
+    df = Counter()
+    for txt in uniq_texts:
+        words = {m.group(0).lower() for m in WORD_SPAN_RE.finditer(txt)}
+        for w in words:
+            df[w] += 1
+    ordered = sorted(df.items(), key=lambda kv: (-kv[1], kv[0]))
+    top100 = ordered[:100]
+    sw_list = [w for w, _ in top100]
+    sw_sha = hashlib.sha256("\n".join(sw_list).encode("utf-8")).hexdigest()
+    meta = {
+        "n_unique_stories": int(len(uniq_texts)),
+        "n_vocab_words": int(len(df)),
+        "n_stopwords_dropped": int(len(sw_list)),
+        "max_df_in_top100": int(top100[0][1]) if top100 else 0,
+        "min_df_in_top100": int(top100[-1][1]) if top100 else 0,
+        "top100_list_sha256": sw_sha,
+    }
+    return set(sw_list), meta
+
+
+def _prepare_story_token_and_word_maps(txt: str, hf_tok, bos_id, stopwords: set):
+    """Tokenise a standalone story under Spec 8b BOS convention with exact char offsets, returning:
+      - ids: list[int] (BOS prepended if bos_id defined)
+      - tok_word_labels: list[str] of length len(ids)-1 (for tok_idx >= 1; lower-cased word overlapping token, "" if punct)
+      - cw_groups: list[tuple[list[int], str]] of (list of 0-based indices into h[1:], lower-cased content word)
+    """
+    enc = hf_tok(txt, add_special_tokens=True, return_offsets_mapping=True)
+    ids = list(enc["input_ids"])
+    offs = list(enc["offset_mapping"])
+    began_bos = False
+    if bos_id is not None:
+        if len(ids) == 0 or int(ids[0]) != int(bos_id):
+            ids = [int(bos_id)] + ids
+            offs = [(0, 0)] + offs
+        began_bos = (int(ids[0]) == int(bos_id))
+
+    # Extract all non-punctuation word spans (cs, ce, lower_word)
+    word_spans = [(m.start(), m.end(), m.group(0).lower()) for m in WORD_SPAN_RE.finditer(txt)]
+
+    # Per-token word label for token_level (tok_idx >= 1 -> shifted index ti - 1)
+    n_kept = len(ids) - 1
+    tok_word_labels = [""] * n_kept
+    for ti in range(1, len(ids)):
+        ts, te = int(offs[ti][0]), int(offs[ti][1])
+        if te <= ts:
+            continue
+        best_w = ""
+        best_ov = 0
+        for cs, ce, wl in word_spans:
+            ov = min(te, ce) - max(ts, cs)
+            if ov > best_ov:
+                best_ov = ov
+                best_w = wl
+        tok_word_labels[ti - 1] = best_w
+
+    # Content-word token groups (tok_idx >= 1 overlapping each non-stopword span)
+    cw_groups = []
+    for cs, ce, wl in word_spans:
+        if wl in stopwords:
+            continue
+        t_idxs = []
+        for ti in range(1, len(ids)):
+            ts, te = int(offs[ti][0]), int(offs[ti][1])
+            if te > cs and ts < ce:
+                t_idxs.append(ti - 1)  # 0-based index into h[1:]
+        if t_idxs:
+            cw_groups.append((t_idxs, wl))
+
+    return ids, began_bos, tok_word_labels, cw_groups
+
+
+def _mas_and_same_word_pair(Q: np.ndarray, K: np.ndarray, lbl_q: list, lbl_k: list) -> tuple:
+    """Exact MAS (Lee et al. 2025) AND exact share of mutual pairs that are the same lower-cased word (Item 61e)."""
+    Lq, Lk = int(Q.shape[0]), int(K.shape[0])
+    if Lq == 0 or Lk == 0:
+        return 0.0, 0.0, 0
+    C = Q.astype(np.float32) @ K.astype(np.float32).T
+    row_best = np.argmax(C, axis=1)
+    col_best = np.argmax(C, axis=0)
+    qi_idx = np.nonzero(col_best[row_best] == np.arange(Lq))[0]
+    n_mut = int(len(qi_idx))
+    mas = float(n_mut) / float(min(Lq, Lk))
+    if n_mut == 0:
+        return mas, 0.0, 0
+    kj_idx = row_best[qi_idx]
+    n_same = 0
+    for ii, jj in zip(qi_idx.tolist(), kj_idx.tolist()):
+        wq = lbl_q[ii]
+        if wq and wq == lbl_k[jj]:
+            n_same += 1
+    return mas, float(n_same) / float(n_mut), n_mut
+
+
+def _compute_both_mas_for_triples(
+    tok_states_by_depth: dict,
+    cw_states_by_depth: dict,
+    tok_labels: list,
+    cw_labels: list,
+    q_idx: np.ndarray,
+    a_idx: np.ndarray,
+    d_idx: np.ndarray,
+) -> dict:
+    """Compute exact (N, 5) arrays for BOTH `token_level` and `content_word` versions (MAS + same-word share + n_mut)."""
     n = len(q_idx)
-    mas_qa = np.zeros((n, len(DEPTH_TAGS)), dtype=np.float32)
-    mas_qd = np.zeros((n, len(DEPTH_TAGS)), dtype=np.float32)
-    for di, dtg in enumerate(DEPTH_TAGS):
-        st = norm_states_by_depth[dtg]
-        for i in range(n):
-            q = st[int(q_idx[i])]
-            mas_qa[i, di] = _mas_pair_f32(q, st[int(a_idx[i])])
-            mas_qd[i, di] = _mas_pair_f32(q, st[int(d_idx[i])])
-    return mas_qa, mas_qd
+    out = {}
+    for ver, st_map, lbls in (
+        ("token_level", tok_states_by_depth, tok_labels),
+        ("content_word", cw_states_by_depth, cw_labels),
+    ):
+        mas_qa = np.zeros((n, len(DEPTH_TAGS)), dtype=np.float32)
+        mas_qd = np.zeros((n, len(DEPTH_TAGS)), dtype=np.float32)
+        sw_qa = np.zeros((n, len(DEPTH_TAGS)), dtype=np.float32)
+        sw_qd = np.zeros((n, len(DEPTH_TAGS)), dtype=np.float32)
+        nm_qa = np.zeros((n, len(DEPTH_TAGS)), dtype=np.int32)
+        nm_qd = np.zeros((n, len(DEPTH_TAGS)), dtype=np.int32)
+        for di, dtg in enumerate(DEPTH_TAGS):
+            st = st_map[dtg]
+            for i in range(n):
+                qi, ai, dd = int(q_idx[i]), int(a_idx[i]), int(d_idx[i])
+                m_a, s_a, n_a = _mas_and_same_word_pair(st[qi], st[ai], lbls[qi], lbls[ai])
+                m_d, s_d, n_d = _mas_and_same_word_pair(st[qi], st[dd], lbls[qi], lbls[dd])
+                mas_qa[i, di], sw_qa[i, di], nm_qa[i, di] = m_a, s_a, n_a
+                mas_qd[i, di], sw_qd[i, di], nm_qd[i, di] = m_d, s_d, n_d
+        out[ver] = {
+            "mas_qa": mas_qa,
+            "mas_qd": mas_qd,
+            "sw_qa": sw_qa,
+            "sw_qd": sw_qd,
+            "nm_qa": nm_qa,
+            "nm_qd": nm_qd,
+        }
+    return out
+
+
+def _pool_content_words(h_excl0: np.ndarray, cw_groups: list) -> np.ndarray:
+    """Mean-pool unnormalised h[1:] over each content word's overlapping tokens, then L2-normalise."""
+    if not cw_groups:
+        return np.zeros((0, h_excl0.shape[1]), dtype=np.float16)
+    D = h_excl0.shape[1]
+    out = np.empty((len(cw_groups), D), dtype=np.float32)
+    for wi, (t_idxs, _wl) in enumerate(cw_groups):
+        if len(t_idxs) == 1:
+            v = h_excl0[t_idxs[0]]
+        else:
+            v = h_excl0[t_idxs].mean(axis=0)
+        out[wi] = v
+    norms = np.linalg.norm(out, axis=1, keepdims=True)
+    out = out / np.maximum(1e-12, norms)
+    return out.astype(np.float16)
 
 
 def _phase_teachers_mlx(args):
-    """Mac MLX forward passes ONLY for gemma4_31b, qwen38_27b, llama31_8b (Spec 8b BOS, token 0 excluded)."""
+    """Mac MLX forward passes ONLY for gemma4_31b, qwen38_27b, llama31_8b (BOTH token_level & content_word MAS)."""
     import mlx.core as mx
     from mlx_lm import load as mlx_load
 
-    e258_dir = SYS_ROOT / "exp258_code_lattice"
-    if str(e258_dir) not in sys.path:
-        sys.path.insert(0, str(e258_dir))
+    for p in (str(SYS_ROOT / "exp258_code_lattice"), str(SYS_ROOT / "exp264_world_myth_jung")):
+        if p not in sys.path:
+            sys.path.insert(0, p)
     import extract_and_align_code_lattice as cl  # noqa: E402
+    import extract_world_myth_5fam_mlx as e264  # noqa: E402
 
     triples, arn_meta = r1.load_arn_csv(args.arn_csv)
     uniq_texts, q_idx, a_idx, d_idx = _dedup_stories(triples)
-    print(f"[ITEM57:MLX] Loaded {len(triples)} ARN triples ({len(uniq_texts)} unique standalone stories).", flush=True)
+    stopwords, sw_meta = _build_top100_df_stopwords(uniq_texts)
+    print(f"[ITEM57/61:MLX] {len(triples)} ARN triples ({len(uniq_texts)} unique stories) | top100 DF stopwords sha={sw_meta['top100_list_sha256'][:16]}", flush=True)
 
     args.cache_dir.mkdir(parents=True, exist_ok=True)
     out_npz = args.cache_dir / "mas_teachers_mlx.npz"
@@ -143,8 +263,8 @@ def _phase_teachers_mlx(args):
 
     for mname in ("gemma4_31b", "qwen38_27b", "llama31_8b"):
         t0 = time.time()
-        mpath = MLX_TEACHERS[mname]
-        print(f"\n[ITEM57:MLX] Loading {mname} ({mpath})...", flush=True)
+        mpath = e264.MODEL_SPECS[mname]
+        print(f"\n[ITEM57/61:MLX] Loading {mname} ({mpath})...", flush=True)
         model, tok = mlx_load(mpath)
         hf_tok = getattr(tok, "_tokenizer", tok)
         bos_id = getattr(hf_tok, "bos_token_id", None)
@@ -174,7 +294,6 @@ def _phase_teachers_mlx(args):
                         is_mine = id(self) in layer_ids
                         vi = visit_ctr[0] if is_mine else -1
                         if is_mine and vi == 0:
-                            # Exact embedding output entering layer 0 (before block 0)
                             x_in = a[0] if len(a) > 0 else k.get("x")
                             rec_buf["emb"] = x_in[0]
                         out = fn(self, *a, **k)
@@ -191,22 +310,26 @@ def _phase_teachers_mlx(args):
 
                 cls.__call__ = _make_hk(orig_fn)
 
-        norm_states = {dtg: [None] * len(uniq_texts) for dtg in DEPTH_TAGS}
+        tok_states = {dtg: [None] * len(uniq_texts) for dtg in DEPTH_TAGS}
+        cw_states = {dtg: [None] * len(uniq_texts) for dtg in DEPTH_TAGS}
+        tok_labels = [None] * len(uniq_texts)
+        cw_labels = [None] * len(uniq_texts)
         first_toks = set()
         n_began_bos = 0
-        min_len_excl0 = 10**9
-        max_len_tot = 0
+        min_tok_excl0 = 10**9
+        min_cw = 10**9
+        cw_lens = []
 
         try:
             for si, txt in enumerate(uniq_texts):
-                # Spec 8b BOS convention: encode with add_special_tokens=True and explicitly prepend bos_id if defined
-                ids = list(hf_tok.encode(txt, add_special_tokens=True))
-                if bos_id is not None and (len(ids) == 0 or int(ids[0]) != int(bos_id)):
-                    ids = [int(bos_id)] + ids
+                ids, b_bos, t_lbls, cw_grps = _prepare_story_token_and_word_maps(txt, hf_tok, bos_id, stopwords)
                 first_toks.add(int(ids[0]))
-                if bos_id is not None and int(ids[0]) == int(bos_id):
+                if b_bos:
                     n_began_bos += 1
-                max_len_tot = max(max_len_tot, len(ids))
+                tok_labels[si] = t_lbls
+                cw_labels[si] = [wl for _, wl in cw_grps]
+                cw_lens.append(len(cw_grps))
+                min_cw = min(min_cw, len(cw_grps))
 
                 visit_ctr[0] = 0
                 rec_buf.clear()
@@ -216,15 +339,15 @@ def _phase_teachers_mlx(args):
 
                 for dtg in DEPTH_TAGS:
                     arr = np.asarray(rec_buf[dtg].astype(mx.float32), dtype=np.float32)
-                    assert arr.shape[0] == len(ids) and np.all(np.isfinite(arr)), f"Non-finite or shape error on {mname} {dtg}"
-                    arr = arr[1:]  # Token 0 strictly excluded!
-                    min_len_excl0 = min(min_len_excl0, arr.shape[0])
-                    norms = np.linalg.norm(arr, axis=1, keepdims=True)
-                    arr = arr / np.maximum(1e-12, norms)
-                    norm_states[dtg][si] = arr.astype(np.float16)
+                    assert arr.shape[0] == len(ids) and np.all(np.isfinite(arr))
+                    arr_ex0 = arr[1:]  # Token 0 strictly excluded!
+                    min_tok_excl0 = min(min_tok_excl0, arr_ex0.shape[0])
+                    cw_states[dtg][si] = _pool_content_words(arr_ex0, cw_grps)
+                    norms = np.linalg.norm(arr_ex0, axis=1, keepdims=True)
+                    tok_states[dtg][si] = (arr_ex0 / np.maximum(1e-12, norms)).astype(np.float16)
 
                 if (si + 1) % 500 == 0 or (si + 1) == len(uniq_texts):
-                    print(f"  [{mname}] encoded {si+1}/{len(uniq_texts)} unique stories ({time.time()-t0:.1f}s)", flush=True)
+                    print(f"  [{mname}] encoded {si+1}/{len(uniq_texts)} stories ({time.time()-t0:.1f}s)", flush=True)
         finally:
             for cls, orig_fn in patched_classes.items():
                 cls.__call__ = orig_fn
@@ -233,12 +356,14 @@ def _phase_teachers_mlx(args):
             gc.collect()
 
         t_mas = time.time()
-        mas_qa, mas_qd = _compute_mas_for_triples(norm_states, q_idx, a_idx, d_idx)
-        del norm_states
+        res_v = _compute_both_mas_for_triples(tok_states, cw_states, tok_labels, cw_labels, q_idx, a_idx, d_idx)
+        del tok_states, cw_states
         gc.collect()
 
-        save_pack[f"{mname}__mas_qa"] = mas_qa
-        save_pack[f"{mname}__mas_qd"] = mas_qd
+        for ver in VERSIONS:
+            for k_arr, arr_v in res_v[ver].items():
+                save_pack[f"{mname}__{ver}__{k_arr}"] = arr_v
+
         meta_models[mname] = {
             "n_layers": int(n_layers),
             "depth_layer_map": {"emb": "layer0_input", **tag_to_v},
@@ -246,24 +371,27 @@ def _phase_teachers_mlx(args):
             "n_unique_first_token_ids": int(len(first_toks)),
             "first_token_id_if_unique": next(iter(first_toks)) if len(first_toks) == 1 else None,
             "began_with_bos_all": bool(bos_id is not None and n_began_bos == len(uniq_texts)),
-            "max_story_tokens_incl_tok0": int(max_len_tot),
-            "min_story_tokens_excl_tok0": int(min_len_excl0),
+            "min_story_tokens_excl_tok0": int(min_tok_excl0),
+            "min_story_content_words": int(min_cw),
+            "mean_story_content_words": round(float(np.mean(cw_lens)), 2),
             "elapsed_sec": round(time.time() - t0, 1),
             "mas_compute_sec": round(time.time() - t_mas, 2),
         }
+        tk_r = res_v["token_level"]["mas_qa"] - res_v["token_level"]["mas_qd"]
+        cw_r = res_v["content_word"]["mas_qa"] - res_v["content_word"]["mas_qd"]
         print(
-            f"[ITEM57:MLX {mname} DONE] emb_hit={float(np.mean(mas_qa[:,0]>mas_qd[:,0])):.4f} | "
-            f"d50_hit={float(np.mean(mas_qa[:,2]>mas_qd[:,2])):.4f} | elapsed={meta_models[mname]['elapsed_sec']}s",
+            f"[ITEM57/61:MLX {mname} DONE] tok(emb/d50)={float((tk_r[:,0]>TIE_EPS).mean()):.4f}/{float((tk_r[:,2]>TIE_EPS).mean()):.4f} | "
+            f"cw(emb/d50)={float((cw_r[:,0]>TIE_EPS).mean()):.4f}/{float((cw_r[:,2]>TIE_EPS).mean()):.4f} ({meta_models[mname]['elapsed_sec']}s)",
             flush=True,
         )
 
-    save_pack["meta_json"] = np.array(json.dumps({"arn_meta": arn_meta, "models": meta_models}))
+    save_pack["meta_json"] = np.array(json.dumps({"arn_meta": arn_meta, "stopwords_meta": sw_meta, "models": meta_models}))
     np.savez(out_npz, **save_pack)
-    print(f"[ITEM57:MLX SAVED] -> {out_npz} ({out_npz.stat().st_size / 1e6:.2f} MB)", flush=True)
+    print(f"[ITEM57/61:MLX SAVED] -> {out_npz} ({out_npz.stat().st_size / 1e6:.2f} MB)", flush=True)
 
 
 def _phase_student_gpu(args):
-    """CUDA FP32 forward passes ONLY for base_student, pure_jpl_s101, pure_shuf_s101 under verify_lora_toggle_guard."""
+    """CUDA FP32 forward passes ONLY for base_student, pure_jpl_s101, pure_shuf_s101 (BOTH token_level & content_word)."""
     import torch
     from transformers import AutoModelForCausalLM, AutoTokenizer
 
@@ -271,11 +399,12 @@ def _phase_student_gpu(args):
 
     triples, arn_meta = r1.load_arn_csv(args.arn_csv)
     uniq_texts, q_idx, a_idx, d_idx = _dedup_stories(triples)
-    print(f"[ITEM57:GPU] Loaded {len(triples)} ARN triples ({len(uniq_texts)} unique standalone stories).", flush=True)
+    stopwords, sw_meta = _build_top100_df_stopwords(uniq_texts)
+    print(f"[ITEM57/61:GPU] {len(triples)} ARN triples ({len(uniq_texts)} unique stories) | top100 DF stopwords sha={sw_meta['top100_list_sha256'][:16]}", flush=True)
 
     dev = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     gpu_name = torch.cuda.get_device_name(0) if torch.cuda.is_available() else "cpu"
-    print(f"[ITEM57:GPU] Device={dev} ({gpu_name}) | Loading {MODEL_ID_STUDENT} in exact FP32...", flush=True)
+    print(f"[ITEM57/61:GPU] Device={dev} ({gpu_name}) | Loading {MODEL_ID_STUDENT} in exact FP32...", flush=True)
 
     tok = AutoTokenizer.from_pretrained(MODEL_ID_STUDENT)
     pad_id = tok.pad_token_id if tok.pad_token_id is not None else tok.eos_token_id
@@ -285,25 +414,27 @@ def _phase_student_gpu(args):
     for p in model.parameters():
         p.requires_grad_(False)
 
-    # Pre-tokenize all unique stories with Spec 8b BOS convention (Qwen3-0.6B has bos_token_id=None)
     seqs = []
-    first_toks = set()
+    tok_labels = []
+    cw_groups_all = []
+    cw_labels = []
     n_began_bos = 0
     for txt in uniq_texts:
-        ids = list(tok.encode(txt, add_special_tokens=True))
-        if bos_id is not None and (len(ids) == 0 or int(ids[0]) != int(bos_id)):
-            ids = [int(bos_id)] + ids
-        first_toks.add(int(ids[0]))
-        if bos_id is not None and int(ids[0]) == int(bos_id):
+        ids, b_bos, t_lbls, cw_grps = _prepare_story_token_and_word_maps(txt, tok, bos_id, stopwords)
+        if b_bos:
             n_began_bos += 1
         seqs.append(ids)
+        tok_labels.append(t_lbls)
+        cw_groups_all.append(cw_grps)
+        cw_labels.append([wl for _, wl in cw_grps])
 
     guard_seqs = [seqs[i][:128] for i in range(min(4, len(seqs)))]
     guard_tuple = s1.capture_unwrapped_guard_logits(model, guard_seqs, pad_id, dev)
 
     def _run_current_model(tag_name: str, toggle_diff: float):
         t0 = time.time()
-        norm_states = {dtg: [None] * len(seqs) for dtg in DEPTH_TAGS}
+        tok_states = {dtg: [None] * len(seqs) for dtg in DEPTH_TAGS}
+        cw_states = {dtg: [None] * len(seqs) for dtg in DEPTH_TAGS}
         bs = args.batch_size
         with torch.no_grad():
             for st in range(0, len(seqs), bs):
@@ -316,7 +447,6 @@ def _phase_student_gpu(args):
                     inp[bi, : len(s)] = torch.tensor(s, dtype=torch.long, device=dev)
                     am[bi, : len(s)] = 1
                 out = model.model(input_ids=inp, attention_mask=am, output_hidden_states=True)
-                # hidden_states[0] = embed_tokens output; hidden_states[blk + 1] = output after block blk
                 hs_map = {
                     "emb": out.hidden_states[0],
                     "d30": out.hidden_states[STUDENT_DEPTH_BLOCKS["d30"] + 1],
@@ -325,30 +455,35 @@ def _phase_student_gpu(args):
                     "d85": out.hidden_states[STUDENT_DEPTH_BLOCKS["d85"] + 1],
                 }
                 for dtg in DEPTH_TAGS:
-                    t_hs = hs_map[dtg].cpu().numpy()  # (B, mx_l, 1024)
+                    t_hs = hs_map[dtg].cpu().numpy()
                     for bi, s in enumerate(batch):
-                        arr = t_hs[bi, 1 : len(s), :]  # Token 0 strictly excluded!
-                        assert np.all(np.isfinite(arr)), f"Non-finite on {tag_name} {dtg}"
-                        arr = arr / np.maximum(1e-12, np.linalg.norm(arr, axis=1, keepdims=True))
-                        norm_states[dtg][st + bi] = arr.astype(np.float16)
+                        si = st + bi
+                        arr_ex0 = t_hs[bi, 1 : len(s), :]  # Token 0 strictly excluded!
+                        assert np.all(np.isfinite(arr_ex0))
+                        cw_states[dtg][si] = _pool_content_words(arr_ex0, cw_groups_all[si])
+                        norms = np.linalg.norm(arr_ex0, axis=1, keepdims=True)
+                        tok_states[dtg][si] = (arr_ex0 / np.maximum(1e-12, norms)).astype(np.float16)
 
-        mas_qa, mas_qd = _compute_mas_for_triples(norm_states, q_idx, a_idx, d_idx)
-        del norm_states
+        res_v = _compute_both_mas_for_triples(tok_states, cw_states, tok_labels, cw_labels, q_idx, a_idx, d_idx)
+        del tok_states, cw_states
         gc.collect()
         elapsed = round(time.time() - t0, 1)
+        tk_r = res_v["token_level"]["mas_qa"] - res_v["token_level"]["mas_qd"]
+        cw_r = res_v["content_word"]["mas_qa"] - res_v["content_word"]["mas_qd"]
         print(
-            f"[ITEM57:GPU {tag_name} DONE] toggle_diff={toggle_diff:.2e} | "
-            f"emb_hit={float(np.mean(mas_qa[:,0]>mas_qd[:,0])):.4f} | "
-            f"d50_hit={float(np.mean(mas_qa[:,2]>mas_qd[:,2])):.4f} ({elapsed}s)",
+            f"[ITEM57/61:GPU {tag_name} DONE] toggle={toggle_diff:.2e} | "
+            f"tok(emb/d50)={float((tk_r[:,0]>TIE_EPS).mean()):.4f}/{float((tk_r[:,2]>TIE_EPS).mean()):.4f} | "
+            f"cw(emb/d50)={float((cw_r[:,0]>TIE_EPS).mean()):.4f}/{float((cw_r[:,2]>TIE_EPS).mean()):.4f} ({elapsed}s)",
             flush=True,
         )
-        return mas_qa, mas_qd, {
+        return res_v, {
             "gpu_name": gpu_name,
             "dtype": "float32",
             "toggle_guard_max_abs_diff": float(f"{toggle_diff:.3e}"),
             "depth_block_map": {"emb": "embed_tokens", **STUDENT_DEPTH_BLOCKS},
             "tokenizer_bos_token_id": int(bos_id) if bos_id is not None else None,
             "began_with_bos_all": bool(bos_id is not None and n_began_bos == len(seqs)),
+            "mean_story_content_words": round(float(np.mean([len(g) for g in cw_groups_all])), 2),
             "elapsed_sec": elapsed,
         }
 
@@ -360,13 +495,12 @@ def _phase_student_gpu(args):
     }
     meta_models = {}
 
-    # 1. Base student (unwrapped)
-    qa, qd, mm = _run_current_model("base_student", 0.0)
-    save_pack["base_student__mas_qa"] = qa
-    save_pack["base_student__mas_qd"] = qd
+    res_v, mm = _run_current_model("base_student", 0.0)
+    for ver in VERSIONS:
+        for k_arr, arr_v in res_v[ver].items():
+            save_pack[f"base_student__{ver}__{k_arr}"] = arr_v
     meta_models["base_student"] = mm
 
-    # 2. pure_jpl_s101 & pure_shuf_s101 via Stage 1 LoRA wrappers + verify_lora_toggle_guard
     wrappers = s1.attach_lora_wrappers(model, rank=16)
     try:
         for tg, apath in (
@@ -381,16 +515,17 @@ def _phase_student_gpu(args):
             for wtag, _li, _, _, w in wrappers:
                 w.scale = float(b_scales[wtag])
                 w.enabled = True
-            qa, qd, mm = _run_current_model(tg, tdiff)
-            save_pack[f"{tg}__mas_qa"] = qa
-            save_pack[f"{tg}__mas_qd"] = qd
+            res_v, mm = _run_current_model(tg, tdiff)
+            for ver in VERSIONS:
+                for k_arr, arr_v in res_v[ver].items():
+                    save_pack[f"{tg}__{ver}__{k_arr}"] = arr_v
             meta_models[tg] = mm
     finally:
         s1.detach_lora_wrappers(wrappers)
 
-    save_pack["meta_json"] = np.array(json.dumps({"arn_meta": arn_meta, "models": meta_models}))
+    save_pack["meta_json"] = np.array(json.dumps({"arn_meta": arn_meta, "stopwords_meta": sw_meta, "models": meta_models}))
     np.savez(out_npz, **save_pack)
-    print(f"[ITEM57:GPU SAVED] -> {out_npz} ({out_npz.stat().st_size / 1e6:.2f} MB)", flush=True)
+    print(f"[ITEM57/61:GPU SAVED] -> {out_npz} ({out_npz.stat().st_size / 1e6:.2f} MB)", flush=True)
 
 
 def _boot_mean(vals: np.ndarray, seed: int, n_boot: int = 10000) -> dict:
@@ -421,17 +556,18 @@ def _boot_paired_diff(a: np.ndarray, b: np.ndarray, seed: int, n_boot: int = 100
     }
 
 
-def _lexical_mas_and_tfidf(triples: list) -> dict:
-    """Compute exact lexical MAS (same lower-cased word: multiset 1-to-1 primary + unique-word secondary)
-    and own-corpus word TF-IDF margin for every ARN triple (numeric outputs ONLY, zero text)."""
+def _lexical_mas_and_tfidf(triples: list, stopwords: set) -> dict:
+    """Compute exact lexical MAS (all words + content-word filtered) and own-corpus TF-IDF margin (ZERO text)."""
     docs = []
     tok_triples = []
+    cw_triples = []
     for t in triples:
-        wq = WORD_RE.findall(t["query"].lower())
-        wa = WORD_RE.findall(t["analogy"].lower())
-        wd = WORD_RE.findall(t["distractor"].lower())
+        wq = [m.group(0).lower() for m in WORD_SPAN_RE.finditer(t["query"])]
+        wa = [m.group(0).lower() for m in WORD_SPAN_RE.finditer(t["analogy"])]
+        wd = [m.group(0).lower() for m in WORD_SPAN_RE.finditer(t["distractor"])]
         docs.extend((wq, wa, wd))
         tok_triples.append((wq, wa, wd))
+        cw_triples.append(([w for w in wq if w not in stopwords], [w for w in wa if w not in stopwords], [w for w in wd if w not in stopwords]))
 
     n_docs = len(docs)
     df = Counter()
@@ -454,31 +590,24 @@ def _lexical_mas_and_tfidf(triples: list) -> dict:
 
     def _lex_mas_pair(ws1, ws2):
         if not ws1 or not ws2:
-            return 0.0, 0.0
+            return 0.0
         c1, c2 = Counter(ws1), Counter(ws2)
-        denom = float(min(len(ws1), len(ws2)))
-        multiset = sum(min(c1[w], c2[w]) for w in (set(c1) & set(c2))) / denom
-        uniq_mut = sum(1 for w in (set(c1) & set(c2)) if c1[w] == 1 and c2[w] == 1) / denom
-        return float(multiset), float(uniq_mut)
+        return sum(min(c1[w], c2[w]) for w in (set(c1) & set(c2))) / float(min(len(ws1), len(ws2)))
 
     n = len(triples)
-    lex_rel_multi = np.zeros(n, dtype=np.float64)
-    lex_rel_uniq = np.zeros(n, dtype=np.float64)
+    lex_all = np.zeros(n, dtype=np.float64)
+    lex_cw = np.zeros(n, dtype=np.float64)
     tfidf_margin = np.zeros(n, dtype=np.float64)
-    for i, (wq, wa, wd) in enumerate(tok_triples):
-        m_qa, u_qa = _lex_mas_pair(wq, wa)
-        m_qd, u_qd = _lex_mas_pair(wq, wd)
-        lex_rel_multi[i] = m_qa - m_qd
-        lex_rel_uniq[i] = u_qa - u_qd
+    for i in range(n):
+        wq, wa, wd = tok_triples[i]
+        cq, ca, cd = cw_triples[i]
+        lex_all[i] = _lex_mas_pair(wq, wa) - _lex_mas_pair(wq, wd)
+        lex_cw[i] = _lex_mas_pair(cq, ca) - _lex_mas_pair(cq, cd)
         vq, nq = _tfidf_vec(wq)
         va, na = _tfidf_vec(wa)
         vd, nd = _tfidf_vec(wd)
         tfidf_margin[i] = _cos(vq, nq, va, na) - _cos(vq, nq, vd, nd)
-    return {
-        "lex_rel_multi": lex_rel_multi,
-        "lex_rel_uniq": lex_rel_uniq,
-        "tfidf_margin": tfidf_margin,
-    }
+    return {"lex_all": lex_all, "lex_cw": lex_cw, "tfidf_margin": tfidf_margin}
 
 
 def _phase_analyze_cpu(args):
@@ -486,14 +615,16 @@ def _phase_analyze_cpu(args):
 
     t0 = time.time()
     triples, arn_meta = r1.load_arn_csv(args.arn_csv)
+    uniq_texts, _, _, _ = _dedup_stories(triples)
+    stopwords, sw_meta = _build_top100_df_stopwords(uniq_texts)
     leak = json.loads(args.leak_audit_json.read_text())
     dirty_ids = {str(r["id"]) for r in leak["dropped_triples"]}
     ids = [t["id"] for t in triples]
     cats = [t["category"] for t in triples]
     clean = np.array([tid not in dirty_ids for tid in ids], dtype=bool)
-    lex_tf = _lexical_mas_and_tfidf(triples)
+    lex_tf = _lexical_mas_and_tfidf(triples, stopwords)
 
-    mas_by_model = {}  # model -> (rel_mas (N, 5), mas_qa (N, 5), mas_qd (N, 5))
+    data_by_mv = {}  # (model, version) -> dict of arrays
     models_meta = {}
     for npz_name in ("mas_teachers_mlx.npz", "mas_student_cuda.npz"):
         p = args.cache_dir / npz_name
@@ -503,13 +634,20 @@ def _phase_analyze_cpu(args):
         npz_ids = [str(x) for x in d["ids"]]
         assert npz_ids == ids, f"ID alignment mismatch in {npz_name}"
         m_meta = json.loads(str(d["meta_json"]))
+        assert m_meta["stopwords_meta"]["top100_list_sha256"] == sw_meta["top100_list_sha256"], "Stopword digest mismatch!"
         for mk, mv in m_meta["models"].items():
-            qa = d[f"{mk}__mas_qa"].astype(np.float64)
-            qd = d[f"{mk}__mas_qd"].astype(np.float64)
-            mas_by_model[mk] = (qa - qd, qa, qd)
             models_meta[mk] = mv
+            for ver in VERSIONS:
+                qa = d[f"{mk}__{ver}__mas_qa"].astype(np.float64)
+                qd = d[f"{mk}__{ver}__mas_qd"].astype(np.float64)
+                data_by_mv[(mk, ver)] = {
+                    "rel": qa - qd,
+                    "qa": qa,
+                    "qd": qd,
+                    "sw_qa": d[f"{mk}__{ver}__sw_qa"].astype(np.float64),
+                    "sw_qd": d[f"{mk}__{ver}__sw_qd"].astype(np.float64),
+                }
 
-    # Index masks for all and clean strata across 4 partitions + overall
     strata_masks = {}
     for st_name in ("all", "clean"):
         strata_masks[st_name] = {}
@@ -519,103 +657,159 @@ def _phase_analyze_cpu(args):
                 for i in range(len(ids))
             ], dtype=bool)
 
-    # Lexical MAS baseline per stratum & partition
+    # Lexical MAS baselines (all words + content-word filtered)
     lexical_out = {}
     for st_name in ("all", "clean"):
         lexical_out[st_name] = {}
         for part in PARTITIONS + ("overall",):
             m = strata_masks[st_name][part]
-            lm = lex_tf["lex_rel_multi"][m]
-            lu = lex_tf["lex_rel_uniq"][m]
             tf_m = lex_tf["tfidf_margin"][m]
-            lexical_out[st_name][part] = {
-                "n": int(m.sum()),
-                "multiset_1to1_primary": {
-                    "mean_rel_mas": _boot_mean(lm, _det_seed(f"57|lexm|{st_name}|{part}|mean"), args.n_boot),
-                    "hit_rate_gt0": _boot_mean((lm > 0.0).astype(np.float64), _det_seed(f"57|lexm|{st_name}|{part}|hit"), args.n_boot),
-                    "pearson_with_tfidf_margin": round(float(pearsonr(lm, tf_m)[0]), 5) if np.std(lm) > 0 else None,
-                    "spearman_with_tfidf_margin": round(float(spearmanr(lm, tf_m)[0]), 5) if np.std(lm) > 0 else None,
-                },
-                "unique_word_mutual_secondary": {
-                    "mean_rel_mas": _boot_mean(lu, _det_seed(f"57|lexu|{st_name}|{part}|mean"), args.n_boot),
-                    "hit_rate_gt0": _boot_mean((lu > 0.0).astype(np.float64), _det_seed(f"57|lexu|{st_name}|{part}|hit"), args.n_boot),
-                },
-                "tfidf_margin_hit_rate": _boot_mean((tf_m > 0.0).astype(np.float64), _det_seed(f"57|tf|{st_name}|{part}|hit"), args.n_boot),
-            }
+            row = {"n": int(m.sum()), "tfidf_margin_hit_rate": _boot_mean((tf_m > TIE_EPS).astype(np.float64), _det_seed(f"57|tf|{st_name}|{part}"), args.n_boot)}
+            for lkey, larr in (("all_words", lex_tf["lex_all"][m]), ("content_words_excl_top100", lex_tf["lex_cw"][m])):
+                row[lkey] = {
+                    "mean_rel_mas": _boot_mean(larr, _det_seed(f"57|{lkey}|{st_name}|{part}|m"), args.n_boot),
+                    "hit_rate_gt0": _boot_mean((larr > TIE_EPS).astype(np.float64), _det_seed(f"57|{lkey}|{st_name}|{part}|h"), args.n_boot),
+                    "tie_rate_eq0": round(float(np.mean(np.abs(larr) <= TIE_EPS)), 5),
+                    "pearson_with_tfidf_margin": round(float(pearsonr(larr, tf_m)[0]), 5) if np.std(larr) > 0 else None,
+                    "spearman_with_tfidf_margin": round(float(spearmanr(larr, tf_m)[0]), 5) if np.std(larr) > 0 else None,
+                }
+            lexical_out[st_name][part] = row
 
-    # Per-model results across all depths, strata, and partitions
-    models_out = {}
-    for mk, (rel, qa, qd) in mas_by_model.items():
-        models_out[mk] = {}
-        for st_name in ("all", "clean"):
-            models_out[mk][st_name] = {}
-            for di, dtg in enumerate(DEPTH_TAGS):
-                models_out[mk][st_name][dtg] = {}
-                for part in PARTITIONS + ("overall",):
-                    m = strata_masks[st_name][part]
-                    r_sub = rel[m, di]
-                    h_sub = (r_sub > 0.0).astype(np.float64)
-                    tf_sub = lex_tf["tfidf_margin"][m]
-                    is_primary = bool(st_name == "clean" and part == "far_vs_near" and dtg == "d50")
-                    models_out[mk][st_name][dtg][part] = {
-                        "n": int(m.sum()),
-                        "is_primary_cell_57d": is_primary,
-                        "descriptive": not is_primary,
-                        "mean_mas_analogy": round(float(qa[m, di].mean()), 5),
-                        "mean_mas_distractor": round(float(qd[m, di].mean()), 5),
-                        "mean_rel_mas": _boot_mean(r_sub, _det_seed(f"57|{mk}|{st_name}|{dtg}|{part}|mean"), args.n_boot),
-                        "hit_rate_gt0": _boot_mean(h_sub, _det_seed(f"57|{mk}|{st_name}|{dtg}|{part}|hit"), args.n_boot),
-                        "pearson_with_tfidf_margin": round(float(pearsonr(r_sub, tf_sub)[0]), 5) if np.std(r_sub) > 0 else None,
-                        "spearman_with_tfidf_margin": round(float(spearmanr(r_sub, tf_sub)[0]), 5) if np.std(r_sub) > 0 else None,
-                    }
-
-    # ONE PRIMARY CELL (57d): far_vs_near, clean (n = 98), 50% depth (d50)
-    m_prim = strata_masks["clean"]["far_vs_near"]
+    # Item 61c positive control at emb per (model, version)
+    m_fvn_all = strata_masks["all"]["far_vs_near"]
+    m_nvf_all = strata_masks["all"]["near_vs_far"]
     di_emb, di_50 = DEPTH_TAGS.index("emb"), DEPTH_TAGS.index("d50")
-    primary_57d = {
-        "cell": "far_vs_near | clean | d50 (50% depth)",
-        "n_items": int(m_prim.sum()),
-        "lexical_mas_reference": lexical_out["clean"]["far_vs_near"]["multiset_1to1_primary"],
-    }
-    for mk in ("gemma4_31b", "base_student"):
-        if mk in mas_by_model:
-            rel_m = mas_by_model[mk][0]
-            h50 = (rel_m[m_prim, di_50] > 0.0).astype(np.float64)
-            hemb = (rel_m[m_prim, di_emb] > 0.0).astype(np.float64)
-            s50 = _boot_mean(h50, _det_seed(f"57d|prim|{mk}|h50"), args.n_boot)
-            semb = _boot_mean(hemb, _det_seed(f"57d|prim|{mk}|hemb"), args.n_boot)
-            vs_emb = _boot_paired_diff(h50, hemb, _det_seed(f"57d|prim|{mk}|vs_emb"), args.n_boot)
-            vs_emb_mean = _boot_paired_diff(rel_m[m_prim, di_50], rel_m[m_prim, di_emb], _det_seed(f"57d|prim|{mk}|vs_emb_m"), args.n_boot)
-            above_50 = bool(s50["ci95"][0] > 0.50)
-            above_emb = bool(vs_emb["sig_gt_0"])
-            primary_57d[mk] = {
-                "hit_rate_d50": s50,
-                "hit_rate_emb": semb,
-                "hit_rate_d50_minus_emb": vs_emb,
-                "mean_rel_mas_d50_minus_emb": vs_emb_mean,
-                "hit_rate_gt_50pct_ci": above_50,
-                "hit_rate_gt_emb_paired_ci": above_emb,
-                "passes_both_57d_checks": bool(above_50 and above_emb),
+
+    pos_ctrl_61c = {}
+    models_out = {}
+    same_word_by_depth_61e = {}
+    all_models = sorted({mk for mk, _ in data_by_mv.keys()})
+
+    for mk in all_models:
+        pos_ctrl_61c[mk] = {}
+        models_out[mk] = {}
+        same_word_by_depth_61e[mk] = {}
+        for ver in VERSIONS:
+            dd = data_by_mv[(mk, ver)]
+            rel = dd["rel"]
+
+            # 61c positive control at embedding output
+            fvn_h = _boot_mean((rel[m_fvn_all, di_emb] > TIE_EPS).astype(np.float64), _det_seed(f"61c|{mk}|{ver}|fvn"), args.n_boot)
+            nvf_h = _boot_mean((rel[m_nvf_all, di_emb] > TIE_EPS).astype(np.float64), _det_seed(f"61c|{mk}|{ver}|nvf"), args.n_boot)
+            fvn_lt50 = bool(fvn_h["ci95"][1] < 0.50)
+            nvf_gt50 = bool(nvf_h["ci95"][0] > 0.50)
+            passes_61c = bool(fvn_lt50 and nvf_gt50)
+            pos_ctrl_61c[mk][ver] = {
+                "emb_far_vs_near_all_hit": fvn_h,
+                "emb_far_vs_near_all_tie_rate": round(float(np.mean(np.abs(rel[m_fvn_all, di_emb]) <= TIE_EPS)), 5),
+                "emb_far_vs_near_ci_lt_50pct": fvn_lt50,
+                "emb_near_vs_far_all_hit": nvf_h,
+                "emb_near_vs_far_all_tie_rate": round(float(np.mean(np.abs(rel[m_nvf_all, di_emb]) <= TIE_EPS)), 5),
+                "emb_near_vs_far_ci_gt_50pct": nvf_gt50,
+                "passes_61c_positive_control": passes_61c,
+                "status_61c": "PASSES_POSITIVE_CONTROL" if passes_61c else "insensitive for this model",
+                "mid_layer_cells_read": passes_61c,
             }
-    if "pure_jpl_s101" in mas_by_model and "pure_shuf_s101" in mas_by_model:
-        rj = mas_by_model["pure_jpl_s101"][0][m_prim, di_50]
-        rs = mas_by_model["pure_shuf_s101"][0][m_prim, di_50]
-        primary_57d["pure_jpl_s101_minus_pure_shuf_s101"] = {
-            "pure_jpl_hit_rate_d50": _boot_mean((rj > 0.0).astype(np.float64), _det_seed("57d|jpl|h"), args.n_boot),
-            "pure_shuf_hit_rate_d50": _boot_mean((rs > 0.0).astype(np.float64), _det_seed("57d|shuf|h"), args.n_boot),
-            "hit_rate_diff_paired": _boot_paired_diff((rj > 0.0).astype(np.float64), (rs > 0.0).astype(np.float64), _det_seed("57d|jpl_vs_shuf|h"), args.n_boot),
-            "mean_rel_mas_diff_paired": _boot_paired_diff(rj, rs, _det_seed("57d|jpl_vs_shuf|m"), args.n_boot),
+
+            # 61e same-word mutual pair share per depth (across all 1,095 triples)
+            same_word_by_depth_61e[mk][ver] = {
+                dtg: {
+                    "mean_same_word_share_analogy": round(float(dd["sw_qa"][:, di].mean()), 5),
+                    "mean_same_word_share_distractor": round(float(dd["sw_qd"][:, di].mean()), 5),
+                    "mean_same_word_share_combined": round(float(0.5 * (dd["sw_qa"][:, di].mean() + dd["sw_qd"][:, di].mean())), 5),
+                }
+                for di, dtg in enumerate(DEPTH_TAGS)
+            }
+
+            models_out[mk][ver] = {}
+            for st_name in ("all", "clean"):
+                models_out[mk][ver][st_name] = {}
+                for di, dtg in enumerate(DEPTH_TAGS):
+                    models_out[mk][ver][st_name][dtg] = {}
+                    for part in PARTITIONS + ("overall",):
+                        m = strata_masks[st_name][part]
+                        r_sub = rel[m, di]
+                        h_sub = (r_sub > TIE_EPS).astype(np.float64)
+                        tie_rate = round(float(np.mean(np.abs(r_sub) <= TIE_EPS)), 5)
+                        tf_sub = lex_tf["tfidf_margin"][m]
+                        is_reg_prim = bool(ver == "token_level" and st_name == "clean" and part == "far_vs_near" and dtg == "d50")
+                        is_cw_sec = bool(ver == "content_word" and st_name == "clean" and part == "far_vs_near" and dtg == "d50")
+                        models_out[mk][ver][st_name][dtg][part] = {
+                            "n": int(m.sum()),
+                            "is_registered_primary_57d": is_reg_prim,
+                            "is_content_word_secondary_61d": is_cw_sec,
+                            "descriptive": not (is_reg_prim or is_cw_sec),
+                            "mid_layer_not_read_due_to_61c": bool(dtg != "emb" and not passes_61c),
+                            "mean_mas_analogy": round(float(dd["qa"][m, di].mean()), 5),
+                            "mean_mas_distractor": round(float(dd["qd"][m, di].mean()), 5),
+                            "mean_rel_mas": _boot_mean(r_sub, _det_seed(f"57|{mk}|{ver}|{st_name}|{dtg}|{part}|m"), args.n_boot),
+                            "hit_rate_gt0": _boot_mean(h_sub, _det_seed(f"57|{mk}|{ver}|{st_name}|{dtg}|{part}|h"), args.n_boot),
+                            "tie_rate_eq0": tie_rate,
+                            "same_word_mutual_share_combined": round(float(0.5 * (dd["sw_qa"][m, di].mean() + dd["sw_qd"][m, di].mean())), 5),
+                            "pearson_with_tfidf_margin": round(float(pearsonr(r_sub, tf_sub)[0]), 5) if np.std(r_sub) > 0 else None,
+                            "spearman_with_tfidf_margin": round(float(spearmanr(r_sub, tf_sub)[0]), 5) if np.std(r_sub) > 0 else None,
+                        }
+
+    # Primary cell (57d registered token_level + 61d secondary content_word side by side)
+    m_prim = strata_masks["clean"]["far_vs_near"]
+
+    def _eval_primary_for_version(ver: str):
+        p_out = {
+            "version": ver,
+            "cell": "far_vs_near | clean | d50 (50% depth)",
+            "n_items": int(m_prim.sum()),
         }
+        for mk in ("gemma4_31b", "base_student"):
+            if (mk, ver) in data_by_mv:
+                rel_m = data_by_mv[(mk, ver)]["rel"]
+                h50 = (rel_m[m_prim, di_50] > TIE_EPS).astype(np.float64)
+                hemb = (rel_m[m_prim, di_emb] > TIE_EPS).astype(np.float64)
+                s50 = _boot_mean(h50, _det_seed(f"57d|{ver}|{mk}|h50"), args.n_boot)
+                semb = _boot_mean(hemb, _det_seed(f"57d|{ver}|{mk}|hemb"), args.n_boot)
+                vs_emb = _boot_paired_diff(h50, hemb, _det_seed(f"57d|{ver}|{mk}|vs_emb"), args.n_boot)
+                vs_emb_m = _boot_paired_diff(rel_m[m_prim, di_50], rel_m[m_prim, di_emb], _det_seed(f"57d|{ver}|{mk}|vs_emb_m"), args.n_boot)
+                above_50 = bool(s50["ci95"][0] > 0.50)
+                above_emb = bool(vs_emb["sig_gt_0"])
+                p_out[mk] = {
+                    "passes_61c_positive_control": pos_ctrl_61c[mk][ver]["passes_61c_positive_control"],
+                    "status_61c": pos_ctrl_61c[mk][ver]["status_61c"],
+                    "hit_rate_d50": s50,
+                    "tie_rate_d50": round(float(np.mean(np.abs(rel_m[m_prim, di_50]) <= TIE_EPS)), 5),
+                    "hit_rate_emb": semb,
+                    "tie_rate_emb": round(float(np.mean(np.abs(rel_m[m_prim, di_emb]) <= TIE_EPS)), 5),
+                    "hit_rate_d50_minus_emb": vs_emb,
+                    "mean_rel_mas_d50_minus_emb": vs_emb_m,
+                    "hit_rate_gt_50pct_ci": above_50,
+                    "hit_rate_gt_emb_paired_ci": above_emb,
+                    "passes_both_57d_checks": bool(above_50 and above_emb),
+                }
+        if ("pure_jpl_s101", ver) in data_by_mv and ("pure_shuf_s101", ver) in data_by_mv:
+            rj = data_by_mv[("pure_jpl_s101", ver)]["rel"][m_prim, di_50]
+            rs = data_by_mv[("pure_shuf_s101", ver)]["rel"][m_prim, di_50]
+            p_out["pure_jpl_s101_minus_pure_shuf_s101"] = {
+                "pure_jpl_passes_61c": pos_ctrl_61c["pure_jpl_s101"][ver]["passes_61c_positive_control"],
+                "pure_shuf_passes_61c": pos_ctrl_61c["pure_shuf_s101"][ver]["passes_61c_positive_control"],
+                "pure_jpl_hit_rate_d50": _boot_mean((rj > TIE_EPS).astype(np.float64), _det_seed(f"57d|{ver}|jpl|h"), args.n_boot),
+                "pure_shuf_hit_rate_d50": _boot_mean((rs > TIE_EPS).astype(np.float64), _det_seed(f"57d|{ver}|shuf|h"), args.n_boot),
+                "hit_rate_diff_paired": _boot_paired_diff((rj > TIE_EPS).astype(np.float64), (rs > TIE_EPS).astype(np.float64), _det_seed(f"57d|{ver}|js|h"), args.n_boot),
+                "mean_rel_mas_diff_paired": _boot_paired_diff(rj, rs, _det_seed(f"57d|{ver}|js|m"), args.n_boot),
+            }
+        return p_out
 
     report = {
         "status": "EXPLORATORY_UNREGISTERED",
         "exploratory_only": True,
         "zero_arn_text_stored": True,
-        "test": "ITEM_57_ARN_TOKEN_LEVEL_MUTUAL_ALIGNMENT_SCORE_MAS",
+        "item61_amendment_label": "added after the student preview, before any teacher MAS number",
+        "test": "ITEM_57_AND_61_ARN_MAS_TOKEN_LEVEL_AND_CONTENT_WORD",
         "method_citation": "Mutual Alignment Score (MAS), Lee et al. 2025 (arXiv 2511.20344); standalone encoding, token 0 excluded, Spec 8b BOS convention.",
         "arn_meta": arn_meta,
+        "stopwords_meta_digest_only": sw_meta,
         "models_meta": models_meta,
-        "primary_cell_57d": primary_57d,
+        "positive_control_61c_emb": pos_ctrl_61c,
+        "primary_cell_57d_registered_token_level": _eval_primary_for_version("token_level"),
+        "secondary_cell_61d_content_word": _eval_primary_for_version("content_word"),
+        "same_word_mutual_share_by_depth_61e": same_word_by_depth_61e,
         "lexical_mas_baseline": lexical_out,
         "by_model": models_out,
         "elapsed_sec": round(time.time() - t0, 2),
@@ -623,8 +817,7 @@ def _phase_analyze_cpu(args):
 
     args.out_json.parent.mkdir(parents=True, exist_ok=True)
     args.out_json.write_text(json.dumps(report, indent=2))
-    print(f"[ITEM57:ANALYZE DONE] models={list(mas_by_model.keys())} | saved -> {args.out_json} in {report['elapsed_sec']}s", flush=True)
-    print("PRIMARY 57d:", json.dumps(primary_57d, indent=2), flush=True)
+    print(f"[ITEM57/61:ANALYZE DONE] models={all_models} | saved -> {args.out_json} in {report['elapsed_sec']}s", flush=True)
 
 
 def main():
@@ -634,7 +827,7 @@ def main():
     ap.add_argument("--leak-audit-json", type=Path, default=JPL_V4 / "exploratory_test_r1_rep_arn_leak_audit.json")
     ap.add_argument("--adapters-dir", type=Path, default=None)
     ap.add_argument("--cache-dir", type=Path, required=True)
-    ap.add_argument("--batch-size", type=int, default=16)
+    ap.add_argument("--batch-size", type=int, default=4)
     ap.add_argument("--n-boot", type=int, default=10000)
     ap.add_argument("--out-json", type=Path, default=JPL_V4 / "exploratory_item57_arn_mas_report.json")
     args = ap.parse_args()

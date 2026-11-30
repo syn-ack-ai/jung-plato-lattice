@@ -541,12 +541,26 @@ def _phase_analyze_cpu(args):
                     mat7["across_raw"][m1][m2] = ar
                     mat7["across_partial"][m1][m2] = ap
 
-            # Held-out & individual teachers vs teacher-average map
-            models7_vs_tavg = {}
+            # Item 63b: For each of the 5 teachers, compare against the LEAVE-ONE-OUT average of the OTHER four
+            # teachers (so the reference does not include the teacher itself); held-out models use the full 5-teacher avg.
+            models7_vs_teacher_ref = {}
             for m in ALL_7:
-                wr, wp = _spearman_and_partial(R_7[m][0], r_tv_wi, geom["z_wi"])
-                ar, ap = _spearman_and_partial(R_7[m][1], r_tv_ac, geom["z_ac"])
-                models7_vs_tavg[m] = {"within_raw": wr, "within_partial": wp, "across_raw": ar, "across_partial": ap}
+                if m in TEACHERS_5:
+                    S_ref = np.mean([S_7[o] for o in TEACHERS_5 if o != m], axis=0).astype(np.float32)
+                    ref_wi, ref_ac = _rank_sim_pair_vectors(S_ref, geom)
+                    ref_label = "leave_one_out_other_4_teachers"
+                else:
+                    ref_wi, ref_ac = r_tv_wi, r_tv_ac
+                    ref_label = "full_5_teacher_avg"
+                wr, wp = _spearman_and_partial(R_7[m][0], ref_wi, geom["z_wi"])
+                ar, ap = _spearman_and_partial(R_7[m][1], ref_ac, geom["z_ac"])
+                models7_vs_teacher_ref[m] = {
+                    "reference": ref_label,
+                    "within_raw": wr,
+                    "within_partial": wp,
+                    "across_raw": ar,
+                    "across_partial": ap,
+                }
 
             # 2. All 21 student models (base + 4 arms x 5 seeds) vs S_teacher_avg
             stu_obs = {}
@@ -620,7 +634,7 @@ def _phase_analyze_cpu(args):
                 "depth_pct": dep,
                 "student_block": blk,
                 "model_hidden_widths_full": {**widths_7, "student_qwen06b": 1024},
-                "models7_vs_teacher_avg": models7_vs_tavg,
+                "models7_vs_teacher_ref_63b": models7_vs_teacher_ref,
                 "matrix_7x7_rsa": mat7,
                 "student_arm_means_vs_teacher_avg": arm_means,
                 "student_per_seed_vs_teacher_avg": stu_obs,
