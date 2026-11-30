@@ -41,12 +41,13 @@ for _p in (str(SCRIPT_DIR), str(E264_DIR), str(E258_DIR)):
 from run_exploratory_test_r1_rep_arn_cuda_mlx import (  # noqa: E402
     BLOCKS,
     DEPTHS_TEACHER,
-    POS_KEYS,
     TEACHERS_5,
     _find_last_word_token_idx,
     _score_triples_from_state_table,
     load_arn_csv,
 )
+
+POS_KEYS = ("last_token", "mean_all_tokens", "last_word_token", "gist_read", "control_read")
 
 GIST_SUFFIX = "\n\nThe moral of this story is"
 CTRL_SUFFIX = "\n\nThe first word of this story is"

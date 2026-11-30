@@ -656,10 +656,11 @@ def main():
                 gcell = res108_gpu["gemma4_31b"]["by_pool_depth"][pool_k][best_dk]
                 st = standout_108e.get(pool_k, {}).get(best_dk, {})
                 f108.append(
+                    f"DESCRIPTIVE (Item 122d — verdicts are NEVER taken from best depth; see prereg_item122 Bonferroni-12 & split-half tests) "
                     f"Item 108c/108e gemma4_31b ({pool_k}, best lex_adv depth {best_dk}): "
                     f"all={gcell['all_triplets']['acc']:.4f} {gcell['all_triplets']['ci95']}, "
                     f"lex_adv={gcell['lexically_adversarial']['acc']:.4f} {gcell['lexically_adversarial']['ci95']} "
-                    f"(sees beyond words={gcell['lexically_adversarial']['ci95_gt_050']}, "
+                    f"(unadjusted CI>0.50={gcell['lexically_adversarial']['ci95_gt_050']}, "
                     f"Standout_all={st.get('beats_every_tested_7_9b_and_C5_all')}, "
                     f"Standout_lex_adv={st.get('beats_every_tested_7_9b_and_C5_lex_adv')}, "
                     f"n_comp={st.get('n_competitors_compared')})."
