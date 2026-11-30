@@ -55,7 +55,7 @@ def _negate_boot_diff(d: dict) -> dict:
     return {
         "gain_diff_k_minus_256": round(-d["diff"], 6),
         "ci95": [g_lo, g_hi],
-        "p_boot": d["p_boot"],
+        "boot_p": d.get("boot_p", d.get("p_boot")),
         "sig_k_exceeds_256_gt_0": bool(g_lo > 0.0),
         "sig_k_worse_than_256_lt_0": bool(g_hi < 0.0),
     }
