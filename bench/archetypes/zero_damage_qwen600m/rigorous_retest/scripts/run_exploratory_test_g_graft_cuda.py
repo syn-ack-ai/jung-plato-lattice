@@ -1126,13 +1126,360 @@ def run_item48_wider_graft(args):
     )
 
 
+def make_rand_linear_head(d_in: int = 1024, d_hid: int = 512, d_out: int = 256):
+    """Item 51b: Exact `make_g1_predictor_head` with GELU replaced by Identity (zero RNG change -> bit-exact init)."""
+    import torch.nn as nn
+    return nn.Sequential(
+        nn.LayerNorm(d_in),
+        nn.Linear(d_in, d_hid),
+        nn.Identity(),
+        nn.Linear(d_hid, d_out),
+    )
+
+
+def eval_rand_linear_head_fp32(H_tr: np.ndarray, H_ev: np.ndarray, seed: int, dev):
+    """Item 51b (`Control_A_rand_linear_256`): LayerNorm(1024) -> Linear(1024, 512) -> Identity -> Linear(512, 256),
+    same random init & seed as `Control_A_mlp_random`, frozen, NEVER trained."""
+    import torch
+
+    torch.manual_seed(seed)
+    np.random.seed(seed)
+    head = make_rand_linear_head(H_tr.shape[1], 512, 256).to(dev, dtype=torch.float32)
+    head.eval()
+    for p in head.parameters():
+        p.requires_grad_(False)
+
+    H_tr_t = torch.from_numpy(H_tr).to(dev, dtype=torch.float32)
+    H_ev_t = torch.from_numpy(H_ev).to(dev, dtype=torch.float32)
+    with torch.no_grad():
+        pred_tr = np.concatenate([head(H_tr_t[i : i + 1024]).cpu().numpy() for i in range(0, len(H_tr), 1024)], axis=0).astype(np.float32)
+        pred_ev = np.concatenate([head(H_ev_t[i : i + 1024]).cpu().numpy() for i in range(0, len(H_ev), 1024)], axis=0).astype(np.float32)
+    n_head_params = sum(int(p.numel()) for p in head.parameters())
+    return head, pred_tr, pred_ev, n_head_params
+
+
+def run_item51_rand_linear(args):
+    """Item 51 (`51b–51d`): `Control_A_rand_linear_256` (GELU replaced by Identity, exact same random init/seed as
+    `Control_A_mlp_random`, frozen, 263,168 trained `W + c` weights) paired with parity-verified `Control_A_mlp_random`
+    and `Control_A_256` on `g4`, blocks 6/8/14, seeds 101..105, both datasets."""
+    t0 = time.time()
+    import torch
+    from transformers import AutoModelForCausalLM, AutoTokenizer
+
+    sys.path.insert(0, str(SCRIPT_DIR))
+    import run_exploratory_test_s_swap_ceiling_cuda as ts
+
+    assert args.donors_npz.exists(), f"Missing frozen donor bundle: {args.donors_npz}"
+    dt = dict(np.load(args.donors_npz, allow_pickle=True))
+    meta = json.loads(str(dt["meta_json"]))
+    committed_g = json.loads(args.committed_test_g_report.read_text()) if (args.committed_test_g_report and args.committed_test_g_report.exists()) else None
+    committed_47 = json.loads(args.committed_item47_report.read_text()) if (args.committed_item47_report and args.committed_item47_report.exists()) else None
+
+    dev = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    gpu_name = torch.cuda.get_device_name(0) if torch.cuda.is_available() else "cpu"
+    print(f"[TEST_G:ITEM51] Device={dev} ({gpu_name}) | Loading FROZEN base {MODEL_ID} in exact FP32...", flush=True)
+
+    tok = AutoTokenizer.from_pretrained(MODEL_ID)
+    pad_id = tok.pad_token_id if tok.pad_token_id is not None else tok.eos_token_id
+    model = AutoModelForCausalLM.from_pretrained(MODEL_ID, dtype=torch.float32).to(dev)
+    model.eval()
+    for p in model.parameters():
+        p.requires_grad_(False)
+
+    def _norm_tr_ev(z_tr, z_ev):
+        z_tr64 = np.asarray(z_tr, dtype=np.float64)
+        z_ev64 = np.asarray(z_ev, dtype=np.float64)
+        rms = max(1e-12, float(np.sqrt(np.mean(z_tr64 ** 2))))
+        return (z_tr64 / rms).astype(np.float32), (z_ev64 / rms).astype(np.float32)
+
+    ARMS_51 = ("Control_A_rand_linear_256", "Control_A_mlp_random", "Control_A_256")
+    results_by_dataset = {}
+    cells_summary = []
+    n_within_003_mlp = 0
+    n_within_003_ca256_while_mlp_ahead = 0
+
+    for ds_label, ds_info in meta["datasets"].items():
+        pfx = ds_info["prefix"]
+        tr_if, tr_io = dt[f"{pfx}_tr_ids_flat"], dt[f"{pfx}_tr_ids_off"]
+        tr_pf, tr_po = dt[f"{pfx}_tr_pts_flat"], dt[f"{pfx}_tr_pts_off"]
+        ev_if, ev_io = dt[f"{pfx}_ev_ids_flat"], dt[f"{pfx}_ev_ids_off"]
+        ev_pf, ev_po = dt[f"{pfx}_ev_pts_flat"], dt[f"{pfx}_ev_pts_off"]
+
+        n_tr = len(tr_io) - 1
+        n_ev = len(ev_io) - 1
+        tr_seqs = [tr_if[int(tr_io[i]) : int(tr_io[i + 1])].astype(np.int64)[:512].tolist() for i in range(n_tr)]
+        tr_pts_list = [np.clip(tr_pf[int(tr_po[i]) : int(tr_po[i + 1])].astype(np.int64), 0, len(tr_seqs[i]) - 1).tolist() for i in range(n_tr)]
+        ev_seqs = [ev_if[int(ev_io[i]) : int(ev_io[i + 1])].astype(np.int64)[:512].tolist() for i in range(n_ev)]
+        ev_pts_list = [np.clip(ev_pf[int(ev_po[i]) : int(ev_po[i + 1])].astype(np.int64), 0, len(ev_seqs[i]) - 1).tolist() for i in range(n_ev)]
+        ev_dists_list = [ts.compute_signed_distances_for_passage(len(ev_seqs[i]), ev_pts_list[i]) for i in range(n_ev)]
+
+        print(f"\n[TEST_G:ITEM51:{ds_label}] Extracting frozen base student states (train={n_tr}, eval={n_ev})...", flush=True)
+        H_tr = ts.extract_student_states_fp32(model, tr_if, tr_io, tr_pf, tr_po, pad_id, dev, batch_size=args.batch_size)
+        H_ev = ts.extract_student_states_fp32(model, ev_if, ev_io, ev_pf, ev_po, pad_id, dev, batch_size=args.batch_size)
+
+        no_graft = eval_graft_dataset_fp32(
+            model, ev_seqs, ev_pts_list, ev_po, ev_dists_list, pad_id, dev,
+            block_idx=DEPTH_TO_BLOCK[30], W=None, c=None, s_ev=None, batch_size=args.batch_size, ts_mod=ts,
+        )
+
+        ds_out = {
+            "n_train_passages": n_tr,
+            "n_eval_passages": n_ev,
+            "n_scored_tokens_after_first_read": no_graft["n_tokens"],
+            "base_no_graft": {
+                "nll_T1": no_graft["nll_T1"],
+                "cv2_nll": no_graft["cv2_nll"],
+                "cv2_T": no_graft["cv2_T"],
+                "inf_ms_per_passage": no_graft["inf_ms_per_passage"],
+            },
+            "by_depth": {},
+        }
+
+        for dep in DEPTHS:
+            blk = DEPTH_TO_BLOCK[dep]
+            dk = f"d{dep}_L{blk}"
+
+            # Zero-graft parity guard
+            W0 = torch.zeros((model.config.hidden_size, 256), dtype=torch.float32, device=dev)
+            c0 = torch.zeros((model.config.hidden_size,), dtype=torch.float32, device=dev)
+            gpa_ev_raw = dt[f"{pfx}_d{dep}_GPA_5Fam_ev"].astype(np.float32)
+            parity = eval_graft_dataset_fp32(
+                model, ev_seqs, ev_pts_list, ev_po, ev_dists_list, pad_id, dev,
+                block_idx=blk, W=W0, c=c0, s_ev=gpa_ev_raw, batch_size=args.batch_size, ts_mod=ts,
+            )
+            max_lg_diff = float(np.max(np.abs(parity["sample_logits"] - no_graft["sample_logits"])))
+            assert max_lg_diff < 1e-5 and abs(parity["nll_T1"] - no_graft["nll_T1"]) < 1e-6
+
+            # Student top-256 PCA (`Control_A_256`)
+            Ht = H_tr[dep].astype(np.float64)
+            mu_S = Ht.mean(axis=0, keepdims=True)
+            Hc = Ht - mu_S
+            vals, vecs = np.linalg.eigh((Hc.T @ Hc) / float(len(Hc)))
+            V_S = vecs[:, np.argsort(vals)[::-1][:256]]
+            U_tr = Hc @ V_S
+            U_ev = (H_ev[dep].astype(np.float64) - mu_S) @ V_S
+            ca256_tr, ca256_ev = _norm_tr_ev(U_tr, U_ev)
+
+            arm_evals = {a: [] for a in ARMS_51}
+            arm_diags = {a: [] for a in ARMS_51}
+
+            for sd in SEEDS:
+                h_seed = sd * 31 + blk
+                h_mlp, mlp_tr_raw, mlp_ev_raw, n_hp_mlp = eval_random_g1_head_fp32(H_tr[dep], H_ev[dep], seed=h_seed, dev=dev)
+                h_lin, lin_tr_raw, lin_ev_raw, n_hp_lin = eval_rand_linear_head_fp32(H_tr[dep], H_ev[dep], seed=h_seed, dev=dev)
+                assert n_hp_lin == n_hp_mlp == 658176
+                # Bit-exact verification that rand_linear has identical random weights/biases to mlp_random!
+                assert all(torch.equal(p1, p2) for p1, p2 in zip(h_lin.parameters(), h_mlp.parameters())), (
+                    f"Init mismatch between rand_linear and mlp_random at {dk} s={sd}"
+                )
+                del h_mlp, h_lin
+                lin_tr, lin_ev = _norm_tr_ev(lin_tr_raw, lin_ev_raw)
+                mlp_tr, mlp_ev = _norm_tr_ev(mlp_tr_raw, mlp_ev_raw)
+
+                side_states = {
+                    "Control_A_rand_linear_256": (lin_tr, lin_ev),
+                    "Control_A_mlp_random": (mlp_tr, mlp_ev),
+                    "Control_A_256": (ca256_tr, ca256_ev),
+                }
+                for arm in ARMS_51:
+                    s_tr_a, s_ev_a = side_states[arm]
+                    W_a, c_a, tdiag = train_graft_wc_fp32(
+                        model, tr_seqs, tr_pts_list, tr_po, s_tr_a,
+                        block_idx=blk, pad_id=pad_id, dev=dev, seed=sd,
+                    )
+                    ev_r = eval_graft_dataset_fp32(
+                        model, ev_seqs, ev_pts_list, ev_po, ev_dists_list, pad_id, dev,
+                        block_idx=blk, W=W_a, c=c_a, s_ev=s_ev_a, batch_size=args.batch_size, ts_mod=ts,
+                    )
+                    arm_evals[arm].append(ev_r)
+                    arm_diags[arm].append({"seed": sd, **tdiag})
+                    del W_a, c_a
+
+                print(
+                    f"  [ITEM51 {ds_label[:10]} {dk} s={sd}] "
+                    + " | ".join(f"{a}={arm_evals[a][-1]['cv2_nll'] - no_graft['cv2_nll']:+.5f}" for a in ARMS_51),
+                    flush=True,
+                )
+
+            # Assert parity against committed Test G (`Control_A_256`) and committed Item 47 (`Control_A_mlp_random`)
+            parity_refs = {}
+            ca256_m = round(float(np.mean([r["cv2_nll"] for r in arm_evals["Control_A_256"]])), 6)
+            mlp_m = round(float(np.mean([r["cv2_nll"] for r in arm_evals["Control_A_mlp_random"]])), 6)
+            lin_m = round(float(np.mean([r["cv2_nll"] for r in arm_evals["Control_A_rand_linear_256"]])), 6)
+            if committed_g is not None:
+                ref_ca = committed_g["results_by_dataset"][ds_label]["by_depth"][dk]["by_arm"]["Control_A"]["mean_cv2_nll"]
+                d_ca = round(abs(ca256_m - ref_ca), 6)
+                parity_refs["Control_A_256_abs_diff_vs_committed_test_g"] = d_ca
+                assert d_ca < 2e-3, f"Control_A_256 parity drift at {ds_label} {dk}: {d_ca}"
+            if committed_47 is not None:
+                ref_mlp = committed_47["results_by_dataset"][ds_label]["by_depth"][dk]["by_arm"]["Control_A_mlp_random"]["mean_cv2_nll"]
+                d_mlp = round(abs(mlp_m - ref_mlp), 6)
+                parity_refs["Control_A_mlp_random_abs_diff_vs_committed_item47"] = d_mlp
+                assert d_mlp < 2e-3, f"Control_A_mlp_random parity drift at {ds_label} {dk}: {d_mlp}"
+            print(f"  [ITEM51 PARITY {ds_label[:10]} {dk}] {parity_refs}", flush=True)
+
+            def _paired_summary_51(runs_a: list, runs_b: list, seed_b: int):
+                mean_cv2_a = np.mean([r["item_cv2_sum"] for r in runs_a], axis=0)
+                mean_cv2_b = np.mean([r["item_cv2_sum"] for r in runs_b], axis=0)
+                mean_raw_a = np.mean([r["item_raw_sum"] for r in runs_a], axis=0)
+                mean_raw_b = np.mean([r["item_raw_sum"] for r in runs_b], axis=0)
+                boot_cv2 = ts.paired_group_boot_nll_diff(mean_cv2_a, mean_cv2_b, no_graft["item_tok"], seed=seed_b)
+                boot_raw = ts.paired_group_boot_nll_diff(mean_raw_a, mean_raw_b, no_graft["item_tok"], seed=seed_b + 1)
+                if len(runs_a) == len(runs_b) and len(runs_a) > 1:
+                    s_cv2 = [ra["cv2_nll"] - rb["cv2_nll"] for ra, rb in zip(runs_a, runs_b)]
+                    s_raw = [ra["nll_T1"] - rb["nll_T1"] for ra, rb in zip(runs_a, runs_b)]
+                else:
+                    s_cv2 = [ra["cv2_nll"] - runs_b[0]["cv2_nll"] for ra in runs_a]
+                    s_raw = [ra["nll_T1"] - runs_b[0]["nll_T1"] for ra in runs_a]
+                by_bin = {}
+                for bi, (bname, _) in enumerate(ts.A1_BINS):
+                    btok = no_graft["bin_tok"][bi]
+                    tot_bt = max(1.0, float(btok.sum()))
+                    ba = np.mean([r["bin_cv2_sum"][bi] for r in runs_a], axis=0)
+                    bb = np.mean([r["bin_cv2_sum"][bi] for r in runs_b], axis=0)
+                    b_boot = ts.paired_group_boot_nll_diff(ba, bb, btok, seed=seed_b + 10 + bi)
+                    if len(runs_a) == len(runs_b) and len(runs_a) > 1:
+                        sb = [float(ra["bin_cv2_sum"][bi].sum() - rb["bin_cv2_sum"][bi].sum()) / tot_bt for ra, rb in zip(runs_a, runs_b)]
+                    else:
+                        sb = [float(ra["bin_cv2_sum"][bi].sum() - runs_b[0]["bin_cv2_sum"][bi].sum()) / tot_bt for ra in runs_a]
+                    by_bin[bname] = {"boot_cv2": b_boot, "seed_t_cv2": five_seed_t_ci(sb)}
+                return {
+                    "boot_cv2": boot_cv2,
+                    "boot_raw": boot_raw,
+                    "seed_t_cv2": five_seed_t_ci(s_cv2),
+                    "seed_t_raw": five_seed_t_ci(s_raw),
+                    "by_a1_bin_cv2": by_bin,
+                }
+
+            by_arm_summary = {}
+            for ai, arm in enumerate(ARMS_51):
+                by_arm_summary[arm] = {
+                    "mean_cv2_nll": round(float(np.mean([r["cv2_nll"] for r in arm_evals[arm]])), 6),
+                    "mean_raw_nll": round(float(np.mean([r["nll_T1"] for r in arm_evals[arm]])), 6),
+                    "mean_inf_ms_per_passage": round(float(np.mean([r["inf_ms_per_passage"] for r in arm_evals[arm]])), 3),
+                    "minus_no_graft": _paired_summary_51(arm_evals[arm], [no_graft], seed_b=31000 + blk * 100 + ai * 20),
+                    "train_diags_by_seed": arm_diags[arm],
+                }
+
+            lin_vs_mlp = _paired_summary_51(arm_evals["Control_A_rand_linear_256"], arm_evals["Control_A_mlp_random"], seed_b=35000 + blk * 100)
+            lin_vs_ca = _paired_summary_51(arm_evals["Control_A_rand_linear_256"], arm_evals["Control_A_256"], seed_b=35100 + blk * 100)
+            mlp_vs_ca = _paired_summary_51(arm_evals["Control_A_mlp_random"], arm_evals["Control_A_256"], seed_b=35200 + blk * 100)
+
+            diff_lin_mlp = float(lin_vs_mlp["boot_cv2"]["diff"])
+            diff_lin_ca = float(lin_vs_ca["boot_cv2"]["diff"])
+            diff_mlp_ca = float(mlp_vs_ca["boot_cv2"]["diff"])
+            mlp_ahead_of_ca = bool(mlp_vs_ca["boot_cv2"]["sig_improves_lt_0"] and mlp_vs_ca["seed_t_cv2"]["sig_improves_lt_0"])
+            within_mlp = bool(abs(diff_lin_mlp) <= 0.003)
+            within_ca_while_mlp = bool(abs(diff_lin_ca) <= 0.003 and mlp_ahead_of_ca)
+            # Fraction of (Control_A_256 -> Control_A_mlp_random) gap captured by Control_A_rand_linear_256
+            frac_between = round(diff_lin_ca / diff_mlp_ca, 4) if abs(diff_mlp_ca) > 1e-6 else None
+
+            if within_mlp:
+                n_within_003_mlp += 1
+            if within_ca_while_mlp:
+                n_within_003_ca256_while_mlp_ahead += 1
+
+            cells_summary.append({
+                "dataset": ds_label,
+                "cell": dk,
+                "rand_linear_minus_no_graft_cv2": by_arm_summary["Control_A_rand_linear_256"]["minus_no_graft"]["boot_cv2"]["diff"],
+                "mlp_random_minus_no_graft_cv2": by_arm_summary["Control_A_mlp_random"]["minus_no_graft"]["boot_cv2"]["diff"],
+                "ctrl_a_256_minus_no_graft_cv2": by_arm_summary["Control_A_256"]["minus_no_graft"]["boot_cv2"]["diff"],
+                "rand_linear_minus_mlp_random_cv2": diff_lin_mlp,
+                "rand_linear_minus_ctrl_a_256_cv2": diff_lin_ca,
+                "within_003_of_mlp_random": within_mlp,
+                "within_003_of_ctrl_a_256_while_mlp_ahead": within_ca_while_mlp,
+                "fraction_of_mlp_over_ca256_gap": frac_between,
+            })
+
+            ds_out["by_depth"][dk] = {
+                "block_idx": blk,
+                "graft_removed_parity_verified": True,
+                "graft_removed_max_abs_logit_diff": float(f"{max_lg_diff:.3e}"),
+                "bit_exact_random_init_verified_vs_mlp_random": True,
+                "parity_vs_committed_reports": parity_refs,
+                "by_arm": by_arm_summary,
+                "item51_contrasts": {
+                    "Control_A_rand_linear_256_minus_Control_A_mlp_random": lin_vs_mlp,
+                    "Control_A_rand_linear_256_minus_Control_A_256": lin_vs_ca,
+                    "Control_A_mlp_random_minus_Control_A_256": mlp_vs_ca,
+                },
+                "cell_reading_51c": {
+                    "within_003_of_mlp_random": within_mlp,
+                    "within_003_of_ctrl_a_256_while_mlp_ahead": within_ca_while_mlp,
+                    "fraction_of_mlp_over_ca256_gap": frac_between,
+                },
+            }
+            print(
+                f"  [ITEM51 SUMMARY {ds_label[:10]} {dk}] lin-mlp={diff_lin_mlp:+.6f} (<=.003:{within_mlp}) | "
+                f"lin-ca256={diff_lin_ca:+.6f} | frac={frac_between}",
+                flush=True,
+            )
+
+        results_by_dataset[ds_label] = ds_out
+
+    if n_within_003_mlp >= 4:
+        reading_51c = "directions"
+    elif n_within_003_ca256_while_mlp_ahead >= 4:
+        reading_51c = "nonlinearity"
+    else:
+        reading_51c = "mixed"
+
+    verdict_51 = {
+        "n_cells_total": 6,
+        "threshold_cells": 4,
+        "n_cells_within_003_of_mlp_random": n_within_003_mlp,
+        "n_cells_within_003_of_ctrl_a_256_while_mlp_ahead": n_within_003_ca256_while_mlp_ahead,
+        "pre_stated_reading_51c": reading_51c,
+        "cells": cells_summary,
+    }
+
+    report = {
+        "status": "EXPLORATORY_UNREGISTERED",
+        "exploratory_only": True,
+        "mandatory_note_item31b": "The result is the student plus a module (frozen Qwen3-0.6B + frozen 658,176-param random map + 263,168 trained W+c weights), not the student alone.",
+        "test": "TEST_G_ITEM51_CONTROL_A_RAND_LINEAR_256_VS_MLP_RANDOM_AND_CA256",
+        "model_id": MODEL_ID,
+        "dtype": "float32",
+        "base_model_frozen": True,
+        "lora_used": False,
+        "gpu_name": gpu_name,
+        "trainable_graft_params_W_plus_c": 1024 * 256 + 1024,
+        "frozen_random_map_params": 658176,
+        "locked_train_budget": {
+            "seeds": list(SEEDS),
+            "steps": GRAFT_STEPS,
+            "batch_size_passages": GRAFT_BATCH_SIZE,
+            "optimizer": "AdamW",
+            "lr": GRAFT_LR,
+            "lr_min_cosine": GRAFT_LR_MIN,
+            "weight_decay": 0.0,
+        },
+        "locked_verdict_item51": verdict_51,
+        "results_by_dataset": results_by_dataset,
+        "elapsed_sec": round(time.time() - t0, 1),
+    }
+
+    args.out_json.parent.mkdir(parents=True, exist_ok=True)
+    txt = json.dumps(report, indent=2)
+    if len(txt.encode("utf-8")) > 1_800_000:
+        txt = json.dumps(report, separators=(",", ":"))
+    args.out_json.write_text(txt)
+    print(
+        f"\n[TEST_G:ITEM51 DONE] reading={reading_51c} (within_mlp={n_within_003_mlp}/6, within_ca256={n_within_003_ca256_while_mlp_ahead}/6) | "
+        f"saved -> {args.out_json} in {report['elapsed_sec']}s",
+        flush=True,
+    )
+
+
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--mode", choices=("full", "item47-mlp-controls", "item48-wider-graft"), default="full")
+    ap.add_argument("--mode", choices=("full", "item47-mlp-controls", "item48-wider-graft", "item51-rand-linear"), default="full")
     ap.add_argument("--donors-npz", type=Path, default=SCRIPT_DIR / "cache" / "test_s_frozen_donors_22_30_50.npz")
     ap.add_argument("--donors-wide-npz", type=Path, default=None)
     ap.add_argument("--test-s-report", type=Path, default=SCRIPT_DIR / "results_phase_a_isolation" / "exploratory_test_s_swap_ceiling_report.json")
     ap.add_argument("--committed-test-g-report", type=Path, default=None)
+    ap.add_argument("--committed-item47-report", type=Path, default=None)
     ap.add_argument("--out-json", type=Path, default=SCRIPT_DIR / "results_phase_a_isolation" / "exploratory_test_g_graft_report.json")
     ap.add_argument("--batch-size", type=int, default=8)
     args = ap.parse_args()
@@ -1142,6 +1489,9 @@ def main():
         return
     if args.mode == "item48-wider-graft":
         run_item48_wider_graft(args)
+        return
+    if args.mode == "item51-rand-linear":
+        run_item51_rand_linear(args)
         return
 
     t0 = time.time()
