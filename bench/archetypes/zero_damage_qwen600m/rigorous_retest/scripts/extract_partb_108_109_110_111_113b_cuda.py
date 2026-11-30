@@ -448,8 +448,11 @@ def _extract_segs_corpus_6depth(model, tok, layers, segs_list: list, depths: tup
     offs = np.zeros(len(valid_indices) + 1, dtype=np.int32)
     offs[1:] = np.cumsum([len(p) for p in pts_list])
     tot_pts = int(offs[-1])
-    d_model = int(model.get_input_embeddings().weight.shape[1])
+    emb_layer = model.get_input_embeddings()
+    d_model = int(emb_layer.weight.shape[1])
     pts_out = {d: np.zeros((tot_pts, d_model), dtype=np.float16) for d in depths}
+    story_out = {d: np.zeros((len(seqs), d_model), dtype=np.float16) for d in depths}
+    emb_out = np.zeros((len(seqs), d_model), dtype=np.float16)
 
     cap = {}
     hooks = [
@@ -500,23 +503,32 @@ def _extract_segs_corpus_6depth(model, tok, layers, segs_list: list, depths: tup
                 att[bi, : len(s)] = 1
             cap.clear()
             with torch.autocast("cuda", dtype=torch.bfloat16):
+                e_in = emb_layer(inp).float()
                 _forward_hidden_only(model, inp, att)
+            for bi, vi in enumerate(b_idx):
+                L = len(seqs[vi])
+                e_slice = e_in[bi, 1:L] if L > 1 else e_in[bi, :L]
+                emb_out[vi] = e_slice.mean(dim=0).cpu().numpy().astype(np.float16)
+            del e_in
             for d in depths:
                 h_d = cap[d2li[d]].float()
                 for bi, vi in enumerate(b_idx):
+                    L = len(seqs[vi])
                     pts = pts_list[vi]
                     a, b = int(offs[vi]), int(offs[vi + 1])
                     pts_out[d][a:b] = h_d[bi, pts].cpu().numpy().astype(np.float16)
+                    h_slice = h_d[bi, 1:L] if L > 1 else h_d[bi, :L]
+                    story_out[d][vi] = h_slice.mean(dim=0).cpu().numpy().astype(np.float16)
             cap.clear()
             del inp, att
     finally:
         for hk in hooks:
             hk.remove()
-    return seqs, ok_flags, cnts, pts_out, d2li
+    return seqs, ok_flags, cnts, pts_out, story_out, emb_out, d2li
 
 
 def _extract_world_myth_113b(model, tok, layers, wm_segs_list: list, depths: tuple = DEPTHS_6, batch_size: int = 8, max_len: int = 2048):
-    seqs, _ok, cnts, pts_out, d2li = _extract_segs_corpus_6depth(
+    seqs, _ok, cnts, pts_out, _story_out, _emb_out, d2li = _extract_segs_corpus_6depth(
         model, tok, layers, wm_segs_list, depths=depths, batch_size=batch_size, max_len=max_len, allow_skip_mismatch=False
     )
     return seqs, cnts, pts_out, d2li
@@ -808,6 +820,14 @@ def main():
                 for cname, ctexts in corpora_109b:
                     seqs, ce_d, cm_d, me_d = _extract_corpus_109b_pools(model, tok, layers, ctexts, DEPTHS_109B, batch_size=bs_eff)
                     all_seqs.extend(seqs)
+                    # Also save mean input embeddings (excl. tok0) for Item 124b 256-d PCA word-level control (zero extra transformer passes)
+                    em_mat = np.zeros((len(seqs), int(emb_layer.weight.shape[1])), dtype=np.float16)
+                    dev_e = emb_layer.weight.device
+                    with torch.no_grad():
+                        for si_e, sq_e in enumerate(seqs):
+                            ids_t = torch.tensor(sq_e[1:] if len(sq_e) > 1 else sq_e, dtype=torch.long, device=dev_e)
+                            em_mat[si_e] = emb_layer(ids_t).float().mean(dim=0).cpu().numpy().astype(np.float16)
+                    save_dict[f"{cname}__emb_mean"] = em_mat
                     for d in DEPTHS_109B:
                         save_dict[f"{cname}__d{d}__clause_end"] = ce_d[d].astype(np.float16)
                         save_dict[f"{cname}__d{d}__content_mean"] = cm_d[d].astype(np.float16)
@@ -852,17 +872,22 @@ def main():
 
             if "sec41" in tasks:
                 out_npz = args.out_dir / f"sec41_states_{mkey}.npz"
-                tr_seqs, tr_ok, tr_cnt, tr_pts, d2li = _extract_segs_corpus_6depth(
+                tr_seqs, tr_ok, tr_cnt, tr_pts, tr_story, tr_emb, d2li = _extract_segs_corpus_6depth(
                     model, tok, layers, sec41_data["train_segs"], DEPTHS_6, batch_size=bs_eff, allow_skip_mismatch=True
                 )
-                ev_seqs, ev_ok, ev_cnt, ev_pts, _ = _extract_segs_corpus_6depth(
+                ev_seqs, ev_ok, ev_cnt, ev_pts, ev_story, ev_emb, _ = _extract_segs_corpus_6depth(
                     model, tok, layers, sec41_data["eval_segs"], DEPTHS_6, batch_size=bs_eff, allow_skip_mismatch=True
                 )
                 bos_rec = _check_native_bos_84f_85(f"{mkey}_sec41", tok, tr_seqs + ev_seqs)
-                save_dict = {"tr_ok": tr_ok, "ev_ok": ev_ok, "tr_cnt": tr_cnt, "ev_cnt": ev_cnt}
+                save_dict = {
+                    "tr_ok": tr_ok, "ev_ok": ev_ok, "tr_cnt": tr_cnt, "ev_cnt": ev_cnt,
+                    "tr_emb_mean": tr_emb, "ev_emb_mean": ev_emb,
+                }
                 for d in DEPTHS_6:
                     save_dict[f"tr_pts_{d}"] = tr_pts[d]
                     save_dict[f"ev_pts_{d}"] = ev_pts[d]
+                    save_dict[f"tr_story_{d}"] = tr_story[d]
+                    save_dict[f"ev_story_{d}"] = ev_story[d]
                 np.savez(out_npz, **save_dict)
                 m_rec["tasks"]["sec41"] = {
                     "out_file": out_npz.name,

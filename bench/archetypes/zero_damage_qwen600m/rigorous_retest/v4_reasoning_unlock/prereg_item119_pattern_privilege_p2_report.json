@@ -1,16 +1,19 @@
 {
-  "status": "C5_REFERENCE_DONE_PENDING_GPU_STATES",
+  "status": "C5_REFERENCE_AMENDED_124_PENDING_WAVE_B1",
   "exploratory_only": true,
-  "item": "Item 119 \u2014 Pattern Privilege (P2) vs Label Privilege (P1) Pre-Registered Recheck",
-  "timing_disclosure": "Published-30% numbers of Items 108 and 110 had already been read at 3c88038 when this pre-registration was committed; ZERO deeper-layer, gemma4_31b, qwen38_27b, or base-model states or scores existed or had been read.",
+  "item": "Item 119 + Item 124 Amendment \u2014 Pattern Privilege (P2) vs Label Privilege (P1)",
+  "timing_disclosure": "Published-30% numbers of Items 108 and 110 were already read at 3c88038; Item 119 Phase 1 C5 TF-IDF number was read at d95764e, prompting Item 124's stricter 256-d PCA + 1,000-basis null amendment strictly BEFORE any deeper-layer, gemma4_31b, qwen38_27b, or base-model state or score existed or was read.",
   "claims_119a": {
     "P1_labels": "Jung's named categories carve the shared space better than matched everyday roles, unlabeled directions and shuffled labels, and predicted Jung-to-ATU pairings hold. Status from paper: mostly fails (stays in paper).",
     "P2_patterns": "Person-centred story patterns, whatever their best labels, are a dominant structure of the shared space."
   },
+  "item124d_verdict_bookkeeping": "Under 119e, P2 can no longer be 'supported' on C5 (119c FAILS as pre-stated on C5). P2 now rests on gemma4_31b at 50 / 70 / 85%.",
   "zero_folktale_text_stored": true,
   "published_neutral_C5": {
-    "test1_vs_tfidf": {
-      "hidden_v_dir": {
+    "test1_legacy_full_vocab_tfidf_124a_not_interpretable": {
+      "hidden_dim": 256,
+      "baseline_dim": 14083,
+      "hidden_v_dir_raw": {
         "Q_jung7_labeled": 0.13803,
         "PCA7_jung_unlabeled": 0.16013,
         "PCA7_jung_setcent": 0.15729,
@@ -19,7 +22,7 @@
         "Q_jobs7_labeled": 0.073,
         "PCA7_jobs_unlabeled": 0.08913
       },
-      "baseline_v_dir": {
+      "baseline_v_dir_raw": {
         "Q_jung7_labeled": 0.00485,
         "PCA7_jung_unlabeled": 0.01574,
         "PCA7_jung_setcent": 0.01438,
@@ -31,27 +34,255 @@
       "pca7_jung_minus_jobs": {
         "hidden_gap": 0.07099,
         "baseline_gap": 0.01057,
+        "hidden_ratio_jung_over_jobs": 1.7965,
+        "baseline_ratio_jung_over_jobs": 3.0453,
         "hidden_minus_baseline": 0.06042,
         "ci95": [
           0.02015,
           0.08681
         ],
-        "ci95_gt_0": true
+        "ci95_gt_0": true,
+        "passes_124b_contrast": true
       },
       "q7_jung_minus_jobs": {
         "hidden_gap": 0.06502,
         "baseline_gap": 0.00246,
+        "hidden_ratio_jung_over_jobs": 1.8906,
+        "baseline_ratio_jung_over_jobs": 2.0317,
         "hidden_minus_baseline": 0.06256,
         "ci95": [
           0.02064,
           0.09269
         ],
-        "ci95_gt_0": true
+        "ci95_gt_0": true,
+        "passes_124b_contrast": true
       },
-      "passes_both_vs_this_baseline": true
+      "scale_dependent_124b": false,
+      "passes_both_vs_this_baseline_124b": true,
+      "item124a_record_status": "as specified, not interpretable (compares raw v_dir across 256-d vs full-vocabulary TF-IDF dim=14083; chance ~ 7/d; ratio jung/jobs in TF-IDF = 3.05x PCA7 & 2.03x Q7 vs 1.80x & 1.89x in hidden C5)"
     },
-    "test1_vs_input_embedding": null,
+    "test1_corrected_124b_256d_vs_tfidf": {
+      "hidden_dim": 256,
+      "baseline_dim": 256,
+      "hidden_v_dir_raw": {
+        "Q_jung7_labeled": 0.13803,
+        "PCA7_jung_unlabeled": 0.16013,
+        "PCA7_jung_setcent": 0.15729,
+        "Q_fam7_labeled": 0.11332,
+        "PCA7_fam_unlabeled": 0.13931,
+        "Q_jobs7_labeled": 0.073,
+        "PCA7_jobs_unlabeled": 0.08913
+      },
+      "baseline_v_dir_raw": {
+        "Q_jung7_labeled": 0.2859,
+        "PCA7_jung_unlabeled": 0.44064,
+        "PCA7_jung_setcent": 0.43748,
+        "Q_fam7_labeled": 0.21833,
+        "PCA7_fam_unlabeled": 0.36124,
+        "Q_jobs7_labeled": 0.22305,
+        "PCA7_jobs_unlabeled": 0.29843
+      },
+      "pca7_jung_minus_jobs": {
+        "hidden_gap": 0.07099,
+        "baseline_gap": 0.14221,
+        "hidden_ratio_jung_over_jobs": 1.7965,
+        "baseline_ratio_jung_over_jobs": 1.4765,
+        "hidden_minus_baseline": -0.07122,
+        "ci95": [
+          -0.11791,
+          -0.01688
+        ],
+        "ci95_gt_0": false,
+        "null_normalised_excess_sd": {
+          "hidden_gap_sd": 11.5865,
+          "baseline_gap_sd": 19.898,
+          "hidden_minus_baseline_sd": -8.3115,
+          "ci95_sd": [
+            -15.5705,
+            -0.5615
+          ],
+          "ci95_gt_0": false,
+          "sign_disagrees_with_raw_256d": false,
+          "scale_label": "sign-consistent"
+        },
+        "passes_124b_contrast": false
+      },
+      "q7_jung_minus_jobs": {
+        "hidden_gap": 0.06502,
+        "baseline_gap": 0.06285,
+        "hidden_ratio_jung_over_jobs": 1.8906,
+        "baseline_ratio_jung_over_jobs": 1.2818,
+        "hidden_minus_baseline": 0.00217,
+        "ci95": [
+          -0.02342,
+          0.06442
+        ],
+        "ci95_gt_0": false,
+        "null_normalised_excess_sd": {
+          "hidden_gap_sd": 10.6117,
+          "baseline_gap_sd": 8.7939,
+          "hidden_minus_baseline_sd": 1.8178,
+          "ci95_sd": [
+            -2.4067,
+            10.9649
+          ],
+          "ci95_gt_0": false,
+          "sign_disagrees_with_raw_256d": false,
+          "scale_label": "sign-consistent"
+        },
+        "passes_124b_contrast": false
+      },
+      "scale_dependent_124b": false,
+      "passes_both_vs_this_baseline_124b": false,
+      "hidden_null_1000_bases": {
+        "dim": 256,
+        "n_null_bases": 1000,
+        "theoretical_isotropic_7_over_d": 0.02734,
+        "null_mean": 0.027398,
+        "null_sd": 0.006127,
+        "null_p95": 0.037957
+      },
+      "baseline_null_1000_bases": {
+        "dim": 256,
+        "n_null_bases": 1000,
+        "theoretical_isotropic_7_over_d": 0.02734,
+        "null_mean": 0.027495,
+        "null_sd": 0.007147,
+        "null_p95": 0.040429
+      },
+      "hidden_v_dir_excess_sd": {
+        "Q_jung7_labeled": 18.0549,
+        "PCA7_jung_unlabeled": 21.662,
+        "PCA7_jung_setcent": 21.198,
+        "Q_fam7_labeled": 14.0228,
+        "PCA7_fam_unlabeled": 18.2643,
+        "Q_jobs7_labeled": 7.4432,
+        "PCA7_jobs_unlabeled": 10.0755
+      },
+      "baseline_v_dir_excess_sd": {
+        "Q_jung7_labeled": 36.1555,
+        "PCA7_jung_unlabeled": 57.8057,
+        "PCA7_jung_setcent": 57.3636,
+        "Q_fam7_labeled": 26.7006,
+        "PCA7_fam_unlabeled": 46.6961,
+        "Q_jobs7_labeled": 27.3615,
+        "PCA7_jobs_unlabeled": 37.9077
+      },
+      "pca_fit_corpus": "2,398 neutral Sec. 4.1 passages (gut+proc+chat), centered top-256 PCA + exact Q3 projection",
+      "tfidf_pca256_var_kept": 0.35258
+    },
+    "test1_corrected_124b_256d_vs_tfidf_noQ3_sensitivity": {
+      "hidden_dim": 256,
+      "baseline_dim": 256,
+      "hidden_v_dir_raw": {
+        "Q_jung7_labeled": 0.14379,
+        "PCA7_jung_unlabeled": 0.14858,
+        "PCA7_jung_setcent": 0.16112,
+        "Q_fam7_labeled": 0.11264,
+        "PCA7_fam_unlabeled": 0.1394,
+        "Q_jobs7_labeled": 0.07906,
+        "PCA7_jobs_unlabeled": 0.10035
+      },
+      "baseline_v_dir_raw": {
+        "Q_jung7_labeled": 0.28995,
+        "PCA7_jung_unlabeled": 0.44685,
+        "PCA7_jung_setcent": 0.44313,
+        "Q_fam7_labeled": 0.21991,
+        "PCA7_fam_unlabeled": 0.36738,
+        "Q_jobs7_labeled": 0.21818,
+        "PCA7_jobs_unlabeled": 0.30081
+      },
+      "pca7_jung_minus_jobs": {
+        "hidden_gap": 0.04822,
+        "baseline_gap": 0.14604,
+        "hidden_ratio_jung_over_jobs": 1.4805,
+        "baseline_ratio_jung_over_jobs": 1.4855,
+        "hidden_minus_baseline": -0.09782,
+        "ci95": [
+          -0.13788,
+          -0.04213
+        ],
+        "ci95_gt_0": false,
+        "null_normalised_excess_sd": {
+          "hidden_gap_sd": 7.7847,
+          "baseline_gap_sd": 20.9075,
+          "hidden_minus_baseline_sd": -13.1228,
+          "ci95_sd": [
+            -19.0647,
+            -5.053
+          ],
+          "ci95_gt_0": false,
+          "sign_disagrees_with_raw_256d": false,
+          "scale_label": "sign-consistent"
+        },
+        "passes_124b_contrast": false
+      },
+      "q7_jung_minus_jobs": {
+        "hidden_gap": 0.06473,
+        "baseline_gap": 0.07177,
+        "hidden_ratio_jung_over_jobs": 1.8187,
+        "baseline_ratio_jung_over_jobs": 1.3289,
+        "hidden_minus_baseline": -0.00704,
+        "ci95": [
+          -0.03414,
+          0.05546
+        ],
+        "ci95_gt_0": false,
+        "null_normalised_excess_sd": {
+          "hidden_gap_sd": 10.4496,
+          "baseline_gap_sd": 10.2747,
+          "hidden_minus_baseline_sd": 0.175,
+          "ci95_sd": [
+            -4.3224,
+            9.3203
+          ],
+          "ci95_gt_0": false,
+          "sign_disagrees_with_raw_256d": true,
+          "scale_label": "scale-dependent"
+        },
+        "passes_124b_contrast": false
+      },
+      "scale_dependent_124b": true,
+      "passes_both_vs_this_baseline_124b": false,
+      "hidden_null_1000_bases": {
+        "dim": 256,
+        "n_null_bases": 1000,
+        "theoretical_isotropic_7_over_d": 0.02734,
+        "null_mean": 0.027418,
+        "null_sd": 0.006194,
+        "null_p95": 0.038816
+      },
+      "baseline_null_1000_bases": {
+        "dim": 256,
+        "n_null_bases": 1000,
+        "theoretical_isotropic_7_over_d": 0.02734,
+        "null_mean": 0.02739,
+        "null_sd": 0.006985,
+        "null_p95": 0.040293
+      },
+      "hidden_v_dir_excess_sd": {
+        "Q_jung7_labeled": 18.787,
+        "PCA7_jung_unlabeled": 19.5593,
+        "PCA7_jung_setcent": 21.5836,
+        "Q_fam7_labeled": 13.758,
+        "PCA7_fam_unlabeled": 18.0784,
+        "Q_jobs7_labeled": 8.3373,
+        "PCA7_jobs_unlabeled": 11.7746
+      },
+      "baseline_v_dir_excess_sd": {
+        "Q_jung7_labeled": 37.5885,
+        "PCA7_jung_unlabeled": 60.0518,
+        "PCA7_jung_setcent": 59.5189,
+        "Q_fam7_labeled": 27.5615,
+        "PCA7_fam_unlabeled": 48.674,
+        "Q_jobs7_labeled": 27.3138,
+        "PCA7_jobs_unlabeled": 39.1443
+      }
+    },
+    "test1_corrected_124b_256d_vs_input_embedding": null,
     "test2_shared_direction_bands_32": {
+      "verdict_119c_prestated": "FAILS as pre-stated",
+      "passes_119c": false,
       "band_mean_cross_model_agreement": [
         0.88371,
         0.80692,
@@ -134,17 +365,112 @@
         ],
         "ci95_gt_0": false
       },
-      "passes_119c": false
+      "descriptive_columns_item124c": {
+        "atu_tale_type": {
+          "auroc_minus_05_by_band": [
+            0.08616,
+            0.11694,
+            0.08238,
+            0.1003,
+            0.07496,
+            0.10366,
+            0.11284,
+            0.07053
+          ],
+          "top4_mean_auroc": 0.59645,
+          "bottom4_mean_auroc": 0.5905,
+          "top4_minus_bottom4": 0.00595,
+          "top4_minus_bottom4_ci95": [
+            -0.01082,
+            0.02011
+          ],
+          "min_band_auroc": 0.57053,
+          "max_band_auroc": 0.61694,
+          "ceiling_flag_gt_095_every_band": false,
+          "near_ceiling_gt_093_every_band_note": false
+        },
+        "workplace_role": {
+          "auroc_minus_05_by_band": [
+            0.49727,
+            0.49766,
+            0.49212,
+            0.48013,
+            0.48523,
+            0.4908,
+            0.48131,
+            0.49045
+          ],
+          "top4_mean_auroc": 0.99179,
+          "bottom4_mean_auroc": 0.98695,
+          "top4_minus_bottom4": 0.00485,
+          "top4_minus_bottom4_ci95": [
+            0.00247,
+            0.00698
+          ],
+          "min_band_auroc": 0.98013,
+          "max_band_auroc": 0.99766,
+          "ceiling_flag_gt_095_every_band": true,
+          "near_ceiling_gt_093_every_band_note": true
+        },
+        "jung_role": {
+          "auroc_minus_05_by_band": [
+            0.48186,
+            0.46739,
+            0.4629,
+            0.46588,
+            0.45094,
+            0.43673,
+            0.45268,
+            0.45815
+          ],
+          "top4_mean_auroc": 0.96951,
+          "bottom4_mean_auroc": 0.94962,
+          "top4_minus_bottom4": 0.01988,
+          "top4_minus_bottom4_ci95": [
+            0.01214,
+            0.02799
+          ],
+          "min_band_auroc": 0.93673,
+          "max_band_auroc": 0.98186,
+          "ceiling_flag_gt_095_every_band": false,
+          "near_ceiling_gt_093_every_band_note": true
+        },
+        "topic_domain": {
+          "auroc_minus_05_by_band": [
+            0.48799,
+            0.46019,
+            0.42678,
+            0.41895,
+            0.44408,
+            0.44472,
+            0.42163,
+            0.41035
+          ],
+          "top4_mean_auroc": 0.94848,
+          "bottom4_mean_auroc": 0.9302,
+          "top4_minus_bottom4": 0.01828,
+          "top4_minus_bottom4_ci95": [
+            0.01115,
+            0.0253
+          ],
+          "min_band_auroc": 0.91035,
+          "max_band_auroc": 0.98799,
+          "ceiling_flag_gt_095_every_band": false,
+          "near_ceiling_gt_093_every_band_note": false
+        }
+      }
     },
-    "passes_119b": false,
+    "passes_119b_corrected_124b": false,
     "passes_119c": false
   },
   "gemma4_31b_by_depth": {},
-  "verdict_119e": "PENDING_GPU_STATES_FOR_EMB_AND_GEMMA4_31B",
+  "verdict_119e": "C5_CANNOT_SUPPORT_P2_RESTS_ON_GEMMA4_31B_PENDING_WAVE_B1",
   "findings_dynamic_item99": [
-    "Item 119b (P2 Test 1, published neutral C5 vs TF-IDF): PCA7_jung-PCA7_jobs hidden=+0.07099 vs TF-IDF=+0.01057 (diff=+0.06042 [0.02015, 0.08681]); Q_jung7-Q_jobs7 hidden=+0.06502 vs TF-IDF=+0.00246 (diff=+0.06256 [0.02064, 0.09269]).",
-    "Item 119c (P2 Test 2, published neutral C5 8x32 agreement-ranked bands): Spearman rho(agreement, OvR AUROC): ATU=+0.2381, workplace=+0.6190, Jung=+0.7619, topic=+0.7143; ATU-workplace=-0.3810 [-0.90476, -0.07143], ATU-topic=-0.4762 [-1.02381, -0.19048] (passes_119c=False)."
+    "Item 124a record: raw full-vocabulary TF-IDF comparison is 'as specified, not interpretable' (dim=14083 vs 256; ratio jung/jobs = 3.05x PCA7 & 2.03x Q7 vs 1.80x & 1.89x in hidden C5).",
+    "Item 124b corrected 119b (published neutral C5 vs 256-d neutral-PCA TF-IDF, Q3 projected out, + 1,000-random-basis null): PCA7_jung-PCA7_jobs hidden=+0.07099 (+11.59 SD) vs TF-IDF_256=+0.14221 (+19.90 SD), diff=-0.07122 [-0.11791, -0.01688] (null-SD diff=-8.31 SD, sign-consistent); Q_jung7-Q_jobs7 hidden=+0.06502 (+10.61 SD) vs TF-IDF_256=+0.06285 (+8.79 SD), diff=+0.00217 [-0.02342, 0.06442] (null-SD diff=+1.82 SD, sign-consistent); passes_vs_tfidf_256=False (input-embedding 256-d pending Wave B1).",
+    "Item 119c + 124c (published neutral C5 8x32 agreement-ranked bands): FAILS as pre-stated. rho(agreement, AUROC): ATU=+0.2381, workplace=+0.6190 (ceiling>0.95=True), Jung=+0.7619 (ceiling>0.95=False, min=0.9367), topic=+0.7143; top4-bottom4 descriptive: ATU=+0.00595 [-0.01082, 0.02011], workplace=+0.00485, Jung=+0.01988, topic=+0.01828.",
+    "Item 124d verdict bookkeeping: under 119e, P2 can no longer be 'supported' on C5; it rests on gemma4_31b at 50 / 70 / 85%."
   ],
-  "script_sha256": "eccbea68732ea883b7b0470da38209562f8a12c9d53c0d29d2687d812c66c709",
-  "elapsed_sec": 127.46
+  "script_sha256": "c861a2ded83f65a40e9edcf9d3e6ebde670e8a6220197f319c5b3e57ff0c6cac",
+  "elapsed_sec": 142.48
 }

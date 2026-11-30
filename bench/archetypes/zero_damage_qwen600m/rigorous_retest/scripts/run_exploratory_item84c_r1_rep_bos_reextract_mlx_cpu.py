@@ -496,13 +496,17 @@ def main():
                             tg = f"d{d}"
                             s_no = _score_triples_from_state_table(orig_map[pk][tg], sub, t2i)
                             s_yes = _score_triples_from_state_table(bos_map[pk][tg], sub, t2i)
+                            m_no = float(np.mean(s_no["centered_margin"]))
+                            h_no = float(np.mean(s_no["centered_hits"]))
+                            m_yes = float(np.mean(s_yes["centered_margin"]))
+                            h_yes = float(np.mean(s_yes["centered_hits"]))
                             comp_r1[st_name][pk][cat][tg] = {
-                                "bos_less_mean_margin": round(float(s_no["mean_margin"]), 5),
-                                "bos_less_hit_rate": round(float(s_no["hit_rate"]), 5),
-                                "with_bos_mean_margin": round(float(s_yes["mean_margin"]), 5),
-                                "with_bos_hit_rate": round(float(s_yes["hit_rate"]), 5),
-                                "delta_with_minus_without_margin": round(float(s_yes["mean_margin"] - s_no["mean_margin"]), 5),
-                                "delta_with_minus_without_hit": round(float(s_yes["hit_rate"] - s_no["hit_rate"]), 5),
+                                "bos_less_mean_margin": round(m_no, 5),
+                                "bos_less_hit_rate": round(h_no, 5),
+                                "with_bos_mean_margin": round(m_yes, 5),
+                                "with_bos_hit_rate": round(h_yes, 5),
+                                "delta_with_minus_without_margin": round(m_yes - m_no, 5),
+                                "delta_with_minus_without_hit": round(h_yes - h_no, 5),
                             }
             r1_rep_bos_side_by_side[tn] = comp_r1
             print(

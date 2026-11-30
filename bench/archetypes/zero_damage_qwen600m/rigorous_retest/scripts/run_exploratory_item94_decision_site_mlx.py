@@ -172,7 +172,7 @@ def _run_one_model(
     from mlx_lm import load as mlx_load
 
     t0 = time.time()
-    mpath = wm5.MODEL_PATHS[mname]
+    mpath = wm5.MODEL_SPECS[mname]
     print(f"\n================ [ITEM94 LOAD: {mname}] ================", flush=True)
     model, tok = mlx_load(mpath)
     hf_tok = getattr(tok, "_tokenizer", tok)

@@ -446,18 +446,17 @@ def main():
     unpacked_all = {}
     by_model = {}
     for mkey in req_models:
-        p = args.states_dir / f"{mkey}_108_110.npz"
+        p = args.states_dir / f"partb_states_{mkey}.npz"
         if not p.exists():
             print(f"[ITEM122:WARN] Missing {p}; skipping {mkey}", flush=True)
             continue
         npz = np.load(p)
         atu_d, j_d, w_d = {pk: {} for pk in POOLS_2}, {pk: {} for pk in POOLS_2}, {pk: {} for pk in POOLS_2}
         for pk in POOLS_2:
-            pt = "mean" if pk == "mean_excl_tok0" else "last"
             for d in DEPTHS_6:
-                atu_d[pk][d] = npz[f"atu_{pt}_{d}"].astype(np.float32)
-                j_d[pk][d] = npz[f"jung_{pt}_{d}"].astype(np.float32)
-                w_d[pk][d] = npz[f"work_{pt}_{d}"].astype(np.float32)
+                atu_d[pk][d] = npz[f"aft480__d{d}__{pk}"].astype(np.float32)
+                j_d[pk][d] = npz[f"jung__d{d}__{pk}"].astype(np.float32)
+                w_d[pk][d] = npz[f"jobs__d{d}__{pk}"].astype(np.float32)
         unpacked_all[mkey] = (atu_d, j_d, w_d)
         print(f"[ITEM122] Scoring {mkey} across 6 depths x 2 pools...", flush=True)
         by_model[mkey] = _evaluate_one_model_6x2(
