@@ -531,6 +531,59 @@ def main():
 
         census_models_out[m] = m_out
 
+    # Item 73a: Latent-skill readout (Condition 2 & Condition 3 minus Condition 1 on far_vs_near, paired over common items)
+    priority_order_73a = ("qwen38_27b", "inkling2_mini", "base_student", "gemma4_31b", "llama31_8b", "mistral7b", "phi4_mini", "olmo3_7b")
+    latent_73a_out = {}
+    for m in priority_order_73a:
+        if m not in ckpt:
+            continue
+        c1_rec = ckpt[m].get("cond1_zero_shot_raw")
+        c2_rec = ckpt[m].get("cond2_three_demo_no_reasoning_on_test")
+        c3_rec = ckpt[m].get("cond3_reason_then_answer")
+        if c1_rec is None or (c2_rec is None and c3_rec is None):
+            continue
+        c1_hit_by_id = {str(tid): float(h) for tid, h in zip(c1_rec["ids"], c1_rec["hits"])}
+        m_lat = {}
+        for st_name in ("all_excl_3ex", "clean_excl_3ex"):
+            st_lat = {}
+            c2_is_lat = False
+            c3_is_lat = False
+            for cname, crec in (("cond2_minus_cond1", c2_rec), ("cond3_minus_cond1", c3_rec)):
+                if crec is None:
+                    st_lat[cname] = None
+                    continue
+                common_ids = [
+                    str(tid) for tid in crec["ids"]
+                    if str(tid) in c1_hit_by_id
+                    and str(tid) not in EX_IDS
+                    and id_cat.get(str(tid)) == "far_vs_near"
+                    and (st_name == "all_excl_3ex" or id_clean.get(str(tid), False))
+                ]
+                crec_hit = {str(tid): float(h) for tid, h in zip(crec["ids"], crec["hits"])}
+                a_arr = np.array([crec_hit[tid] for tid in common_ids], dtype=np.float64)
+                b_arr = np.array([c1_hit_by_id[tid] for tid in common_ids], dtype=np.float64)
+                pd = _boot_paired_diff(a_arr, b_arr, _det_seed(f"73a|{m}|{st_name}|{cname}"), n_boot=args.n_boot)
+                acc_c = _boot_mean(a_arr, _det_seed(f"73a|{m}|{st_name}|{cname}|a"), n_boot=args.n_boot)
+                acc_1 = _boot_mean(b_arr, _det_seed(f"73a|{m}|{st_name}|{cname}|b"), n_boot=args.n_boot)
+                is_lat = bool(pd["diff"] is not None and pd["diff"] >= 0.10 and pd["ci95"][0] > 0.0)
+                if cname == "cond2_minus_cond1":
+                    c2_is_lat = is_lat
+                else:
+                    c3_is_lat = is_lat
+                st_lat[cname] = {
+                    "n_paired_items": int(len(common_ids)),
+                    "cond_acc": acc_c["mean"],
+                    "cond1_acc_same_items": acc_1["mean"],
+                    "diff_paired": pd["diff"],
+                    "diff_ci95": pd["ci95"],
+                    "excludes_zero": pd["excludes_zero"],
+                    "meets_10pp_ci_gt0": is_lat,
+                }
+            st_lat["recorded_label_73a"] = "latent" if (c2_is_lat or c3_is_lat) else "not_latent"
+            st_lat["is_latent"] = bool(c2_is_lat or c3_is_lat)
+            m_lat[st_name] = st_lat
+        latent_73a_out[m] = m_lat
+
     # Base student + Stage 1 arms from Item 44b GPU outputs (if available)
     student_arms_out = {}
     if args.student_states_dir is not None and args.student_states_dir.exists():
@@ -621,6 +674,16 @@ def main():
             for part in PARTITIONS_54
         },
         "census_models": census_models_out,
+        "latent_skill_readout_73a": {
+            "prestated_rule": "Record 'latent' for a model if either (cond2 - cond1) or (cond3 - cond1) on far_vs_near is >= +0.10 (+10 pp) with paired 10k item-bootstrap 95% CI excluding 0.",
+            "reporting_priority_order": list(priority_order_73a),
+            "copy_correct_rewrite_mapping_73b": {
+                "latent": "copy (unlock, then store)",
+                "item_66c_passes": "correct (train recipient to produce the state)",
+                "neither": "rewrite (distil the procedure)",
+            },
+            "by_model": latent_73a_out,
+        },
         "gemma4_31b_near_vs_far_error_diagnostic_54e": gemma_54e,
         "student_base_and_stage1_arms": student_arms_out,
         "elapsed_sec": round(time.time() - t0, 2),
