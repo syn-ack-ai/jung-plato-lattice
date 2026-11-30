@@ -66,9 +66,12 @@ import run_exploratory_spec8_sec41_word_positions_mlx_cpu as s8  # noqa: E402
 
 SANITY_MAX_OVER_MED = 10.0
 SANITY_MAX_TOP1_VAR = 0.30
-# Item 33b calibration on committed exploratory_spec8_as_run_tok0_norm_audit.json (8d55862):
+# Item 36a: Mechanical row-level 5x-median exclusion rule ("set from the norm audit only; no agreement score informed it")
+ROW_EXCL_MAX_OVER_MED = 5.0
+TABLE1_RULE36A_MAX_SHIFT = 0.005
+# Item 33b / 36f calibration on committed exploratory_spec8_as_run_tok0_norm_audit.json (8d55862):
 # qwen35_9b PUNCT depth_85 has top1_pc_var_share = 0.47272 (tr) / 0.39541 (ev) > 0.30 with normal max/med = 2.94/2.58,
-# so per Item 33b pre-stated rule, top1_pc_var_share is REPORTED and NOT gating at PUNCT (still gates word variants).
+# so per Item 33b/36f pre-stated rule, top1_pc_var_share is REPORTED and NOT gating at PUNCT (still gates word variants).
 PUNCT_TOP1_GATING = False
 
 INKLING_RULE_BY_DEPTH = {30: 17, 50: 29, 70: 41, 85: 47}
@@ -734,9 +737,55 @@ def _score_one_frame(
             out_by_stratum[sk] = st_out
         return out_by_stratum, own_res, stat_res
 
-    sanity_audit = {"PUNCT": {}, "W_last": {}, "W_mean": {}, "CONTENT": {}}
+    def _target_only_verdicts(verdicts_obj: dict, target_key: str = "olmo3_7b") -> dict:
+        """Item 36d: Evaluate whether Verdict (A) and Verdict (B) hold on `olmo3_7b` alone."""
+        va = verdicts_obj["verdict_A_agreement"]
+        vb = verdicts_obj["verdict_B_blend_advantage"]
+        def _t_pos(diff_obj):
+            bt = diff_obj["by_target"][target_key]
+            return bool(bt["r2_excludes_zero"] and bt["delta_r2_frob"] > 0.0)
+        c5_ok = all(_t_pos(va[k]) for k in ("C5_minus_all_shuffled_null", "C5_minus_static_embedding", "C5_minus_own_type_mean"))
+        bs_ok = all(_t_pos(va[k]) for k in ("best_single_minus_all_shuffled_null", "best_single_minus_static_embedding", "best_single_minus_own_type_mean"))
+        b_ok = _t_pos(vb["C5_minus_best_single"])
+        return {
+            "target": target_key,
+            "verdict_A_holds_on_target_alone": bool(c5_ok and bs_ok),
+            "C5_beats_all_3_baselines": c5_ok,
+            "best_single_beats_all_3_baselines": bs_ok,
+            "verdict_B_holds_on_target_alone": b_ok,
+            "C5_minus_best_single_on_target": vb["C5_minus_best_single"]["by_target"][target_key],
+        }
 
-    # 1. PUNCT (Table 1 parity gate on Primary; sensitivity on BOS frame)
+    def _compute_5x_union_mask(get_mat_fn, n_rows: int) -> tuple:
+        """Item 36a: Union across all 7 models x 4 depths of rows whose norm > 5x that matrix's median."""
+        excl = np.zeros(n_rows, dtype=bool)
+        n_gt5_by_md = {k: {} for k in s8.ALL_7}
+        max_ratio_before = {k: {} for k in s8.ALL_7}
+        for dep in s8.DEPTHS:
+            for k in s8.ALL_7:
+                X = get_mat_fn(k, dep)
+                ns = np.linalg.norm(X, axis=1)
+                med = float(np.median(ns))
+                bad = ns > (ROW_EXCL_MAX_OVER_MED * med)
+                excl |= bad
+                n_gt5_by_md[k][f"depth_{dep}"] = int(bad.sum())
+                max_ratio_before[k][f"depth_{dep}"] = round(float(ns.max() / max(1e-12, med)), 4)
+        keep = ~excl
+        meta_36a = {
+            "threshold_x_median": ROW_EXCL_MAX_OVER_MED,
+            "n_rows_before": int(n_rows),
+            "n_rows_excluded_union": int(excl.sum()),
+            "frac_rows_excluded": round(float(excl.mean()), 6) if n_rows else 0.0,
+            "n_rows_remaining": int(keep.sum()),
+            "n_gt5x_by_model_depth": n_gt5_by_md,
+            "max_over_median_before_excl": max_ratio_before,
+        }
+        return keep, meta_36a
+
+    sanity_audit = {"PUNCT_as_published": {}, "PUNCT_rule36a": {}, "W_last": {}, "W_mean": {}, "CONTENT": {}}
+    row_excl_audit = {}
+
+    # 1. PUNCT — reported TWO ways (Item 36c): (i) as published (no row exclusion) for Table 1 parity; (ii) with rule 36a
     p_grps_ev, p_doms_ev, p_toks_tr, p_toks_ev = [], [], [], []
     for i, r in enumerate(tr_man):
         if p_ok_tr[i]:
@@ -759,18 +808,40 @@ def _score_one_frame(
         for bk in s8.BLINDS
     }
 
+    # Compute Item 36a 5x-median union mask for PUNCT (tr and ev) across ALL_7 x DEPTHS
+    p_keep_tr, p_excl_tr_meta = _compute_5x_union_mask(
+        lambda k, d: _slice_p(raw[k][f"tr_punct_{d}"], raw[k]["tr_p_cnt"], raw[k]["tr_p_ok"], p_ok_tr),
+        len(p_toks_tr),
+    )
+    p_keep_ev, p_excl_ev_meta = _compute_5x_union_mask(
+        lambda k, d: _slice_p(raw[k][f"ev_punct_{d}"], raw[k]["ev_p_cnt"], raw[k]["ev_p_ok"], p_ok_ev),
+        len(p_toks_ev),
+    )
+    row_excl_audit["PUNCT"] = {"tr": p_excl_tr_meta, "ev": p_excl_ev_meta}
+
+    # Filtered PUNCT metadata under rule 36a
+    p_toks_tr_36a = [t for t, f in zip(p_toks_tr, p_keep_tr) if f]
+    p_toks_ev_36a = [t for t, f in zip(p_toks_ev, p_keep_ev) if f]
+    p_grps_ev_36a = [g for g, f in zip(p_grps_ev, p_keep_ev) if f]
+    p_doms_ev_36a = [d for d, f in zip(p_doms_ev, p_keep_ev) if f]
+    p_folds_36a, p_uniq_36a, p_gids_36a = s8._make_sec41_2fold_groups(p_grps_ev_36a, p_doms_ev_36a)
+    p_n_grp_36a = len(p_uniq_36a)
+    p_s_masks_36a = {"all_punct_tokens": np.ones(len(p_toks_ev_36a), dtype=bool)}
+    p_s_counts_36a = {"all_punct_tokens": {"n_tokens": len(p_toks_ev_36a), "n_types": len(set(p_toks_ev_36a)), "n_groups_present": p_n_grp_36a}}
+    punct_stat_emb_36a = {bk: (punct_stat_emb[bk][0][p_keep_tr], punct_stat_emb[bk][1][p_keep_ev]) for bk in s8.BLINDS}
+
+    # (i) PUNCT 30% AS PUBLISHED (no row exclusion) — Table 1 parity gate on Primary, sensitivity on BOS
     Xtr_p30 = {k: _slice_p(raw[k]["tr_punct_30"], raw[k]["tr_p_cnt"], raw[k]["tr_p_ok"], p_ok_tr) for k in s8.ALL_7}
     Xev_p30 = {k: _slice_p(raw[k]["ev_punct_30"], raw[k]["ev_p_cnt"], raw[k]["ev_p_ok"], p_ok_ev) for k in s8.ALL_7}
-    # Item 33b: max/med <= 10 gates PUNCT; top1_pc_var_share is REPORTED and NOT gating at PUNCT
-    p30_san = {
+    p30_san_pub = {
         k: {
             "tr": _sanity_check_matrix(Xtr_p30[k], gate_top1=PUNCT_TOP1_GATING),
             "ev": _sanity_check_matrix(Xev_p30[k], gate_top1=PUNCT_TOP1_GATING),
         }
         for k in s8.ALL_7
     }
-    sanity_audit["PUNCT"]["depth_30"] = p30_san
-    inv_p30 = {k for k in s8.ALL_7 if not (p30_san[k]["tr"]["passes_sanity_gate"] and p30_san[k]["ev"]["passes_sanity_gate"])}
+    sanity_audit["PUNCT_as_published"]["depth_30"] = p30_san_pub
+    inv_p30_pub = {k for k in s8.ALL_7 if not (p30_san_pub[k]["tr"]["passes_sanity_gate"] and p30_san_pub[k]["ev"]["passes_sanity_gate"])}
 
     Xtr_p30_rem, Xev_p30_rem, p30_own = {}, {}, {}
     for k in s8.ALL_7:
@@ -785,47 +856,113 @@ def _score_one_frame(
     Xtr_if_r, Xev_if_r, _ = s8._remove_train_type_means_direct(Xtr_if, p_toks_tr, Xev_if, p_toks_ev)
     ztr_ifr, zev_ifr, _, _, _, _ = s8._pca_project_with_params(Xtr_if_r, Xev_if_r, d_out=s8.K_DIM)
 
-    # Item 34: Table 1 config at 30% — C5 with Inkling at v17 beside C5 with Inkling at v47
     Xtr_i17 = _slice_p(raw["inkling2_mini"]["tr_punct_rule_30"], raw["inkling2_mini"]["tr_p_cnt"], raw["inkling2_mini"]["tr_p_ok"], p_ok_tr)
     Xev_i17 = _slice_p(raw["inkling2_mini"]["ev_punct_rule_30"], raw["inkling2_mini"]["ev_p_cnt"], raw["inkling2_mini"]["ev_p_ok"], p_ok_ev)
     ztr_i17, zev_i17, _, _, _, _ = s8._pca_project_with_params(Xtr_i17, Xev_i17, d_out=s8.K_DIM)
     Xtr_i17_r, Xev_i17_r, _ = s8._remove_train_type_means_direct(Xtr_i17, p_toks_tr, Xev_i17, p_toks_ev)
     ztr_i17r, zev_i17r, _, _, _, _ = s8._pca_project_with_params(Xtr_i17_r, Xev_i17_r, d_out=s8.K_DIM)
 
-    pt1_raw, _, _ = _eval_block(
-        Xtr_p30, Xev_p30, "raw_table1", "PUNCT_Table1", 30,
+    pt1_pub_raw, _, _ = _eval_block(
+        Xtr_p30, Xev_p30, "raw_table1_aspub", "PUNCT_Table1_aspub", 30,
         p_folds, p_grps_ev, p_gids, p_n_grp, p_s_masks, p_s_counts, ("all_punct_tokens",),
-        p30_own, punct_stat_emb, False, inv_p30, override_ink_pair=(ztr_if, zev_if),
+        p30_own, punct_stat_emb, False, inv_p30_pub, override_ink_pair=(ztr_if, zev_if),
         rule_ink_pair=(ztr_i17, zev_i17), rule_ink_label="C5_inkling_v17",
     )
-    pt1_rem, _, _ = _eval_block(
-        Xtr_p30_rem, Xev_p30_rem, "rem_table1", "PUNCT_Table1", 30,
+    pt1_pub_rem, _, _ = _eval_block(
+        Xtr_p30_rem, Xev_p30_rem, "rem_table1_aspub", "PUNCT_Table1_aspub", 30,
         p_folds, p_grps_ev, p_gids, p_n_grp, p_s_masks, p_s_counts, ("all_punct_tokens",),
-        p30_own, punct_stat_emb, True, inv_p30, override_ink_pair=(ztr_ifr, zev_ifr),
+        p30_own, punct_stat_emb, True, inv_p30_pub, override_ink_pair=(ztr_ifr, zev_ifr),
         rule_ink_pair=(ztr_i17r, zev_i17r), rule_ink_label="C5_inkling_v17",
     )
 
+    # (ii) PUNCT 30% WITH RULE 36a (5x-median union row exclusion)
+    Xtr_p30_36a = {k: Xtr_p30[k][p_keep_tr] for k in s8.ALL_7}
+    Xev_p30_36a = {k: Xev_p30[k][p_keep_ev] for k in s8.ALL_7}
+    p30_san_36a = {
+        k: {
+            "tr": _sanity_check_matrix(Xtr_p30_36a[k], gate_top1=PUNCT_TOP1_GATING),
+            "ev": _sanity_check_matrix(Xev_p30_36a[k], gate_top1=PUNCT_TOP1_GATING),
+        }
+        for k in s8.ALL_7
+    }
+    sanity_audit["PUNCT_rule36a"]["depth_30"] = p30_san_36a
+    inv_p30_36a = {k for k in s8.ALL_7 if not (p30_san_36a[k]["tr"]["passes_sanity_gate"] and p30_san_36a[k]["ev"]["passes_sanity_gate"])}
+
+    Xtr_p30_36a_rem, Xev_p30_36a_rem, p30_own_36a = {}, {}, {}
+    for k in s8.ALL_7:
+        xr_t, xr_e, mu_e = s8._remove_train_type_means_direct(Xtr_p30_36a[k], p_toks_tr_36a, Xev_p30_36a[k], p_toks_ev_36a)
+        Xtr_p30_36a_rem[k], Xev_p30_36a_rem[k] = xr_t, xr_e
+        if k in s8.BLINDS:
+            p30_own_36a[k] = mu_e
+
+    ztr_if_36a, zev_if_36a, _, _, _, _ = s8._pca_project_with_params(Xtr_if[p_keep_tr], Xev_if[p_keep_ev], d_out=s8.K_DIM)
+    Xtr_if_36a_r, Xev_if_36a_r, _ = s8._remove_train_type_means_direct(Xtr_if[p_keep_tr], p_toks_tr_36a, Xev_if[p_keep_ev], p_toks_ev_36a)
+    ztr_ifr_36a, zev_ifr_36a, _, _, _, _ = s8._pca_project_with_params(Xtr_if_36a_r, Xev_if_36a_r, d_out=s8.K_DIM)
+
+    ztr_i17_36a, zev_i17_36a, _, _, _, _ = s8._pca_project_with_params(Xtr_i17[p_keep_tr], Xev_i17[p_keep_ev], d_out=s8.K_DIM)
+    Xtr_i17_36a_r, Xev_i17_36a_r, _ = s8._remove_train_type_means_direct(Xtr_i17[p_keep_tr], p_toks_tr_36a, Xev_i17[p_keep_ev], p_toks_ev_36a)
+    ztr_i17r_36a, zev_i17r_36a, _, _, _, _ = s8._pca_project_with_params(Xtr_i17_36a_r, Xev_i17_36a_r, d_out=s8.K_DIM)
+
+    pt1_36a_raw, _, _ = _eval_block(
+        Xtr_p30_36a, Xev_p30_36a, "raw_table1_rule36a", "PUNCT_Table1_rule36a", 30,
+        p_folds_36a, p_grps_ev_36a, p_gids_36a, p_n_grp_36a, p_s_masks_36a, p_s_counts_36a, ("all_punct_tokens",),
+        p30_own_36a, punct_stat_emb_36a, False, inv_p30_36a, override_ink_pair=(ztr_if_36a, zev_if_36a),
+        rule_ink_pair=(ztr_i17_36a, zev_i17_36a), rule_ink_label="C5_inkling_v17",
+    )
+    pt1_36a_rem, _, _ = _eval_block(
+        Xtr_p30_36a_rem, Xev_p30_36a_rem, "rem_table1_rule36a", "PUNCT_Table1_rule36a", 30,
+        p_folds_36a, p_grps_ev_36a, p_gids_36a, p_n_grp_36a, p_s_masks_36a, p_s_counts_36a, ("all_punct_tokens",),
+        p30_own_36a, punct_stat_emb_36a, True, inv_p30_36a, override_ink_pair=(ztr_ifr_36a, zev_ifr_36a),
+        rule_ink_pair=(ztr_i17r_36a, zev_i17r_36a), rule_ink_label="C5_inkling_v17",
+    )
+
     table1_cmp = {}
-    p_src = pt1_raw["all_punct_tokens"]["procrustes"]["by_source"]
+    table1_rule36a_shift = {}
+    p_src_pub = pt1_pub_raw["all_punct_tokens"]["procrustes"]["by_source"]
+    p_src_36a = pt1_36a_raw["all_punct_tokens"]["procrustes"]["by_source"]
+    max_abs_36a_shift = 0.0
     for name in ("C5", "C4", "mistral7b", "qwen35_9b", "llama31_8b", "gemma4_e4b"):
         table1_cmp[name] = {}
+        table1_rule36a_shift[name] = {}
         for bk in s8.BLINDS:
-            obs = p_src[name][bk]["r2_frob"]
+            obs_pub = p_src_pub[name][bk]["r2_frob"]
+            obs_36a = p_src_36a[name][bk]["r2_frob"]
             ref = s8.TABLE1_REF_R2_FROB_30[name][bk]
-            diff = round(obs - ref, 5)
+            diff = round(obs_pub - ref, 5)
+            shift_36a = round(obs_36a - obs_pub, 5)
+            max_abs_36a_shift = max(max_abs_36a_shift, abs(shift_36a))
             tol = 0.015 if name == "C5" else 0.008
             ok_p = bool(abs(diff) <= tol)
-            table1_cmp[name][bk] = {"obs": obs, "table1_ref": ref, "diff": diff, "tol": tol, "within_tol": ok_p}
+            table1_cmp[name][bk] = {"obs_as_published": obs_pub, "table1_ref": ref, "diff": diff, "tol": tol, "within_tol": ok_p}
+            table1_rule36a_shift[name][bk] = {
+                "obs_as_published": obs_pub,
+                "obs_rule36a": obs_36a,
+                "diff_rule36a_minus_as_published": shift_36a,
+                "within_0005": bool(abs(shift_36a) <= TABLE1_RULE36A_MAX_SHIFT),
+            }
             if assert_table1_parity:
-                assert ok_p, f"PARITY GATE FAILED on {frame_name} PUNCT 30% {name}->{bk}: obs={obs} vs ref={ref}"
-    print(f"[SPEC8B:{frame_name}] PUNCT 30% vs Table 1 (gate={assert_table1_parity}): max|diff|={max(abs(v['diff']) for r in table1_cmp.values() for v in r.values()):.5f}", flush=True)
+                assert ok_p, f"PARITY GATE FAILED on {frame_name} PUNCT 30% {name}->{bk}: obs={obs_pub} vs ref={ref}"
+    table1_all_shifts_le_0005 = bool(max_abs_36a_shift <= TABLE1_RULE36A_MAX_SHIFT)
+    print(
+        f"[SPEC8B:{frame_name}] PUNCT 30% vs Table 1 (gate={assert_table1_parity}): "
+        f"max|diff_t1|={max(abs(v['diff']) for r in table1_cmp.values() for v in r.values()):.5f} | "
+        f"rule36a excl tr={p_excl_tr_meta['n_rows_excluded_union']} ev={p_excl_ev_meta['n_rows_excluded_union']} "
+        f"max|shift_36a|={max_abs_36a_shift:.5f} (<=0.005? {table1_all_shifts_le_0005})",
+        flush=True,
+    )
+    del Xtr_p30, Xev_p30, Xtr_p30_rem, Xev_p30_rem, Xtr_p30_36a, Xev_p30_36a, Xtr_p30_36a_rem, Xev_p30_36a_rem
+    gc.collect()
 
+    # Depth-matched PUNCT (30/50/70/85%) under rule 36a (ii)
     punct_by_depth = {}
     for dep in s8.DEPTHS:
-        Xtr_pd = {k: _slice_p(raw[k][f"tr_punct_{dep}"], raw[k]["tr_p_cnt"], raw[k]["tr_p_ok"], p_ok_tr) for k in s8.ALL_7}
-        Xev_pd = {k: _slice_p(raw[k][f"ev_punct_{dep}"], raw[k]["ev_p_cnt"], raw[k]["ev_p_ok"], p_ok_ev) for k in s8.ALL_7}
-        if f"depth_{dep}" not in sanity_audit["PUNCT"]:
-            sanity_audit["PUNCT"][f"depth_{dep}"] = {
+        Xtr_pd_all = {k: _slice_p(raw[k][f"tr_punct_{dep}"], raw[k]["tr_p_cnt"], raw[k]["tr_p_ok"], p_ok_tr) for k in s8.ALL_7}
+        Xev_pd_all = {k: _slice_p(raw[k][f"ev_punct_{dep}"], raw[k]["ev_p_cnt"], raw[k]["ev_p_ok"], p_ok_ev) for k in s8.ALL_7}
+        Xtr_pd = {k: Xtr_pd_all[k][p_keep_tr] for k in s8.ALL_7}
+        Xev_pd = {k: Xev_pd_all[k][p_keep_ev] for k in s8.ALL_7}
+        del Xtr_pd_all, Xev_pd_all
+        if f"depth_{dep}" not in sanity_audit["PUNCT_rule36a"]:
+            sanity_audit["PUNCT_rule36a"][f"depth_{dep}"] = {
                 k: {
                     "tr": _sanity_check_matrix(Xtr_pd[k], gate_top1=PUNCT_TOP1_GATING),
                     "ev": _sanity_check_matrix(Xev_pd[k], gate_top1=PUNCT_TOP1_GATING),
@@ -834,31 +971,30 @@ def _score_one_frame(
             }
         inv_pd = {
             k for k in s8.ALL_7
-            if not (sanity_audit["PUNCT"][f"depth_{dep}"][k]["tr"]["passes_sanity_gate"]
-                    and sanity_audit["PUNCT"][f"depth_{dep}"][k]["ev"]["passes_sanity_gate"])
+            if not (sanity_audit["PUNCT_rule36a"][f"depth_{dep}"][k]["tr"]["passes_sanity_gate"]
+                    and sanity_audit["PUNCT_rule36a"][f"depth_{dep}"][k]["ev"]["passes_sanity_gate"])
         }
         Xtr_pr, Xev_pr, pd_own = {}, {}, {}
         for k in s8.ALL_7:
-            xr_t, xr_e, mu_e = s8._remove_train_type_means_direct(Xtr_pd[k], p_toks_tr, Xev_pd[k], p_toks_ev)
+            xr_t, xr_e, mu_e = s8._remove_train_type_means_direct(Xtr_pd[k], p_toks_tr_36a, Xev_pd[k], p_toks_ev_36a)
             Xtr_pr[k], Xev_pr[k] = xr_t, xr_e
             if k in s8.BLINDS:
                 pd_own[k] = mu_e
-        # Item 34: Inkling rule loop-exit visit at this depth (v17/v29/v41/v47)
-        Xtr_ir = _slice_p(raw["inkling2_mini"][f"tr_punct_rule_{dep}"], raw["inkling2_mini"]["tr_p_cnt"], raw["inkling2_mini"]["tr_p_ok"], p_ok_tr)
-        Xev_ir = _slice_p(raw["inkling2_mini"][f"ev_punct_rule_{dep}"], raw["inkling2_mini"]["ev_p_cnt"], raw["inkling2_mini"]["ev_p_ok"], p_ok_ev)
+        Xtr_ir = _slice_p(raw["inkling2_mini"][f"tr_punct_rule_{dep}"], raw["inkling2_mini"]["tr_p_cnt"], raw["inkling2_mini"]["tr_p_ok"], p_ok_tr)[p_keep_tr]
+        Xev_ir = _slice_p(raw["inkling2_mini"][f"ev_punct_rule_{dep}"], raw["inkling2_mini"]["ev_p_cnt"], raw["inkling2_mini"]["ev_p_ok"], p_ok_ev)[p_keep_ev]
         ztr_ir, zev_ir, _, _, _, _ = s8._pca_project_with_params(Xtr_ir, Xev_ir, d_out=s8.K_DIM)
-        Xtr_ir_r, Xev_ir_r, _ = s8._remove_train_type_means_direct(Xtr_ir, p_toks_tr, Xev_ir, p_toks_ev)
+        Xtr_ir_r, Xev_ir_r, _ = s8._remove_train_type_means_direct(Xtr_ir, p_toks_tr_36a, Xev_ir, p_toks_ev_36a)
         ztr_irr, zev_irr, _, _, _, _ = s8._pca_project_with_params(Xtr_ir_r, Xev_ir_r, d_out=s8.K_DIM)
         pr_raw, _, _ = _eval_block(
-            Xtr_pd, Xev_pd, "raw", "PUNCT", dep,
-            p_folds, p_grps_ev, p_gids, p_n_grp, p_s_masks, p_s_counts, ("all_punct_tokens",),
-            pd_own, punct_stat_emb, False, inv_pd,
+            Xtr_pd, Xev_pd, "raw_rule36a", "PUNCT", dep,
+            p_folds_36a, p_grps_ev_36a, p_gids_36a, p_n_grp_36a, p_s_masks_36a, p_s_counts_36a, ("all_punct_tokens",),
+            pd_own, punct_stat_emb_36a, False, inv_pd,
             rule_ink_pair=(ztr_ir, zev_ir), rule_ink_label=f"C5_inkling_rule_v{INKLING_RULE_BY_DEPTH[dep]}",
         )
         pr_rem, _, _ = _eval_block(
-            Xtr_pr, Xev_pr, "rem", "PUNCT", dep,
-            p_folds, p_grps_ev, p_gids, p_n_grp, p_s_masks, p_s_counts, ("all_punct_tokens",),
-            pd_own, punct_stat_emb, True, inv_pd,
+            Xtr_pr, Xev_pr, "rem_rule36a", "PUNCT", dep,
+            p_folds_36a, p_grps_ev_36a, p_gids_36a, p_n_grp_36a, p_s_masks_36a, p_s_counts_36a, ("all_punct_tokens",),
+            pd_own, punct_stat_emb_36a, True, inv_pd,
             rule_ink_pair=(ztr_irr, zev_irr), rule_ink_label=f"C5_inkling_rule_v{INKLING_RULE_BY_DEPTH[dep]}",
         )
         punct_by_depth[f"depth_{dep}"] = {
@@ -874,12 +1010,32 @@ def _score_one_frame(
         del Xtr_pd, Xev_pd, Xtr_pr, Xev_pr
         gc.collect()
 
-    # 2. Word-position variants (W_last, W_mean, CONTENT) across all 4 depths
+    # 2. Word-position variants (W_last, W_mean, CONTENT) across all 4 depths WITH Item 36a 5x-median row exclusion
     STRATA_ORDER = ("ge20_identity_controlled", "freq_5_to_19", "rare_lt5_no_identity_control", "all_eval_tokens")
     by_variant = {}
     for var_name, raw_pfx, content_only in (("W_last", "w_last", False), ("W_mean", "w_mean", False), ("CONTENT", "w_last", True)):
-        mtr = w_ok_tr & tr_is_cont_all if content_only else w_ok_tr
-        mev = w_ok_ev & ev_is_cont_all if content_only else w_ok_ev
+        mtr0 = w_ok_tr & tr_is_cont_all if content_only else w_ok_tr
+        mev0 = w_ok_ev & ev_is_cont_all if content_only else w_ok_ev
+        # Item 36a: union over ALL_7 models x 4 depths of norm > 5x matrix median
+        v_keep_tr, v_excl_tr_meta = _compute_5x_union_mask(
+            lambda k, d: raw[k][f"tr_{raw_pfx}_{d}"][mtr0].astype(np.float64), int(mtr0.sum())
+        )
+        v_keep_ev, v_excl_ev_meta = _compute_5x_union_mask(
+            lambda k, d: raw[k][f"ev_{raw_pfx}_{d}"][mev0].astype(np.float64), int(mev0.sum())
+        )
+        row_excl_audit[var_name] = {"tr": v_excl_tr_meta, "ev": v_excl_ev_meta}
+        # Map kept subset back to full-array boolean masks mtr, mev
+        mtr = np.zeros_like(mtr0, dtype=bool)
+        mtr[np.flatnonzero(mtr0)[v_keep_tr]] = True
+        mev = np.zeros_like(mev0, dtype=bool)
+        mev[np.flatnonzero(mev0)[v_keep_ev]] = True
+        print(
+            f"  [SPEC8B:{frame_name:14s} {var_name:7s}] rule36a 5x-excl: "
+            f"tr={v_excl_tr_meta['n_rows_excluded_union']}/{v_excl_tr_meta['n_rows_before']} "
+            f"ev={v_excl_ev_meta['n_rows_excluded_union']}/{v_excl_ev_meta['n_rows_before']}",
+            flush=True,
+        )
+
         w_tr = [w for w, ok in zip(tr_words_all, mtr) if ok]
         w_ev = [w for w, ok in zip(ev_words_all, mev) if ok]
         grps_v = [g for g, ok in zip(ev_w_grps_all, mev) if ok]
@@ -910,6 +1066,7 @@ def _score_one_frame(
             "n_train_words_subsample": int(mtr.sum()),
             "n_eval_words_subsample": int(mev.sum()),
             "n_groups": n_grp_v,
+            "rule36a_row_exclusion": row_excl_audit[var_name],
             "by_stratum_counts": s_counts,
             "by_depth": {},
         }
@@ -918,8 +1075,8 @@ def _score_one_frame(
             Xtr_raw = {k: raw[k][f"tr_{raw_pfx}_{dep}"][mtr].astype(np.float64) for k in s8.ALL_7}
             Xev_raw = {k: raw[k][f"ev_{raw_pfx}_{dep}"][mev].astype(np.float64) for k in s8.ALL_7}
 
-            # Item 26b: Sanity gate BEFORE scoring!
-            cell_san = {k: {"tr": _sanity_check_matrix(Xtr_raw[k]), "ev": _sanity_check_matrix(Xev_raw[k])} for k in s8.ALL_7}
+            # Item 36b: Model-level sanity gate (26b) applies to what remains AFTER 36a!
+            cell_san = {k: {"tr": _sanity_check_matrix(Xtr_raw[k], gate_top1=True), "ev": _sanity_check_matrix(Xev_raw[k], gate_top1=True)} for k in s8.ALL_7}
             sanity_audit[var_name][f"depth_{dep}"] = cell_san
             inv_m = {k for k in s8.ALL_7 if not (cell_san[k]["tr"]["passes_sanity_gate"] and cell_san[k]["ev"]["passes_sanity_gate"])}
 
@@ -1011,31 +1168,55 @@ def _score_one_frame(
             "verdict_A_holds": v["verdict_A_agreement"]["holds"],
             "verdict_B_holds": v["verdict_B_blend_advantage"]["holds"],
             "C5_minus_best_single": v["verdict_B_blend_advantage"]["C5_minus_best_single"],
+            "olmo3_7b_alone_verdicts": _target_only_verdicts(v, "olmo3_7b"),
         }
 
     return {
         "frame_name": frame_name,
         "first_token_logged_by_model": first_tok_logged,
-        "sanity_gate_thresholds": {"max_over_median_le": SANITY_MAX_OVER_MED, "top1_pc_var_share_le": SANITY_MAX_TOP1_VAR},
-        "sanity_gate_all_passed": all(
+        "item36_label": "set from the norm audit only; no agreement score informed it",
+        "rule36a_row_exclusion_audit": row_excl_audit,
+        "sanity_gate_thresholds": {
+            "max_over_median_le": SANITY_MAX_OVER_MED,
+            "top1_pc_var_share_le_word_variants": SANITY_MAX_TOP1_VAR,
+            "punct_top1_gating": PUNCT_TOP1_GATING,
+        },
+        "sanity_gate_all_passed_after_rule36a": all(
             c["tr"]["passes_sanity_gate"] and c["ev"]["passes_sanity_gate"]
-            for var_d in sanity_audit.values()
-            for dep_d in var_d.values()
+            for vkey in ("PUNCT_rule36a", "W_last", "W_mean", "CONTENT")
+            for dep_d in sanity_audit[vkey].values()
             for c in dep_d.values()
         ),
         "sanity_audit": sanity_audit,
-        "PUNCT_30_vs_Table1": table1_cmp,
-        "PUNCT_30_Table1_C5": {
-            "i_raw": pt1_raw["all_punct_tokens"],
-            "ii_punct_type_mean_removed": pt1_rem["all_punct_tokens"],
+        "PUNCT_30_vs_Table1_as_published": table1_cmp,
+        "PUNCT_30_Table1_rule36a_shift": {
+            "max_abs_shift": round(max_abs_36a_shift, 5),
+            "all_cells_within_0005": table1_all_shifts_le_0005,
+            "by_cell": table1_rule36a_shift,
+        },
+        "PUNCT_30_Table1_C5_as_published_no_row_excl": {
+            "i_raw": pt1_pub_raw["all_punct_tokens"],
+            "ii_punct_type_mean_removed": pt1_pub_rem["all_punct_tokens"],
             "reading_4way_ridge": s8._classify_reading_4way(
-                pt1_rem["all_punct_tokens"]["ridge"]["verdicts"], pt1_raw["all_punct_tokens"]["ridge"]["verdicts"]
+                pt1_pub_rem["all_punct_tokens"]["ridge"]["verdicts"], pt1_pub_raw["all_punct_tokens"]["ridge"]["verdicts"]
             ),
             "reading_4way_procrustes": s8._classify_reading_4way(
-                pt1_rem["all_punct_tokens"]["procrustes"]["verdicts"], pt1_raw["all_punct_tokens"]["procrustes"]["verdicts"]
+                pt1_pub_rem["all_punct_tokens"]["procrustes"]["verdicts"], pt1_pub_raw["all_punct_tokens"]["procrustes"]["verdicts"]
             ),
         },
-        "PUNCT_depth_matched_by_depth": punct_by_depth,
+        "PUNCT_30_Table1_C5_with_rule36a": {
+            "i_raw": pt1_36a_raw["all_punct_tokens"],
+            "ii_punct_type_mean_removed": pt1_36a_rem["all_punct_tokens"],
+            "reading_4way_ridge": s8._classify_reading_4way(
+                pt1_36a_rem["all_punct_tokens"]["ridge"]["verdicts"], pt1_36a_raw["all_punct_tokens"]["ridge"]["verdicts"]
+            ),
+            "reading_4way_procrustes": s8._classify_reading_4way(
+                pt1_36a_rem["all_punct_tokens"]["procrustes"]["verdicts"], pt1_36a_raw["all_punct_tokens"]["procrustes"]["verdicts"]
+            ),
+            "olmo3_7b_alone_ridge_rem": _target_only_verdicts(pt1_36a_rem["all_punct_tokens"]["ridge"]["verdicts"], "olmo3_7b"),
+            "olmo3_7b_alone_procrustes_rem": _target_only_verdicts(pt1_36a_rem["all_punct_tokens"]["procrustes"]["verdicts"], "olmo3_7b"),
+        },
+        "PUNCT_depth_matched_by_depth_rule36a": punct_by_depth,
         "W_last_30_ge20_headline_per_target": {
             "n_tokens": rem_ge20["n_tokens"],
             "n_types": rem_ge20["n_types"],
@@ -1061,7 +1242,8 @@ def score_spec8b_cpu(cache_dir: Path, out_json: Path):
     prim = _score_one_frame("as_run_excl_tok0", cache_dir, tr_man, ev_man, full_tr_counts, word_to_tid, meta_all, assert_table1_parity=True)
     bos = _score_one_frame("bos_prepended", cache_dir, tr_man, ev_man, full_tr_counts, word_to_tid, meta_all, assert_table1_parity=False)
 
-    # Item 26d: Check Primary vs BOS agreement on Verdict (A) and Verdict (B) at W_last 30% (>= 20, rem)
+    # Items 26d & 36c: Check BOTH (1) Primary vs BOS agreement on Verdict A & B at W_last 30% (>=20 rem)
+    # AND (2) every Table 1 PUNCT cell shifts by <= 0.005 under rule 36a!
     p_rd = prim["W_last_30_ge20_headline_per_target"]["reading_4way_ridge"]
     b_rd = bos["W_last_30_ge20_headline_per_target"]["reading_4way_ridge"]
     p_pr = prim["W_last_30_ge20_headline_per_target"]["reading_4way_procrustes"]
@@ -1071,15 +1253,45 @@ def score_spec8b_cpu(cache_dir: Path, out_json: Path):
     agree_ridge_B = (p_rd["verdict_B_blend_advantage_holds"] == b_rd["verdict_B_blend_advantage_holds"])
     agree_proc_A = (p_pr["verdict_A_agreement_holds"] == b_pr["verdict_A_agreement_holds"])
     agree_proc_B = (p_pr["verdict_B_blend_advantage_holds"] == b_pr["verdict_B_blend_advantage_holds"])
-    c3_allowed = bool(agree_ridge_A and agree_ridge_B)
+    t1_shift_ok = bool(prim["PUNCT_30_Table1_rule36a_shift"]["all_cells_within_0005"])
+    c3_allowed = bool(agree_ridge_A and agree_ridge_B and t1_shift_ok)
+    if not t1_shift_ok:
+        c3_action = "HOLD_C3_PUNCT_RULE36A_SHIFT_GT_0005_TO_HARD_STOP_AGENDA"
+    elif not (agree_ridge_A and agree_ridge_B):
+        c3_action = "HOLD_C3_FRAME_DISAGREEMENT_TO_HARD_STOP_AGENDA"
+    else:
+        c3_action = "READY_TO_APPLY_C3_ON_PRIMARY_FRAME_WITH_RULE36A"
+
+    # Item 36e: Report whether phi4_mini PUNCT high-norm (>5x) rows persist in bos_prepended frame
+    phi_p_prim_tr = prim["rule36a_row_exclusion_audit"]["PUNCT"]["tr"]["n_gt5x_by_model_depth"]["phi4_mini"]
+    phi_p_prim_ev = prim["rule36a_row_exclusion_audit"]["PUNCT"]["ev"]["n_gt5x_by_model_depth"]["phi4_mini"]
+    phi_p_bos_tr = bos["rule36a_row_exclusion_audit"]["PUNCT"]["tr"]["n_gt5x_by_model_depth"]["phi4_mini"]
+    phi_p_bos_ev = bos["rule36a_row_exclusion_audit"]["PUNCT"]["ev"]["n_gt5x_by_model_depth"]["phi4_mini"]
+    bos_persists = any(v > 0 for v in phi_p_bos_tr.values()) or any(v > 0 for v in phi_p_bos_ev.values())
 
     report = {
         "status": "EXPLORATORY_UNREGISTERED",
         "exploratory_only": True,
         "test": "SPEC8B_CLEAN_SEC41_WORD_POSITIONS_REANALYSIS",
         "registration_label": "registered after Spec 8 as-run numbers were seen; the exclusion rule is mechanical, not outcome-based",
+        "item36_rule_label": "set from the norm audit only; no agreement score informed it",
         "inkling_visit_by_depth": INKLING_VISIT_HEADER,
         "manifest_meta": meta_all,
+        "item36e_phi4_punct_high_norm_persistence_with_bos": {
+            "primary_as_run_phi4_punct_gt5x_tr": phi_p_prim_tr,
+            "primary_as_run_phi4_punct_gt5x_ev": phi_p_prim_ev,
+            "bos_prepended_phi4_punct_gt5x_tr": phi_p_bos_tr,
+            "bos_prepended_phi4_punct_gt5x_ev": phi_p_bos_ev,
+            "phi4_punct_high_norm_rows_persist_with_bos": bool(bos_persists),
+        },
+        "item36d_olmo3_7b_alone_summary": {
+            "primary_W_last_30_ge20_ridge_rem": prim["W_last_30_ge20_headline_per_target"]["ridge_rem"]["olmo3_7b_alone_verdicts"],
+            "primary_W_last_30_ge20_procrustes_rem": prim["W_last_30_ge20_headline_per_target"]["procrustes_rem"]["olmo3_7b_alone_verdicts"],
+            "bos_W_last_30_ge20_ridge_rem": bos["W_last_30_ge20_headline_per_target"]["ridge_rem"]["olmo3_7b_alone_verdicts"],
+            "bos_W_last_30_ge20_procrustes_rem": bos["W_last_30_ge20_headline_per_target"]["procrustes_rem"]["olmo3_7b_alone_verdicts"],
+            "primary_PUNCT_30_Table1_rule36a_ridge_rem": prim["PUNCT_30_Table1_C5_with_rule36a"]["olmo3_7b_alone_ridge_rem"],
+            "primary_PUNCT_30_Table1_rule36a_procrustes_rem": prim["PUNCT_30_Table1_C5_with_rule36a"]["olmo3_7b_alone_procrustes_rem"],
+        },
         "paper_rule_C3_gate": {
             "primary_ridge_verdict_A": p_rd["verdict_A_agreement_holds"],
             "primary_ridge_verdict_B": p_rd["verdict_B_blend_advantage_holds"],
@@ -1091,9 +1303,12 @@ def score_spec8b_cpu(cache_dir: Path, out_json: Path):
             "primary_procrustes_verdict_B": p_pr["verdict_B_blend_advantage_holds"],
             "bos_procrustes_verdict_A": b_pr["verdict_A_agreement_holds"],
             "bos_procrustes_verdict_B": b_pr["verdict_B_blend_advantage_holds"],
-            "frames_agree_on_ridge_A_and_B": c3_allowed,
+            "frames_agree_on_ridge_A_and_B": bool(agree_ridge_A and agree_ridge_B),
             "frames_agree_on_procrustes_A_and_B": bool(agree_proc_A and agree_proc_B),
-            "c3_action": "READY_TO_APPLY_C3_ON_PRIMARY_FRAME" if c3_allowed else "HOLD_C3_DISAGREEMENT_TO_HARD_STOP_AGENDA",
+            "punct_table1_rule36a_max_abs_shift": prim["PUNCT_30_Table1_rule36a_shift"]["max_abs_shift"],
+            "punct_table1_all_shifts_le_0005": t1_shift_ok,
+            "c3_allowed": c3_allowed,
+            "c3_action": c3_action,
         },
         "primary_frame_as_run_excl_tok0": prim,
         "robustness_frame_bos_prepended": bos,
