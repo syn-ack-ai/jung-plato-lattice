@@ -305,9 +305,12 @@ def main():
         oacc_vecs[mname] = raw_o_hit
         prior_corr_vecs[mname] = q_hit
 
+        model_id_clean = (
+            "/".join(Path(mpath).parts[-2:]) if Path(mpath).is_absolute() else str(mpath)
+        )
         per_model[mname] = {
             "stack_and_quantisation_78b": STACK_QUANT_78B[mname],
-            "model_id": mpath,
+            "model_id": model_id_clean,
             "bos_84f": {
                 "tokenizer_bos_token_id": int(bos_id) if bos_id is not None else None,
                 "n_texts_began_with_bos": int(n_texts_began_bos),
