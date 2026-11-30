@@ -8,7 +8,7 @@ Checks:
      across all Python modules (zero `.pyc` writes).
   3. Exact presence of all 9 publication figures (PNG + PDF in paper/figures/ and PDF in paper/arxiv/figures/),
      hero PNG, committed spoken-audio fixture, dual-audience Word review copy (`paper/The_Jung_Plato_Lattice_v6.docx`),
-     87 verified references across paper.md, references.bib, and main.bbl, third-party license files
+     89 verified references across paper.md, references.bib, and main.bbl, third-party license files
      (`THIRD_PARTY_LICENSES.md`, `LICENSES/Apache-2.0.txt`), pure-ASCII `IEEEtran.cls`, mandatory AI-use disclosure,
      and strict arXiv LaTeX hygiene (\\pdfoutput=1 header, pure ASCII main.tex, zero \\resizebox, zero mid-sentence ---,
      zero unescaped ~digits).
@@ -152,9 +152,9 @@ def check_paper_and_figures():
     refs_md = [l for l in txt.split("## References", 1)[1].splitlines() if l.startswith("- ")]
     refs_bib = re.findall(r"^@[a-zA-Z]+\{", bib, flags=re.M)
     refs_bbl = re.findall(r"^\\bibitem\{", bbl, flags=re.M)
-    assert len(refs_md) == 87, f"Expected 87 references in paper.md, found {len(refs_md)}"
-    assert len(refs_bib) == 87, f"Expected 87 BibTeX entries in references.bib, found {len(refs_bib)}"
-    assert len(refs_bbl) == 87, f"Expected 87 \\bibitem entries in main.bbl, found {len(refs_bbl)}"
+    assert len(refs_md) == 89, f"Expected 89 references in paper.md, found {len(refs_md)}"
+    assert len(refs_bib) == 89, f"Expected 89 BibTeX entries in references.bib, found {len(refs_bib)}"
+    assert len(refs_bbl) == 89, f"Expected 89 \\bibitem entries in main.bbl, found {len(refs_bbl)}"
 
     # Dual-audience Microsoft Word (.docx) review copy presence & archive validity
     docx_path = ROOT / "paper" / "The_Jung_Plato_Lattice_v6.docx"
