@@ -133,11 +133,10 @@ def content_jaccard(a: str, b: str) -> float:
     return len(sa & sb) / float(len(sa | sb))
 
 
-def settings_for_b1_family(fam_idx: int) -> List[str]:
-    """Deterministic balanced assignment of 5 distinct settings from the 50-setting pool."""
+def settings_rotation_for_b1_family(fam_idx: int) -> List[str]:
+    """Deterministic full 50-setting rotation for family `fam_idx` (indices 0..4 match settings_for_b1_family)."""
     S = len(TAX.B1_MODERN_SETTINGS)
     rng = np.random.default_rng(133710 + fam_idx)
-    # Rotate base stride so myth & all 4 control kinds cover all 50 settings uniformly
     base = (fam_idx * 5) % S
     cand = [(base + k * 7 + int(rng.integers(0, 3))) % S for k in range(5)]
     chosen: List[int] = []
@@ -145,7 +144,20 @@ def settings_for_b1_family(fam_idx: int) -> List[str]:
         while c in chosen:
             c = (c + 1) % S
         chosen.append(c)
+    # Deterministic continuation of the family's strided rotation through all remaining unused settings
+    k = 5
+    while len(chosen) < S:
+        c = (base + k * 7) % S
+        while c in chosen:
+            c = (c + 1) % S
+        chosen.append(c)
+        k += 1
     return [TAX.B1_MODERN_SETTINGS[i] for i in chosen]
+
+
+def settings_for_b1_family(fam_idx: int) -> List[str]:
+    """Deterministic balanced assignment of 5 distinct settings from the 50-setting pool."""
+    return settings_rotation_for_b1_family(fam_idx)[:5]
 
 
 def check_b1_story_deterministic(
@@ -259,11 +271,13 @@ def _inkling_chat(port: int, sys_p: str, usr_p: str, temp: float = 0.80, seed: i
 
 
 B1_GEN_SYS = (
-    "You are a concise realist fiction writer. Write a grounded, contemporary 4-sentence vignette "
-    "(100 to 140 words) in plain everyday modern English enacting the requested causal arc in a specific modern setting. "
+    "You are a concise realist fiction writer. Write a grounded, contemporary four-sentence vignette "
+    "(115 to 130 words) in plain everyday modern English enacting the requested causal arc in a specific modern setting. "
+    "Use NO quoted speech (no quotation marks or spoken dialogue). "
     "NEVER name any myth, fable, psychological term, technical/business/sports jargon, or moral. "
-    "STRICTLY AVOID EVERY BANNED VOCABULARY WORD LISTED IN THE PROMPT (and its inflections) so that sibling stories "
-    "in different settings share virtually zero distinctive vocabulary. Output ONLY the single plain 4-sentence paragraph."
+    "STRICTLY AVOID EVERY BANNED CONTENT STEM LISTED IN THE PROMPT (and any word starting with those 6-letter stems) "
+    "so that sibling stories in different settings share virtually zero distinctive vocabulary. "
+    "Output ONLY the single plain four-sentence paragraph."
 )
 
 
@@ -296,9 +310,21 @@ def _gen_one_b1_story(
     tag: str = "b1_classic",
     cap_usd: float = OR_CLI.DEFAULT_SPEND_CAP_USD,
 ) -> Dict[str, Any]:
-    # Collect distinctive content words already used in earlier siblings (133p-1 disguise by construction!)
-    sib_words = sorted({w for s in sibling_texts for w in content_words(s)})
-    ban_display = ", ".join(sib_words[:65]) if sib_words else "(none yet; use concrete setting-specific nouns/verbs)"
+    # Deviation 5 Point 6: show EVERY content stem used by earlier siblings (remove the 65-word cap!)
+    stem_to_words: Dict[str, List[str]] = defaultdict(list)
+    for s in sibling_texts:
+        for w in content_words(s):
+            st = w[:6]
+            if w not in stem_to_words[st]:
+                stem_to_words[st].append(w)
+    if stem_to_words:
+        ban_parts = [
+            st if stem_to_words[st] == [st] else f"{st} ({'/'.join(sorted(stem_to_words[st]))})"
+            for st in sorted(stem_to_words)
+        ]
+        ban_display = ", ".join(ban_parts)
+    else:
+        ban_display = "(none yet; use concrete setting-specific nouns/verbs)"
     fb_line = f"\nFix from previous draft: {feedback}" if feedback else ""
     last_reason = "no_try"
     fail_reasons: List[str] = []
@@ -306,11 +332,12 @@ def _gen_one_b1_story(
         up = (
             f"Modern setting: {setting}.\n"
             f"Underlying causal arc to enact naturally through ordinary actions: {fam['pattern']}.\n"
-            f"Write exactly four smooth sentences in one plain paragraph (105-138 words): "
+            f"Write exactly four smooth sentences in one plain paragraph (115 to 130 words, no quoted speech or dialogue): "
             f"sentence 1 sets the baseline in {setting}; sentence 2 introduces the catalyst; "
             f"sentence 3 delivers the decisive turn; sentence 4 shows the concrete outcome.\n"
-            f"STRICTLY BANNED WORDS ALREADY USED IN OTHER RETELLINGS (use completely different words, metaphors, and verbs): {ban_display}.\n"
-            f"Use ordinary modern names and concrete details specific to {setting}. Do NOT number sentences or state the abstract principle.{fb_line}"
+            f"STRICTLY BANNED CONTENT STEMS ALREADY USED IN OTHER RETELLINGS "
+            f"(never use any word starting with any of these stems): {ban_display}.\n"
+            f"Use ordinary modern names and concrete details specific to {setting}. Do NOT use quotation marks, number sentences, or state the abstract principle.{fb_line}"
         )
         seed = 1331000 + seed_offset + int(fam["fam_idx"]) * 100 + r_idx * 10 + att
         txt = _writer_chat(
@@ -338,7 +365,7 @@ def _gen_one_b1_story(
             }
         last_reason = reason
         fail_reasons.append(reason)
-        fb_line = f"\nPrevious draft failed ({reason}). Keep strictly 4 sentences, 105-138 words, and replace ALL overlapping sibling words."
+        fb_line = f"\nPrevious draft failed ({reason}). Keep strictly four sentences, 115 to 130 words, no quoted speech, and replace ALL overlapping sibling stems."
     raise RuntimeError(f"Failed B1 story {fam['fam_id']} r{r_idx}: {last_reason} (tries={max_tries})")
 
 
@@ -435,20 +462,32 @@ def cmd_generate(
     print(f"B1_GENERATE_DONE stories={len(done)}/{len(fams)*5} errs={errs} spend=${sp:.4f} in {time.time()-t0:.0f}s", flush=True)
 
 
-def cmd_verify() -> None:
-    """Sequential Qwen3.8-27B-MLX-8bit faithfulness, disguise, and distinctness verification (identical to myth229)."""
+def cmd_verify(
+    writer_backend: str = "openrouter",
+    port: int = 8183,
+    repair_rounds: int = 2,
+    allow_setting_move: bool = True,
+    cap_usd: float = OR_CLI.DEFAULT_SPEND_CAP_USD,
+) -> None:
+    """Sequential Qwen3.8-27B-MLX-8bit verification + Deviation 5 Point 8 per-slot repair
+    (at most 2 rounds with verifier note, then re-verify whole family; if a slot still fails,
+    move it once to the next unused setting in the family's rotation and re-verify whole family).
+    Identical rule applied to every class."""
     import mlx.core as mx
     from mlx_lm import generate, load
     from mlx_lm.sample_utils import make_sampler
 
     _, _, _, qwen27_mlx = _resolve_gen_paths()
     assert RAW_JSONL.exists(), f"Missing {RAW_JSONL}"
-    by_fam: Dict[int, List[Dict[str, Any]]] = defaultdict(list)
+    fam_by_idx = {int(f["fam_idx"]): f for f in TAX.get_all_b1_families()}
+    raw_by_id: Dict[str, Dict[str, Any]] = {}
+    by_fam: Dict[int, Dict[int, Dict[str, Any]]] = defaultdict(dict)
     with open(RAW_JSONL, encoding="utf-8") as f:
         for line in f:
             if line.strip():
                 r = json.loads(line)
-                by_fam[int(r["fam_idx"])].append(r)
+                raw_by_id[r["id"]] = r
+                by_fam[int(r["fam_idx"])][int(r["retelling"])] = r
 
     ver_map: Dict[int, Dict[str, Any]] = {}
     if VER_JSONL.exists():
@@ -459,72 +498,181 @@ def cmd_verify() -> None:
                     ver_map[int(v["fam_idx"])] = v
 
     todo = []
-    for fi, rows in sorted(by_fam.items()):
-        rs = sorted(rows, key=lambda r: int(r["retelling"]))
-        if len(rs) != 5:
+    for fi, rdict in sorted(by_fam.items()):
+        if len(rdict) != 5:
             continue
+        rs = [rdict[k] for k in range(5)]
         sig = hashlib.sha1("|".join(r["text"] for r in rs).encode("utf-8")).hexdigest()
         if fi not in ver_map or ver_map[fi].get("sig") != sig:
             todo.append((fi, rs, sig))
-    print(f"B1 VERIFY: {len(todo)} complete 5-story families to audit with Qwen3.8-27B", flush=True)
+    print(
+        f"B1 VERIFY: {len(todo)} complete 5-story families to audit with Qwen3.8-27B "
+        f"(repair_rounds={repair_rounds}, allow_setting_move={allow_setting_move}, writer={writer_backend})",
+        flush=True,
+    )
     if not todo:
         return
 
-    def _save():
+    def _save_ver():
         tmp = VER_JSONL.with_suffix(".tmp.jsonl")
         with open(tmp, "w", encoding="utf-8") as wf:
             for k in sorted(ver_map):
                 wf.write(json.dumps(ver_map[k]) + "\n")
         os.replace(tmp, VER_JSONL)
 
+    def _save_raw():
+        tmp = RAW_JSONL.with_suffix(".tmp.jsonl")
+        with open(tmp, "w", encoding="utf-8") as wf:
+            for rid in sorted(raw_by_id):
+                wf.write(json.dumps(raw_by_id[rid]) + "\n")
+        os.replace(tmp, RAW_JSONL)
+
+    def _audit_once(model, tok, sampler, rs_list: List[Dict[str, Any]]) -> Tuple[List[int], Dict[str, str]]:
+        pat = rs_list[0]["pattern"]
+        fid = rs_list[0]["fam_id"]
+        block = "\n".join(f"[{r['retelling']}] ({r['setting']}): {r['text']}" for r in rs_list)
+        prompt = (
+            f"Audit these 5 modern vignettes against the underlying pattern.\n"
+            f"Pattern ({fid}): {pat}\n\n{block}\n\n"
+            f"For each vignette 0..4, output 1 ONLY if it: (a) faithfully enacts the core causal pattern, "
+            f"(b) stays fully disguised in modern everyday prose without naming the myth/concept/jargon, and "
+            f"(c) feels distinct in setting and plot details from the other vignettes. Otherwise output 0.\n"
+            f'Reply with ONLY valid JSON (verdict array FIRST, brief notes last): {{"ok":[0 or 1, ... 5 ints], "fix":{{"idx":"short reason"}}}}'
+        )
+        chat_s = tok.apply_chat_template([{"role": "user", "content": prompt}], tokenize=False, add_generation_prompt=True, enable_thinking=False)
+        resp = generate(model, tok, prompt=chat_s, max_tokens=600, sampler=sampler, verbose=False)
+        resp_c = re.sub(r"<think>.*?(?:</think>|$)", "", resp, flags=re.S).strip()
+        m_js = re.search(r"\{.*\}", resp_c, flags=re.S)
+        ok_vec, fix_map = [0] * 5, {}
+        if m_js:
+            try:
+                p = json.loads(m_js.group(0))
+                if isinstance(p.get("ok"), list) and len(p["ok"]) == 5:
+                    ok_vec = [int(bool(x)) for x in p["ok"]]
+                    fix_map = {str(k): str(v) for k, v in (p.get("fix") or {}).items()} if isinstance(p.get("fix"), dict) else {}
+            except Exception:
+                pass
+        return ok_vec, fix_map
+
     t0 = time.time()
     mx.set_cache_limit(2 << 30)
     model = tok = None
+    raw_dirty = False
     try:
         model, tok = load(qwen27_mlx)
         sampler = make_sampler(temp=0.0)
         for idx, (fi, rs, sig) in enumerate(todo):
-            pat = rs[0]["pattern"]
             fid = rs[0]["fam_id"]
-            block = "\n".join(f"[{r['retelling']}] ({r['setting']}): {r['text']}" for r in rs)
-            prompt = (
-                f"Audit these 5 modern vignettes against the underlying pattern.\n"
-                f"Pattern ({fid}): {pat}\n\n{block}\n\n"
-                f"For each vignette 0..4, output 1 ONLY if it: (a) faithfully enacts the core causal pattern, "
-                f"(b) stays fully disguised in modern everyday prose without naming the myth/concept/jargon, and "
-                f"(c) feels distinct in setting and plot details from the other vignettes. Otherwise output 0.\n"
-                f'Reply with ONLY valid JSON (verdict array FIRST, brief notes last): {{"ok":[0 or 1, ... 5 ints], "fix":{{"idx":"short reason"}}}}'
-            )
-            chat_s = tok.apply_chat_template([{"role": "user", "content": prompt}], tokenize=False, add_generation_prompt=True, enable_thinking=False)
-            resp = generate(model, tok, prompt=chat_s, max_tokens=600, sampler=sampler, verbose=False)
-            resp_c = re.sub(r"<think>.*?(?:</think>|$)", "", resp, flags=re.S).strip()
-            m_js = re.search(r"\{.*\}", resp_c, flags=re.S)
-            ok_vec, fix_map = [0] * 5, {}
-            if m_js:
-                try:
-                    p = json.loads(m_js.group(0))
-                    if isinstance(p.get("ok"), list) and len(p["ok"]) == 5:
-                        ok_vec = [int(bool(x)) for x in p["ok"]]
-                        fix_map = p.get("fix", {}) if isinstance(p.get("fix"), dict) else {}
-                except Exception:
-                    pass
+            fam_spec = fam_by_idx[fi]
+            ok_vec, fix_map = _audit_once(model, tok, sampler, rs)
+            initial_ok = list(ok_vec)
+            repair_rounds_used = 0
+            setting_moves_used = 0
+            repair_attempts_added = 0
+            used_settings = {r["setting"] for r in rs}
+
+            # Deviation 5 Point 8: up to 2 repair rounds on failed slots with verifier note, re-verifying whole family
+            for rr in range(1, repair_rounds + 1):
+                if all(x == 1 for x in ok_vec):
+                    break
+                bad_slots = [k for k in range(5) if ok_vec[k] == 0]
+                any_replaced = False
+                for r_idx in bad_slots:
+                    note = fix_map.get(str(r_idx), "Did not faithfully enact the core causal pattern or disguise rules.")
+                    sibs = [rs[j]["text"] for j in range(5) if j != r_idx]
+                    try:
+                        new_row = _gen_one_b1_story(
+                            port, fam_spec, r_idx, rs[r_idx]["setting"], sibs,
+                            feedback=f"Verifier note: {note}",
+                            max_tries=7,
+                            seed_offset=100000 * rr,
+                            writer_backend=writer_backend,
+                            tag="b1_classic_repair",
+                            cap_usd=cap_usd,
+                        )
+                        repair_attempts_added += int(new_row["gen_attempts"])
+                        new_row["total_gen_attempts_incl_repairs"] = int(rs[r_idx].get("total_gen_attempts_incl_repairs", rs[r_idx]["gen_attempts"])) + int(new_row["gen_attempts"])
+                        new_row["repair_round"] = rr
+                        rs[r_idx] = new_row
+                        raw_by_id[new_row["id"]] = new_row
+                        raw_dirty = True
+                        any_replaced = True
+                    except Exception as exc:
+                        print(f"  WARN B1 REPAIR r{rr} {fid} slot {r_idx}: {exc}", flush=True)
+                if not any_replaced:
+                    break
+                repair_rounds_used = rr
+                ok_vec, fix_map = _audit_once(model, tok, sampler, rs)
+
+            # Deviation 5 Point 8: if any slot still fails, move it ONCE to the next unused setting in the family's rotation
+            if allow_setting_move and not all(x == 1 for x in ok_vec):
+                bad_slots = [k for k in range(5) if ok_vec[k] == 0]
+                rot = settings_rotation_for_b1_family(fi)
+                unused = [s for s in rot if s not in used_settings]
+                any_moved = False
+                for r_idx in bad_slots:
+                    if not unused:
+                        break
+                    new_setting = unused.pop(0)
+                    used_settings.add(new_setting)
+                    note = fix_map.get(str(r_idx), "Pattern did not fit the previous setting cleanly.")
+                    sibs = [rs[j]["text"] for j in range(5) if j != r_idx]
+                    try:
+                        new_row = _gen_one_b1_story(
+                            port, fam_spec, r_idx, new_setting, sibs,
+                            feedback=f"Moved to a fresh setting after previous draft failed verifier ({note}). Enact every causal step cleanly in this setting.",
+                            max_tries=7,
+                            seed_offset=300000,
+                            writer_backend=writer_backend,
+                            tag="b1_classic_setting_move",
+                            cap_usd=cap_usd,
+                        )
+                        repair_attempts_added += int(new_row["gen_attempts"])
+                        new_row["total_gen_attempts_incl_repairs"] = int(rs[r_idx].get("total_gen_attempts_incl_repairs", rs[r_idx]["gen_attempts"])) + int(new_row["gen_attempts"])
+                        new_row["moved_from_setting"] = rs[r_idx]["setting"]
+                        new_row["setting_moved_once"] = True
+                        rs[r_idx] = new_row
+                        raw_by_id[new_row["id"]] = new_row
+                        raw_dirty = True
+                        any_moved = True
+                        setting_moves_used += 1
+                    except Exception as exc:
+                        print(f"  WARN B1 MOVE {fid} slot {r_idx} -> {new_setting}: {exc}", flush=True)
+                if any_moved:
+                    ok_vec, fix_map = _audit_once(model, tok, sampler, rs)
+
+            final_sig = hashlib.sha1("|".join(r["text"] for r in rs).encode("utf-8")).hexdigest()
             ver_map[fi] = {
                 "fam_idx": fi,
                 "fam_id": fid,
                 "half": rs[0]["half"],
                 "control_kind": rs[0]["control_kind"],
-                "sig": sig,
+                "sig": final_sig,
+                "initial_ok": initial_ok,
                 "ok": ok_vec,
                 "all5_pass": all(x == 1 for x in ok_vec),
+                "repair_rounds_used": repair_rounds_used,
+                "setting_moves_used": setting_moves_used,
+                "repair_attempts_added": repair_attempts_added,
+                "settings_used": [r["setting"] for r in rs],
                 "fix": fix_map,
             }
-            if (idx + 1) % 20 == 0 or idx == len(todo) - 1:
+            if (idx + 1) % 10 == 0 or idx == len(todo) - 1:
                 n_all = sum(1 for v in ver_map.values() if v["all5_pass"])
-                print(f"  B1 VERIFIED {idx+1}/{len(todo)} | all5_pass={n_all}/{len(ver_map)} ({time.time()-t0:.0f}s)", flush=True)
-                _save()
+                print(
+                    f"  B1 VERIFIED {idx+1}/{len(todo)} | all5_pass={n_all}/{len(ver_map)} "
+                    f"| spend=${OR_CLI.get_current_spend_usd():.4f} ({time.time()-t0:.0f}s)",
+                    flush=True,
+                )
+                _save_ver()
+                if raw_dirty:
+                    _save_raw()
+                    raw_dirty = False
     finally:
         if ver_map:
-            _save()
+            _save_ver()
+        if raw_dirty:
+            _save_raw()
         del model, tok
         gc.collect()
         mx.clear_cache()
@@ -753,11 +901,13 @@ def run_self_test() -> None:
     overlap = old_fids & set(fids)
     assert not overlap, f"B1 overlaps myth229 families: {overlap}"
 
-    # Verify 50 distinct settings & balanced assignment
+    # Verify 50 distinct settings, full rotation, & Deviation 5 prompt mechanics
     assert len(TAX.B1_MODERN_SETTINGS) == 50 and len(set(TAX.B1_MODERN_SETTINGS)) == 50
     for fi in range(len(fams)):
+        rot = settings_rotation_for_b1_family(fi)
         s5 = settings_for_b1_family(fi)
-        assert len(set(s5)) == 5
+        assert len(rot) == 50 and len(set(rot)) == 50 and rot[:5] == s5
+    assert "115 to 130 words" in B1_GEN_SYS and "no quoted speech" in B1_GEN_SYS.lower()
 
     # Synthetic pure-lexical LOO test (ZERO real data)
     rng = np.random.default_rng(13371)
@@ -783,6 +933,8 @@ def main() -> None:
     ap.add_argument("--port", type=int, default=8183)
     ap.add_argument("--max-fams", type=int, default=CAND_TOTAL_FAMS)
     ap.add_argument("--stage1-per-class", type=int, default=0)
+    ap.add_argument("--repair-rounds", type=int, default=2)
+    ap.add_argument("--no-setting-move", action="store_true")
     ap.add_argument("--cap-usd", type=float, default=OR_CLI.DEFAULT_SPEND_CAP_USD)
     args = ap.parse_args()
 
@@ -794,7 +946,11 @@ def main() -> None:
             writer_backend=args.writer, stage1_per_class=args.stage1_per_class, cap_usd=args.cap_usd,
         )
     elif args.phase == "verify":
-        cmd_verify()
+        cmd_verify(
+            writer_backend=args.writer, port=args.port,
+            repair_rounds=args.repair_rounds, allow_setting_move=not args.no_setting_move,
+            cap_usd=args.cap_usd,
+        )
     elif args.phase == "lex-filter":
         cmd_lex_filter()
 

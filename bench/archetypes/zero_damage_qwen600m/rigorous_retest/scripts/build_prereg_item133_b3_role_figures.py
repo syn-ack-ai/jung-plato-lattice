@@ -90,8 +90,64 @@ PREFIX_BAN = re.compile(
 )
 
 # ---------------------------------------------------------------------------
-# 4 Role Families x 8 Roles each (behavioral descriptions + strict synonym bans)
+# 4 Role Families x 8 Roles each (Deviation 5 like-for-like redesign, 2026-11-30)
+# One shared setting pool (jung_figures settings) for all 4 families; role names
+# are internal labels only; one uniform ban rule (title + inflections + <= 6
+# job-title synonyms per role; ZERO tools, objects, or places; shown to writer).
 # ---------------------------------------------------------------------------
+
+ROLE_BAN_SPECS: Dict[str, List[Tuple[str, Tuple[str, ...], Tuple[str, ...]]]] = {
+    "jung_figures": [
+        ("Hero", ("hero", "heroes", "heroic", "heroism", "heroine", "heroines"), ("champion", "champions", "savior", "saviour")),
+        ("Shadow", ("shadow", "shadows", "shadowy", "shadowed"), ("alter ego", "dark side", "nemesis")),
+        ("Trickster", ("trickster", "tricksters"), ("prankster", "jester", "joker", "mischief-maker", "rogue")),
+        ("Wise_Old_Man", ("wise old man", "wise man", "wise woman", "wise elder"), ("sage", "sages", "mentor", "mentors", "elder", "guru")),
+        ("Great_Mother", ("great mother", "mother", "mothers", "motherly", "maternal"), ("matriarch", "caretaker", "caregiver", "nurturer", "protector")),
+        ("Persona", ("persona", "personas"), ("impostor", "imposter", "pretender")),
+        ("Anima_Animus", ("anima", "animus"), ("muse", "muses", "soulmate", "counterpart")),
+        ("Threshold_Guardian", ("threshold guardian", "guardian", "guardians"), ("gatekeeper", "gatekeepers", "sentinel", "watchman", "bouncer", "warden")),
+    ],
+    "office_workplace": [
+        ("Auditor", ("auditor", "auditors", "audit", "audits", "audited", "auditing"), ("accountant", "inspector", "bookkeeper", "examiner", "comptroller")),
+        ("Negotiator", ("negotiator", "negotiators", "negotiate", "negotiates", "negotiated", "negotiating", "negotiation"), ("mediator", "broker", "arbitrator", "bargainer", "conciliator")),
+        ("Scheduler", ("scheduler", "schedulers", "schedule", "schedules", "scheduled", "scheduling"), ("planner", "dispatcher", "coordinator")),
+        ("Trainer", ("trainer", "trainers", "trainee", "trainees", "training"), ("instructor", "coach", "mentor", "tutor", "educator")),
+        ("Procurement_Buyer", ("procurement buyer", "procurement officer", "buyer", "buyers", "procurement"), ("purchaser", "purchasers", "purchasing agent", "sourcer", "merchandiser")),
+        ("Compliance_Officer", ("compliance officer", "compliance officers", "compliance"), ("regulator", "regulators", "inspector", "lawyer", "attorney", "ombudsman")),
+        ("Data_Archivist", ("data archivist", "archivist", "archivists"), ("librarian", "cataloger", "cataloguer", "curator", "records manager")),
+        ("Facilities_Repair", ("facilities repair", "facilities manager", "repairman", "repairwoman", "repairperson"), ("technician", "technicians", "mechanic", "handyman", "janitor", "custodian")),
+    ],
+    "ship_crew": [
+        ("Navigator", ("navigator", "navigators", "navigate", "navigates", "navigated", "navigating", "navigation"), ("pilot", "pilots", "wayfinder", "pathfinder")),
+        ("Helmsman", ("helmsman", "helmsmen", "helm"), ("steersman", "steersmen", "coxswain", "driver")),
+        ("Lookout", ("lookout", "lookouts"), ("spotter", "watchman", "sentry", "scout", "observer")),
+        ("Quartermaster", ("quartermaster", "quartermasters"), ("purser", "steward", "storekeeper", "supply officer", "provisioner")),
+        ("Bosun", ("bosun", "bosuns", "boatswain", "boatswains"), ("deckhand", "rigger", "foreman", "overseer", "crew chief")),
+        ("Chief_Engineer", ("chief engineer", "engineer", "engineers"), ("machinist", "mechanic", "stoker", "oiler", "technician")),
+        ("Ship_Cook", ("ship cook", "ship's cook", "cook", "cooks"), ("chef", "chefs", "baker", "caterer")),
+        ("Radio_Operator", ("radio operator", "radio operators", "operator", "operators"), ("signaler", "signaller", "telegrapher", "dispatcher", "communicator")),
+    ],
+    "hospital_staff": [
+        ("Triage_Nurse", ("triage nurse", "triage nurses", "triage", "nurse", "nurses"), ("medic", "medics", "clinician", "attending")),
+        ("Surgeon", ("surgeon", "surgeons"), ("doctor", "physician", "specialist", "operator")),
+        ("Anesthesiologist", ("anesthesiologist", "anesthesiologists", "anaesthesiologist"), ("anesthetist", "anaesthetist", "sedationist", "clinician")),
+        ("Pharmacist", ("pharmacist", "pharmacists"), ("apothecary", "chemist", "druggist", "dispenser", "compounder")),
+        ("Radiologist", ("radiologist", "radiologists"), ("sonographer", "roentgenologist", "diagnostician", "specialist")),
+        ("Physical_Therapist", ("physical therapist", "physical therapists", "therapist", "therapists"), ("physiotherapist", "physiotherapists", "kinesiologist", "chiropractor", "trainer")),
+        ("Discharge_Coordinator", ("discharge coordinator", "discharge coordinators", "coordinator", "coordinators"), ("social worker", "case manager", "caseworker", "liaison", "planner")),
+        ("Hospital_Orderly", ("hospital orderly", "orderly", "orderlies"), ("porter", "porters", "transporter", "attendant", "aide")),
+    ],
+}
+
+
+def _flatten_ban_words(fam_key: str) -> Tuple[str, ...]:
+    seen: List[str] = []
+    for _rname, title_infls, syns in ROLE_BAN_SPECS[fam_key]:
+        for w in title_infls + syns:
+            if w not in seen:
+                seen.append(w)
+    return tuple(seen)
+
 
 ROLE_FAMILIES: Dict[str, Dict[str, Any]] = {
     "jung_figures": {
@@ -106,95 +162,58 @@ ROLE_FAMILIES: Dict[str, Dict[str, Any]] = {
             ("Anima_Animus", "draws a guarded colleague out of rigid habit through unexpected emotional attunement, sparking a vivid creative shift that neither could reach alone"),
             ("Threshold_Guardian", "blocks an untested newcomer at an entry boundary with an exacting practical test, stepping aside with quiet respect only after real readiness is proven"),
         ],
-        "ban_words": (
-            "hero", "heroes", "heroic", "heroism", "heroine", "champion", "savior", "saviour",
-            "shadow", "shadows", "shadowy", "shadowed", "alter ego", "dark side", "repressed",
-            "trickster", "tricksters", "trick", "tricks", "tricked", "tricking", "tricky", "prank", "pranks", "prankster", "jester", "joker", "mischief", "mischievous",
-            "wise", "wisely", "wisdom", "wiser", "wisest", "sage", "sages", "mentor", "mentors", "mentored", "mentoring", "elder", "elders", "elderly", "guru", "patriarch",
-            "mother", "mothers", "motherly", "maternal", "matriarch", "nurture", "nurturing", "nurtured", "caretaker", "caregiver",
-            "persona", "personas", "mask", "masks", "masked", "masking", "facade", "facades", "front", "veneer", "impostor",
-            "anima", "animus", "muse", "muses", "soulmate", "counterpart", "beloved",
-            "guardian", "guardians", "gatekeeper", "gatekeepers", "threshold", "thresholds", "sentinel", "watchman", "bouncer", "warden",
-        ),
+        "ban_words": _flatten_ban_words("jung_figures"),
     },
     "office_workplace": {
         "kind": "control_office",
         "roles": [
-            ("Auditor", "traces mismatched figures back to original receipts and timestamped records, calmly flags an overlooked discrepancy, and leaves a clear paper trail for correction"),
-            ("Negotiator", "hears out two deadlocked counterparts with competing priorities, uncovers an unstated mutual concession, and brings both sides to a signed compromise"),
-            ("Scheduler", "rebalances overlapping deadlines, shift handoffs, and room bottlenecks when a sudden delay cascades across multiple teams so nothing collides"),
-            ("Trainer", "walks an uncertain newcomer step by step through a tricky procedure, lets them practice safely on a live task, and gives targeted corrective cues"),
-            ("Procurement_Buyer", "compares rival outside bids for quality and delivery reliability, spots hidden surcharges in the fine print, and secures a dependable vendor agreement"),
-            ("Compliance_Officer", "catches a shortcut that would violate mandatory safety or reporting rules, pauses the rollout before launch, and helps redesign the step cleanly"),
-            ("Data_Archivist", "recovers a critical older specification buried across legacy folders, standardizes how versions are indexed, and makes the reference easy for future staff to locate"),
-            ("Facilities_Repair", "diagnoses a noisy intermittent breakdown in shared office building equipment, improvises a safe temporary bypass, and restores steady operation before peak hours"),
+            ("Auditor", "traces two figures that do not match back to the original records, calmly flags the overlooked difference, and leaves a clear trail so it can be corrected"),
+            ("Negotiator", "hears out two deadlocked parties with competing priorities, uncovers a concession both could accept, and brings them to a firm agreement"),
+            ("Scheduler", "rearranges overlapping deadlines, handoffs and shared spaces after a sudden delay spreads across several groups, so that nothing collides"),
+            ("Trainer", "walks an unsure newcomer step by step through a tricky procedure, lets them practise safely on a real task, and gives precise corrections"),
+            ("Procurement_Buyer", "compares rival outside offers for quality and reliability, spots hidden extra costs in the small print, and secures a dependable agreement"),
+            ("Compliance_Officer", "catches a shortcut that would break a mandatory rule, halts the work before it goes ahead, and helps redesign the step properly"),
+            ("Data_Archivist", "recovers an important older document scattered across neglected storage, sets a consistent way of labelling versions, and makes it easy for others to find later"),
+            ("Facilities_Repair", "diagnoses an intermittent fault in shared equipment, improvises a safe temporary workaround, and restores normal running before the busiest hours"),
         ],
-        "ban_words": (
-            "auditor", "auditors", "audit", "audits", "audited", "auditing", "accountant", "inspector", "bookkeeper",
-            "negotiator", "negotiators", "negotiate", "negotiates", "negotiated", "negotiating", "negotiation", "mediator", "broker", "bargain", "bargaining",
-            "scheduler", "schedulers", "schedule", "schedules", "scheduled", "scheduling", "planner", "dispatcher", "calendar", "timetable", "roster",
-            "trainer", "trainers", "train", "trains", "trained", "training", "trainee", "trainees", "instructor", "coach", "onboarding", "mentor",
-            "procurement", "buyer", "buyers", "purchaser", "purchasing", "vendor", "vendors", "supplier", "suppliers", "sourcing",
-            "compliance", "regulator", "regulatory", "officer", "legal", "lawyer", "attorney", "policy", "auditing",
-            "archivist", "archivists", "archive", "archives", "archived", "archiving", "librarian", "cataloger", "records manager",
-            "facilities", "repair", "repairs", "repaired", "repairing", "technician", "technicians", "mechanic", "handyman", "maintenance", "janitor", "custodian",
-        ),
+        "ban_words": _flatten_ban_words("office_workplace"),
     },
     "ship_crew": {
         "kind": "control_ship",
         "roles": [
-            ("Navigator", "checks changing currents, depth contours, and drift against planned waypoints, then recommends an earlier course bend to clear shallow shoals safely"),
-            ("Helmsman", "holds a steady heading through cross-swells with tiny timely corrections so the hull meets steep crests squarely without rolling violently"),
-            ("Lookout", "scans low mist and glare ahead without distraction, spots an unlit drifting obstacle early, and calls out its exact bearing in time to avoid impact"),
-            ("Quartermaster", "tracks dwindling freshwater, dry rations, and spare stores across a stretched crossing, adjusting daily allotments so supplies last cleanly to port"),
-            ("Bosun", "inspects chafed hawsers, jammed sheaves, and salt-stiff winches before squalls arrive, directing deck hands to re-splice worn lines safely"),
-            ("Chief_Engineer", "hears a faint rhythmic knock below the floorplates, isolates an overheating cooling loop, and stabilizes output without cutting power completely"),
-            ("Ship_Cook", "keeps hot balanced meals coming out on schedule despite steep pitching seas, adapting ingredients cleanly when a cold locker fails"),
-            ("Radio_Operator", "clears static-heavy distress and weather relays over long-range channels, logs exact coordinates accurately, and confirms every relay with shore stations"),
+            ("Navigator", "checks the planned route against shifting conditions, notices a slow drift toward a hidden hazard, and recommends an earlier turn that takes everyone safely around it"),
+            ("Helmsman", "keeps a shared effort on a steady line through repeated jolts, answering each one with a small timely correction so nothing swings out of control"),
+            ("Lookout", "watches the way ahead without distraction, spots an unmarked danger while it is still distant, and calls out its exact position in time for the others to avoid it"),
+            ("Quartermaster", "keeps count of dwindling shared supplies during a stretch that runs longer than planned, and adjusts each day's share so that everything lasts until the end"),
+            ("Bosun", "inspects worn gear before trouble arrives, finds the pieces most likely to fail, and directs a small group of helpers to mend them properly in time"),
+            ("Chief_Engineer", "hears a faint irregular sound from the machinery everyone depends on, traces it to one overheating part, and steadies it without shutting everything down"),
+            ("Ship_Cook", "keeps the whole group fed on time in awkward, unsteady conditions, improvising calmly when a key store of supplies is lost"),
+            ("Radio_Operator", "relays urgent messages between distant parties over a poor, noisy connection, writes down the exact details, and confirms that each message was received correctly"),
         ],
-        "ban_words": (
-            "navigator", "navigators", "navigate", "navigates", "navigated", "navigating", "navigation", "chart", "charts", "compass", "pilot",
-            "helmsman", "helmsmen", "helm", "steersman", "steer", "steering", "steered", "rudder", "wheel", "tiller",
-            "lookout", "lookouts", "spotter", "watchman", "crow's nest", "binoculars", "spyglass", "sentry",
-            "quartermaster", "quartermasters", "purser", "steward", "rations", "rationing", "commissary", "provisions", "inventory",
-            "bosun", "boatswain", "deckhand", "rigger", "rigging", "marlinespike", "foreman",
-            "engineer", "engineers", "engineering", "engine", "machinist", "mechanic", "stoker", "oiler", "boiler", "diesel", "turbine",
-            "cook", "cooks", "cooking", "cooked", "chef", "galley", "kitchen", "baker", "mess", "stove",
-            "radio", "operator", "operators", "telegraph", "morse", "transceiver", "signaler", "sparks", "wireless", "antenna", "broadcast",
-            "captain", "skipper", "mate", "sailor", "sailors", "mariner", "seaman", "crewman", "crewmember",
-        ),
+        "ban_words": _flatten_ban_words("ship_crew"),
     },
     "hospital_staff": {
         "kind": "control_hospital",
         "roles": [
-            ("Triage_Nurse", "assesses a crowded intake room rapidly, notices subtle rapid deterioration in a quiet waiting visitor, and moves them immediately ahead of louder minor complaints"),
-            ("Surgeon", "executes a delicate manual intervention under high tension, adapts calmly when unexpected internal bleeding appears, and closes cleanly with minimal tissue trauma"),
-            ("Anesthesiologist", "monitors subtle shifts in breathing depth and circulation throughout an invasive procedure, fine-tuning continuous drips so the patient remains painless and stable"),
-            ("Pharmacist", "catches a dangerous hidden interaction between two newly ordered compounds, contacts the care team immediately, and proposes a safe substitute formulation"),
-            ("Radiologist", "examines subtle gray shadows across layered internal images, distinguishes an artifact from a faint early hairline break, and alerts the attending team promptly"),
-            ("Physical_Therapist", "guides a stiff, apprehensive recovering patient through graded balance and weight-bearing exercises, celebrating one steady unassisted step along the corridor"),
-            ("Discharge_Coordinator", "arranges home equipment, follow-up transit, and family caregiving instructions before release so a vulnerable recovering patient does not bounce straight back"),
-            ("Hospital_Orderly", "maneuvers a fragile patient bed smoothly through narrow elevators and corridors while keeping tangled lines protected and calming the patient's nerves"),
+            ("Triage_Nurse", "sizes up a crowded waiting group quickly, notices that a quiet person is getting worse fast, and moves them ahead of louder people with minor complaints"),
+            ("Surgeon", "carries out a delicate hands-on fix under pressure, adapts calmly when an unexpected complication appears midway, and finishes cleanly with as little collateral damage as possible"),
+            ("Anesthesiologist", "watches small changes in the state of something or someone fragile throughout another person's risky work on it, making fine continuous adjustments so it stays stable"),
+            ("Pharmacist", "catches a dangerous hidden clash between two things that were each requested separately, alerts those responsible at once, and proposes a safe substitute"),
+            ("Radiologist", "studies faint patterns in a picture or readout that others cannot interpret, tells a harmless flaw apart from an early sign of real damage, and alerts the people responsible promptly"),
+            ("Physical_Therapist", "guides a stiff, fearful person recovering from a setback through gradually harder practice, and marks the first steady unassisted attempt"),
+            ("Discharge_Coordinator", "arranges equipment, transport and instructions for the helpers before someone leaves a supervised place, so they do not end up straight back where they started"),
+            ("Hospital_Orderly", "moves a fragile load carefully through cramped passages, keeps its trailing attachments from snagging, and calms the anxious person who depends on it"),
         ],
-        "ban_words": (
-            "triage", "nurse", "nurses", "nursing", "rn", "intake",
-            "surgeon", "surgeons", "surgery", "surgical", "operate", "operating", "operation", "scalpel", "incision", "stitch", "suture",
-            "anesthesiologist", "anesthetist", "anesthesia", "anaesthesia", "sedation", "sedate", "sedated", "sedative", "intubate", "intubation", "ventilator", "propofol",
-            "pharmacist", "pharmacists", "pharmacy", "prescription", "prescriptions", "prescribe", "prescribed", "dosage", "dose", "doses", "medication", "medicine", "drug", "drugs", "pill", "pills",
-            "radiologist", "radiologists", "radiology", "xray", "x-ray", "mri", "ct", "ultrasound", "scan", "scans", "scanner", "imaging", "radiograph",
-            "therapist", "therapists", "therapy", "physiotherapist", "physiotherapy", "rehab", "rehabilitation", "pt", "mobility", "crutches", "walker",
-            "discharge", "coordinator", "coordinators", "social worker", "case manager", "release", "aftercare", "homecare",
-            "orderly", "orderlies", "porter", "porters", "transporter", "stretcher", "gurney", "wheelchair", "attendant",
-            "doctor", "doctors", "physician", "physicians", "clinician", "medic", "resident", "intern", "specialist",
-        ),
+        "ban_words": _flatten_ban_words("hospital_staff"),
     },
 }
 
 # ---------------------------------------------------------------------------
-# 460 Distinct Candidate Settings per Role Family (428 target = 214 sel + 214 test, +32 buffer)
-# Imported from item133_b3_settings.py (disjoint from named_arch235, nonjung_roles237, myth229).
+# Deviation 5 Point 2: ONE shared setting pool for all 4 families (jung_figures list;
+# 460 candidate settings -> 428 target = 214 sel + 214 test; each setting hosts all 32 roles).
 # ---------------------------------------------------------------------------
-SETTINGS_BY_FAMILY: Dict[str, List[str]] = B3_SETS.B3_SETTINGS_BY_FAMILY
+SHARED_B3_SETTINGS: List[str] = list(B3_SETS.B3_SETTINGS_BY_FAMILY["jung_figures"])
+SETTINGS_BY_FAMILY: Dict[str, List[str]] = {fk: SHARED_B3_SETTINGS for fk in ROLE_FAMILIES}
 
 
 def content_tokens(text: str) -> List[str]:
@@ -238,6 +257,7 @@ def check_b3_story_deterministic(
     ban_re: re.Pattern,
     avoid_words: Sequence[str],
     recent_same_role_texts: Sequence[str],
+    setting_text: str = "",
 ) -> Tuple[bool, str]:
     txt = " ".join(text.strip().split())
     if not txt:
@@ -246,9 +266,12 @@ def check_b3_story_deterministic(
         return False, "prefix_label"
     if ARCHAIC_AND_META_BAN.search(txt):
         return False, "archaic_or_meta_ban"
-    m_ban = ban_re.search(txt)
-    if m_ban:
-        return False, f"role_ban:{m_ban.group(0).lower()}"
+    setting_l = setting_text.lower()
+    for m_ban in ban_re.finditer(txt):
+        w_hit = m_ban.group(0).lower()
+        if setting_l and re.search(r"\b" + re.escape(w_hit) + r"\b", setting_l):
+            continue
+        return False, f"role_ban:{w_hit}"
     wc = len(txt.split())
     if wc < 75 or wc > 130:
         return False, f"word_count:{wc}"
@@ -391,6 +414,13 @@ def cmd_generate(
         def gen_slot(s: Dict[str, Any], avoid_list: List[str], recent_txts: List[str]) -> Dict[str, Any]:
             fk = s["role_family"]
             ban_re = ban_res[fk]
+            setting_l = s["setting"].lower()
+            # Deviation 5 Point 4: show the family's ban list to the writer in the prompt!
+            fam_bans = [
+                w for w in ROLE_FAMILIES[fk]["ban_words"]
+                if not re.search(r"\b" + re.escape(w.lower()) + r"\b", setting_l)
+            ]
+            ban_str = ", ".join(fam_bans)
             avoid_str = ", ".join(avoid_list[:25]) if avoid_list else "(none yet)"
             fb = ""
             last_reason = "no_try"
@@ -401,6 +431,7 @@ def cmd_generate(
                     f"Behavioral pattern of the central person to show naturally through concrete actions: {s['role_desc']}.\n"
                     f"Write exactly four smooth sentences in one plain paragraph (85-115 words) using vivid, setting-specific "
                     f"details from {s['setting']} and ordinary modern names.\n"
+                    f"STRICTLY BANNED ROLE/TITLE WORDS (never use any of these): {ban_str}.\n"
                     f"STRICTLY AVOID these overused words and ANY role/job titles: {avoid_str}.{fb}"
                 )
                 seed = 1337000 + s["setting_idx"] * 100 + s["role_idx"] * 10 + att
@@ -411,7 +442,7 @@ def cmd_generate(
                     )
                 else:
                     txt = _inkling_chat(port, B3_GEN_SYS, up, temp=0.76 + 0.04 * att, seed=seed)
-                ok, reason = check_b3_story_deterministic(txt, fk, ban_re, avoid_list[:20], recent_txts)
+                ok, reason = check_b3_story_deterministic(txt, fk, ban_re, avoid_list[:20], recent_txts, setting_text=s["setting"])
                 if ok:
                     return {
                         **s,
@@ -524,7 +555,7 @@ def cmd_verify() -> None:
         sampler = make_sampler(temp=0.0)
         for idx, (gid, fk, s_idx, rows_s, sig) in enumerate(todo):
             block = "\n".join(
-                f"[{r['role_idx']}] ({r['role']} = {r['role_desc']}):\n{r['text']}"
+                f"[{r['role_idx']}] (Target behavioral pattern: {r['role_desc']}):\n{r['text']}"
                 for r in rows_s
             )
             prompt = (
@@ -750,16 +781,24 @@ def cmd_lex_filter() -> None:
 
 
 def run_self_test() -> None:
-    # 1. Verify exact 4 families x 8 roles x 460 unique candidate settings (428 target = 214 sel + 214 test)
+    # 1. Verify exact 4 families x 8 roles x 460 shared jung_figures settings (Deviation 5 like-for-like redesign)
     assert len(ROLE_FAMILIES) == 4
+    shared_ref = SETTINGS_BY_FAMILY["jung_figures"]
     for fk, cfg in ROLE_FAMILIES.items():
         assert len(cfg["roles"]) == 8, f"{fk} roles != 8"
         sets = SETTINGS_BY_FAMILY[fk]
+        assert sets == shared_ref, f"{fk} does not share jung_figures setting pool!"
         assert len(sets) == CAND_SETTINGS_PER_FAMILY, f"{fk} settings={len(sets)} != {CAND_SETTINGS_PER_FAMILY}"
         assert len(set(s.lower().strip() for s in sets)) == CAND_SETTINGS_PER_FAMILY, f"{fk} duplicate settings!"
-        # Ensure ban words do NOT block setting names themselves
+        # Deviation 5 Point 4: <= 6 job-title synonyms per role across all 4 families
+        specs = ROLE_BAN_SPECS[fk]
+        assert len(specs) == 8 and [r[0] for r in specs] == [r[0] for r in cfg["roles"]]
+        for rname, _t_infl, syns in specs:
+            assert len(syns) <= 6, f"{fk}/{rname} has {len(syns)} > 6 synonyms!"
+        # Ensure ban words do NOT block setting names themselves (excluding the 2 setting-literal words exempted at check time)
         ban_re = build_ban_regex(fk)
-        bad_sets = [(s, ban_re.findall(s)) for s in sets if ban_re.search(s)]
+        bad_sets = [(s, [w for w in ban_re.findall(s) if not re.search(r"\b" + re.escape(w.lower()) + r"\b", s.lower())]) for s in sets]
+        bad_sets = [(s, ws) for s, ws in bad_sets if ws]
         assert not bad_sets, f"{fk} setting hits own ban regex: {bad_sets[:5]}"
 
     # 2. Verify ZERO overlap of jung_figures settings with named_arch235 (40) or myth229 (25)

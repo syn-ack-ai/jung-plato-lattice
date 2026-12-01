@@ -349,7 +349,7 @@ def cmd_generate_stories(
                 proc.kill()
 
 
-def cmd_verify() -> None:
+def cmd_verify(force: bool = False) -> None:
     """Qwen3.8-27B 5-retelling faithfulness + disguise check on novel-arm stories (exact classic B1 rubric)."""
     import mlx.core as mx
     from mlx_lm import generate, load
@@ -366,7 +366,7 @@ def cmd_verify() -> None:
                 by_fam[int(r["fam_idx"])].append(r)
 
     ver_map: Dict[int, Dict[str, Any]] = {}
-    if VER_JSONL.exists():
+    if VER_JSONL.exists() and not force:
         with open(VER_JSONL, encoding="utf-8") as f:
             for line in f:
                 if line.strip():
@@ -379,7 +379,7 @@ def cmd_verify() -> None:
         if len(rs) != 5:
             continue
         sig = hashlib.sha1("|".join(r["text"] for r in rs).encode("utf-8")).hexdigest()
-        if fi not in ver_map or ver_map[fi].get("sig") != sig:
+        if force or fi not in ver_map or ver_map[fi].get("sig") != sig or "note" not in ver_map[fi]:
             todo.append((fi, rs, sig))
     print(f"B1 NOVEL VERIFY: {len(todo)} complete 5-retelling novel families to verify with Qwen3.8-27B", flush=True)
     if not todo:
@@ -414,11 +414,14 @@ def cmd_verify() -> None:
             resp_c = re.sub(r"<think>.*?(?:</think>|$)", "", resp, flags=re.S).strip()
             m_js = re.search(r"\{.*\}", resp_c, flags=re.S)
             ok_vec = [0] * 5
+            note_str = ""
             if m_js:
                 try:
                     p = json.loads(m_js.group(0))
                     if isinstance(p.get("ok"), list) and len(p["ok"]) == 5:
                         ok_vec = [int(bool(x)) for x in p["ok"]]
+                    if "note" in p:
+                        note_str = str(p["note"])
                 except Exception:
                     pass
             ver_map[fi] = {
@@ -429,6 +432,7 @@ def cmd_verify() -> None:
                 "sig": sig,
                 "ok": ok_vec,
                 "all5_pass": all(x == 1 for x in ok_vec),
+                "note": note_str,
             }
             if (idx + 1) % 25 == 0 or idx == len(todo) - 1:
                 n_all = sum(1 for v in ver_map.values() if v["all5_pass"])
@@ -656,6 +660,7 @@ def main() -> None:
     ap.add_argument("--workers", type=int, default=16)
     ap.add_argument("--port", type=int, default=8185)
     ap.add_argument("--cap-usd", type=float, default=OR_CLI.DEFAULT_SPEND_CAP_USD)
+    ap.add_argument("--force-verify", action="store_true")
     args = ap.parse_args()
 
     if args.phase == "self-test":
@@ -667,7 +672,7 @@ def main() -> None:
     elif args.phase == "generate-stories":
         cmd_generate_stories(args.target_per_class, args.workers, args.port, args.writer, args.stage1_per_class, args.cap_usd)
     elif args.phase == "verify":
-        cmd_verify()
+        cmd_verify(force=args.force_verify)
     elif args.phase == "lex-filter":
         cmd_lex_filter(args.target_per_class)
 
