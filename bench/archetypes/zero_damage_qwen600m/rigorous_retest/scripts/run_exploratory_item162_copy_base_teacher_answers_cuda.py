@@ -24,11 +24,16 @@ Exact Specification (Part B1-B7):
         c) `shuffled` (Referee Addition): arm a's labels permuted across items on CSV `first_choice`/`second_choice` order
            (exact format control: identical confidence distribution & order-consistency, ~50% chance alignment with gold).
         d) `gold` (Referee Addition): exact ARN ground-truth answers (`1.0 / 0.0`, ceiling).
+        e) `teacher_zero_hard` (Referee Addition 07:25 PT): base Gemma's order-averaged choice as a hard label
+           (`p_true = 1.0 if m_i > 0.0 else 0.0`), paired with its matched hard format-control twin `shuffled_hard`
+           (arm e's hard labels permuted across items on CSV `first_choice`/`second_choice` order with the same 50% gold assert),
+           read against `shuffled_hard` by rule B6.
   - B5. Measures (ALL on items NEVER trained on): `596` ARN test (4 partitions, total, slope, P(A), cd_nvf & cd_all),
         `StoryAnalogy` (`360`), `Item 108d` (`600`: all & lex_adv), next-word `cv2` NLL (`wm380/wm234, fl295/fl_conc, brand_new`,
         plus `code_eval` on Qwen06B), base Gemma's own scores on the identical items, share of `(teacher - student)` gap closed
-        per partition & on StoryAnalogy, paired item-bootstrap 95% CIs vs untouched student AND vs arm c (`shuffled`),
-        plus toggle guard on every seed.
+        per partition & on StoryAnalogy, paired item-bootstrap 95% CIs vs untouched student AND vs matched shuffled twin,
+        fit-set label statistics on the `268` fit items (overall & per partition: `mean |p - 0.5|`, share within `0.05` of `0.5`,
+        accuracy vs gold for arms a, b, and e), plus toggle guard on every seed.
   - B6. Locked Reading (pre-stated): student rises iff arm a or b beats BOTH untouched student AND arm c on test `far_vs_near`
         or `far_vs_far`, AND on `StoryAnalogy` or `108d` (`all` or `adv`), with 95% CIs > 0 and no next-word NLL damage.
         A rise on near items only is reported as `"surface rule learned"`.
@@ -141,20 +146,51 @@ def _select_fit_k4_examples_for_item(rows: list[dict], fit_idx: np.ndarray, targ
     return chosen
 
 
-def _build_arm_soft_targets_p_true(fit_p_zero: np.ndarray, fit_p_fs4: np.ndarray, fit_first_is_analogy: np.ndarray, arm: str) -> tuple[np.ndarray, dict]:
+def _compute_fit_label_stats(p_vec: np.ndarray, margin_vec: np.ndarray, fit_cats: np.ndarray) -> dict:
+    """Compute Referee 07:25 PT Point 2 label statistics on the 268 fit items (overall & per partition):
+    mean |p - 0.5|, share within 0.05 of 0.5, and accuracy vs gold."""
+    p64 = np.asarray(p_vec, dtype=np.float64)
+    m64 = np.asarray(margin_vec, dtype=np.float64)
+    def _one(mask: np.ndarray) -> dict:
+        ps, ms = p64[mask], m64[mask]
+        ad = np.abs(ps - 0.5)
+        return {
+            "n": int(mask.sum()),
+            "mean_abs_dist_from_0p5": round(float(ad.mean()), 5),
+            "share_within_0p05_of_0p5": round(float((ad <= 0.05).mean()), 5),
+            "accuracy_vs_gold": round(float((ms > 0.0).mean()), 5),
+            "n_exact_zero_margin": int((ms == 0.0).sum()),
+        }
+    out = {"all_268": _one(np.ones(len(p64), dtype=bool)), "by_partition": {}}
+    for part in PARTITIONS:
+        out["by_partition"][part] = _one(fit_cats == part)
+    return out
+
+
+def _build_arm_soft_targets_p_true(
+    fit_p_zero: np.ndarray,
+    fit_p_fs4: np.ndarray,
+    fit_margin_zero: np.ndarray,
+    fit_first_is_analogy: np.ndarray,
+    arm: str,
+) -> tuple[np.ndarray, dict]:
     """Return length-268 array `p_true[i]` = target probability assigned to the true analogy of fit item `i`
     (applied consistently across both orders: order AB -> [p_true, 1-p_true], order BA -> [1-p_true, p_true])."""
     n = len(fit_p_zero)
     if arm == "teacher_zero":
-        return fit_p_zero.astype(np.float64), {"arm": arm, "acc_vs_gold": round(float((fit_p_zero > 0.5).mean()), 5)}
+        return fit_p_zero.astype(np.float64), {"arm": arm, "acc_vs_gold": round(float((fit_margin_zero > 0.0).mean()), 5)}
     if arm == "teacher_fewshot":
         return fit_p_fs4.astype(np.float64), {"arm": arm, "acc_vs_gold": round(float((fit_p_fs4 > 0.5).mean()), 5)}
+    if arm == "teacher_zero_hard":
+        p_hard = (np.asarray(fit_margin_zero, dtype=np.float64) > 0.0).astype(np.float64)
+        return p_hard, {"arm": arm, "hard_labels": True, "acc_vs_gold": round(float(p_hard.mean()), 5)}
     if arm == "gold":
-        return np.ones(n, dtype=np.float64), {"arm": arm, "acc_vs_gold": 1.0}
-    if arm == "shuffled":
-        # Convert arm a's p_true into q_first_choice (which is ~50% > 0.5), derange across items, then map back to p_true!
-        q_first = np.where(fit_first_is_analogy, fit_p_zero, 1.0 - fit_p_zero)
-        rng = np.random.default_rng(162099)
+        return np.ones(n, dtype=np.float64), {"arm": arm, "hard_labels": True, "acc_vs_gold": 1.0}
+    if arm in ("shuffled", "shuffled_hard"):
+        src_p = fit_p_zero.astype(np.float64) if arm == "shuffled" else (np.asarray(fit_margin_zero, dtype=np.float64) > 0.0).astype(np.float64)
+        # Convert p_true into q_first_choice (which is ~50% > 0.5), derange across items, then map back to p_true!
+        q_first = np.where(fit_first_is_analogy, src_p, 1.0 - src_p)
+        rng = np.random.default_rng(162099 if arm == "shuffled" else 162199)
         perm = rng.permutation(n)
         for ii in range(n):
             if perm[ii] == ii:
@@ -163,11 +199,12 @@ def _build_arm_soft_targets_p_true(fit_p_zero: np.ndarray, fit_p_fs4: np.ndarray
         q_shuf = q_first[perm]
         p_true_shuf = np.where(fit_first_is_analogy, q_shuf, 1.0 - q_shuf)
         acc_g = float((p_true_shuf > 0.5).mean())
-        assert abs(acc_g - 0.5) < 0.08, f"Shuffled format control leaked gold alignment: {acc_g:.4f}"
+        assert abs(acc_g - 0.5) < 0.08, f"{arm} format control leaked gold alignment: {acc_g:.4f}"
         return p_true_shuf.astype(np.float64), {
             "arm": arm,
+            "hard_labels": bool(arm == "shuffled_hard"),
             "acc_vs_gold": round(acc_g, 5),
-            "mean_conf_orig": round(float(np.abs(fit_p_zero - 0.5).mean()), 5),
+            "mean_conf_orig": round(float(np.abs(src_p - 0.5).mean()), 5),
             "mean_conf_shuf": round(float(np.abs(p_true_shuf - 0.5).mean()), 5),
             "leak_free_format_control_asserted": True,
         }
@@ -223,6 +260,12 @@ def _extract_teacher_pack(args, hf_token: str | None) -> Path:
     sc_sa = I159._score_pairs_exact_b1(model, sa_pairs, tok_A, tok_B, dev, use_bf16=True)
     p108d_pairs, is_adv_108d = I157._load_108d_prompts_native(args.manifest_108d_json, args.aft_json, tok, nl_prefix=False)
     sc_108d = I159._score_pairs_exact_b1(model, p108d_pairs, tok_A, tok_B, dev, use_bf16=True)
+
+    fit_cats = np.array([rows[int(i)]["category"] for i in fit_idx])
+    fit_stats_z = _compute_fit_label_stats(fit_p_zero, sc_fit_z["margin"], fit_cats)
+    fit_stats_fs = _compute_fit_label_stats(fit_p_fs4, sc_fit_fs["margin"], fit_cats)
+    print(f"[ITEM162] FIT_LABEL_STATS teacher_zero   : {json.dumps(fit_stats_z)}", flush=True)
+    print(f"[ITEM162] FIT_LABEL_STATS teacher_fewshot: {json.dumps(fit_stats_fs)}", flush=True)
 
     test_cats = np.array([rows[int(i)]["category"] for i in test_idx])
     print(
@@ -902,41 +945,67 @@ def main():
             evs.append(ev_r); dgs.append(diag)
         return evs, dgs
 
-    # Run arm c (shuffled) first so all arms compute paired CIs vs arm c cleanly
+    fit_cats = np.array([rows[int(i)]["category"] for i in fit_idx])
+    fit_label_stats = {
+        "teacher_zero": _compute_fit_label_stats(tpack["fit_p_zero"], tpack["fit_margin_zero"], fit_cats),
+        "teacher_fewshot": _compute_fit_label_stats(tpack["fit_p_fs4"], tpack["fit_margin_fs4"], fit_cats),
+        "teacher_zero_hard": _compute_fit_label_stats(
+            (tpack["fit_margin_zero"].astype(np.float64) > 0.0).astype(np.float64),
+            tpack["fit_margin_zero"],
+            fit_cats,
+        ),
+    }
+    print(f"[ITEM162] FIT_LABEL_STATS_268 teacher_zero   : {json.dumps(fit_label_stats['teacher_zero'])}", flush=True)
+    print(f"[ITEM162] FIT_LABEL_STATS_268 teacher_fewshot: {json.dumps(fit_label_stats['teacher_fewshot'])}", flush=True)
+
+    # Run format controls (`shuffled` and `shuffled_hard`) first so all arms compute paired CIs vs matched twin cleanly
     arm_evs, arm_dgs, arm_meta = {}, {}, {}
-    for arm in ("shuffled", "teacher_zero", "teacher_fewshot", "gold"):
-        pt_v, am = _build_arm_soft_targets_p_true(tpack["fit_p_zero"], tpack["fit_p_fs4"], tpack["fit_first_is_analogy"].astype(bool), arm)
+    for arm in ("shuffled", "shuffled_hard", "teacher_zero", "teacher_fewshot", "teacher_zero_hard", "gold"):
+        pt_v, am = _build_arm_soft_targets_p_true(
+            tpack["fit_p_zero"], tpack["fit_p_fs4"], tpack["fit_margin_zero"],
+            tpack["fit_first_is_analogy"].astype(bool), arm,
+        )
         arm_meta[arm] = am
         evs, dgs = _run_arm(arm, pt_v, add_b7=False)
         arm_evs[arm], arm_dgs[arm] = evs, dgs
 
     arm_reports = {}
-    for arm in ("teacher_zero", "teacher_fewshot", "shuffled", "gold"):
+    for arm in ("teacher_zero", "teacher_fewshot", "shuffled", "gold", "teacher_zero_hard", "shuffled_hard"):
+        if arm in ("shuffled", "shuffled_hard"):
+            twin_evs = None
+        elif arm == "teacher_zero_hard":
+            twin_evs = arm_evs["shuffled_hard"]
+        else:
+            twin_evs = arm_evs["shuffled"]
         rep_a = _summarize_student_arm(
-            arm, arm_evs[arm], arm_dgs[arm], base_ev,
-            None if arm == "shuffled" else arm_evs["shuffled"],
+            arm, arm_evs[arm], arm_dgs[arm], base_ev, twin_evs,
             teacher_ref, test_cats, is_adv_108d, prec_str,
         )
         rep_a["label_meta"] = arm_meta[arm]
+        rep_a["matched_format_control"] = None if twin_evs is None else ("shuffled_hard" if arm == "teacher_zero_hard" else "shuffled")
         arm_reports[arm] = rep_a
         at = rep_a["arn_test_596"]
         bp = at["by_partition"]
         b6s = rep_a.get("reading_B6", {}).get("verdict", "format_ctrl")
         print(
-            f"[ITEM162] {student_kind} {arm:16s} ({prec_str}) | tot={at['total']['acc']:.4f} (fvn={bp['far_vs_near']['acc']:.4f} fvf={bp['far_vs_far']['acc']:.4f} slp={at['surface_slope']:+.4f}) "
+            f"[ITEM162] {student_kind} {arm:18s} ({prec_str}) | tot={at['total']['acc']:.4f} (fvn={bp['far_vs_near']['acc']:.4f} fvf={bp['far_vs_far']['acc']:.4f} slp={at['surface_slope']:+.4f}) "
             f"SA={rep_a['storyanalogy_360']['acc']:.4f} 108d={rep_a['item108d_600']['all_acc']:.4f}/{rep_a['item108d_600']['adv_acc']:.4f} | B6={b6s}",
             flush=True,
         )
 
-    # Conditional Section B7 (Referee Addition): if arm a or b meets B6, repeat with T1bw25 shape loss added!
+    # Conditional Section B7 (Referee Addition): if arm a, b, or e meets B6, repeat with T1bw25 shape loss added!
     b7_reports = {}
-    for arm in ("teacher_zero", "teacher_fewshot"):
+    for arm in ("teacher_zero", "teacher_fewshot", "teacher_zero_hard"):
         if arm_reports[arm]["reading_B6"]["B6_criterion_met"] and jpl_pack is not None:
             print(f"[ITEM162] B7 TRIGGERED for {arm} on {student_kind} -> adding T1bw25 (jpl_w=0.40)", flush=True)
-            pt_v, _ = _build_arm_soft_targets_p_true(tpack["fit_p_zero"], tpack["fit_p_fs4"], tpack["fit_first_is_analogy"].astype(bool), arm)
+            pt_v, _ = _build_arm_soft_targets_p_true(
+                tpack["fit_p_zero"], tpack["fit_p_fs4"], tpack["fit_margin_zero"],
+                tpack["fit_first_is_analogy"].astype(bool), arm,
+            )
             b7_key = f"{arm}_plus_T1bw25_B7"
             evs_b7, dgs_b7 = _run_arm(b7_key, pt_v, add_b7=True)
-            rep_b7 = _summarize_student_arm(b7_key, evs_b7, dgs_b7, base_ev, arm_evs["shuffled"], teacher_ref, test_cats, is_adv_108d, prec_str)
+            twin_b7 = arm_evs["shuffled_hard"] if arm == "teacher_zero_hard" else arm_evs["shuffled"]
+            rep_b7 = _summarize_student_arm(b7_key, evs_b7, dgs_b7, base_ev, twin_b7, teacher_ref, test_cats, is_adv_108d, prec_str)
             # Direct paired comparison B7 minus answer-copying-only
             h_b7 = np.mean([e["arn"]["hit"] for e in evs_b7], axis=0)
             h_a = np.mean([e["arn"]["hit"] for e in arm_evs[arm]], axis=0)
@@ -953,7 +1022,7 @@ def main():
     rep = {
         "status": "COMPLETE",
         "exploratory_only": True,
-        "author_approved_training": "AUTHOR'S DIRECTION Part B Item 162 (2026-12-01 07:05 PT) — Copy Base Teacher's Answers",
+        "author_approved_training": "AUTHOR'S DIRECTION Part B Item 162 (2026-12-01 07:05 PT + Referee Note 07:25 PT arm e) — Copy Base Teacher's Answers",
         "base_teacher_only_verified": True,
         "precision": prec_str,
         "newline_prefix": bool(nl_pref),
@@ -965,6 +1034,7 @@ def main():
         "item153_targets_sha256": t153_sha,
         "replay_buffer_meta": replay_meta,
         "strict_3story_split": split_meta,
+        "fit_label_statistics_268": fit_label_stats,
         "base_teacher_reference_same_items": teacher_ref,
         "untouched_student_reference": {
             "precision": prec_str,
