@@ -1468,3 +1468,26 @@ All three gates run **before** any Arm 1–10 training and **never** touch `fres
     3. **Contrasts:** Per pair, `base_raw - chat_raw` (primary) plus `base_raw - chat_chat` and `chat_chat - chat_raw`, with 10k paired item-bootstrap 95% CIs on `total` accuracy, `far_vs_near`, `near_vs_far`, `far_vs_far`, `near_vs_near`, `surface_slope`, StoryAnalogy accuracy & margin, and `P(A)` position bias per order (`P(A|AB)`, `P(A|BA)`, overall `P(A)`).
     4. **Descriptive Reading Rule:** `"base less surface-driven"` iff `surface_slope(base - chat)` has 95% CI `< 0` in `gemma4_31b` AND in `>= 4/5` other open pairs; reverse (`CI > 0` in `gemma4_31b` AND `>= 4/5` other open pairs) for `"chat less surface-driven"`; otherwise `"mixed"`. (`llama31_8b` reported alongside when accessible.)
   - **Wave B1/B2 Reporting Order Locked (Point 5):** When the Wave B1/B2 CPU analysis bundle runs, report **Item `116` FIRST AND ALONE** (the author's pre-stated hypothesis), THEN **Item `114`**, each with its full depth profile at **`15 / 30 / 50 / 70 / 85 / 90%`**.
+- **2026-11-30T22:31-08:00 (DATED APPEND-ONLY COMMITTED PRIMARY PRE-REGISTERED RESULT — ITEM `116`: CONVERGENCE BEFORE VS. AFTER POST-TRAINING; REPORTED FIRST AND ALONE PER POINT 5; `prereg_item116_base_vs_chat_convergence_report.json` SHA-256 `b03a88073f5fc303ade2ec634b26c95e2f6840acd309d87c7c5ba84783fc8970`; ZERO `paper/` Edits):**
+  - **Setup & Data Hygiene (100% clean across all `14` models, PyTorch `2.15.0` + `transformers 5.22.2` `bf16` CUDA, raw Sec. 4.1 passages `3,598/3,598` train & `1,000/1,000` eval / `400` groups, native BOS `84f/85` gate PASSED on all `14/14` models with identical BOS status within every base/chat pair: `gemma4_31b`, `gemma4_e4b`, `mistral7b` `native: bos`; `qwen35_9b`, `qwen3_06b`, all 4 `olmo3_7b` stages `native: none`):**
+  - **PRIMARY Statistic (`116d`, `13` cross-lab pairs across 4 labs, `D = sim(base_i, base_j) - sim(chat_i, chat_j)` averaged over `30/50/70/85%`, Procrustes top-256, 10k joint 400-group bootstrap):**
+    - **`obs_D = +0.23679`, 95% CI `[+0.23011, +0.24326]` $\implies$ VERDICT = `"base more alike"`** (supports Author's Pre-Stated Hypothesis `116a`).
+    - **Ridge top-256 secondary (`30/50/70/85%`):** **`+0.12943`, 95% CI `[+0.12647, +0.13227]`**.
+    - **Mid (`30–50%`) vs Late (`85–90%`):** `+0.13817` vs `+0.36730` (`sign_change_mid_to_late = False`; grows monotonically with depth).
+  - **Full `15 / 30 / 50 / 70 / 85 / 90%` Depth Profile (`13` cross-lab pairs):**
+    - `d15`: Base `0.3921` vs Chat `0.3427`, **`D_proc = +0.04937 [+0.04536, +0.05335]`** (`11/13 > 0`), `D_CKA = +0.02039`, `D_ridge = +0.03583`
+    - `d30`: Base `0.4123` vs Chat `0.3208`, **`D_proc = +0.09153 [+0.08652, +0.09639]`** (`13/13 > 0`), `D_CKA = -0.00194`, `D_ridge = +0.07698`
+    - `d50`: Base `0.3602` vs Chat `0.1754`, **`D_proc = +0.18482 [+0.17730, +0.19211]`** (`13/13 > 0`), `D_CKA = +0.05067`, `D_ridge = +0.10485`
+    - `d70`: Base `0.4849` vs Chat `0.1656`, **`D_proc = +0.31931 [+0.31133, +0.32707]`** (`13/13 > 0`), `D_CKA = +0.07811`, `D_ridge = +0.16680`
+    - `d85`: Base `0.4280` vs Chat `0.0765`, **`D_proc = +0.35150 [+0.34155, +0.36130]`** (`13/13 > 0`), `D_CKA = +0.13316`, `D_ridge = +0.16907`
+    - `d90`: Base `0.5132` vs Chat `0.1301`, **`D_proc = +0.38311 [+0.37352, +0.39225]`** (`13/13 > 0`), `D_CKA = +0.10448`, `D_ridge = +0.19551`
+  - **Leave-`gemma4_31b`-Out Sensitivity (`9` non-`gemma4_31b` cross-lab pairs — proves result is NOT driven by `gemma4_31b` alone):** `9/9 > 0` at EVERY depth `d30..d90`: `d15 +0.0624` (`8/9`), `d30 +0.1017` (`9/9`), `d50 +0.1800` (`9/9`), `d70 +0.2092` (`9/9`), `d85 +0.1992` (`9/9`, `D_CKA +0.0930`, `D_ridge +0.1021`), `d90 +0.1864` (`9/9`, `D_ridge +0.1044`).
+  - **Own-Map Movement (`116e`, `sim(base, chat)` within each family at `d15/30/50/70/85/90` Procrustes):** `mistral7b` stays closest (`0.948/0.941/0.913/0.909/0.908/0.910`), `qwen35_9b` (`0.958/0.945/0.911/0.829/0.747/0.898`), `olmo3_7b` (`0.811/0.772/0.737/0.737/0.705/0.699`), `qwen3_06b` (`0.860/0.720/0.656/0.657/0.722/0.733`), `gemma4_e4b` (`0.441/0.494/0.288/0.412/0.466/0.458`), and **`gemma4_31b` moves most drastically in its upper half** (`0.648/0.687/0.192/-0.056/-0.298/-0.393`; Ridge `0.780/0.802/0.528/0.390/0.285/0.233`; CKA `0.935/0.856/0.685/0.826/0.672/0.779` — negative unshrunk orthogonal Procrustes $R^2$ in `d70–d90` reflects genuine heavy upper-layer post-training divergence dropping Ridge $R^2$ below `~0.39`, not a data/BOS artifact).
+  - **OLMo-3 Post-Training Staging (`116f`, mean Procrustes vs other labs' base models across `Base -> SFT -> DPO -> Instruct`):**
+    - `d15`: `0.4032 -> 0.3767 -> 0.3787 -> 0.3786`
+    - `d30`: `0.3977 -> 0.3433 -> 0.3453 -> 0.3445` (`100%` of drop at SFT)
+    - `d50`: `0.3795 -> 0.3064 -> 0.3040 -> 0.3029` (`95%` at SFT)
+    - `d70`: `0.4621 -> 0.3722 -> 0.3564 -> 0.3541` (`83%` SFT, `15%` DPO, `2%` Instruct)
+    - `d85`: `0.4353 -> 0.3357 -> 0.3122 -> 0.3090` (`79%` SFT, `19%` DPO, `3%` Instruct)
+    - `d90`: `0.4968 -> 0.3898 -> 0.3609 -> 0.3558` (`76%` SFT, `20%` DPO, `4%` Instruct)
+  - **Key Scope Caveat:** Evaluated on raw prose passages (`Sec. 4.1`, native BOS), matching Item `116` registration; chat-template wrapping is a separate follow-up question (`Item 151` compares raw vs chat behaviorally).
