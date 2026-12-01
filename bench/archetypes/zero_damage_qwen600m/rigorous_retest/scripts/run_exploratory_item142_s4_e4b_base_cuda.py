@@ -475,17 +475,17 @@ def main():
                 "arn_raw": {
                     **{p: round(float(rh_m[masks[p]].mean()), 5) for p in PARTITIONS},
                     "total": round(float(rh_m.mean()), 5),
-                    "total_vs_base_boot": S0._paired_item_boot_ci(rh_m, base_rh, I102._det_seed(f"142s4|{dose}|{arm}|tot")),
+                    "total_vs_base_boot": S0._paired_boot_diff_ci(rh_m, base_rh, I102._det_seed(f"142s4|{dose}|{arm}|tot")),
                     "surface_slope": round(float(rh_m[masks["near_vs_far"]].mean() - rh_m[masks["far_vs_near"]].mean()), 5),
                 },
                 "storyanalogy_acc": round(float(sa_mat.mean()), 5),
-                "storyanalogy_vs_base_boot": S0._paired_item_boot_ci(sa_mat.mean(0), base_ev["sa"]["hit"], I102._det_seed(f"142s4|{dose}|{arm}|sa")),
+                "storyanalogy_vs_base_boot": S0._paired_boot_diff_ci(sa_mat.mean(0), base_ev["sa"]["hit"], I102._det_seed(f"142s4|{dose}|{arm}|sa")),
                 "brand_new_delta_nll_mean": round(float(np.mean(bn_d)), 6),
                 "per_seed_diag": arm_dgs[arm],
             }
             print(
                 f"[ITEM142_S4] {dose} {arm:4s} | arn={d_arms[arm]['arn_raw']['total']:.4f} "
-                f"({d_arms[arm]['arn_raw']['total_vs_base_boot']['diff']:+.4f} {d_arms[arm]['arn_raw']['total_vs_base_boot']['ci95']}) "
+                f"({d_arms[arm]['arn_raw']['total_vs_base_boot']['obs']:+.4f} {d_arms[arm]['arn_raw']['total_vs_base_boot']['ci95']}) "
                 f"SA={d_arms[arm]['storyanalogy_acc']:.4f} bn={d_arms[arm]['brand_new_delta_nll_mean']:+.5f} "
                 f"fro={d_arms[arm]['fro_mean']:.3f} kl={d_arms[arm]['kl_on_mean']:.4f}",
                 flush=True,
@@ -496,7 +496,7 @@ def main():
         by_dose[dose] = {
             "steps": steps_d, "warmup": warmup_d,
             "arms": d_arms,
-            "T1b_minus_T1bs_item_boot": S0._paired_item_boot_ci(rm, sm, I102._det_seed(f"142s4|{dose}|diff")),
+            "T1b_minus_T1bs_item_boot": S0._paired_boot_diff_ci(rm, sm, I102._det_seed(f"142s4|{dose}|diff")),
         }
 
         # Point 3h conditional x8 gate: run x8 ONLY if x4 T1b shows no loss in total ARN

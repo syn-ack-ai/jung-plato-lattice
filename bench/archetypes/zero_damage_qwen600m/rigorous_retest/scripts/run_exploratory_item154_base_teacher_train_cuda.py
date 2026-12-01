@@ -533,7 +533,7 @@ def main():
             b_sl = base_ev[k]["slices"][sl]
             diffs_s = [e[k]["slices"][sl]["nll_cv2"] - b_sl["nll_cv2"] for e in evs]
             it_d = np.mean([e[k]["slices"][sl]["item_cv2_sum"] - b_sl["item_cv2_sum"] for e in evs], axis=0)
-            bt = I102._paired_passage_boot_nll(it_d, b_sl["item_tok"], I102._det_seed(f"154|{tag}|{k}|{sl}"))
+            bt = I102._boot_nll_diff_ci(it_d, b_sl["item_tok"], I102._det_seed(f"154|{tag}|{k}|{sl}"))
             return {"delta_cv2_5seed_mean": round(float(np.mean(diffs_s)), 6), "seed_t_ci95": I102._five_seed_t_ci(diffs_s), "passage_boot": bt}
 
         rh_mat = np.stack([e["arn_raw"]["hit"] for e in evs], axis=0)
@@ -543,18 +543,18 @@ def main():
             mk = masks[p]
             arn_out[p] = {
                 "acc": round(float(rh_mean[mk].mean()), 5),
-                "vs_base": S0._paired_item_boot_ci(rh_mean[mk], base_rh[mk], I102._det_seed(f"154|{tag}|p|{p}")),
+                "vs_base": S0._paired_boot_diff_ci(rh_mean[mk], base_rh[mk], I102._det_seed(f"154|{tag}|p|{p}")),
             }
         tot_ds = [float(rh_mat[i].mean() - base_rh.mean()) for i in range(len(evs))]
         arn_out["total"] = {
             "acc": round(float(rh_mean.mean()), 5),
-            "vs_base_item_boot": S0._paired_item_boot_ci(rh_mean, base_rh, I102._det_seed(f"154|{tag}|tot")),
+            "vs_base_item_boot": S0._paired_boot_diff_ci(rh_mean, base_rh, I102._det_seed(f"154|{tag}|tot")),
             "vs_base_seed_t": I102._five_seed_t_ci(tot_ds),
         }
         arn_out["selection_half_total"] = round(float(rh_mean[sel_mask].mean()), 5)
         arn_out["test_half_total"] = {
             "acc": round(float(rh_mean[tst_mask].mean()), 5),
-            "vs_base_item_boot": S0._paired_item_boot_ci(rh_mean[tst_mask], base_rh[tst_mask], I102._det_seed(f"154|{tag}|tst")),
+            "vs_base_item_boot": S0._paired_boot_diff_ci(rh_mean[tst_mask], base_rh[tst_mask], I102._det_seed(f"154|{tag}|tst")),
         }
         arn_out["surface_slope"] = round(float(rh_mean[masks["near_vs_far"]].mean() - rh_mean[masks["far_vs_near"]].mean()), 5)
 
@@ -577,7 +577,7 @@ def main():
             "storyanalogy": {
                 "acc": round(float(sa_h_mat.mean()), 5),
                 "margin": round(float(sa_m_mat.mean()), 5),
-                "acc_vs_base_boot": S0._paired_item_boot_ci(sa_h_mat.mean(0), base_ev["storyanalogy"]["hit"], I102._det_seed(f"154|{tag}|sa")),
+                "acc_vs_base_boot": S0._paired_boot_diff_ci(sa_h_mat.mean(0), base_ev["storyanalogy"]["hit"], I102._det_seed(f"154|{tag}|sa")),
             },
             "arn_raw": arn_out,
             "rsa58_mean": (_agg_rsa([e["rsa58"] for e in evs]) if rsa_ds is not None else None),
@@ -649,7 +649,7 @@ def main():
             arm_mats[arm] = (arm_rec, rh_mat)
             print(
                 f"[ITEM154] {dose} {arm:8s} sc=1.00 | arn={arm_rec['arn_raw']['total']['acc']:.4f} "
-                f"({arm_rec['arn_raw']['total']['vs_base_item_boot']['diff']:+.4f}) "
+                f"({arm_rec['arn_raw']['total']['vs_base_item_boot']['obs']:+.4f}) "
                 f"slp={arm_rec['arn_raw']['surface_slope']:+.4f} SA={arm_rec['storyanalogy']['acc']:.4f} "
                 f"wm234={arm_rec['nll_vs_base']['wm234']['delta_cv2_5seed_mean']:+.5f} fro={arm_rec['fro_mean']:.3f} kl={arm_rec['kl_on_mean']:.4f}",
                 flush=True,
@@ -658,7 +658,7 @@ def main():
         def _pair_contrast(a_real, a_shuf):
             rm, sm = arm_mats[a_real][1], arm_mats[a_shuf][1]
             ds = [float(rm[i].mean() - sm[i].mean()) for i in range(len(SEEDS))]
-            bt = S0._paired_item_boot_ci(rm.mean(0), sm.mean(0), I102._det_seed(f"154|{dose}|{a_real}_m_{a_shuf}"))
+            bt = S0._paired_boot_diff_ci(rm.mean(0), sm.mean(0), I102._det_seed(f"154|{dose}|{a_real}_m_{a_shuf}"))
             st = I102._five_seed_t_ci(ds)
             wm_ds = [arm_evs[a_real][i]["wm234"]["slices"]["all_tokens"]["nll_cv2"] - arm_evs[a_shuf][i]["wm234"]["slices"]["all_tokens"]["nll_cv2"] for i in range(len(SEEDS))]
             return {
@@ -699,7 +699,7 @@ def main():
                 d_mats[arm] = (rec_d, mat_d)
                 print(
                     f"[ITEM154] DIAL {dose} {arm:4s} sc={sc:.2f} | arn={rec_d['arn_raw']['total']['acc']:.4f} "
-                    f"({rec_d['arn_raw']['total']['vs_base_item_boot']['diff']:+.4f}) SA={rec_d['storyanalogy']['acc']:.4f} "
+                    f"({rec_d['arn_raw']['total']['vs_base_item_boot']['obs']:+.4f}) SA={rec_d['storyanalogy']['acc']:.4f} "
                     f"wm234={rec_d['nll_vs_base']['wm234']['delta_cv2_5seed_mean']:+.5f} fro={rec_d['fro_mean']:.3f} kl={rec_d['kl_on_mean']:.4f}",
                     flush=True,
                 )
@@ -709,7 +709,7 @@ def main():
                 "dial_scale": sc,
                 "T1b": d_mats["T1b"][0],
                 "T1bs": d_mats["T1bs"][0],
-                "T1b_minus_T1bs_item_boot": S0._paired_item_boot_ci(rm.mean(0), sm.mean(0), I102._det_seed(f"154|dial|{dose}|{sk}")),
+                "T1b_minus_T1bs_item_boot": S0._paired_boot_diff_ci(rm.mean(0), sm.mean(0), I102._det_seed(f"154|dial|{dose}|{sk}")),
             }
 
     # Point 3g (Referee Addition): Select single best (dose, dial) T1b setting on selection half ONLY -> evaluate on test half
@@ -725,13 +725,13 @@ def main():
         "heldout_test_half_T1b_acc": round(float(best_t1b_mat.mean(0)[tst_mask].mean()), 5),
         "heldout_test_half_untouched_acc": base_ref["arn_raw"]["test_half_total"],
         "heldout_test_half_T1bs_acc": round(float(best_t1bs_mat.mean(0)[tst_mask].mean()), 5),
-        "heldout_test_half_T1b_minus_untouched": S0._paired_item_boot_ci(best_t1b_mat.mean(0)[tst_mask], base_rh[tst_mask], I102._det_seed("154|3g|vs_base")),
-        "heldout_test_half_T1b_minus_T1bs": S0._paired_item_boot_ci(best_t1b_mat.mean(0)[tst_mask], best_t1bs_mat.mean(0)[tst_mask], I102._det_seed("154|3g|vs_shuf")),
+        "heldout_test_half_T1b_minus_untouched": S0._paired_boot_diff_ci(best_t1b_mat.mean(0)[tst_mask], base_rh[tst_mask], I102._det_seed("154|3g|vs_base")),
+        "heldout_test_half_T1b_minus_T1bs": S0._paired_boot_diff_ci(best_t1b_mat.mean(0)[tst_mask], best_t1bs_mat.mean(0)[tst_mask], I102._det_seed("154|3g|vs_shuf")),
     }
     print(
         f"[ITEM154] REFEREE_3G selected={best_ck} (sel={sel_scores[best_ck]:.4f}) | "
-        f"test T1b={referee_3g['heldout_test_half_T1b_acc']:.4f} vs_base={referee_3g['heldout_test_half_T1b_minus_untouched']['diff']:+.4f} "
-        f"{referee_3g['heldout_test_half_T1b_minus_untouched']['ci95']} | vs_T1bs={referee_3g['heldout_test_half_T1b_minus_T1bs']['diff']:+.4f} "
+        f"test T1b={referee_3g['heldout_test_half_T1b_acc']:.4f} vs_base={referee_3g['heldout_test_half_T1b_minus_untouched']['obs']:+.4f} "
+        f"{referee_3g['heldout_test_half_T1b_minus_untouched']['ci95']} | vs_T1bs={referee_3g['heldout_test_half_T1b_minus_T1bs']['obs']:+.4f} "
         f"{referee_3g['heldout_test_half_T1b_minus_T1bs']['ci95']}",
         flush=True,
     )
@@ -778,9 +778,9 @@ def main():
         w_sa = hits_pack[f"{w_dose}_T1bw_sc1.0__sa_hit"].mean(0) - hits_pack[f"{w_dose}_T1bws_sc1.0__sa_hit"].mean(0)
         p_sa = hits_pack[f"{w_dose}_T1b_sc1.0__sa_hit"].mean(0) - hits_pack[f"{w_dose}_T1bs_sc1.0__sa_hit"].mean(0)
 
-        did_test_arn = S0._paired_item_boot_ci(w_arn[tst_mask], p_arn[tst_mask], I102._det_seed(f"154w|c4|{w_dose}|arn_tst"))
-        did_all_arn = S0._paired_item_boot_ci(w_arn, p_arn, I102._det_seed(f"154w|c4|{w_dose}|arn_all"))
-        did_sa = S0._paired_item_boot_ci(w_sa, p_sa, I102._det_seed(f"154w|c4|{w_dose}|sa"))
+        did_test_arn = S0._paired_boot_diff_ci(w_arn[tst_mask], p_arn[tst_mask], I102._det_seed(f"154w|c4|{w_dose}|arn_tst"))
+        did_all_arn = S0._paired_boot_diff_ci(w_arn, p_arn, I102._det_seed(f"154w|c4|{w_dose}|arn_all"))
+        did_sa = S0._paired_boot_diff_ci(w_sa, p_sa, I102._det_seed(f"154w|c4|{w_dose}|sa"))
         wm_t1bw = w_mats["T1bw"][0]["nll_vs_base"]["wm234"]["delta_cv2_5seed_mean"]
         wm_t1b = by_dose[w_dose]["arms"]["T1b"]["nll_vs_base"]["wm234"]["delta_cv2_5seed_mean"]
         wm_no_worse = bool(wm_t1bw <= wm_t1b)
@@ -790,8 +790,8 @@ def main():
         whitened_out[w_dose] = {
             "steps": w_steps, "warmup": w_warmup,
             "arms": {"T1bw": w_mats["T1bw"][0], "T1bws": w_mats["T1bws"][0]},
-            "T1bw_minus_T1bws_all_arn_boot": S0._paired_item_boot_ci(w_mats["T1bw"][1].mean(0), w_mats["T1bws"][1].mean(0), I102._det_seed(f"154w|{w_dose}|twin_all")),
-            "T1bw_minus_T1bws_test_arn_boot": S0._paired_item_boot_ci(w_mats["T1bw"][1].mean(0)[tst_mask], w_mats["T1bws"][1].mean(0)[tst_mask], I102._det_seed(f"154w|{w_dose}|twin_tst")),
+            "T1bw_minus_T1bws_all_arn_boot": S0._paired_boot_diff_ci(w_mats["T1bw"][1].mean(0), w_mats["T1bws"][1].mean(0), I102._det_seed(f"154w|{w_dose}|twin_all")),
+            "T1bw_minus_T1bws_test_arn_boot": S0._paired_boot_diff_ci(w_mats["T1bw"][1].mean(0)[tst_mask], w_mats["T1bws"][1].mean(0)[tst_mask], I102._det_seed(f"154w|{w_dose}|twin_tst")),
             "diff_in_diff_T1bw_vs_T1b_test_arn": did_test_arn,
             "diff_in_diff_T1bw_vs_T1b_all_arn": did_all_arn,
             "diff_in_diff_T1bw_vs_T1b_storyanalogy": did_sa,
@@ -801,8 +801,8 @@ def main():
             "reading_C4": reading_c4,
         }
         print(
-            f"[ITEM154] READING_C4 {w_dose} | DiD test_arn={did_test_arn['diff']:+.4f} {did_test_arn['ci95']} | "
-            f"DiD SA={did_sa['diff']:+.4f} {did_sa['ci95']} | wm_T1bw={wm_t1bw:+.5f} vs T1b={wm_t1b:+.5f} -> {reading_c4}",
+            f"[ITEM154] READING_C4 {w_dose} | DiD test_arn={did_test_arn['obs']:+.4f} {did_test_arn['ci95']} | "
+            f"DiD SA={did_sa['obs']:+.4f} {did_sa['ci95']} | wm_T1bw={wm_t1bw:+.5f} vs T1b={wm_t1b:+.5f} -> {reading_c4}",
             flush=True,
         )
 
