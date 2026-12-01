@@ -211,6 +211,16 @@ def _build_arm_soft_targets_p_true(
     raise ValueError(f"Unknown arm: {arm}")
 
 
+def _load_arn_rows_with_proverb(arn_csv: Path) -> list[dict]:
+    rows = I150._load_arn_rows(arn_csv)
+    with arn_csv.open("r", encoding="utf-8-sig", newline="") as f:
+        provs = [r["proverb"].strip() for r in csv.DictReader(f)]
+    assert len(provs) == len(rows), f"Proverb count mismatch: {len(provs)} vs {len(rows)}"
+    for row, pv in zip(rows, provs):
+        row["proverb"] = pv
+    return rows
+
+
 def _extract_teacher_pack(args, hf_token: str | None) -> Path:
     """Stage 1: Score base google/gemma-4-31B (NO chat teacher) on:
       - 268 fit items (zero-shot AND k=4 few-shot from disjoint other fit items, both orders -> order-averaged soft labels)
@@ -224,7 +234,7 @@ def _extract_teacher_pack(args, hf_token: str | None) -> Path:
         print(f"[ITEM162] teacher pack RESUMED {out_npz.name} sha={_sha256_file(out_npz)[:12]}", flush=True)
         return out_npz
 
-    rows = I150._load_arn_rows(args.arn_csv)
+    rows = _load_arn_rows_with_proverb(args.arn_csv)
     fit_idx, test_idx, split_meta = I156.build_strict_3story_disjoint_arn_split(rows)
     first_is_analogy = _load_arn_first_choice_is_analogy(args.arn_csv)
 
@@ -280,7 +290,7 @@ def _extract_teacher_pack(args, hf_token: str | None) -> Path:
         out_npz,
         teacher_hf_id=np.array(TEACHER_HF_ID),
         teacher_rev_sha=np.array(rev_sha),
-        split_mask_sha256=np.array(split_meta["split_mask_sha256"]),
+        split_mask_sha256=np.array(split_meta["split_sha256"]),
         fit_idx=fit_idx.astype(np.int32),
         test_idx=test_idx.astype(np.int32),
         fit_first_is_analogy=first_is_analogy[fit_idx].astype(np.uint8),
@@ -741,9 +751,9 @@ def main():
         assert t153_sha != FORBIDDEN_CHAT_TARGETS_SHA, "TEACHER RULE VIOLATION: forbidden chat pack 85e357c6!"
         t153_npz = dict(np.load(args.item153_targets_npz, allow_pickle=True))
 
-    rows = I150._load_arn_rows(args.arn_csv)
+    rows = _load_arn_rows_with_proverb(args.arn_csv)
     fit_idx, test_idx, split_meta = I156.build_strict_3story_disjoint_arn_split(rows)
-    assert split_meta["split_mask_sha256"] == str(tpack["split_mask_sha256"])
+    assert split_meta["split_sha256"] == str(tpack["split_mask_sha256"])
     test_cats = np.array([rows[int(i)]["category"] for i in test_idx])
     is_adv_108d = tpack["h108_is_adv"].astype(bool)
 
