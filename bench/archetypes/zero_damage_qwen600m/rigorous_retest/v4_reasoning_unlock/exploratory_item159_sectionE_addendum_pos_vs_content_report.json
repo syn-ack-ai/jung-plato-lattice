@@ -1,0 +1,552 @@
+{
+  "status": "COMPLETE",
+  "exploratory_only": true,
+  "item": "Item 159 Section E Addendum (Referee Note 2026-12-01 14:00 PT Point 1) \u2014 Order-Averaged Accuracy Split by Position-Answered vs Content-Answered Items (CPU Only)",
+  "zero_arn_text_stored": true,
+  "source_margins_npz_name": "item159_c2_g31b_both_orders_local.npz",
+  "source_margins_npz_sha256": "db4d6fae8bc576ee1c4ec2a9d7c42f96b48e44c064f95dca016ed0c65e15a790",
+  "model": "google/gemma-4-31B",
+  "hf_revision_sha": "5bbc2fb1c1b2c611d06e3d9f23c170ba21659d89",
+  "precision": "bfloat16",
+  "script_sha256": "627e4c786a2db8bf53d900f4f750c26b2c768bcb7f92edd421a59092d8c6f1b9",
+  "referee_k0_position_answered_verification": {
+    "far_vs_far": "CONFIRMED 51/116 = 0.43966 [0.35345, 0.53448] (not above chance; do not call 'masked')",
+    "far_vs_near": "CONFIRMED 38/74 = 0.51351 [0.40541, 0.62162]",
+    "near_vs_far": "CORRECTED by 1: 61/93 = 0.65591 [0.55914, 0.75269] (not 62/93) because 1 content-answered item has exact bf16 tie diff_ab=+0.125, diff_ba=0.0 (75/85 order-avg right vs 74/85 strictly diff_ba < 0)",
+    "near_vs_near": "CONFIRMED 53/74 = 0.71622 [0.60811, 0.81081]"
+  },
+  "wording_clarification": "Keep the locked Section E reading ('examples released a faint preference'), and add that on far_vs_far it means 'undecided items became right; firm wrong ones stayed wrong' \u2014 do not call the k=0 far_vs_far preference 'masked' for position-answered items (their order-averaged lean is 51/116 = 0.4397, below 0.50).",
+  "by_k": {
+    "k0": {
+      "total": {
+        "n_items": 596,
+        "order_avg_acc_all": {
+          "n": 596,
+          "k_right": 385,
+          "count_str": "385/596",
+          "acc": 0.64597,
+          "ci95": [
+            0.60738,
+            0.68456
+          ]
+        },
+        "content_answered_order_avg_acc": {
+          "n": 239,
+          "k_right": 182,
+          "count_str": "182/239",
+          "acc": 0.76151,
+          "ci95": [
+            0.70711,
+            0.8159
+          ]
+        },
+        "position_answered_order_avg_acc": {
+          "n": 357,
+          "k_right": 203,
+          "count_str": "203/357",
+          "acc": 0.56863,
+          "ci95": [
+            0.51821,
+            0.61905
+          ]
+        },
+        "content_answered_strict_both_orders_right_count": "181/239",
+        "content_answered_order_avg_right_with_zero_tie_count": 1
+      },
+      "far_vs_near": {
+        "n_items": 124,
+        "order_avg_acc_all": {
+          "n": 124,
+          "k_right": 67,
+          "count_str": "67/124",
+          "acc": 0.54032,
+          "ci95": [
+            0.45161,
+            0.62903
+          ]
+        },
+        "content_answered_order_avg_acc": {
+          "n": 50,
+          "k_right": 29,
+          "count_str": "29/50",
+          "acc": 0.58,
+          "ci95": [
+            0.44,
+            0.72
+          ]
+        },
+        "position_answered_order_avg_acc": {
+          "n": 74,
+          "k_right": 38,
+          "count_str": "38/74",
+          "acc": 0.51351,
+          "ci95": [
+            0.40541,
+            0.62162
+          ]
+        },
+        "content_answered_strict_both_orders_right_count": "29/50",
+        "content_answered_order_avg_right_with_zero_tie_count": 0
+      },
+      "near_vs_far": {
+        "n_items": 178,
+        "order_avg_acc_all": {
+          "n": 178,
+          "k_right": 136,
+          "count_str": "136/178",
+          "acc": 0.76404,
+          "ci95": [
+            0.70225,
+            0.82584
+          ]
+        },
+        "content_answered_order_avg_acc": {
+          "n": 85,
+          "k_right": 75,
+          "count_str": "75/85",
+          "acc": 0.88235,
+          "ci95": [
+            0.81176,
+            0.94118
+          ]
+        },
+        "position_answered_order_avg_acc": {
+          "n": 93,
+          "k_right": 61,
+          "count_str": "61/93",
+          "acc": 0.65591,
+          "ci95": [
+            0.55914,
+            0.75269
+          ]
+        },
+        "content_answered_strict_both_orders_right_count": "74/85",
+        "content_answered_order_avg_right_with_zero_tie_count": 1
+      },
+      "far_vs_far": {
+        "n_items": 168,
+        "order_avg_acc_all": {
+          "n": 168,
+          "k_right": 87,
+          "count_str": "87/168",
+          "acc": 0.51786,
+          "ci95": [
+            0.44048,
+            0.59524
+          ]
+        },
+        "content_answered_order_avg_acc": {
+          "n": 52,
+          "k_right": 36,
+          "count_str": "36/52",
+          "acc": 0.69231,
+          "ci95": [
+            0.55769,
+            0.80769
+          ]
+        },
+        "position_answered_order_avg_acc": {
+          "n": 116,
+          "k_right": 51,
+          "count_str": "51/116",
+          "acc": 0.43966,
+          "ci95": [
+            0.35345,
+            0.52608
+          ]
+        },
+        "content_answered_strict_both_orders_right_count": "36/52",
+        "content_answered_order_avg_right_with_zero_tie_count": 0
+      },
+      "near_vs_near": {
+        "n_items": 126,
+        "order_avg_acc_all": {
+          "n": 126,
+          "k_right": 95,
+          "count_str": "95/126",
+          "acc": 0.75397,
+          "ci95": [
+            0.6746,
+            0.8254
+          ]
+        },
+        "content_answered_order_avg_acc": {
+          "n": 52,
+          "k_right": 42,
+          "count_str": "42/52",
+          "acc": 0.80769,
+          "ci95": [
+            0.69231,
+            0.90385
+          ]
+        },
+        "position_answered_order_avg_acc": {
+          "n": 74,
+          "k_right": 53,
+          "count_str": "53/74",
+          "acc": 0.71622,
+          "ci95": [
+            0.60811,
+            0.81081
+          ]
+        },
+        "content_answered_strict_both_orders_right_count": "42/52",
+        "content_answered_order_avg_right_with_zero_tie_count": 0
+      }
+    },
+    "k4": {
+      "total": {
+        "n_items": 596,
+        "order_avg_acc_all": {
+          "n": 596,
+          "k_right": 438,
+          "count_str": "438/596",
+          "acc": 0.7349,
+          "ci95": [
+            0.69799,
+            0.77013
+          ]
+        },
+        "content_answered_order_avg_acc": {
+          "n": 501,
+          "k_right": 384,
+          "count_str": "384/501",
+          "acc": 0.76647,
+          "ci95": [
+            0.72854,
+            0.8024
+          ]
+        },
+        "position_answered_order_avg_acc": {
+          "n": 95,
+          "k_right": 54,
+          "count_str": "54/95",
+          "acc": 0.56842,
+          "ci95": [
+            0.47368,
+            0.66316
+          ]
+        },
+        "content_answered_strict_both_orders_right_count": "378/501",
+        "content_answered_order_avg_right_with_zero_tie_count": 6
+      },
+      "far_vs_near": {
+        "n_items": 124,
+        "order_avg_acc_all": {
+          "n": 124,
+          "k_right": 67,
+          "count_str": "67/124",
+          "acc": 0.54032,
+          "ci95": [
+            0.45161,
+            0.62903
+          ]
+        },
+        "content_answered_order_avg_acc": {
+          "n": 104,
+          "k_right": 57,
+          "count_str": "57/104",
+          "acc": 0.54808,
+          "ci95": [
+            0.45192,
+            0.64423
+          ]
+        },
+        "position_answered_order_avg_acc": {
+          "n": 20,
+          "k_right": 10,
+          "count_str": "10/20",
+          "acc": 0.5,
+          "ci95": [
+            0.3,
+            0.7
+          ]
+        },
+        "content_answered_strict_both_orders_right_count": "55/104",
+        "content_answered_order_avg_right_with_zero_tie_count": 2
+      },
+      "near_vs_far": {
+        "n_items": 178,
+        "order_avg_acc_all": {
+          "n": 178,
+          "k_right": 155,
+          "count_str": "155/178",
+          "acc": 0.87079,
+          "ci95": [
+            0.82022,
+            0.91573
+          ]
+        },
+        "content_answered_order_avg_acc": {
+          "n": 156,
+          "k_right": 144,
+          "count_str": "144/156",
+          "acc": 0.92308,
+          "ci95": [
+            0.87821,
+            0.96154
+          ]
+        },
+        "position_answered_order_avg_acc": {
+          "n": 22,
+          "k_right": 11,
+          "count_str": "11/22",
+          "acc": 0.5,
+          "ci95": [
+            0.27273,
+            0.72727
+          ]
+        },
+        "content_answered_strict_both_orders_right_count": "142/156",
+        "content_answered_order_avg_right_with_zero_tie_count": 2
+      },
+      "far_vs_far": {
+        "n_items": 168,
+        "order_avg_acc_all": {
+          "n": 168,
+          "k_right": 110,
+          "count_str": "110/168",
+          "acc": 0.65476,
+          "ci95": [
+            0.58333,
+            0.72619
+          ]
+        },
+        "content_answered_order_avg_acc": {
+          "n": 136,
+          "k_right": 89,
+          "count_str": "89/136",
+          "acc": 0.65441,
+          "ci95": [
+            0.57353,
+            0.73529
+          ]
+        },
+        "position_answered_order_avg_acc": {
+          "n": 32,
+          "k_right": 21,
+          "count_str": "21/32",
+          "acc": 0.65625,
+          "ci95": [
+            0.5,
+            0.8125
+          ]
+        },
+        "content_answered_strict_both_orders_right_count": "89/136",
+        "content_answered_order_avg_right_with_zero_tie_count": 0
+      },
+      "near_vs_near": {
+        "n_items": 126,
+        "order_avg_acc_all": {
+          "n": 126,
+          "k_right": 106,
+          "count_str": "106/126",
+          "acc": 0.84127,
+          "ci95": [
+            0.77778,
+            0.89683
+          ]
+        },
+        "content_answered_order_avg_acc": {
+          "n": 105,
+          "k_right": 94,
+          "count_str": "94/105",
+          "acc": 0.89524,
+          "ci95": [
+            0.82857,
+            0.95238
+          ]
+        },
+        "position_answered_order_avg_acc": {
+          "n": 21,
+          "k_right": 12,
+          "count_str": "12/21",
+          "acc": 0.57143,
+          "ci95": [
+            0.33333,
+            0.7619
+          ]
+        },
+        "content_answered_strict_both_orders_right_count": "92/105",
+        "content_answered_order_avg_right_with_zero_tie_count": 2
+      }
+    },
+    "k8": {
+      "total": {
+        "n_items": 596,
+        "order_avg_acc_all": {
+          "n": 596,
+          "k_right": 457,
+          "count_str": "457/596",
+          "acc": 0.76678,
+          "ci95": [
+            0.73154,
+            0.80034
+          ]
+        },
+        "content_answered_order_avg_acc": {
+          "n": 483,
+          "k_right": 387,
+          "count_str": "387/483",
+          "acc": 0.80124,
+          "ci95": [
+            0.76398,
+            0.83644
+          ]
+        },
+        "position_answered_order_avg_acc": {
+          "n": 113,
+          "k_right": 70,
+          "count_str": "70/113",
+          "acc": 0.61947,
+          "ci95": [
+            0.53097,
+            0.70796
+          ]
+        },
+        "content_answered_strict_both_orders_right_count": "371/483",
+        "content_answered_order_avg_right_with_zero_tie_count": 16
+      },
+      "far_vs_near": {
+        "n_items": 124,
+        "order_avg_acc_all": {
+          "n": 124,
+          "k_right": 65,
+          "count_str": "65/124",
+          "acc": 0.52419,
+          "ci95": [
+            0.43548,
+            0.6129
+          ]
+        },
+        "content_answered_order_avg_acc": {
+          "n": 93,
+          "k_right": 51,
+          "count_str": "51/93",
+          "acc": 0.54839,
+          "ci95": [
+            0.45161,
+            0.64516
+          ]
+        },
+        "position_answered_order_avg_acc": {
+          "n": 31,
+          "k_right": 14,
+          "count_str": "14/31",
+          "acc": 0.45161,
+          "ci95": [
+            0.29032,
+            0.6129
+          ]
+        },
+        "content_answered_strict_both_orders_right_count": "46/93",
+        "content_answered_order_avg_right_with_zero_tie_count": 5
+      },
+      "near_vs_far": {
+        "n_items": 178,
+        "order_avg_acc_all": {
+          "n": 178,
+          "k_right": 167,
+          "count_str": "167/178",
+          "acc": 0.9382,
+          "ci95": [
+            0.89888,
+            0.97191
+          ]
+        },
+        "content_answered_order_avg_acc": {
+          "n": 157,
+          "k_right": 148,
+          "count_str": "148/157",
+          "acc": 0.94268,
+          "ci95": [
+            0.90446,
+            0.97452
+          ]
+        },
+        "position_answered_order_avg_acc": {
+          "n": 21,
+          "k_right": 19,
+          "count_str": "19/21",
+          "acc": 0.90476,
+          "ci95": [
+            0.7619,
+            1.0
+          ]
+        },
+        "content_answered_strict_both_orders_right_count": "147/157",
+        "content_answered_order_avg_right_with_zero_tie_count": 1
+      },
+      "far_vs_far": {
+        "n_items": 168,
+        "order_avg_acc_all": {
+          "n": 168,
+          "k_right": 110,
+          "count_str": "110/168",
+          "acc": 0.65476,
+          "ci95": [
+            0.58333,
+            0.72619
+          ]
+        },
+        "content_answered_order_avg_acc": {
+          "n": 124,
+          "k_right": 84,
+          "count_str": "84/124",
+          "acc": 0.67742,
+          "ci95": [
+            0.59677,
+            0.75806
+          ]
+        },
+        "position_answered_order_avg_acc": {
+          "n": 44,
+          "k_right": 26,
+          "count_str": "26/44",
+          "acc": 0.59091,
+          "ci95": [
+            0.43182,
+            0.72727
+          ]
+        },
+        "content_answered_strict_both_orders_right_count": "78/124",
+        "content_answered_order_avg_right_with_zero_tie_count": 6
+      },
+      "near_vs_near": {
+        "n_items": 126,
+        "order_avg_acc_all": {
+          "n": 126,
+          "k_right": 115,
+          "count_str": "115/126",
+          "acc": 0.9127,
+          "ci95": [
+            0.85714,
+            0.96032
+          ]
+        },
+        "content_answered_order_avg_acc": {
+          "n": 109,
+          "k_right": 104,
+          "count_str": "104/109",
+          "acc": 0.95413,
+          "ci95": [
+            0.90826,
+            0.99083
+          ]
+        },
+        "position_answered_order_avg_acc": {
+          "n": 17,
+          "k_right": 11,
+          "count_str": "11/17",
+          "acc": 0.64706,
+          "ci95": [
+            0.41176,
+            0.88235
+          ]
+        },
+        "content_answered_strict_both_orders_right_count": "100/109",
+        "content_answered_order_avg_right_with_zero_tie_count": 4
+      }
+    }
+  }
+}
