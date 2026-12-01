@@ -459,8 +459,21 @@ class FastExactSuffixRunner:
         mx.eval(logits)
         return logits
 
+    def run_from_layer_exact(self, h_full_b1, start_idx: int):
+        """Bit-for-bit exact (0.000000 diff vs capture_states) single-sequence continuation
+        from layer `start_idx .. n_layers - 1` with `cache=None` (eliminates ALL bf16
+        prefix-cache chunking and B>1 batch-GEMM drift, including on 0.0000-margin ties)."""
+        mx = self.mx
+        masks = self._make_masks(h_full_b1, [None] * self.n_layers)
+        h = h_full_b1
+        for idx in range(start_idx, self.n_layers):
+            h = self._run_layer(idx, h, masks[idx], None)
+        logits = self._logits_last(h)[0]
+        mx.eval(logits)
+        return logits
+
     def verify_exact_parity(self, ids_seq: List[int], p_split: int, test_layers: Sequence[int]) -> Dict[str, float]:
-        """Verify bit-for-bit capture parity (same GEMV head: 0.000000) and bf16 suffix-cache parity."""
+        """Verify bit-for-bit (0.000000) parity between `capture_states` and `run_from_layer_exact`."""
         mx = self.mx
         inp = mx.array([ids_seq], dtype=mx.int32)
         ref_full = self.model(inp)[0, -1, :].astype(mx.float32)
@@ -477,33 +490,23 @@ class FastExactSuffixRunner:
         ref_full_np = np.asarray(ref_full, dtype=np.float64)
         ref_last_np = np.asarray(ref_last, dtype=np.float64)
 
-        cap_logits, caps = self.capture_states(ids_seq, [-1] + list(test_layers), slice_start=p_split)
+        cap_logits, caps = self.capture_states(ids_seq, [-1] + list(test_layers), slice_start=0)
         cap_np = np.asarray(cap_logits, dtype=np.float64)
         cap_exact_diff = float(np.max(np.abs(ref_last_np - cap_np)))
         cap_gemm_diff = float(np.max(np.abs(ref_full_np - cap_np)))
 
-        pref_cache = self.prefill_prefix_cache(ids_seq[:p_split])
-        max_suf_diff = 0.0
-        max_suf_p999 = 0.0
-        max_suf_p50 = 0.0
+        max_cont_diff = 0.0
         for lv in [-1] + list(test_layers):
-            s_log = self.run_suffix_with_prefix_cache(caps[lv], lv + 1, pref_cache)
-            s_np = np.asarray(s_log[0], dtype=np.float64)
-            ad = np.abs(cap_np - s_np)
-            max_suf_diff = max(max_suf_diff, float(ad.max()))
-            max_suf_p999 = max(max_suf_p999, float(np.percentile(ad, 99.9)))
-            max_suf_p50 = max(max_suf_p50, float(np.percentile(ad, 50.0)))
-        assert cap_exact_diff < 1e-4, f"Exact capture parity failed on {self.mname}: {cap_exact_diff}"
+            c_log = self.run_from_layer_exact(caps[lv], lv + 1)
+            c_np = np.asarray(c_log, dtype=np.float64)
+            max_cont_diff = max(max_cont_diff, float(np.max(np.abs(cap_np - c_np))))
+        assert cap_exact_diff < 1e-5, f"Exact capture parity failed on {self.mname}: {cap_exact_diff}"
         assert cap_gemm_diff < 0.5, f"GEMM/GEMV parity failed on {self.mname}: {cap_gemm_diff}"
-        assert max_suf_p50 <= 0.25 and max_suf_p999 < 0.75 and max_suf_diff < 2.0, (
-            f"Suffix+prefix-cache parity failed on {self.mname}: p50={max_suf_p50} p999={max_suf_p999} max={max_suf_diff}"
-        )
+        assert max_cont_diff < 1e-5, f"Bit-for-bit exact continuation parity failed on {self.mname}: {max_cont_diff}"
         return {
             "capture_exact_max_abs_logit_diff": round(cap_exact_diff, 6),
             "capture_vs_gemm_max_abs_logit_diff": round(cap_gemm_diff, 6),
-            "suffix_cache_p50_abs_logit_diff": round(max_suf_p50, 6),
-            "suffix_cache_p999_abs_logit_diff": round(max_suf_p999, 6),
-            "suffix_cache_max_abs_logit_diff": round(max_suf_diff, 6),
+            "exact_continuation_max_abs_logit_diff": round(max_cont_diff, 6),
         }
 
 
@@ -640,9 +643,9 @@ def _run_model_134(
         tail_len = T - 1 - p_b
         assert tail_len == 4
 
-        # 1. Capture unpatched AB and BA across all coarse + fine layers (slice from first_diff..T-1)
-        log_ab, caps_ab = runner.capture_states(it["ids_ab"], all_wanted_ab, slice_start=fd)
-        log_ba, caps_ba = runner.capture_states(it["ids_ba"], all_wanted_ab, slice_start=fd)
+        # 1. Capture unpatched AB and BA across all coarse + fine layers (full 0..T-1 for bit-for-bit exact B=1 continuation!)
+        log_ab, caps_ab = runner.capture_states(it["ids_ab"], all_wanted_ab, slice_start=0)
+        log_ba, caps_ba = runner.capture_states(it["ids_ba"], all_wanted_ab, slice_start=0)
         dab_ab = float((log_ab[tok_A] - log_ab[tok_B]).item())
         dab_ba = float((log_ba[tok_A] - log_ba[tok_B]).item())
         max_unp_census_diff = max(max_unp_census_diff, abs(dab_ab - unp_ab_all[gi, 0]), abs(dab_ba - unp_ab_all[gi, 1]))
@@ -675,11 +678,7 @@ def _run_model_134(
         else:
             caps_12lit = caps_21lit = None
 
-        # 4. Shared prefix cache for 0..first_diff-1 (IDENTICAL for AB and BA!)
-        pref_opt = runner.prefill_prefix_cache(it["ids_ab"][:fd])
-
         for oi in (0, 1):
-            rec_ids = it["ids_ab"] if oi == 0 else it["ids_ba"]
             rec_caps = caps_ab if oi == 0 else caps_ba
             don_caps = caps_ba if oi == 0 else caps_ab
             rec_diff = dab_ab if oi == 0 else dab_ba
@@ -688,50 +687,51 @@ def _run_model_134(
             rec_tok_orig = tok_A if rec_orig_A else tok_B
             rec_tok_match = tok_B if rec_orig_A else tok_A  # opposite order -> donor chose the OTHER letter!
 
-            # Tail prefix cache 0..p_b (recipient-specific, used for blocks 2/3/4 + ALL of 134c + ALL of 134d!)
-            pref_tail = runner.prefill_prefix_cache(rec_ids[: p_b + 1])
-
-            # --- 134a + 134b Coarse map ---
+            # --- 134a + 134b Coarse map (bit-for-bit exact B=1 full-sequence continuation!) ---
             for lv in coarse_layers:
-                hr = rec_caps[lv]  # (1, T - fd, D)
-                hd = don_caps[lv]  # (1, T - fd, D)
+                hr = rec_caps[lv]  # (1, T, D)
+                hd = don_caps[lv]  # (1, T, D)
+                h_pref = hr[:, :fd, :]
+                h_rec_tail = hr[:, p_b + 1 :, :]  # (1, 4, D)
+                h_don_tail = hd[:, p_b + 1 :, :]  # (1, 4, D)
 
-                # Batch B=2 for option-touching blocks: [block1_option_block, block5_opt_plus_tail]
-                h_b1 = mx.concatenate([hd[:, :opt_len, :], hr[:, opt_len:, :]], axis=1)
-                h_b5 = hd
-                logits_15 = runner.run_suffix_with_prefix_cache(mx.concatenate([h_b1, h_b5], axis=0), lv + 1, pref_opt)
-                diffs_15 = np.asarray(logits_15[:, tok_A] - logits_15[:, tok_B], dtype=np.float64)
-                fl_b1 = float((diffs_15[0] > 0.0) != rec_orig_A)
-                fl_b5 = float((diffs_15[1] > 0.0) != rec_orig_A)
+                h_b1 = mx.concatenate([h_pref, hd[:, fd : p_b + 1, :], h_rec_tail], axis=1)
+                h_b5 = mx.concatenate([h_pref, hd[:, fd:, :]], axis=1)
+                log_b1 = runner.run_from_layer_exact(h_b1, lv + 1)
+                log_b5 = runner.run_from_layer_exact(h_b5, lv + 1)
+                diff_b1 = float((log_b1[tok_A] - log_b1[tok_B]).item())
+                diff_b5 = float((log_b5[tok_A] - log_b5[tok_B]).item())
+                fl_b1 = float((diff_b1 > 0.0) != rec_orig_A)
+                fl_b5 = float((diff_b5 > 0.0) != rec_orig_A)
                 coarse_flips[(lv, "block1_option_block")][idx_i, oi] = fl_b1
                 coarse_flips[(lv, "block5_opt_plus_tail")][idx_i, oi] = fl_b5
 
                 # 134b ACTIVE STOP GUARDS!
-                guard_b5_max_diff[lv] = max(guard_b5_max_diff[lv], abs(diffs_15[1] - don_diff))
+                guard_b5_max_diff[lv] = max(guard_b5_max_diff[lv], abs(diff_b5 - don_diff))
                 if fl_b5 < 1.0:
                     raise RuntimeError(
                         f"134b STOP GUARD FAILED: Block 5 did NOT reproduce donor on {mname} item={gi} oi={oi} lv={lv} "
-                        f"(patched_diff={diffs_15[1]:.4f}, don_diff={don_diff:.4f}, rec_diff={rec_diff:.4f})"
+                        f"(patched_diff={diff_b5:.4f}, don_diff={don_diff:.4f}, rec_diff={rec_diff:.4f})"
                     )
                 if lv == -1:
-                    guard_b1_emb_max_diff = max(guard_b1_emb_max_diff, abs(diffs_15[0] - don_diff))
+                    guard_b1_emb_max_diff = max(guard_b1_emb_max_diff, abs(diff_b1 - don_diff))
                     if fl_b1 < 1.0:
                         raise RuntimeError(
                             f"134b STOP GUARD FAILED: Block 1 at emb_out did NOT reproduce donor on {mname} item={gi} oi={oi} "
-                            f"(patched_diff={diffs_15[0]:.4f}, don_diff={don_diff:.4f}, rec_diff={rec_diff:.4f})"
+                            f"(patched_diff={diff_b1:.4f}, don_diff={don_diff:.4f}, rec_diff={rec_diff:.4f})"
                         )
 
-                # Batch B=3 for tail-only blocks (T_tail=4): [block2_tail_no_final, block3_final_pos, block4_whole_tail]
-                hr_t = hr[:, tail_start_rel:, :]  # (1, 4, D)
-                hd_t = hd[:, tail_start_rel:, :]  # (1, 4, D)
-                h_b2 = mx.concatenate([hd_t[:, :3, :], hr_t[:, 3:, :]], axis=1)
-                h_b3 = mx.concatenate([hr_t[:, :3, :], hd_t[:, 3:, :]], axis=1)
-                h_b4 = hd_t
-                logits_234 = runner.run_suffix_with_prefix_cache(mx.concatenate([h_b2, h_b3, h_b4], axis=0), lv + 1, pref_tail)
-                diffs_234 = np.asarray(logits_234[:, tok_A] - logits_234[:, tok_B], dtype=np.float64)
-                coarse_flips[(lv, "block2_tail_no_final")][idx_i, oi] = float((diffs_234[0] > 0.0) != rec_orig_A)
-                coarse_flips[(lv, "block3_final_pos")][idx_i, oi] = float((diffs_234[1] > 0.0) != rec_orig_A)
-                coarse_flips[(lv, "block4_whole_tail")][idx_i, oi] = float((diffs_234[2] > 0.0) != rec_orig_A)
+                # Tail-only blocks (exact B=1 continuation -> ZERO bf16 prefix-cache drift!)
+                h_rec_upto_opt = hr[:, : p_b + 1, :]
+                h_b2 = mx.concatenate([h_rec_upto_opt, h_don_tail[:, :3, :], h_rec_tail[:, 3:, :]], axis=1)
+                h_b3 = mx.concatenate([h_rec_upto_opt, h_rec_tail[:, :3, :], h_don_tail[:, 3:, :]], axis=1)
+                h_b4 = mx.concatenate([h_rec_upto_opt, h_don_tail], axis=1)
+                log_b2 = runner.run_from_layer_exact(h_b2, lv + 1)
+                log_b3 = runner.run_from_layer_exact(h_b3, lv + 1)
+                log_b4 = runner.run_from_layer_exact(h_b4, lv + 1)
+                coarse_flips[(lv, "block2_tail_no_final")][idx_i, oi] = float((float((log_b2[tok_A] - log_b2[tok_B]).item()) > 0.0) != rec_orig_A)
+                coarse_flips[(lv, "block3_final_pos")][idx_i, oi] = float((float((log_b3[tok_A] - log_b3[tok_B]).item()) > 0.0) != rec_orig_A)
+                coarse_flips[(lv, "block4_whole_tail")][idx_i, oi] = float((float((log_b4[tok_A] - log_b4[tok_B]).item()) > 0.0) != rec_orig_A)
 
             # --- 134c Fine scan + 134d Label swap (ALL batched on 4-token tail per layer!) ---
             don_xy_caps = caps_yx if oi == 0 else caps_xy  # opposite-order X/Y donor
@@ -760,56 +760,46 @@ def _run_model_134(
                 return c4, cf, ab_fl
 
             for lv in fine_layers:
-                hr_t = rec_caps[lv][:, tail_start_rel:, :]  # (1, 4, D)
-                hd_t = don_caps[lv][:, tail_start_rel:, :]  # (1, 4, D)
-                batch_list = [mx.concatenate([hr_t[:, :3, :], hd_t[:, 3:, :]], axis=1)]  # [0]: 134c final_pos
-                tags = ["134c"]
+                hr = rec_caps[lv]  # (1, T, D)
+                hd = don_caps[lv]  # (1, T, D)
+                h_rec_upto_opt = hr[:, : p_b + 1, :]
+                h_rec_pre_fin = hr[:, : T - 1, :]
+
+                # 134c final_pos
+                log_134c = runner.run_from_layer_exact(mx.concatenate([h_rec_pre_fin, hd[:, T - 1 :, :]], axis=1), lv + 1)
+                fine_flips[lv][idx_i, oi] = float((float((log_134c[tok_A] - log_134c[tok_B]).item()) > 0.0) != rec_orig_A)
+
                 if xy_ok:
                     hxy_t = don_xy_caps[lv]  # (1, 4, D)
-                    batch_list.append(mx.concatenate([hr_t[:, :3, :], hxy_t[:, 3:, :]], axis=1))
-                    tags.append("xy_fp")
-                    batch_list.append(hxy_t)
-                    tags.append("xy_b4")
+                    row_fp = np.asarray(runner.run_from_layer_exact(mx.concatenate([h_rec_pre_fin, hxy_t[:, 3:, :]], axis=1), lv + 1), dtype=np.float32)
+                    c4, cf, fl = _classify(row_fp, rec_tok_match, don_xy_sym, rec_tok_orig, don_xy_other)
+                    d_xy_4way[(lv, "final_pos")][idx_i, oi] = c4
+                    d_xy_full[(lv, "final_pos")][idx_i, oi] = cf
+                    d_xy_ab_flip[(lv, "final_pos")][idx_i, oi] = fl
+
+                    row_b4 = np.asarray(runner.run_from_layer_exact(mx.concatenate([h_rec_upto_opt, hxy_t], axis=1), lv + 1), dtype=np.float32)
+                    c4, cf, fl = _classify(row_b4, rec_tok_match, don_xy_sym, rec_tok_orig, don_xy_other)
+                    d_xy_4way[(lv, "block4")][idx_i, oi] = c4
+                    d_xy_full[(lv, "block4")][idx_i, oi] = cf
+                    d_xy_ab_flip[(lv, "block4")][idx_i, oi] = fl
+
                 if c12_ok:
                     h12_fp = don_12sp_caps[lv]  # (1, 1, D)
+                    row_12fp = np.asarray(runner.run_from_layer_exact(mx.concatenate([h_rec_pre_fin, h12_fp], axis=1), lv + 1), dtype=np.float32)
+                    c4, cf, fl = _classify(row_12fp, rec_tok_match, don_12_sym, rec_tok_orig, don_12_other)
+                    d_12_4way[(lv, "final_pos_sp")][idx_i, oi] = c4
+                    d_12_full[(lv, "final_pos_sp")][idx_i, oi] = cf
+                    d_12_ab_flip[(lv, "final_pos_sp")][idx_i, oi] = fl
+
                     h12_b4 = don_12lit_caps[lv]  # (1, 4, D)
-                    batch_list.append(mx.concatenate([hr_t[:, :3, :], h12_fp], axis=1))
-                    tags.append("12_fp")
-                    batch_list.append(h12_b4)
-                    tags.append("12_b4")
+                    row_12b4 = np.asarray(runner.run_from_layer_exact(mx.concatenate([h_rec_upto_opt, h12_b4], axis=1), lv + 1), dtype=np.float32)
+                    c4, cf, fl = _classify(row_12b4, rec_tok_match, don_12_sym, rec_tok_orig, don_12_other)
+                    d_12_4way[(lv, "block4_lit")][idx_i, oi] = c4
+                    d_12_full[(lv, "block4_lit")][idx_i, oi] = cf
+                    d_12_ab_flip[(lv, "block4_lit")][idx_i, oi] = fl
 
-                logits_f = np.asarray(
-                    runner.run_suffix_with_prefix_cache(mx.concatenate(batch_list, axis=0), lv + 1, pref_tail),
-                    dtype=np.float32,
-                )
-                for bi, tg in enumerate(tags):
-                    row = logits_f[bi]
-                    if tg == "134c":
-                        fine_flips[lv][idx_i, oi] = float((row[tok_A] - row[tok_B] > 0.0) != rec_orig_A)
-                    elif tg == "xy_fp":
-                        c4, cf, fl = _classify(row, rec_tok_match, don_xy_sym, rec_tok_orig, don_xy_other)
-                        d_xy_4way[(lv, "final_pos")][idx_i, oi] = c4
-                        d_xy_full[(lv, "final_pos")][idx_i, oi] = cf
-                        d_xy_ab_flip[(lv, "final_pos")][idx_i, oi] = fl
-                    elif tg == "xy_b4":
-                        c4, cf, fl = _classify(row, rec_tok_match, don_xy_sym, rec_tok_orig, don_xy_other)
-                        d_xy_4way[(lv, "block4")][idx_i, oi] = c4
-                        d_xy_full[(lv, "block4")][idx_i, oi] = cf
-                        d_xy_ab_flip[(lv, "block4")][idx_i, oi] = fl
-                    elif tg == "12_fp":
-                        c4, cf, fl = _classify(row, rec_tok_match, don_12_sym, rec_tok_orig, don_12_other)
-                        d_12_4way[(lv, "final_pos_sp")][idx_i, oi] = c4
-                        d_12_full[(lv, "final_pos_sp")][idx_i, oi] = cf
-                        d_12_ab_flip[(lv, "final_pos_sp")][idx_i, oi] = fl
-                    elif tg == "12_b4":
-                        c4, cf, fl = _classify(row, rec_tok_match, don_12_sym, rec_tok_orig, don_12_other)
-                        d_12_4way[(lv, "block4_lit")][idx_i, oi] = c4
-                        d_12_full[(lv, "block4_lit")][idx_i, oi] = cf
-                        d_12_ab_flip[(lv, "block4_lit")][idx_i, oi] = fl
-
-            del pref_tail
-        del pref_opt, caps_ab, caps_ba, caps_xy, caps_yx, caps_12sp, caps_21sp, caps_12lit, caps_21lit
-        if (idx_i + 1) % 20 == 0 or (idx_i + 1) == N:
+        del caps_ab, caps_ba, caps_xy, caps_yx, caps_12sp, caps_21sp, caps_12lit, caps_21lit
+        if (idx_i + 1) % 10 == 0 or (idx_i + 1) == N:
             mx.clear_cache()
             print(
                 f"  [ITEM134 {mname}] {idx_i + 1}/{N} items done ({time.time() - t0:.1f}s) | "
