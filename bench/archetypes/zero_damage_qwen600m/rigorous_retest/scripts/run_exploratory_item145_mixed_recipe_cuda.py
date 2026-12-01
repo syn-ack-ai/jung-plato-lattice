@@ -60,8 +60,21 @@ def _sha256_file(p: Path) -> str:
     return h.hexdigest()
 
 
-def train_mixed_arm(model, tok, t_npz, target_arm: str, seed: int, steps: int = STEPS_X4, warmup_steps: int = WARMUP_X4, n_code_tr: int = 1596):
-    """Exact Item 102 120c recipe (frozen pre-warmed heads) with loss = 1.0 * CE + 0.40 * JPL_align."""
+def train_mixed_arm(
+    model,
+    tok,
+    t_npz,
+    target_arm: str,
+    seed: int,
+    steps: int = STEPS_X4,
+    warmup_steps: int = WARMUP_X4,
+    n_code_tr: int = 1596,
+    ce_weight: float = CE_WEIGHT,
+    jpl_weight: float = JPL_WEIGHT,
+    grad_log_every: int = 20,
+):
+    """Exact Item 102 120c recipe (frozen pre-warmed heads) with loss = ce_weight * CE + jpl_weight * JPL_align.
+    Read-only per-term gradient norms are logged every `grad_log_every` steps without altering training updates."""
     t0 = time.time()
     torch.manual_seed(seed)
     np.random.seed(seed)
@@ -114,6 +127,7 @@ def train_mixed_arm(model, tok, t_npz, target_arm: str, seed: int, steps: int = 
     ce_step0 = ce_final = jpl_step0 = jpl_final = tot_step0 = tot_final = None
     grad_norms = []
     grad_clip_steps = 0
+    term_grad_samples = []
 
     try:
         model.train()
@@ -173,8 +187,27 @@ def train_mixed_arm(model, tok, t_npz, target_arm: str, seed: int, steps: int = 
                         (1.0 - F.cosine_similarity(pred, dz, dim=-1).mean())
                         + F.mse_loss(F.normalize(pred, dim=-1), F.normalize(dz, dim=-1))
                     ) / float(len(DEPTHS))
-                total_loss = CE_WEIGHT * ce_loss + JPL_WEIGHT * jpl_loss
+                total_loss = ce_weight * ce_loss + jpl_weight * jpl_loss
                 cval, jval, tval = float(ce_loss.item()), float(jpl_loss.item()), float(total_loss.item())
+                if (step % grad_log_every == 0) or (step == steps - 1):
+                    # Read-only per-term gradient norm telemetry (Referee Note 145b); zero effect on .grad or RNG
+                    g_ce = torch.autograd.grad(ce_weight * ce_loss, lora_params, retain_graph=True)
+                    g_jpl = torch.autograd.grad(jpl_weight * jpl_loss, lora_params, retain_graph=True)
+                    ce_sq = sum(float(g.detach().float().pow(2).sum().item()) for g in g_ce)
+                    jpl_sq = sum(float(g.detach().float().pow(2).sum().item()) for g in g_jpl)
+                    dot = sum(float((gc_.detach().float() * gj_.detach().float()).sum().item()) for gc_, gj_ in zip(g_ce, g_jpl))
+                    ce_gn = math.sqrt(max(0.0, ce_sq))
+                    jpl_gn = math.sqrt(max(0.0, jpl_sq))
+                    cos_cj = dot / max(1e-12, ce_gn * jpl_gn)
+                    term_grad_samples.append({
+                        "step": int(step),
+                        "ce_weighted_grad_norm": round(ce_gn, 6),
+                        "jpl_weighted_grad_norm": round(jpl_gn, 6),
+                        "ratio_ce_over_jpl": round(ce_gn / max(1e-12, jpl_gn), 5),
+                        "jpl_norm_share": round(jpl_gn / max(1e-12, ce_gn + jpl_gn), 5),
+                        "grad_cos_ce_vs_jpl": round(cos_cj, 5),
+                    })
+                    del g_ce, g_jpl
                 total_loss.backward()
             finally:
                 for hk in hks:
@@ -204,8 +237,8 @@ def train_mixed_arm(model, tok, t_npz, target_arm: str, seed: int, steps: int = 
         diag = {
             "arm": f"mixed_{target_arm}",
             "target_arm": target_arm,
-            "ce_weight": CE_WEIGHT,
-            "jpl_weight": JPL_WEIGHT,
+            "ce_weight": float(ce_weight),
+            "jpl_weight": float(jpl_weight),
             "seed": int(seed),
             "steps": int(steps),
             "warmup_steps": int(warmup_steps),
@@ -219,6 +252,15 @@ def train_mixed_arm(model, tok, t_npz, target_arm: str, seed: int, steps: int = 
             "total_loss_step0": tot_step0, "total_loss_final": tot_final,
             "grad_clip_active_frac": round(float(grad_clip_steps / max(1, len(grad_norms))), 5),
             "grad_norm_mean": round(float(np.mean(grad_norms)), 5),
+            "per_term_grad_summary": {
+                "n_sampled_steps": len(term_grad_samples),
+                "mean_ce_weighted_grad_norm": round(float(np.mean([x["ce_weighted_grad_norm"] for x in term_grad_samples])), 6) if term_grad_samples else None,
+                "mean_jpl_weighted_grad_norm": round(float(np.mean([x["jpl_weighted_grad_norm"] for x in term_grad_samples])), 6) if term_grad_samples else None,
+                "mean_ratio_ce_over_jpl": round(float(np.mean([x["ratio_ce_over_jpl"] for x in term_grad_samples])), 5) if term_grad_samples else None,
+                "mean_jpl_norm_share": round(float(np.mean([x["jpl_norm_share"] for x in term_grad_samples])), 5) if term_grad_samples else None,
+                "mean_grad_cos_ce_vs_jpl": round(float(np.mean([x["grad_cos_ce_vs_jpl"] for x in term_grad_samples])), 5) if term_grad_samples else None,
+            },
+            "per_term_grad_samples": term_grad_samples,
             "fro": round(math.sqrt(fro_sq), 5),
             "elapsed_sec": round(time.time() - t0, 1),
         }
@@ -399,6 +441,17 @@ def main():
             "toggle_guards_all_passed": all(bool(d["toggle_verified"]) for d in dgs),
             "reused_from_item102_120c": bool(dgs[0].get("reused_from_item102_120c", False)),
             "per_seed_fro_kl": [{"seed": d["seed"], "fro": d["fro"], "kl_on": d["kl_on"]} for d in dgs],
+            "per_term_grad_norms": (
+                {
+                    "mean_ce_weighted_grad_norm": round(float(np.mean([d["per_term_grad_summary"]["mean_ce_weighted_grad_norm"] for d in dgs])), 6),
+                    "mean_jpl_weighted_grad_norm": round(float(np.mean([d["per_term_grad_summary"]["mean_jpl_weighted_grad_norm"] for d in dgs])), 6),
+                    "mean_ratio_ce_over_jpl": round(float(np.mean([d["per_term_grad_summary"]["mean_ratio_ce_over_jpl"] for d in dgs])), 5),
+                    "mean_jpl_norm_share": round(float(np.mean([d["per_term_grad_summary"]["mean_jpl_norm_share"] for d in dgs])), 5),
+                    "mean_grad_cos_ce_vs_jpl": round(float(np.mean([d["per_term_grad_summary"]["mean_grad_cos_ce_vs_jpl"] for d in dgs])), 5),
+                }
+                if "per_term_grad_summary" in dgs[0]
+                else None
+            ),
             "nll_vs_base": {},
         }
         for ds_k, sn in (("wm234", "all_tokens"), ("fl295", "conclusion_tokens"), ("brand_new", "all_tokens"), ("code_eval", "all_tokens")):
