@@ -52,15 +52,15 @@ import openrouter_item133_client as OR_CLI
 OUT_DATA_DIR = SYSTEMONE_ROOT / "item133_probe_v1_data" / "part_b3_role_figures"
 RAW_JSONL = OUT_DATA_DIR / "b3_raw.jsonl"
 VER_JSONL = OUT_DATA_DIR / "b3_verified.jsonl"
-ACCEPTED_JSONL = OUT_DATA_DIR / "b3_accepted_13696.jsonl"
+ACCEPTED_JSONL = OUT_DATA_DIR / "b3_accepted_6848.jsonl"
 V4_DIR = REPO_ROOT / "bench/archetypes/zero_damage_qwen600m/rigorous_retest/v4_reasoning_unlock"
 MANIFEST_JSON = V4_DIR / "item133_b3_manifest.json"
 FILTER_REPORT_JSON = V4_DIR / "prereg_item133_b3_generation_and_lex_filter_report.json"
 
-TARGET_SETTINGS_PER_FAMILY = 428  # Author Revised Choice 2: 214 selection + 214 test (half-width-0.05 conservative size)
-SEL_SETTINGS_PER_FAMILY = 214
-TEST_SETTINGS_PER_FAMILY = 214
-CAND_SETTINGS_PER_FAMILY = 460
+TARGET_SETTINGS_PER_FAMILY = 214  # Deviation 7 (2026-11-30): 107 selection + 107 test (family contrast no longer scored)
+SEL_SETTINGS_PER_FAMILY = 107
+TEST_SETTINGS_PER_FAMILY = 107
+CAND_SETTINGS_PER_FAMILY = 230  # 16-setting buffer over 214 target from the 460 shared jung_figures pool
 SEED_SPLIT_B3 = 13373
 
 STOPWORDS = {
@@ -213,10 +213,10 @@ ROLE_FAMILIES: Dict[str, Dict[str, Any]] = {
 }
 
 # ---------------------------------------------------------------------------
-# Deviation 5 Point 2: ONE shared setting pool for all 4 families (jung_figures list;
-# 460 candidate settings -> 428 target = 214 sel + 214 test; each setting hosts all 32 roles).
+# Deviation 5 + Deviation 7: ONE shared setting pool for all 4 families
+# (first 230 candidate settings of jung_figures pool -> 214 target = 107 sel + 107 test).
 # ---------------------------------------------------------------------------
-SHARED_B3_SETTINGS: List[str] = list(B3_SETS.B3_SETTINGS_BY_FAMILY["jung_figures"])
+SHARED_B3_SETTINGS: List[str] = list(B3_SETS.B3_SETTINGS_BY_FAMILY["jung_figures"][:CAND_SETTINGS_PER_FAMILY])
 SETTINGS_BY_FAMILY: Dict[str, List[str]] = {fk: SHARED_B3_SETTINGS for fk in ROLE_FAMILIES}
 
 
@@ -704,7 +704,7 @@ def cmd_lex_filter() -> None:
             "n_verified_all8_settings": len(ver_pass_sids),
             "verification_acceptance_rate": round(ver_acc_rate, 6),
             "n_selected_accepted_settings": len(chosen_sids),
-            "meets_target_428": len(chosen_sids) == TARGET_SETTINGS_PER_FAMILY,
+            "meets_target_214": len(chosen_sids) == TARGET_SETTINGS_PER_FAMILY,
             "pre_filter_lexical_loso": {k: v for k, v in pre_lex.items() if not k.startswith("_")},
             "selection_lexical_loso": {k: v for k, v in sel_lex.items() if not k.startswith("_")},
             "test_lexical_loso": {k: v for k, v in test_lex.items() if not k.startswith("_")},
@@ -831,7 +831,7 @@ def run_self_test() -> None:
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description="Item 133 Part B3 (133ac, 214+214 settings): Generation & Pure Lexical Filtering ONLY.")
+    ap = argparse.ArgumentParser(description="Item 133 Part B3 (133ac + Deviation 7, 107+107 settings): Generation & Pure Lexical Filtering ONLY.")
     ap.add_argument("--phase", choices=("self-test", "generate", "verify", "lex-filter"), default="self-test")
     ap.add_argument("--writer", choices=("openrouter", "inkling_local"), default="openrouter")
     ap.add_argument("--workers", type=int, default=16)

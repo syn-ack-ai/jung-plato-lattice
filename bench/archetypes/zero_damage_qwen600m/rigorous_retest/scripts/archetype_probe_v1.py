@@ -1948,6 +1948,126 @@ def eval_b3_oneshot_fusion_d3a(
     }
 
 
+def eval_b3_oneshot_within_family_d7(
+    sel_pair_scores_by_fam: Dict[str, Dict[str, np.ndarray]],
+    sel_meta_by_fam: Dict[str, Dict[str, Any]],
+    test_pair_scores_by_fam: Dict[str, Dict[str, np.ndarray]],
+    test_meta_by_fam: Dict[str, Dict[str, Any]],
+    test_boot_draws_by_fam: Dict[str, np.ndarray],
+    role_names_by_fam: Dict[str, Sequence[str]],
+    model_key: str,
+    sel_model_pair_scores_by_fam: Dict[str, np.ndarray],
+    test_model_pair_scores_by_fam: Dict[str, np.ndarray],
+    seed: int = 13385,
+    reg_grid: Sequence[float] = (0.05, 0.25, 1.0, 5.0, 20.0),
+) -> Dict[str, Any]:
+    """Deviation 7 (2026-11-30, Author's Note on B3 Parity Gate — fixed pre-data reporting rule):
+    Because the B3 parity gate failed (|diff| = 0.0966 > 0.05 at d7f74d0), there is NO
+    Jung-versus-control verdict for figures in v1 (no single-family substitution, no redesign).
+    Reports, per family, whether models add beyond words under one-shot matching (fusion gain
+    with 98.75% CI; weights fitted on that family's 107 selection settings and applied once to
+    its 107 test settings), plus a DESCRIPTIVE-ONLY 32-role table (word-only top-1, fused top-1,
+    and gain, with family marked; NO verdict words and NO privilege claim)."""
+    fams = list(test_pair_scores_by_fam.keys())
+    word_names = list(sel_pair_scores_by_fam[fams[0]].keys())
+    plus_names = list(word_names) + [f"model_{model_key}"]
+
+    def _fit_one_fam(scores_d: Dict[str, np.ndarray], meta: Dict[str, Any], names: Sequence[str], s_seed: int) -> Tuple[np.ndarray, float]:
+        Z = np.stack([_row_zscore_2d(scores_d[k]) for k in names], axis=0)
+        S_f = meta["n_settings"]
+        n_cv = min(5, S_f)
+        pf = np.random.default_rng(s_seed).permutation(S_f)
+        s2f = np.empty(S_f, dtype=np.int32)
+        for ii, ss in enumerate(pf):
+            s2f[ss] = ii % n_cv
+        best_reg, best_cv = float(reg_grid[0]), -1.0
+        for reg in reg_grid:
+            va_hits = []
+            for fd in range(n_cv):
+                tr_m = (s2f[meta["pair_qs"]] != fd) & (s2f[meta["pair_ts"]] != fd)
+                va_m = (s2f[meta["pair_qs"]] == fd) & (s2f[meta["pair_ts"]] != fd)
+                if not np.any(tr_m) or not np.any(va_m):
+                    continue
+                w_in = _fit_convex_sim_fusion_weights(Z[:, tr_m, :], meta["pair_r"][tr_m], l2_reg=float(reg))
+                Sv = np.tensordot(w_in, Z[:, va_m, :], axes=(0, 0))
+                va_hits.append((np.argmax(Sv, axis=1) == meta["pair_r"][va_m]).astype(np.float64))
+            sc = float(np.concatenate(va_hits).mean()) if va_hits else -1.0
+            if sc > best_cv + 1e-12:
+                best_cv, best_reg = sc, float(reg)
+        w_full = _fit_convex_sim_fusion_weights(Z, meta["pair_r"], l2_reg=best_reg)
+        return w_full, best_reg
+
+    by_family: Dict[str, Any] = {}
+    role_table_32: List[Dict[str, Any]] = []
+    boot_gains_by_fam: Dict[str, np.ndarray] = {}
+
+    for f_i, f in enumerate(fams):
+        s_meta = sel_meta_by_fam[f]
+        t_meta = test_meta_by_fam[f]
+        dr = test_boot_draws_by_fam[f]
+
+        w_word, reg_w = _fit_one_fam(sel_pair_scores_by_fam[f], s_meta, word_names, seed + f_i * 20)
+        sel_p = dict(sel_pair_scores_by_fam[f], **{f"model_{model_key}": sel_model_pair_scores_by_fam[f]})
+        w_plus, reg_p = _fit_one_fam(sel_p, s_meta, plus_names, seed + f_i * 20 + 1)
+
+        Zw = np.stack([_row_zscore_2d(test_pair_scores_by_fam[f][k]) for k in word_names], axis=0)
+        Sw = np.tensordot(w_word, Zw, axes=(0, 0))
+        rw = score_b3_oneshot_pair_scores(Sw, t_meta, dr)
+
+        te_p = dict(test_pair_scores_by_fam[f], **{f"model_{model_key}": test_model_pair_scores_by_fam[f]})
+        Zp = np.stack([_row_zscore_2d(te_p[k]) for k in plus_names], axis=0)
+        Sp = np.tensordot(w_plus, Zp, axes=(0, 0))
+        rp = score_b3_oneshot_pair_scores(Sp, t_meta, dr)
+
+        g_pt = float(rp["oneshot_top1"] - rw["oneshot_top1"])
+        g_boot = rp["_boot_t1"] - rw["_boot_t1"]
+        boot_gains_by_fam[f] = g_boot
+        by_family[f] = {
+            "word_only_oneshot_top1": rw["oneshot_top1"],
+            "word_only_ci9875": rw["ci9875"],
+            "fused_with_model_oneshot_top1": rp["oneshot_top1"],
+            "fused_with_model_ci9875": rp["ci9875"],
+            "fusion_gain": round(g_pt, 6),
+            "fusion_gain_ci95": ci_95(g_boot),
+            "fusion_gain_ci9875": ci_9875(g_boot),
+            "adds_beyond_words_9875": bool(ci_9875(g_boot)[0] > 0.0),
+            "selected_word_reg": reg_w,
+            "selected_plus_reg": reg_p,
+        }
+
+        # Descriptive-only per-role table (NO verdict words, NO privilege claim)
+        w_acc_i = rw["_story_acc"]
+        p_acc_i = rp["_story_acc"]
+        rids = t_meta["role_codes"]
+        for r_idx, rname in enumerate(role_names_by_fam[f]):
+            rm = (rids == r_idx)
+            wt = float(w_acc_i[rm].mean()) if np.any(rm) else float("nan")
+            pt = float(p_acc_i[rm].mean()) if np.any(rm) else float("nan")
+            role_table_32.append({
+                "family": f,
+                "role": str(rname),
+                "n_test_stories": int(rm.sum()),
+                "word_only_oneshot_top1": round(wt, 6),
+                "fused_oneshot_top1": round(pt, 6),
+                "gain": round(pt - wt, 6),
+            })
+
+    return {
+        "scoring_mode": B3_SCORING_MODE,
+        "reporting_rule": "deviation7_within_family_only_parity_gate_failed",
+        "jung_vs_control_verdict": "NOT_SCORED_PARITY_GATE_FAILED",
+        "model_key": model_key,
+        "by_family": by_family,
+        "role_level_table_32": {
+            "descriptive_only": True,
+            "no_verdict_words": True,
+            "no_privilege_claim": True,
+            "rows": role_table_32,
+        },
+        "_boot_gains_by_fam": boot_gains_by_fam,
+    }
+
+
 def aggregate_single_verdict_d3b(
     per_model_pts: Dict[str, float],
     per_model_boots: Dict[str, np.ndarray],
@@ -2295,6 +2415,17 @@ def run_self_test() -> None:
     )
     assert os_d3["scoring_mode"] == B3_SCORING_MODE
     assert os_d3["contrast_jung_minus_pooled_controls"]["diff_fusion_gain"] > 0.50, os_d3["contrast_jung_minus_pooled_controls"]
+    rnames_os = {f: [f"role_{i}" for i in range(R_b3)] for f in os_fams}
+    d7_res = eval_b3_oneshot_within_family_d7(
+        sel_w_os, {f: pm_b3 for f in os_fams}, te_w_os, {f: pm_b3 for f in os_fams},
+        {f: dr_b3 for f in os_fams}, rnames_os, "m1", sel_m_os, te_m_os, seed=13391,
+    )
+    assert d7_res["jung_vs_control_verdict"] == "NOT_SCORED_PARITY_GATE_FAILED"
+    assert d7_res["by_family"]["jung_figures"]["adds_beyond_words_9875"] is True
+    assert d7_res["role_level_table_32"]["descriptive_only"] is True
+    assert d7_res["role_level_table_32"]["no_verdict_words"] is True
+    assert d7_res["role_level_table_32"]["no_privilege_claim"] is True
+    assert len(d7_res["role_level_table_32"]["rows"]) == len(os_fams) * R_b3
 
     # 4. Scorecard Part A hard gate + 133af limits block (margin_top1 == 0.10) + Point F Qwen verifier disclosure
     sc = build_model_scorecard_v1("test_m", "chat-tuned", "independent", {"overall_passed": False}, {"p1": "SHOWN"}, None, None, ["word_mean"], {}, stack="mlx_4bit")
