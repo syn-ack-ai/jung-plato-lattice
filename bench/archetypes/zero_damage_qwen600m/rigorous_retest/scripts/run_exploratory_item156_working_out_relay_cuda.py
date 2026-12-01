@@ -199,8 +199,18 @@ def _select_band_layers(win_lo: int, win_hi: int, K: int, n_layers: int) -> list
 def _load_window_from_item150(item150_json: Path | None, mkey: str, n_layers: int) -> tuple[int, int, str]:
     if item150_json is not None and item150_json.exists():
         d = json.loads(item150_json.read_text(encoding="utf-8"))
-        m = d.get("models", {}).get(mkey)
+        models_d = d.get("models", {})
+        lookup_key = mkey if mkey in models_d else (f"{mkey}_base" if f"{mkey}_base" in models_d else None)
+        m = models_d.get(lookup_key) if lookup_key else None
         if m:
+            r5 = m.get("native", {}).get("reading_5e") if isinstance(m.get("native"), dict) else None
+            if isinstance(r5, dict) and "comparison_window_layers" in r5:
+                lo, hi = int(r5["comparison_window_layers"][0]), int(r5["comparison_window_layers"][1])
+                if lookup_key != mkey:
+                    src = "item150_base_pair_window"
+                else:
+                    src = "item150_localized" if bool(r5.get("clear_rise")) else "item150_fallback_20_50pct"
+                return lo, hi, src
             w = m.get("recommended_comparison_window", {})
             lo = int(w.get("layer_start", max(1, int(round(0.20 * (n_layers - 1))))))
             hi = int(w.get("layer_end", min(n_layers - 2, int(round(0.50 * (n_layers - 1))))))

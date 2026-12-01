@@ -358,12 +358,23 @@ def _load_storyanalogy_native(sa_json: Path, tok):
     data = json.loads(sa_json.read_text(encoding="utf-8"))
     pairs = []
     for item in data:
-        q = item["query"]
-        pos = item["positive"] if "positive" in item else item["analogy"]
-        neg = item["negative"] if "negative" in item else item["distractor"]
+        if "choices" in item and "types" in item and "answer" in item:
+            choices = item["choices"]
+            types = item["types"]
+            ans = int(item["answer"])
+            assert types[ans] == "target", f"Unexpected StoryAnalogy answer type: {types[ans]}"
+            noun_i = [j for j, t in enumerate(types) if t == "noun"][0]
+            q = str(item["source"]).strip()
+            pos = str(choices[ans]).strip()
+            neg = str(choices[noun_i]).strip()
+        else:
+            q = item["query"]
+            pos = item["positive"] if "positive" in item else item["analogy"]
+            neg = item["negative"] if "negative" in item else item["distractor"]
         p_ab = R2_PROMPT_TEMPLATE.format(anchor=q, cand_a=pos, cand_b=neg)
         p_ba = R2_PROMPT_TEMPLATE.format(anchor=q, cand_a=neg, cand_b=pos)
         pairs.append((_encode_native(tok, p_ab), _encode_native(tok, p_ba)))
+    assert len(pairs) == 360, f"Expected 360 StoryAnalogy pairs, got {len(pairs)}"
     return pairs
 
 

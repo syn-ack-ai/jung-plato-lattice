@@ -79,22 +79,37 @@ def _det_seed(tag: str) -> int:
 def _load_108d_prompts_native(manifest_json: Path, aft_json: Path, tok, nl_prefix: bool) -> tuple[list, np.ndarray]:
     man = json.loads(manifest_json.read_text(encoding="utf-8"))
     aft = json.loads(aft_json.read_text(encoding="utf-8"))
+    aft_idx2txt = {int(r["aft_idx"]): str(r["text"]) for r in aft if "aft_idx" in r}
+    aft480 = [str(r["text"]) for r in aft if bool(r.get("included", True))]
     id2txt = {str(r.get("id", r.get("idx", i))): str(r["text"]) for i, r in enumerate(aft)}
-    # Also map integer indices if manifest uses them
     for i, r in enumerate(aft):
         id2txt[str(i)] = str(r["text"])
     triplets = man["triplets"] if isinstance(man, dict) and "triplets" in man else man
     pairs, is_adv = [], []
     for t in triplets:
-        a_txt = t["anchor_text"] if "anchor_text" in t else id2txt[str(t["anchor_idx"])]
-        p_txt = t["pos_text"] if "pos_text" in t else id2txt[str(t["pos_idx"])]
-        n_txt = t["neg_text"] if "neg_text" in t else id2txt[str(t["neg_idx"])]
+        if "q_aft_idx" in t and "m_aft_idx" in t and "d_aft_idx" in t:
+            a_txt = aft_idx2txt[int(t["q_aft_idx"])]
+            p_txt = aft_idx2txt[int(t["m_aft_idx"])]
+            n_txt = aft_idx2txt[int(t["d_aft_idx"])]
+            if "q_row480" in t and len(aft480) == 480:
+                assert a_txt == aft480[int(t["q_row480"])]
+                assert p_txt == aft480[int(t["m_row480"])]
+                assert n_txt == aft480[int(t["d_row480"])]
+        else:
+            a_txt = t["anchor_text"] if "anchor_text" in t else id2txt[str(t["anchor_idx"])]
+            p_txt = t["pos_text"] if "pos_text" in t else id2txt[str(t["pos_idx"])]
+            n_txt = t["neg_text"] if "neg_text" in t else id2txt[str(t["neg_idx"])]
         p_ab = SBC.R2_PROMPT_TEMPLATE.format(anchor=a_txt, cand_a=p_txt, cand_b=n_txt)
         p_ba = SBC.R2_PROMPT_TEMPLATE.format(anchor=a_txt, cand_a=n_txt, cand_b=p_txt)
         if nl_prefix:
             p_ab, p_ba = "\n" + p_ab, "\n" + p_ba
         pairs.append((SBC._encode_native(tok, p_ab), SBC._encode_native(tok, p_ba)))
-        is_adv.append(str(t.get("stratum", t.get("type", ""))).lower().startswith("lexically_adv") or bool(t.get("is_adversarial", False)))
+        is_adv.append(
+            bool(t.get("lexically_adversarial", False))
+            or bool(t.get("is_adversarial", False))
+            or str(t.get("stratum", t.get("type", ""))).lower().startswith("lexically_adv")
+        )
+    assert len(pairs) == 600 and int(np.sum(is_adv)) > 0, f"Unexpected 108d load: n={len(pairs)} adv={int(np.sum(is_adv))}"
     return pairs, np.array(is_adv, dtype=bool)
 
 
@@ -456,7 +471,13 @@ def main():
 
     # Background 600 ordinary public passages (deterministic subset of 4,907)
     bg_raw = json.loads(args.bg_segs_json.read_text(encoding="utf-8"))
-    bg_pass_list = bg_raw["passages"] if isinstance(bg_raw, dict) and "passages" in bg_raw else bg_raw
+    if isinstance(bg_raw, dict) and "segs" in bg_raw:
+        bg_pass_list = bg_raw["segs"]
+    elif isinstance(bg_raw, dict) and "passages" in bg_raw:
+        bg_pass_list = bg_raw["passages"]
+    else:
+        bg_pass_list = bg_raw
+    assert len(bg_pass_list) >= 600, f"Unexpected bg_pass_list len={len(bg_pass_list)}"
     bg_rng = np.random.default_rng(157600)
     bg_pick = sorted(bg_rng.choice(len(bg_pass_list), size=min(600, len(bg_pass_list)), replace=False).tolist())
     bg_seqs = []
@@ -466,6 +487,7 @@ def main():
         sq = SBC._encode_native(r_tok, ("\n" + txt) if args.newline_prefix_recipient else txt)[:512]
         if len(sq) >= 8:
             bg_seqs.append(sq)
+    assert len(bg_seqs) >= 590, f"Unexpected bg_seqs len={len(bg_seqs)}"
 
     # NLL eval corpora (`wm380`, `fl295`, `brand_new`)
     dt = np.load(args.eval_donors_npz, allow_pickle=True)
