@@ -123,9 +123,13 @@ def _repair_one_family(
             prev_tot = int(old_row.get("total_gen_attempts_incl_repairs", old_row.get("gen_attempts", 1)))
             new_row["total_gen_attempts_incl_repairs"] = prev_tot + int(new_row["gen_attempts"])
             if stage in ("r1", "r2"):
-                new_row["repair_round"] = 1 if stage == "r1" else 2
+                new_row["repair_round"] = max(int(old_row.get("repair_round", 0) or 0) + 1, 1 if stage == "r1" else 2)
+                if old_row.get("setting_moved_once"):
+                    new_row["setting_moved_once"] = True
+                if old_row.get("moved_from_setting"):
+                    new_row["moved_from_setting"] = old_row["moved_from_setting"]
             else:
-                new_row["repair_round"] = int(old_row.get("repair_round", 2))
+                new_row["repair_round"] = int(old_row.get("repair_round", 2) or 0)
                 new_row["moved_from_setting"] = old_row["setting"]
                 new_row["setting_moved_once"] = True
             if target_setting not in old_hist:
@@ -152,6 +156,27 @@ def _repair_one_family(
     return fi, rs, info
 
 
+def _family_prior_usage(
+    rs: List[Dict[str, Any]], pilot_rec: Dict[str, Any] | None = None
+) -> Tuple[int, int]:
+    """Return cumulative (repair_rounds_used, setting_moves_used) across pilot history + current records
+    to strictly enforce the Deviation 5 Point 8 total cap (<= 2 repair rounds, <= 1 setting move per family)."""
+    rr = max((int(r.get("repair_round", 0) or 0) for r in rs), default=0)
+    mv = int(any(bool(r.get("setting_moved_once", False)) for r in rs))
+    if pilot_rec is not None:
+        rr = max(rr, int(pilot_rec.get("repair_rounds_used", 0) or 0))
+        mv = max(mv, int(pilot_rec.get("setting_moves_used", 0) or 0))
+    return rr, mv
+
+
+def _eligible_for_stage(stage: str, prior_rounds: int, prior_moves: int) -> bool:
+    if stage in ("r1", "r2"):
+        return prior_rounds < 2
+    if stage == "move":
+        return prior_moves < 1
+    raise ValueError(f"Unknown stage {stage}")
+
+
 def _self_test() -> None:
     fams = B1.TAX.get_all_b1_families()
     assert len(fams) == 1104, f"Expected 1104 B1 families, got {len(fams)}"
@@ -159,6 +184,12 @@ def _self_test() -> None:
     assert len(rot0) == 50 and len(set(rot0)) == 50
     assert callable(B1._gen_one_b1_story)
     assert callable(OR_CLI.get_spend_summary)
+    assert _eligible_for_stage("r1", 0, 0) is True
+    assert _eligible_for_stage("r1", 2, 0) is False
+    assert _eligible_for_stage("r2", 2, 1) is False
+    assert _eligible_for_stage("move", 2, 0) is True
+    assert _eligible_for_stage("move", 0, 1) is False
+    assert _eligible_for_stage("move", 2, 1) is False
     print("B1_REPAIR_OFFGPU_SELF_TEST_OK fams=1104 settings=50")
 
 
@@ -168,6 +199,7 @@ def main() -> None:
     ap.add_argument("--stage", choices=("r1", "r2", "move"), default=None)
     ap.add_argument("--raw-in-jsonl", type=Path, default=None)
     ap.add_argument("--ver-in-jsonl", type=Path, default=None)
+    ap.add_argument("--pilot-ver-jsonl", type=Path, default=None, help="Optional Stage 1 v2 pilot b1_verified.jsonl to count pilot rounds & moves toward Deviation 5 Point 8 total limit")
     ap.add_argument("--raw-out-jsonl", type=Path, default=None)
     ap.add_argument("--reverify-subset-jsonl", type=Path, default=None)
     ap.add_argument("--summary-json", type=Path, default=None)
@@ -185,6 +217,14 @@ def main() -> None:
     t0 = time.time()
     spend_before = OR_CLI.get_spend_summary()
     fam_by_idx = {int(f["fam_idx"]): f for f in B1.TAX.get_all_b1_families()}
+
+    pilot_ver_map: Dict[int, Dict[str, Any]] = {}
+    if args.pilot_ver_jsonl is not None and args.pilot_ver_jsonl.exists():
+        with args.pilot_ver_jsonl.open("r", encoding="utf-8") as f:
+            for ln in f:
+                if ln.strip():
+                    pr = json.loads(ln)
+                    pilot_ver_map[int(pr["fam_idx"])] = pr
 
     raw_by_id: Dict[str, Dict[str, Any]] = {}
     by_fam: Dict[int, Dict[int, Dict[str, Any]]] = defaultdict(dict)
@@ -217,8 +257,11 @@ def main() -> None:
             vrec_fi = ver_map.get(fi)
             if vrec_fi is None or bool(vrec_fi.get("all5_pass", False)):
                 continue
-            rs_cand = [rdict[k] for k in range(5)]
             rs_orig = [by_fam[fi][k] for k in range(5)]
+            pr_rr, pr_mv = _family_prior_usage(rs_orig, pilot_ver_map.get(fi))
+            if not _eligible_for_stage(args.stage, pr_rr, pr_mv):
+                continue
+            rs_cand = [rdict[k] for k in range(5)]
             content_changed = any(
                 (rc.get("segs") != ro.get("segs")) or (rc.get("setting") != ro.get("setting"))
                 for rc, ro in zip(rs_cand, rs_orig)
@@ -230,6 +273,7 @@ def main() -> None:
                 resumed_fams.add(fi)
 
     todo = []
+    skipped_allowance: List[Dict[str, Any]] = []
     for fi, vrec in sorted(ver_map.items()):
         if bool(vrec.get("all5_pass", False)):
             continue
@@ -238,12 +282,21 @@ def main() -> None:
         if len(by_fam.get(fi, {})) != 5:
             continue
         rs = [by_fam[fi][k] for k in range(5)]
+        pr_rr, pr_mv = _family_prior_usage(rs, pilot_ver_map.get(fi))
+        if not _eligible_for_stage(args.stage, pr_rr, pr_mv):
+            skipped_allowance.append({
+                "fam_idx": int(fi),
+                "fam_id": str(rs[0]["fam_id"]),
+                "prior_rounds": int(pr_rr),
+                "prior_moves": int(pr_mv),
+            })
+            continue
         todo.append((fi, fam_by_idx[fi], rs, vrec))
 
     print(
         f"[B1_REPAIR:{args.stage}] starting off-GPU Deviation 5 Point 8 repair | "
-        f"todo_fams={len(todo)} resumed={len(resumed_fams)} workers={args.workers} "
-        f"cap=${args.cap_usd:.2f} spend_before=${spend_before['total_cost_usd']:.4f}",
+        f"todo_fams={len(todo)} resumed={len(resumed_fams)} skipped_allowance={len(skipped_allowance)} "
+        f"workers={args.workers} cap=${args.cap_usd:.2f} spend_before=${spend_before['total_cost_usd']:.4f}",
         flush=True,
     )
 
@@ -313,6 +366,8 @@ def main() -> None:
         "reverify_subset_sha256": _sha256_file(args.reverify_subset_jsonl),
         "n_fams_todo": len(todo),
         "n_fams_resumed": len(resumed_fams),
+        "n_fams_skipped_allowance_exhausted": len(skipped_allowance),
+        "skipped_allowance_exhausted_fams": skipped_allowance,
         "n_fams_to_reverify": len(changed_fams),
         "by_group": {g: dict(c) for g, c in sorted(stats_by_group.items())},
         "spend_before_usd": round(float(spend_before["total_cost_usd"]), 6),
