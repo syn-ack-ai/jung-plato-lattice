@@ -340,11 +340,15 @@ def _train_kl_arm_base(
                 kval, jval, tval = float(kl_loss.item()), float(jpl_loss.item()), float(total_loss.item())
 
                 if (step % grad_log_every == 0) or (step == STEPS_X4 - 1):
-                    g_kl = torch.autograd.grad(BETA * kl_loss, lora_params, retain_graph=True)
-                    g_jpl = torch.autograd.grad(JPL_WEIGHT * jpl_loss, lora_params, retain_graph=True)
-                    kl_sq = sum(float(g.detach().float().pow(2).sum().item()) for g in g_kl)
-                    jpl_sq = sum(float(g.detach().float().pow(2).sum().item()) for g in g_jpl)
-                    dot = sum(float((gk.detach().float() * gj.detach().float()).sum().item()) for gk, gj in zip(g_kl, g_jpl))
+                    g_kl = torch.autograd.grad(BETA * kl_loss, lora_params, retain_graph=True, allow_unused=True)
+                    g_jpl = torch.autograd.grad(JPL_WEIGHT * jpl_loss, lora_params, retain_graph=True, allow_unused=True)
+                    kl_sq = sum(float(g.detach().float().pow(2).sum().item()) for g in g_kl if g is not None)
+                    jpl_sq = sum(float(g.detach().float().pow(2).sum().item()) for g in g_jpl if g is not None)
+                    dot = sum(
+                        float((gk.detach().float() * gj.detach().float()).sum().item())
+                        for gk, gj in zip(g_kl, g_jpl)
+                        if (gk is not None and gj is not None)
+                    )
                     kl_gn = math.sqrt(max(0.0, kl_sq))
                     jpl_gn = math.sqrt(max(0.0, jpl_sq))
                     cos_kj = dot / max(1e-12, kl_gn * jpl_gn) if (kl_gn > 1e-12 and jpl_gn > 1e-12) else 0.0
