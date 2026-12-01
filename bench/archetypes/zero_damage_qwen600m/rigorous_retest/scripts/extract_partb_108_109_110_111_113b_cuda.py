@@ -42,7 +42,7 @@ from huggingface_hub import HfApi
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
 DEPTHS_6 = (15, 30, 50, 70, 85, 90)
-DEPTHS_109B = (50, 70, 85)
+DEPTHS_109B = DEPTHS_6  # Point 3 (2026-11-30): save both word_mean and clause_end at all 6 registered depths
 
 # Concrete public HuggingFace checkpoints (Llama 3.1 is gated & skipped unless already approved; NEVER requests access!)
 MODEL_REGISTRY = {
@@ -85,9 +85,15 @@ MODEL_REGISTRY = {
 }
 
 
+_BOS_DETECT_CACHE = {}
+
+
 def _detect_native_bos_85(tok) -> tuple:
     """Exact Item 84f/85 amended native-format BOS detector (synced 2026-11-30 bug fix).
     Returns (native_requires_bos, bos_id, bos_eq_eos, encode_prepends_bos, chat_starts_bos)."""
+    key = (id(tok), str(getattr(tok, "name_or_path", "")))
+    if key in _BOS_DETECT_CACHE:
+        return _BOS_DETECT_CACHE[key]
     bos_id = getattr(tok, "bos_token_id", None)
     eos_id = getattr(tok, "eos_token_id", None)
     if isinstance(eos_id, (list, tuple)):
@@ -119,7 +125,9 @@ def _detect_native_bos_85(tok) -> tuple:
         and (not bos_eq_eos)
         and (encode_prepends_bos or chat_starts_bos or bool(getattr(tok, "add_bos_token", False)) or family_native_bos)
     )
-    return native_requires_bos, (int(bos_id) if bos_id is not None else None), bos_eq_eos, encode_prepends_bos, chat_starts_bos
+    res = (native_requires_bos, (int(bos_id) if bos_id is not None else None), bos_eq_eos, encode_prepends_bos, chat_starts_bos)
+    _BOS_DETECT_CACHE[key] = res
+    return res
 
 
 def _check_native_bos_84f_85(model_key: str, tok, all_id_seqs: list) -> dict:
@@ -210,6 +218,57 @@ def _boundary_token_indices(tok, segs: list, max_len: int = 1024):
     return full_ids, pts
 
 
+UNICODE_WORD_RE = re.compile(r"[^\W_]+", re.UNICODE)
+
+
+def _word_end_token_indices(tok, text: str, ids: list) -> list:
+    """Exact registered `word_mean` read positions: last sub-token of every Unicode word
+    `[^\\W_]+` (excluding token 0), aligned to the exact native-BOS `ids` sequence."""
+    T = len(ids)
+    if T <= 1:
+        return [0] if T == 1 else []
+    min_tok = 1
+    txt = text.strip()
+    if getattr(tok, "is_fast", False):
+        try:
+            enc = tok(txt, add_special_tokens=False, return_offsets_mapping=True)
+            raw_ids = list(enc["input_ids"])
+            offsets = list(enc["offset_mapping"])
+            native_req, bos_id, _, _, _ = _detect_native_bos_85(tok)
+            if native_req and bos_id is not None and ids[0] == bos_id and (not raw_ids or raw_ids[0] != bos_id):
+                offsets = [(0, 0)] + offsets
+            elif len(ids) == len(raw_ids) + 1:
+                offsets = [(0, 0)] + offsets
+            offsets = offsets[:T]
+            if len(offsets) == T:
+                word_ends = []
+                ti = min_tok
+                for m in UNICODE_WORD_RE.finditer(txt):
+                    ws, we = m.span()
+                    while ti < T and offsets[ti][1] <= ws:
+                        ti += 1
+                    last_t = -1
+                    tj = ti
+                    while tj < T and offsets[tj][0] < we:
+                        if offsets[tj][1] > ws:
+                            last_t = tj
+                        tj += 1
+                    if last_t >= min_tok:
+                        word_ends.append(last_t)
+                if word_ends:
+                    return word_ends
+        except Exception:
+            pass
+    # Slow-tokenizer fallback: non-tok0 alnum tokens whose successor starts with whitespace/punct
+    pieces = [tok.decode([ids[i]], skip_special_tokens=True) for i in range(T)]
+    word_ends = []
+    for i in range(min_tok, T):
+        if any(ch.isalnum() for ch in pieces[i]):
+            if i == T - 1 or (pieces[i + 1] and not pieces[i + 1][0].isalnum()):
+                word_ends.append(i)
+    return word_ends if word_ends else list(range(min_tok, T))
+
+
 def _content_token_mask(tok, ids: list) -> np.ndarray:
     """Boolean mask of length len(ids): True for non-token-0 tokens containing at least one alphanumeric char."""
     n = len(ids)
@@ -291,20 +350,29 @@ def _forward_hidden_only(model, inp, att):
 
 @torch.no_grad()
 def _extract_corpus_6depth(model, tok, layers, emb_layer, texts: list, depths: tuple, batch_size: int = 8, max_len: int = 2048):
-    """Extract `emb_mean` (excl tok0), and at each depth `mean_excl_tok0` & `last_token` (full width)."""
+    """Extract `emb_mean` (excl tok0), and at each depth `mean_excl_tok0`, `last_token`,
+    `word_mean` (registered whole-story word-end mean), and `clause_end` (registered clause-end mean)."""
     dev = next(model.parameters()).device
     pad_id = int(tok.pad_token_id)
     n_layers = len(layers)
     d2li = {d: _depth_to_layer_idx(n_layers, d) for d in depths}
     uniq_lis = sorted(set(d2li.values()))
 
-    seqs = [_encode_native_raw(tok, t, max_len=max_len) for t in texts]
+    seqs, wends_list, cends_list = [], [], []
+    for t in texts:
+        segs = _split_passage_clauses(t, n_pts=8)
+        ids, cpts = _boundary_token_indices(tok, segs, max_len=max_len)
+        seqs.append(ids)
+        cends_list.append(cpts if cpts else [len(ids) - 1])
+        wends_list.append(_word_end_token_indices(tok, "".join(segs), ids))
     N = len(seqs)
     d_model = int(emb_layer.weight.shape[1])
 
     emb_out = np.zeros((N, d_model), dtype=np.float32)
     mean_out = {d: np.zeros((N, d_model), dtype=np.float32) for d in depths}
     last_out = {d: np.zeros((N, d_model), dtype=np.float32) for d in depths}
+    word_out = {d: np.zeros((N, d_model), dtype=np.float32) for d in depths}
+    clause_out = {d: np.zeros((N, d_model), dtype=np.float32) for d in depths}
     tok_lens = np.array([len(s) for s in seqs], dtype=np.int32)
 
     cap = {}
@@ -373,36 +441,41 @@ def _extract_corpus_6depth(model, tok, layers, emb_layer, texts: list, depths: t
                 h_d = cap[d2li[d]].float()
                 for bi, orig_i in enumerate(b_idx):
                     L = len(seqs[orig_i])
-                    last_out[d][orig_i] = h_d[bi, L - 1].cpu().numpy()
-                    mean_out[d][orig_i] = (h_d[bi, 1:L].mean(dim=0) if L > 1 else h_d[bi, 0]).cpu().numpy()
+                    h_seq = h_d[bi, :L].cpu().numpy()
+                    last_out[d][orig_i] = h_seq[L - 1]
+                    mean_out[d][orig_i] = h_seq[1:].mean(axis=0) if L > 1 else h_seq[0]
+                    word_out[d][orig_i] = h_seq[wends_list[orig_i]].mean(axis=0)
+                    clause_out[d][orig_i] = h_seq[cends_list[orig_i]].mean(axis=0)
             cap.clear()
             del inp, att
     finally:
         for hk in hooks:
             hk.remove()
-    return seqs, tok_lens, emb_out, mean_out, last_out, d2li
+    return seqs, tok_lens, emb_out, mean_out, last_out, word_out, clause_out, d2li
 
 
 @torch.no_grad()
-def _extract_corpus_109b_pools(model, tok, layers, texts: list, depths: tuple = DEPTHS_109B, batch_size: int = 8, max_len: int = 2048):
-    """Extract `clause_end`, `content_mean`, and `mean_excl_tok0` at 50/70/85% full width for Item 109b."""
+def _extract_corpus_109b_pools(model, tok, layers, texts: list, depths: tuple = DEPTHS_6, batch_size: int = 8, max_len: int = 2048):
+    """Extract `clause_end`, `word_mean`, `content_mean`, and `mean_excl_tok0` at ALL 6 depths (15..90%) for Item 109b + Wave B1/B2."""
     dev = next(model.parameters()).device
     pad_id = int(tok.pad_token_id)
     n_layers = len(layers)
     d2li = {d: _depth_to_layer_idx(n_layers, d) for d in depths}
     uniq_lis = sorted(set(d2li.values()))
 
-    seqs, pts_list, content_masks = [], [], []
+    seqs, pts_list, wends_list, content_masks = [], [], [], []
     for t in texts:
         segs = _split_passage_clauses(t, n_pts=8)
         ids, pts = _boundary_token_indices(tok, segs, max_len=max_len)
         seqs.append(ids)
-        pts_list.append(pts)
+        pts_list.append(pts if pts else [len(ids) - 1])
+        wends_list.append(_word_end_token_indices(tok, "".join(segs), ids))
         content_masks.append(_content_token_mask(tok, ids))
 
     N = len(seqs)
     d_model = int(model.get_input_embeddings().weight.shape[1])
     out_ce = {d: np.zeros((N, d_model), dtype=np.float32) for d in depths}
+    out_wm = {d: np.zeros((N, d_model), dtype=np.float32) for d in depths}
     out_cm = {d: np.zeros((N, d_model), dtype=np.float32) for d in depths}
     out_me = {d: np.zeros((N, d_model), dtype=np.float32) for d in depths}
 
@@ -414,9 +487,38 @@ def _extract_corpus_109b_pools(model, tok, layers, texts: list, depths: tuple = 
         for li in uniq_lis
     ]
     try:
+        eff_bs = int(batch_size)
+        if eff_bs > 1 and N >= 2:
+            s0_t, s1_t = seqs[0], seqs[1]
+            if len(s0_t) == len(s1_t):
+                for kk in range(2, min(N, 20)):
+                    if len(seqs[kk]) != len(s0_t):
+                        s1_t = seqs[kk]
+                        break
+            if len(s0_t) != len(s1_t):
+                short_s, long_s = (s0_t, s1_t) if len(s0_t) < len(s1_t) else (s1_t, s0_t)
+                cap.clear()
+                inp1 = torch.tensor([short_s], dtype=torch.long, device=dev)
+                with torch.autocast("cuda", dtype=torch.bfloat16):
+                    _forward_hidden_only(model, inp1, torch.ones_like(inp1))
+                h_single = cap[d2li[depths[-1]]][0, len(short_s) - 1].float().cpu().numpy()
+                cap.clear()
+                inp2 = torch.full((2, len(long_s)), pad_id, dtype=torch.long, device=dev)
+                att2 = torch.zeros((2, len(long_s)), dtype=torch.long, device=dev)
+                inp2[0, : len(short_s)] = torch.tensor(short_s, dtype=torch.long, device=dev); att2[0, : len(short_s)] = 1
+                inp2[1, : len(long_s)] = torch.tensor(long_s, dtype=torch.long, device=dev); att2[1, : len(long_s)] = 1
+                with torch.autocast("cuda", dtype=torch.bfloat16):
+                    _forward_hidden_only(model, inp2, att2)
+                h_pad = cap[d2li[depths[-1]]][0, len(short_s) - 1].float().cpu().numpy()
+                cap.clear()
+                rel_diff = float(np.linalg.norm(h_single - h_pad) / max(1e-8, np.linalg.norm(h_single)))
+                if rel_diff > 0.01:
+                    print(f"  [109B:PAD_GUARD] padded rel_diff={rel_diff:.4f} > 0.01 -> falling back to batch_size=1", flush=True)
+                    eff_bs = 1
+
         order = sorted(range(N), key=lambda i: len(seqs[i]))
-        for s0 in range(0, N, batch_size):
-            b_idx = order[s0 : s0 + batch_size]
+        for s0 in range(0, N, eff_bs):
+            b_idx = order[s0 : s0 + eff_bs]
             ml = max(len(seqs[i]) for i in b_idx)
             inp = torch.full((len(b_idx), ml), pad_id, dtype=torch.long, device=dev)
             att = torch.zeros((len(b_idx), ml), dtype=torch.long, device=dev)
@@ -432,8 +534,8 @@ def _extract_corpus_109b_pools(model, tok, layers, texts: list, depths: tuple = 
                 for bi, orig_i in enumerate(b_idx):
                     L = len(seqs[orig_i])
                     h_seq = h_d[bi, :L].cpu().numpy()
-                    pts = pts_list[orig_i]
-                    out_ce[d][orig_i] = h_seq[pts].mean(axis=0)
+                    out_ce[d][orig_i] = h_seq[pts_list[orig_i]].mean(axis=0)
+                    out_wm[d][orig_i] = h_seq[wends_list[orig_i]].mean(axis=0)
                     out_cm[d][orig_i] = h_seq[content_masks[orig_i]].mean(axis=0)
                     out_me[d][orig_i] = h_seq[1:].mean(axis=0) if L > 1 else h_seq[0]
             cap.clear()
@@ -441,7 +543,7 @@ def _extract_corpus_109b_pools(model, tok, layers, texts: list, depths: tuple = 
     finally:
         for hk in hooks:
             hk.remove()
-    return seqs, out_ce, out_cm, out_me
+    return seqs, out_ce, out_wm, out_cm, out_me, d2li
 
 
 @torch.no_grad()
@@ -454,7 +556,7 @@ def _extract_segs_corpus_6depth(model, tok, layers, segs_list: list, depths: tup
     uniq_lis = sorted(set(d2li.values()))
 
     N = len(segs_list)
-    seqs, pts_list = [], []
+    seqs, pts_list, wends_list = [], [], []
     ok_flags = np.zeros(N, dtype=bool)
     cnts = np.zeros(N, dtype=np.int32)
     valid_indices = []
@@ -466,6 +568,7 @@ def _extract_segs_corpus_6depth(model, tok, layers, segs_list: list, depths: tup
             valid_indices.append(i)
             seqs.append(ids)
             pts_list.append(pts)
+            wends_list.append(_word_end_token_indices(tok, "".join(segs), ids))
         elif not allow_skip_mismatch:
             raise AssertionError(f"Segment count mismatch at row {i}: {len(pts)} vs {len(segs)}")
 
@@ -476,6 +579,8 @@ def _extract_segs_corpus_6depth(model, tok, layers, segs_list: list, depths: tup
     d_model = int(emb_layer.weight.shape[1])
     pts_out = {d: np.zeros((tot_pts, d_model), dtype=np.float16) for d in depths}
     story_out = {d: np.zeros((len(seqs), d_model), dtype=np.float16) for d in depths}
+    word_mean_out = {d: np.zeros((len(seqs), d_model), dtype=np.float16) for d in depths}
+    clause_mean_out = {d: np.zeros((len(seqs), d_model), dtype=np.float16) for d in depths}
     emb_out = np.zeros((len(seqs), d_model), dtype=np.float16)
 
     cap = {}
@@ -540,22 +645,25 @@ def _extract_segs_corpus_6depth(model, tok, layers, segs_list: list, depths: tup
                     L = len(seqs[vi])
                     pts = pts_list[vi]
                     a, b = int(offs[vi]), int(offs[vi + 1])
-                    pts_out[d][a:b] = h_d[bi, pts].cpu().numpy().astype(np.float16)
-                    h_slice = h_d[bi, 1:L] if L > 1 else h_d[bi, :L]
-                    story_out[d][vi] = h_slice.mean(dim=0).cpu().numpy().astype(np.float16)
+                    h_vi = h_d[bi, :L].cpu().numpy()
+                    pts_out[d][a:b] = h_vi[pts].astype(np.float16)
+                    clause_mean_out[d][vi] = h_vi[pts].mean(axis=0).astype(np.float16)
+                    word_mean_out[d][vi] = h_vi[wends_list[vi]].mean(axis=0).astype(np.float16)
+                    h_slice = h_vi[1:L] if L > 1 else h_vi[:L]
+                    story_out[d][vi] = h_slice.mean(axis=0).astype(np.float16)
             cap.clear()
             del inp, att
     finally:
         for hk in hooks:
             hk.remove()
-    return seqs, ok_flags, cnts, pts_out, story_out, emb_out, d2li
+    return seqs, ok_flags, cnts, pts_out, story_out, word_mean_out, clause_mean_out, emb_out, d2li
 
 
 def _extract_world_myth_113b(model, tok, layers, wm_segs_list: list, depths: tuple = DEPTHS_6, batch_size: int = 8, max_len: int = 2048):
-    seqs, _ok, cnts, pts_out, _story_out, _emb_out, d2li = _extract_segs_corpus_6depth(
+    seqs, _ok, cnts, pts_out, _story_out, word_mean_out, clause_mean_out, _emb_out, d2li = _extract_segs_corpus_6depth(
         model, tok, layers, wm_segs_list, depths=depths, batch_size=batch_size, max_len=max_len, allow_skip_mismatch=False
     )
-    return seqs, cnts, pts_out, d2li
+    return seqs, cnts, pts_out, word_mean_out, clause_mean_out, d2li
 
 
 def _resolve_ab_token_ids(tok):
@@ -809,7 +917,7 @@ def main():
                 save_dict = {}
                 all_seqs = []
                 for cname, ctexts in (("aft480", aft_480_texts), ("jung", jung_texts), ("jobs", jobs_texts)):
-                    seqs, tlens, emb_m, mean_d, last_d, d2li = _extract_corpus_6depth(
+                    seqs, tlens, emb_m, mean_d, last_d, word_d, clause_d, d2li = _extract_corpus_6depth(
                         model, tok, layers, emb_layer, ctexts, DEPTHS_6, batch_size=bs_eff
                     )
                     all_seqs.extend(seqs)
@@ -818,11 +926,15 @@ def main():
                     for d in DEPTHS_6:
                         save_dict[f"{cname}__d{d}__mean_excl_tok0"] = mean_d[d].astype(np.float16)
                         save_dict[f"{cname}__d{d}__last_token"] = last_d[d].astype(np.float16)
+                        save_dict[f"{cname}__d{d}__word_mean"] = word_d[d].astype(np.float16)
+                        save_dict[f"{cname}__d{d}__clause_end"] = clause_d[d].astype(np.float16)
                 bos_rec = _check_native_bos_84f_85(f"{mkey}_108_110", tok, all_seqs)
                 np.savez(out_npz, **save_dict)
                 m_rec["tasks"]["108_110"] = {
                     "out_file": out_npz.name,
+                    "depths_pct": list(DEPTHS_6),
                     "depth_to_layer_idx": d2li,
+                    "registered_reads_saved": ["word_mean", "clause_end"],
                     "bos_audit": bos_rec,
                 }
                 print(f"  [PARTB:108_110] Saved {out_npz.name} | BOS={bos_rec['native_bos_status']}", flush=True)
@@ -841,8 +953,11 @@ def main():
                     ("val234_pos", val234_pos),
                     ("val234_neg", val234_neg),
                 ]
+                d2li_109b = None
                 for cname, ctexts in corpora_109b:
-                    seqs, ce_d, cm_d, me_d = _extract_corpus_109b_pools(model, tok, layers, ctexts, DEPTHS_109B, batch_size=bs_eff)
+                    seqs, ce_d, wm_d, cm_d, me_d, d2li_109b = _extract_corpus_109b_pools(
+                        model, tok, layers, ctexts, DEPTHS_109B, batch_size=bs_eff
+                    )
                     all_seqs.extend(seqs)
                     # Also save mean input embeddings (excl. tok0) for Item 124b 256-d PCA word-level control (zero extra transformer passes)
                     em_mat = np.zeros((len(seqs), int(emb_layer.weight.shape[1])), dtype=np.float16)
@@ -854,11 +969,18 @@ def main():
                     save_dict[f"{cname}__emb_mean"] = em_mat
                     for d in DEPTHS_109B:
                         save_dict[f"{cname}__d{d}__clause_end"] = ce_d[d].astype(np.float16)
+                        save_dict[f"{cname}__d{d}__word_mean"] = wm_d[d].astype(np.float16)
                         save_dict[f"{cname}__d{d}__content_mean"] = cm_d[d].astype(np.float16)
                         save_dict[f"{cname}__d{d}__mean_excl_tok0"] = me_d[d].astype(np.float16)
                 bos_rec = _check_native_bos_84f_85(f"{mkey}_109b", tok, all_seqs)
                 np.savez(out_npz, **save_dict)
-                m_rec["tasks"]["109b"] = {"out_file": out_npz.name, "bos_audit": bos_rec}
+                m_rec["tasks"]["109b"] = {
+                    "out_file": out_npz.name,
+                    "depths_pct": list(DEPTHS_109B),
+                    "depth_to_layer_idx": d2li_109b,
+                    "registered_reads_saved": ["word_mean", "clause_end"],
+                    "bos_audit": bos_rec,
+                }
                 print(f"  [PARTB:109b] Saved {out_npz.name} | BOS={bos_rec['native_bos_status']}", flush=True)
 
             if "108d" in tasks:
@@ -883,23 +1005,33 @@ def main():
 
             if "113b" in tasks:
                 out_npz = args.out_dir / f"item113b_wm600_ev380_{mkey}.npz"
-                tr_seqs, tr_cnt, tr_pts, d2li = _extract_world_myth_113b(model, tok, layers, wm_data["train_segs"], DEPTHS_6, batch_size=bs_eff)
-                ev_seqs, ev_cnt, ev_pts, _ = _extract_world_myth_113b(model, tok, layers, wm_data["eval_segs"], DEPTHS_6, batch_size=bs_eff)
+                tr_seqs, tr_cnt, tr_pts, tr_wm, tr_cm, d2li = _extract_world_myth_113b(model, tok, layers, wm_data["train_segs"], DEPTHS_6, batch_size=bs_eff)
+                ev_seqs, ev_cnt, ev_pts, ev_wm, ev_cm, _ = _extract_world_myth_113b(model, tok, layers, wm_data["eval_segs"], DEPTHS_6, batch_size=bs_eff)
                 bos_rec = _check_native_bos_84f_85(f"{mkey}_113b", tok, tr_seqs + ev_seqs)
                 save_dict = {"tr_cnt": tr_cnt, "ev_cnt": ev_cnt}
                 for d in DEPTHS_6:
                     save_dict[f"tr_pts_{d}"] = tr_pts[d]
                     save_dict[f"ev_pts_{d}"] = ev_pts[d]
+                    save_dict[f"tr_word_mean_{d}"] = tr_wm[d]
+                    save_dict[f"ev_word_mean_{d}"] = ev_wm[d]
+                    save_dict[f"tr_clause_end_{d}"] = tr_cm[d]
+                    save_dict[f"ev_clause_end_{d}"] = ev_cm[d]
                 np.savez(out_npz, **save_dict)
-                m_rec["tasks"]["113b"] = {"out_file": out_npz.name, "depth_to_layer_idx": d2li, "bos_audit": bos_rec}
+                m_rec["tasks"]["113b"] = {
+                    "out_file": out_npz.name,
+                    "depths_pct": list(DEPTHS_6),
+                    "depth_to_layer_idx": d2li,
+                    "registered_reads_saved": ["word_mean", "clause_end"],
+                    "bos_audit": bos_rec,
+                }
                 print(f"  [PARTB:113b] Saved {out_npz.name} | BOS={bos_rec['native_bos_status']}", flush=True)
 
             if "sec41" in tasks:
                 out_npz = args.out_dir / f"sec41_states_{mkey}.npz"
-                tr_seqs, tr_ok, tr_cnt, tr_pts, tr_story, tr_emb, d2li = _extract_segs_corpus_6depth(
+                tr_seqs, tr_ok, tr_cnt, tr_pts, tr_story, tr_wm, tr_cm, tr_emb, d2li = _extract_segs_corpus_6depth(
                     model, tok, layers, sec41_data["train_segs"], DEPTHS_6, batch_size=bs_eff, allow_skip_mismatch=True
                 )
-                ev_seqs, ev_ok, ev_cnt, ev_pts, ev_story, ev_emb, _ = _extract_segs_corpus_6depth(
+                ev_seqs, ev_ok, ev_cnt, ev_pts, ev_story, ev_wm, ev_cm, ev_emb, _ = _extract_segs_corpus_6depth(
                     model, tok, layers, sec41_data["eval_segs"], DEPTHS_6, batch_size=bs_eff, allow_skip_mismatch=True
                 )
                 bos_rec = _check_native_bos_84f_85(f"{mkey}_sec41", tok, tr_seqs + ev_seqs)
@@ -912,12 +1044,18 @@ def main():
                     save_dict[f"ev_pts_{d}"] = ev_pts[d]
                     save_dict[f"tr_story_{d}"] = tr_story[d]
                     save_dict[f"ev_story_{d}"] = ev_story[d]
+                    save_dict[f"tr_word_mean_{d}"] = tr_wm[d]
+                    save_dict[f"ev_word_mean_{d}"] = ev_wm[d]
+                    save_dict[f"tr_clause_end_{d}"] = tr_cm[d]
+                    save_dict[f"ev_clause_end_{d}"] = ev_cm[d]
                 np.savez(out_npz, **save_dict)
                 m_rec["tasks"]["sec41"] = {
                     "out_file": out_npz.name,
                     "n_tr_ok": int(tr_ok.sum()),
                     "n_ev_ok": int(ev_ok.sum()),
+                    "depths_pct": list(DEPTHS_6),
                     "depth_to_layer_idx": d2li,
+                    "registered_reads_saved": ["word_mean", "clause_end"],
                     "bos_audit": bos_rec,
                 }
                 print(f"  [PARTB:sec41] Saved {out_npz.name} | tr_ok={int(tr_ok.sum())}/3598 ev_ok={int(ev_ok.sum())}/1000 | BOS={bos_rec['native_bos_status']}", flush=True)
@@ -925,6 +1063,7 @@ def main():
             m_rec["elapsed_sec"] = round(time.time() - tm0, 1)
             run_meta["models_completed"][mkey] = m_rec
         finally:
+            _BOS_DETECT_CACHE.clear()
             del model, tok
             gc.collect()
             torch.cuda.empty_cache()
