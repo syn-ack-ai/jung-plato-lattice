@@ -240,11 +240,53 @@ def _run_one_condition(model, tok, mkey: str, repo_id: str, rows: list[dict], fi
     tm0 = time.time()
     layers, emb_layer = PB._find_decoder_layers_and_embed(model)
     n_layers = len(layers)
+    tcfg = getattr(model.config, "text_config", model.config)
+    layer_types_cfg = getattr(tcfg, "layer_types", None)
+    sliding_window_cfg = getattr(tcfg, "sliding_window", None)
+
+    def _ltype(lv: int) -> str:
+        if lv < 0:
+            return "embedding"
+        if layer_types_cfg is not None and 0 <= lv < len(layer_types_cfg):
+            return str(layer_types_cfg[lv])
+        return "standard"
+
     coarse_layers, layer_grid, same_ref_layers = _build_layer_grid(n_layers)
     native_req, bos_id, _, _, _ = PB._detect_native_bos_85(tok)
     tok_A = tok("Answer: Option A", add_special_tokens=False)["input_ids"][-1]
     tok_B = tok("Answer: Option B", add_special_tokens=False)["input_ids"][-1]
     assert tok_A != tok_B
+
+    # Referee D.2: Token-length distribution of ALL 1,095 x 2 = 2,190 ARN prompts + share > sliding_window
+    all_arn_lens = []
+    for it in rows:
+        for c1, c2 in ((it["analogy"], it["distractor"]), (it["distractor"], it["analogy"])):
+            t_all, _, osp_all = _build_prompt_and_opt_span(it["query"], c1, c2, prefix=prefix)
+            ids_all, _, _ = _tokenize_with_native_bos(tok, t_all, osp_all, native_req, bos_id)
+            all_arn_lens.append(len(ids_all))
+    lens_arr = np.asarray(all_arn_lens, dtype=np.int32)
+    sw_val = int(sliding_window_cfg) if sliding_window_cfg is not None else None
+    n_gt_sw = int((lens_arr > sw_val).sum()) if sw_val is not None else 0
+    tok_len_dist = {
+        "n_prompts": int(len(lens_arr)),
+        "min": int(lens_arr.min()),
+        "p10": round(float(np.percentile(lens_arr, 10)), 1),
+        "p25": round(float(np.percentile(lens_arr, 25)), 1),
+        "median": round(float(np.median(lens_arr)), 1),
+        "mean": round(float(lens_arr.mean()), 2),
+        "p75": round(float(np.percentile(lens_arr, 75)), 1),
+        "p90": round(float(np.percentile(lens_arr, 90)), 1),
+        "p95": round(float(np.percentile(lens_arr, 95)), 1),
+        "max": int(lens_arr.max()),
+        "sliding_window": sw_val,
+        "n_gt_sliding_window": n_gt_sw if sw_val is not None else None,
+        "share_gt_sliding_window": round(float(n_gt_sw / max(1, len(lens_arr))), 5) if sw_val is not None else None,
+    }
+    print(
+        f"[ITEM150] {mkey:16s} ({cond_tag}) tok_len med={tok_len_dist['median']} p90={tok_len_dist['p90']} "
+        f"max={tok_len_dist['max']} sw={sw_val} gt_sw={tok_len_dist['share_gt_sliding_window']}",
+        flush=True,
+    )
 
     # Determine content-driven near_vs_far items for this model (if fixed_cd not supplied)
     nvf_idxs = [i for i, r in enumerate(rows) if r["category"] == "near_vs_far"]
@@ -384,6 +426,7 @@ def _run_one_condition(model, tok, mkey: str, repo_id: str, rows: list[dict], fi
             l0_mvec = m_drop_v
         rec_l = {
             "layer": lv,
+            "layer_type": _ltype(lv),
             "depth_frac": round(lv / float(n_layers), 4) if lv >= 0 else -0.01,
             "patched_order_avg_acc": round(float(p_ord_acc.mean()), 5),
             "patched_order_avg_margin": round(float(p_ord_margin.mean()), 5),
@@ -406,15 +449,36 @@ def _run_one_condition(model, tok, mkey: str, repo_id: str, rows: list[dict], fi
     clear_rise = bool(abs(emb_m) < 0.05 and pk_m_rec["sig_gt_0"] and pk_a_rec["sig_gt_0"] and rise_vs_l0["sig_gt_0"] and (pk_a_rec["mean"] >= 0.08 or pk_mval >= 0.40))
     onset_lv = next((lv for lv, _, val, _ in margin_drops_list if lv >= 0 and val >= 0.20 * pk_mval), None) if clear_rise else None
     plat_lv = next((lv for lv, _, val, _ in margin_drops_list if lv >= 0 and val >= 0.80 * pk_mval), None) if clear_rise else None
+
+    # Referee D.1: Find largest single-step jump layer and annotate layer_type (sliding_attention vs full_attention)
+    step_jumps = []
+    for k_i in range(1, len(margin_drops_list)):
+        lv_prev, _, v_prev, _ = margin_drops_list[k_i - 1]
+        lv_cur, lk_cur, v_cur, _ = margin_drops_list[k_i]
+        if lv_prev >= 0:
+            step_jumps.append((v_cur - v_prev, lv_prev, lv_cur, lk_cur))
+    max_jmp = max(step_jumps, key=lambda x: x[0]) if step_jumps else (0.0, 0, 0, "L0")
+    jmp_delta, jmp_from, jmp_to, jmp_lk = max_jmp
+
     comp_win = [int(onset_lv), int(plat_lv)] if (clear_rise and onset_lv is not None and plat_lv is not None and plat_lv >= onset_lv) else fallback_win
-    reading_str = (
-        f"localized comparison stage at option block: L{onset_lv}..L{plat_lv} (peak {pk_lk})"
-        if clear_rise else f"no localized comparison stage at the option block (fallback 20-50% = L{fallback_win[0]}..L{fallback_win[1]})"
-    )
+    if clear_rise:
+        reading_str = (
+            f"localized comparison stage at option block: L{onset_lv}({_ltype(onset_lv)})..L{plat_lv}({_ltype(plat_lv)}) "
+            f"[peak {pk_lk}({_ltype(pk_lv)}), max_jump L{jmp_from}->L{jmp_to}({_ltype(jmp_to)}) {jmp_delta:+.4f}]"
+        )
+        steps_2_3_note = "Steps 2-3 target the localized comparison window at candidate tokens."
+    else:
+        reading_str = (
+            f"no localized comparison stage at the option block (fallback 20-50% = L{fallback_win[0]}..L{fallback_win[1]}; "
+            "Steps 2-3 then move story descriptions, not a located comparing step)"
+        )
+        steps_2_3_note = "Steps 2-3 then move story descriptions, not a located comparing step."
 
     rec = {
         "hf_id": repo_id, "condition": cond_tag, "prefix_repr": repr(prefix),
-        "n_layers": n_layers, "n_nvf_total": n_nvf_total, "n_cd_items": N,
+        "n_layers": n_layers, "sliding_window": sw_val,
+        "arn_prompt_token_length_dist_referee_D2": tok_len_dist,
+        "n_nvf_total": n_nvf_total, "n_cd_items": N,
         "cd_item_indices": cd_idxs, "pairing_derangement_sha256": pairing_sha,
         "exact_opt_block_tok_match_prompts": f"{n_exact_opt_match}/{2*N}",
         "bf16_unpatched_order_avg_acc": round(float(unp_ord_acc.mean()), 5),
@@ -422,16 +486,30 @@ def _run_one_condition(model, tok, mkey: str, repo_id: str, rows: list[dict], fi
         "same_ref_zero_effect_guard": {"max_abs_logit_diff": round(sr_max, 6), "passed": bool(sr_max <= 1e-2)},
         "by_layer": by_layer,
         "reading_5e": {
-            "peak_late_layer": pk_lk, "peak_margin_drop": pk_m_rec, "peak_acc_drop": pk_a_rec,
+            "peak_late_layer": pk_lk, "peak_late_layer_type": _ltype(pk_lv),
+            "peak_margin_drop": pk_m_rec, "peak_acc_drop": pk_a_rec,
             "plateau_minus_L0_margin_drop": rise_vs_l0, "emb_out_margin_drop": emb_m,
-            "onset_layer": onset_lv, "plateau_layer": plat_lv, "clear_rise": clear_rise,
+            "onset_layer": onset_lv, "onset_layer_type": (_ltype(onset_lv) if onset_lv is not None else None),
+            "plateau_layer": plat_lv, "plateau_layer_type": (_ltype(plat_lv) if plat_lv is not None else None),
+            "max_step_jump": {
+                "from_layer": int(jmp_from), "to_layer": int(jmp_to),
+                "to_layer_type": _ltype(jmp_to), "margin_drop_jump": round(float(jmp_delta), 5),
+            },
+            "clear_rise": clear_rise,
             "comparison_window_layers": comp_win, "used_fallback_20_50": not clear_rise,
+            "steps_2_3_interpretation_referee_D3": steps_2_3_note,
             "reading": reading_str,
         },
         "elapsed_sec": round(time.time() - tm0, 1),
     }
     _atomic_write_json(ck_json, rec)
-    print(f"[ITEM150] DONE {mkey:16s} ({cond_tag}) N={N} window={comp_win} clear_rise={clear_rise} pk={pk_lk} m_drop={pk_mval:+.4f}", flush=True)
+    print(
+        f"[ITEM150] DONE {mkey:16s} ({cond_tag}) N={N} win={comp_win} clear={clear_rise} "
+        f"onset={onset_lv}({_ltype(onset_lv) if onset_lv is not None else 'none'}) "
+        f"plat={plat_lv}({_ltype(plat_lv) if plat_lv is not None else 'none'}) "
+        f"jump=L{jmp_from}->L{jmp_to}({_ltype(jmp_to)} {jmp_delta:+.4f}) pk={pk_lk}({_ltype(pk_lv)})",
+        flush=True,
+    )
     return rec
 
 
