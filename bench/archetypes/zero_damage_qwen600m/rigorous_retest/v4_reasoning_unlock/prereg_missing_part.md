@@ -2151,3 +2151,23 @@ All three gates run **before** any Arm 1–10 training and **never** touch `fres
   - **3. Execution Plan (`train_qwen06b` already running on `dreamer`):** Per Point `3`, let in-flight `task-23551` (`c59eb9f8...`, 6 initial arms) finish cleanly on `dreamer`, then copy `76715346...` to `dreamer` and run it against the exact same `results_item162_qwen06b` directory — reusing the 30 already-saved `.pt` adapters cleanly (with toggle-guard verification and both-order re-scoring to populate the unified both-orders `.npz`), training ONLY the 3 new arms (`shuffled_fewshot`, `teacher_fewshot_hard`, `shuffled_fewshot_hard`) with the exact same seeds `101..105` & base initialisation, and emitting the unified 9-arm report (`b vs f`, `g vs shuffled_fewshot_hard`). `train_e4b` on `partb1` has not started and will run all 9 arms in one single session.
   - **4. Both-Order Per-Item Storage:** Saves every arm's (and untouched student's) per-item logit diffs in BOTH answer orders (`diff_ab`, `diff_ba` across `test_arn 596`, `sa 360`, `h108 600`) to outside-git `item162_<student>_per_item_orders_local.npz` with SHA-256 recorded in the committed JSON report (zero text stored).
   - **5. `far_vs_far` Fit vs Test Context:** Teacher zero-shot `far_vs_far` accuracy is **`42/61` (`0.68852`)** on fit items and **`87/168` (`0.51786`)** on test items (3-story-overlap split); recorded in the teacher-pack log entry and beside every `far_vs_far` result of Item `162`.
+- **2026-12-01T12:09-08:00 (DATED APPEND-ONLY COMMITTED RESULT — ITEM `159 C.2` PAIRED FLIP COUNTS ON BASE `gemma-4-31B` [`exploratory_item159_paired_flips_report.json`, SHA-256 `af8ceeb5a3b818d4940a42aea215593dad57f30379fa4eeed00545fc8f8c165b`, script `3ca9b1d6...`, `bf16`, `1,247.4 s`, `parity_with_item159_verified = True`; ZERO TRAINING; ZERO `paper/` EDITS]):**
+  - **`k=0 -> k=4` (seed `159001`, `596` strict test items):**
+    - `total (596)`: `both_r=359, w2r=79, r2w=26, both_w=132`, `net=+53`, `diff=+0.08893 [+0.05537, +0.12248]`
+    - `far_vs_near (124)`: `both_r=54, w2r=13, r2w=13, both_w=44`, `net=0`, `diff=+0.00000 [-0.08065, +0.08065]` *(exact symmetric churn of 26 items)*
+    - `near_vs_far (178)`: `both_r=131, w2r=24, r2w=5, both_w=18`, `net=+19`, `diff=+0.10674 [+0.05056, +0.16854]`
+    - `far_vs_far (168)`: `both_r=83, w2r=27, r2w=4, both_w=54`, `net=+23`, `diff=+0.13690 [+0.07738, +0.19643]` *(one-way `6.75:1` gain on this example set)*
+    - `near_vs_near (126)`: `both_r=91, w2r=15, r2w=4, both_w=16`, `net=+11`, `diff=+0.08730 [+0.02381, +0.15873]`
+  - **`k=0 -> k=8`:**
+    - `total (596)`: `both_r=355, w2r=102, r2w=30, both_w=109`, `net=+72`, `diff=+0.12081 [+0.08389, +0.15772]`
+    - `far_vs_near (124)`: `both_r=51, w2r=14, r2w=16, both_w=43`, `net=-2`, `diff=-0.01613 [-0.10484, +0.07258]`
+    - `near_vs_far (178)`: `both_r=132, w2r=35, r2w=4, both_w=7`, `net=+31`, `diff=+0.17416 [+0.11236, +0.24157]`
+    - `far_vs_far (168)`: `both_r=79, w2r=31, r2w=8, both_w=50`, `net=+23`, `diff=+0.13690 [+0.07143, +0.20833]`
+    - `near_vs_near (126)`: `both_r=93, w2r=22, r2w=2, both_w=9`, `net=+20`, `diff=+0.15873 [+0.08730, +0.23016]`
+  - **`k=4 -> k=8`:**
+    - `total (596)`: `both_r=416, w2r=41, r2w=22, both_w=117`, `net=+19`, `diff=+0.03188 [+0.00503, +0.05705]`
+    - `far_vs_near (124)`: `both_r=58, w2r=7, r2w=9, both_w=50`, `net=-2`, `diff=-0.01613 [-0.08065, +0.04839]`
+    - `near_vs_far (178)`: `both_r=153, w2r=14, r2w=2, both_w=9`, `net=+12`, `diff=+0.06742 [+0.02809, +0.11236]`
+    - `far_vs_far (168)`: `both_r=100, w2r=10, r2w=10, both_w=48`, `net=0`, `diff=+0.00000 [-0.05357, +0.05357]`
+    - `near_vs_near (126)`: `both_r=105, w2r=10, r2w=1, both_w=10`, `net=+9`, `diff=+0.07143 [+0.02381, +0.12698]`
+    - **Key reading:** All net `k=4 -> k=8` gains come solely from the two `near_*` surface partitions (`+12 nvf`, `+9 nvn`), while both `far_*` partitions show pure symmetric churn (`fvf 10 vs 10`, `fvn 7 vs 9`).
