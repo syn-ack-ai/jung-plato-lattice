@@ -1,29 +1,33 @@
-"""Batched 3-Family Teacher Extraction + Exact 256D PCA & GPA/Llama Target Builder
-for the Pre-Registered Pillar 3 From-Scratch Scale-Up (`prereg_pillar3_scaleup.md`).
+"""Batched 3-Family BASE-Teacher Extraction + Exact 256D PCA & GPA/Llama Target Builder
+for the Pre-Registered Pillar 3 From-Scratch Scale-Up (`prereg_pillar3_scaleup.md`, Deviation 1).
 
-Runs strictly ONE 4-bit MLX model at a time on Apple Silicon (`128 GB` RAM, `< 2 GB` disk!):
-  1. `llama31_8b`:  `mlx-community/Meta-Llama-3.1-8B-Instruct-4bit` (`bs=16`)
-  2. `mistral7b`:   `mlx-community/Mistral-7B-Instruct-v0.3-4bit`   (`bs=16`)
-  3. `gemma4_31b`:  `mlx-community/gemma-4-31b-it-4bit`             (`bs=8`)
+Per Deviation 1 (2026-12-01 07:20 PT, base-teacher rule), runs strictly ONE 4-bit MLX BASE model
+at a time on Apple Silicon (`128 GB` RAM, `< 2 GB` disk!):
+  1. `llama31_8b_base`:  `mlx-community/Meta-Llama-3.1-8B-4bit`  (`bs=16`, base `meta-llama/Llama-3.1-8B`)
+  2. `mistral7b_base`:   `mlx-community/Mistral-7B-v0.3-4bit`    (`bs=16`, base `mistralai/Mistral-7B-v0.3`)
+  3. `gemma4_31b_base`:  `mlx-community/gemma-4-31b-4bit`        (`bs=8`,  base `google/gemma-4-31B`)
 
 Key engineering guarantees:
+  - Hard base-teacher refusal assert: refuses any model path containing `instruct` or `-it`.
   - Length-sorted right-padded dynamic batching: in causal attention with RoPE, right-padding
     cannot affect any valid position `t < seq_len`. Verified automatically on the first 8 rows
     of EVERY model (`batched vs bs=1` cosine similarity > 0.999) before full extraction!
   - Exact Gram-matrix PCA (`(X - mu)^T (X - mu)` is only `d_model x d_model <= 5376 x 5376`,
     solved in <2s in float64!) projects `~360k` checkpoints straight to `d_out = 256` (`fp16`,
     only ~550 MB per teacher on disk — zero disk bloat!).
-  - Records exact wall-clock extraction & PCA/GPA seconds in `extract_timing.json` for
+  - Records exact wall-clock extraction & PCA/GPA seconds in `extract_timing_mlx_base.json` for
     Pre-Registration Item 5 compute accounting!
   - After all 3 teachers finish, fits 10-iteration Generalized Procrustes Analysis (`GPA_3F`)
-    on the exact shared-valid rows and packs `targets_scaleup_48k_gpa_and_llama.npz` containing:
+    on the exact shared-valid rows and packs `targets_scaleup_48k_base_gpa_and_llama.npz` containing:
       * Qwen3 token IDs & AST checkpoint offsets for `scaleup_train_48000`, `fresh_code_val_500`,
         and `fresh_code_vault_1000`
-      * `gpa3_{30,50,70}_tr`  (3-family GPA consensus targets, float16)
-      * `llama_{30,50,70}_tr` (Llama 3.1 8B single-teacher targets, float16 — exact same 256D!)
+      * `gpa3_{30,50,70}_tr`  (3-family base GPA consensus targets, float16)
+      * `llama_{30,50,70}_tr` (Llama 3.1 8B base single-teacher targets, float16 — exact same 256D!)
+      * `base_teachers_only=True` and `teacher_models_json` metadata for downstream refusal checks.
 """
 import argparse
 import gc
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -34,7 +38,7 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / "data"
-CACHE = ROOT / "cache"
+CACHE = ROOT / "cache_base"
 CACHE.mkdir(parents=True, exist_ok=True)
 EXP258 = ROOT.parent / "exp258_code_lattice"
 if str(EXP258) not in sys.path:
@@ -46,10 +50,28 @@ DEPTHS = (30, 50, 70)
 DEPTH_FRACS = {30: 0.30, 50: 0.50, 70: 0.70}
 
 TEACHERS = [
-    ("llama31_8b", "mlx-community/Meta-Llama-3.1-8B-Instruct-4bit", 16),
-    ("mistral7b",  "mlx-community/Mistral-7B-Instruct-v0.3-4bit",   16),
-    ("gemma4_31b", "mlx-community/gemma-4-31b-it-4bit",              8),
+    ("llama31_8b_base", "mlx-community/Meta-Llama-3.1-8B-4bit", 16),
+    ("mistral7b_base",  "mlx-community/Mistral-7B-v0.3-4bit",   16),
+    ("gemma4_31b_base", "mlx-community/gemma-4-31b-4bit",        8),
 ]
+
+
+def _assert_base_model_path(model_path: str) -> None:
+    low = model_path.lower()
+    if "instruct" in low or "-it-" in low or low.endswith("-it") or "_it_" in low:
+        raise ValueError(f"BASE-TEACHER RULE VIOLATION: chat/instruct model forbidden: {model_path}")
+
+
+def _file_sha256(path: Path) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+for _k, _m, _ in TEACHERS:
+    _assert_base_model_path(_m)
 
 
 def exact_gram_pca_256(X_in: np.ndarray, d_out: int = 256, chunk: int = 16384):
@@ -342,6 +364,9 @@ def fit_and_pack_targets():
     )
 
     pack = dict(
+        base_teachers_only=np.array(True),
+        scaleup_deviation_id=np.array("deviation_1_2026-12-01_0720PT_base_teachers"),
+        teacher_models_json=np.array(json.dumps({k: m for k, m, _ in TEACHERS})),
         tr_keep_mask=keep,
         tr_ids_flat=np.array(tr_ids_l, dtype=np.int32),
         tr_ids_off=np.array(tr_ids_o, dtype=np.int64),
@@ -357,20 +382,25 @@ def fit_and_pack_targets():
         for k in tkeys:
             z = cl._slice_keep(raw[k][f"z256_{dep}"], raw[k]["row_cnt"], raw[k]["row_ok"], keep).astype(np.float32)
             views.append(z)
-        # Save exact Llama-only 256D targets (index 0 = llama31_8b)
+        # Save exact Llama-only 256D targets (index 0 = llama31_8b_base)
         pack[f"llama_{dep}_tr"] = views[0].astype(np.float16)
-        # 10-iteration exact GPA consensus across [Llama 3.1 8B, Mistral 7B, Gemma 4 31B]
+        # 10-iteration exact GPA consensus across [Llama 3.1 8B Base, Mistral 7B v0.3 Base, Gemma 4 31B Base]
         gpa_tr, _ = cl.gpa_consensus(views, [v[:4] for v in views], n_iters=10)
         pack[f"gpa3_{dep}_tr"] = gpa_tr.astype(np.float16)
-        print(f"[PACK] Depth {dep}%: fitted GPA_3F + Llama-only ({gpa_tr.shape})", flush=True)
+        print(f"[PACK] Depth {dep}%: fitted BASE GPA_3F + Llama-base-only ({gpa_tr.shape})", flush=True)
         del views, gpa_tr
         gc.collect()
     gpa_sec = time.time() - t_gpa0
 
-    out_npz = ROOT / "targets_scaleup_48k_gpa_and_llama.npz"
+    out_npz = ROOT / "targets_scaleup_48k_base_gpa_and_llama.npz"
     cl._atomic_savez(out_npz, **pack)
+    pack_sha = _file_sha256(out_npz)
     timings = {k: json.loads((CACHE / f"timing_{k}.json").read_text()) for k in tkeys}
     summary = {
+        "deviation_id": "deviation_1_2026-12-01_0720PT_base_teachers",
+        "base_teachers_only": True,
+        "pack_filename": out_npz.name,
+        "pack_sha256": pack_sha,
         "n_aligned_train_fns": int(keep.sum()),
         "n_aligned_train_pts": int(len(tr_pts_l)),
         "n_val_fns": len(val_rows),
@@ -380,10 +410,10 @@ def fit_and_pack_targets():
         "pack_size_mb": round(out_npz.stat().st_size / 1e6, 2),
         "teachers": timings,
         "sum_3teacher_extract_sec": round(sum(t["total_sec"] for t in timings.values()) + gpa_sec, 2),
-        "llama_only_extract_sec": round(timings["llama31_8b"]["total_sec"], 2),
+        "llama_only_extract_sec": round(timings["llama31_8b_base"]["total_sec"], 2),
     }
-    (ROOT / "extract_timing_mlx.json").write_text(json.dumps(summary, indent=2))
-    print(f"[PACK] ALL DONE! Saved {out_npz.name} ({summary['pack_size_mb']} MB), 3-teacher total={summary['sum_3teacher_extract_sec']/60:.1f}m!", flush=True)
+    (ROOT / "extract_timing_mlx_base.json").write_text(json.dumps(summary, indent=2))
+    print(f"[PACK] ALL DONE! Saved {out_npz.name} (sha={pack_sha[:12]}, {summary['pack_size_mb']} MB), 3-base-teacher total={summary['sum_3teacher_extract_sec']/60:.1f}m!", flush=True)
 
 
 def main():

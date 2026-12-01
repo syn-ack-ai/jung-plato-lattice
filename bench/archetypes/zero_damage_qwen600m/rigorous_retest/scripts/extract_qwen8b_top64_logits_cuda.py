@@ -33,16 +33,27 @@ import torch
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
 ROOT = Path(__file__).resolve().parent
-OUT_DIR = ROOT / "qwen8b_top64_cache"
+OUT_DIR = ROOT / "qwen8b_top64_cache_base"
 OUT_DIR.mkdir(parents=True, exist_ok=True)
 K = 64
 TEACHER_ID = "Qwen/Qwen3-8B"
 
 
+def _assert_base_teacher_pack(d) -> dict:
+    if "base_teachers_only" not in d or not bool(d["base_teachers_only"].item()):
+        raise ValueError("BASE-TEACHER RULE VIOLATION: pack is missing base_teachers_only=True!")
+    models = json.loads(str(d["teacher_models_json"].item()))
+    for k, mp in models.items():
+        low = str(mp).lower()
+        if "instruct" in low or "-it-" in low or low.endswith("-it") or "_it_" in low:
+            raise ValueError(f"BASE-TEACHER RULE VIOLATION: chat/instruct teacher in pack: {k}={mp}")
+    return models
+
+
 def main():
     t0 = time.time()
-    pack_path = ROOT / "targets_scaleup_48k_gpa_and_llama.npz"
-    assert pack_path.exists(), f"Missing {pack_path} — build MLX teacher pack first!"
+    pack_path = ROOT / "targets_scaleup_48k_base_gpa_and_llama.npz"
+    assert pack_path.exists(), f"Missing {pack_path} — build BASE MLX teacher pack first!"
 
     # 1. Programmatic tokenizer equality verification!
     tok06 = AutoTokenizer.from_pretrained("Qwen/Qwen3-0.6B")
@@ -52,6 +63,8 @@ def main():
     print(f"[QWEN8B_KD] Verified exact tokenizer identity: vocab={len(tok8b)}, pad_id={pad_id}", flush=True)
 
     d = np.load(pack_path, allow_pickle=True)
+    teacher_models = _assert_base_teacher_pack(d)
+    print(f"[QWEN8B_KD] Verified base-teacher pack {pack_path.name}: {teacher_models}", flush=True)
     ids_flat = d["tr_ids_flat"]
     ids_off = d["tr_ids_off"]
     n_fns = len(ids_off) - 1
@@ -148,7 +161,7 @@ def main():
         "estimated_forward_flops": flops_est,
         "disk_mb": round(sum((OUT_DIR / f).stat().st_size for f in ("top64_idx.bin", "top64_logits.bin", "lse_t1_t2.bin", "nt_off.npy")) / 1e6, 2),
     }
-    (ROOT / "extract_timing_qwen8b.json").write_text(json.dumps(meta, indent=2))
+    (ROOT / "extract_timing_qwen8b_base.json").write_text(json.dumps(meta, indent=2))
     print(f"[QWEN8B_KD] ALL DONE in {total_sec/60:.1f}m ({meta['tokens_per_sec']} tok/s, {meta['disk_mb']} MB)!", flush=True)
 
 

@@ -38,7 +38,7 @@ from transformers import AutoTokenizer
 
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / "data"
-RESULTS = ROOT / "results_scaleup"
+RESULTS = ROOT / "results_scaleup_base"
 RESULTS.mkdir(parents=True, exist_ok=True)
 EXP257_DATA = ROOT.parent / "exp257_rigorous" / "data"
 EXP258_DIR = ROOT.parent / "exp258_code_lattice"
@@ -54,6 +54,23 @@ SCRATCH_LAYERS = {30: 1, 50: 3, 70: 4}
 SEEDS = [101, 102, 103, 104, 105]
 STEP_BUDGETS = [1000, 2000, 5000, 10000, 20000]
 K_KD = 64
+TEACHER_PARAMS_APPROX = {
+    "llama31_8b_base": 8.03e9,
+    "mistral7b_base": 7.25e9,
+    "gemma4_31b_base": 30.70e9,
+}
+RTX4090_DENSE_BF16_FLOPS_PER_SEC = 165.2e12
+
+
+def _assert_base_teacher_pack(pack: dict) -> dict:
+    if "base_teachers_only" not in pack or not bool(pack["base_teachers_only"].item()):
+        raise ValueError("BASE-TEACHER RULE VIOLATION: pack missing base_teachers_only=True!")
+    models = json.loads(str(pack["teacher_models_json"].item()))
+    for k, mp in models.items():
+        low = str(mp).lower()
+        if "instruct" in low or "-it-" in low or low.endswith("-it") or "_it_" in low:
+            raise ValueError(f"BASE-TEACHER RULE VIOLATION: chat/instruct teacher in pack: {k}={mp}")
+    return models
 
 
 class RMSNorm(nn.Module):
@@ -211,6 +228,7 @@ def train_single_run(
     eval_vault_seqs: list = None,
     eval_code399_seqs: list = None,
     eval_wt2: bool = False,
+    save_ckpt_prefix: Path = None,
 ):
     """Run one exact paired `(arm, seed, steps)` training job; track best val_500 checkpoint."""
     t0 = time.time()
@@ -379,6 +397,9 @@ def train_single_run(
 
     # Score vault / code_eval / canonical WT2 ONLY when requested (NEVER during val500 tuning!)
     if eval_vault_seqs is not None:
+        if save_ckpt_prefix is not None:
+            save_ckpt_prefix.parent.mkdir(parents=True, exist_ok=True)
+            torch.save({k: v.detach().cpu().to(torch.bfloat16) for k, v in model.state_dict().items()}, f"{save_ckpt_prefix}_final.pt")
         out["final_ckpt"] = {
             "fresh_code_vault_1000": sv.score_token_sequences_fp32(model, eval_vault_seqs, dev),
             "code_eval_399": sv.score_token_sequences_fp32(model, eval_code399_seqs, dev) if eval_code399_seqs else None,
@@ -388,6 +409,8 @@ def train_single_run(
             out["best_val_ckpt"] = out["final_ckpt"]
         else:
             model.load_state_dict({k: v.to(dev) for k, v in best_state.items()})
+            if save_ckpt_prefix is not None:
+                torch.save({k: v.detach().cpu().to(torch.bfloat16) for k, v in best_state.items()}, f"{save_ckpt_prefix}_bestval.pt")
             out["best_val_ckpt"] = {
                 "fresh_code_vault_1000": sv.score_token_sequences_fp32(model, eval_vault_seqs, dev),
                 "code_eval_399": sv.score_token_sequences_fp32(model, eval_code399_seqs, dev) if eval_code399_seqs else None,
@@ -405,10 +428,15 @@ def unpack_ragged(flat, off):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--mode", choices=["tune_val500", "run_grid"], required=True)
+    ap.add_argument("--mode", choices=["tune_val500", "run_grid", "run_ce_cm_total"], required=True)
     ap.add_argument("--hashes-json", default=str(DATA / "scaleup_split_hashes.json"))
+    ap.add_argument("--pack-npz", default=str(ROOT / "targets_scaleup_48k_base_gpa_and_llama.npz"))
+    ap.add_argument("--kd-cache-dir", default=str(ROOT / "qwen8b_top64_cache_base"))
+    ap.add_argument("--extract-timing-json", default=str(ROOT / "extract_timing_mlx_base.json"))
     ap.add_argument("--arms", default="", help="Optional comma-separated arms subset for resumable execution")
     ap.add_argument("--steps-list", default="", help="Optional comma-separated step budgets")
+    ap.add_argument("--seeds", default="", help="Optional comma-separated seeds subset")
+    ap.add_argument("--no-save-20k-ckpts", action="store_true")
     args = ap.parse_args()
 
     dev = torch.device("cuda")
@@ -418,15 +446,27 @@ def main():
     manifest = sv.verify_split_hashes(DATA, Path(args.hashes_json))
     print(f"[SCALEUP] Verified SHA-256 hashes of all 3 splits ({list(manifest['splits'].keys())})!", flush=True)
 
-    pack = dict(np.load(ROOT / "targets_scaleup_48k_gpa_and_llama.npz", allow_pickle=True))
+    pack_path = Path(args.pack_npz)
+    assert pack_path.exists(), f"Missing base-teacher pack {pack_path}"
+    pack = dict(np.load(pack_path, allow_pickle=True))
+    teacher_models = _assert_base_teacher_pack(pack)
+    print(f"[SCALEUP] Verified Deviation-1 BASE teacher pack {pack_path.name}: {teacher_models}", flush=True)
+
     val_seqs = unpack_ragged(pack["val_ids_flat"], pack["val_ids_off"])
-    kd_store = Qwen8BTop64Store(ROOT / "qwen8b_top64_cache") if (ROOT / "qwen8b_top64_cache" / "nt_off.npy").exists() else None
+    kd_dir = Path(args.kd_cache_dir)
+    kd_store = Qwen8BTop64Store(kd_dir) if (kd_dir / "nt_off.npy").exists() else None
+    run_seeds = [int(x) for x in args.seeds.split(",") if x.strip()] if args.seeds else SEEDS
 
     if args.mode == "tune_val500":
         # Amendment 4: Equalized tuning on fresh_code_val_500 ONLY at 1,000 steps, seed 101!
         # NEVER loads fresh_code_vault_1000!
         lrs = [0.75e-3, 1.5e-3, 3.0e-3]
-        tuning = {"steps": 1000, "seed": 101, "val_split": "fresh_code_val_500", "trials": {}, "frozen_best": {}}
+        tuning = {
+            "deviation_id": "deviation_1_2026-12-01_0720PT_base_teachers",
+            "teacher_models": teacher_models,
+            "pack_filename": pack_path.name,
+            "steps": 1000, "seed": 101, "val_split": "fresh_code_val_500", "trials": {}, "frozen_best": {},
+        }
         base_arms = ["ce_only", "true_consensus_3fam", "matched_shuf_within_position", "matched_shuf_global", "llama_only_teacher"]
         for arm in base_arms:
             trials = []
@@ -436,9 +476,14 @@ def main():
                 print(f"[TUNE:{arm}] lr={lr:.4g} | val500_best={r['val500_best_nll']:.5f} final={r['val500_final_nll']:.5f} ms/step={r['median_ms_per_step']}", flush=True)
             best = min(trials, key=lambda x: x["val500_best_nll"])
             tuning["trials"][arm] = trials
-            tuning["frozen_best"][arm] = {"lr": best["lr"], "val500_best_nll": best["val500_best_nll"]}
+            entry = {"lr": best["lr"], "val500_best_nll": best["val500_best_nll"]}
+            if arm in ("matched_shuf_within_position", "matched_shuf_global"):
+                true_lr = tuning["frozen_best"]["true_consensus_3fam"]["lr"]
+                entry["matches_true_consensus_lr"] = bool(best["lr"] == true_lr)
+                entry["stronger_placebo_lr_used"] = bool(best["lr"] != true_lr)
+            tuning["frozen_best"][arm] = entry
 
-        assert kd_store is not None, "Missing qwen8b_top64_cache for KD tuning!"
+        assert kd_store is not None, f"Missing {kd_dir} for KD tuning!"
         kd_trials = []
         for lr in lrs:
             for alpha in (0.25, 0.50):
@@ -472,13 +517,20 @@ def main():
                 print(f"[TUNE:{arm}] lr={lr:.4g} | val500_best={r['val500_best_nll']:.5f}", flush=True)
             best_c = min(trials, key=lambda x: x["val500_best_nll"])
             tuning["trials"][arm] = trials
-            tuning["frozen_best"][arm] = {
+            entry = {
                 "lr": best_c["lr"], "alpha": best_kd["alpha"], "temp": best_kd["temp"], "val500_best_nll": best_c["val500_best_nll"]
             }
+            if arm == "kd_plus_within_pos_shuffled":
+                kdc_lr = tuning["frozen_best"]["kd_plus_consensus"]["lr"]
+                entry["matches_kd_plus_consensus_lr"] = bool(best_c["lr"] == kdc_lr)
+                entry["stronger_placebo_lr_used"] = bool(best_c["lr"] != kdc_lr)
+            tuning["frozen_best"][arm] = entry
 
         # Overhead ratio r = ms/step(true_consensus) / ms/step(ce_only) at frozen LRs
         ms_true = [t["median_ms_per_step"] for t in tuning["trials"]["true_consensus_3fam"] if t["lr"] == tuning["frozen_best"]["true_consensus_3fam"]["lr"]][0]
         ms_ce = [t["median_ms_per_step"] for t in tuning["trials"]["ce_only"] if t["lr"] == tuning["frozen_best"]["ce_only"]["lr"]][0]
+        tuning["median_ms_per_step_ce_only"] = float(ms_ce)
+        tuning["median_ms_per_step_true_consensus"] = float(ms_true)
         tuning["overhead_ratio_true_over_ce"] = round(float(ms_true / max(1e-6, ms_ce)), 4)
 
         out_p = RESULTS / "scaleup_val500_tuning.json"
@@ -486,7 +538,7 @@ def main():
         print(f"\n[TUNE] DONE! Frozen hyperparams saved to {out_p} (overhead_ratio={tuning['overhead_ratio_true_over_ce']}x)!", flush=True)
         return
 
-    # ================= MODE 2: FROZEN FULL 5-SEED x 5-BUDGET GRID =================
+    # ================= MODE 2 & 3: FROZEN FULL GRID OR CE_CM_TOTAL =================
     tune_p = RESULTS / "scaleup_val500_tuning.json"
     assert tune_p.exists(), f"Must run --mode tune_val500 and commit {tune_p} FIRST!"
     tuning = json.loads(tune_p.read_text())
@@ -496,6 +548,58 @@ def main():
     vault_seqs = unpack_ragged(pack["vault_ids_flat"], pack["vault_ids_off"])
     d_c = dict(np.load(EXP258_DIR / "targets_qwen600m_code_lattice_30_50_70.npz", allow_pickle=True))
     code399_seqs = unpack_ragged(d_c["ev_ids_flat"], d_c["ev_ids_off"])
+
+    if args.mode == "run_ce_cm_total":
+        ext_p = Path(args.extract_timing_json)
+        assert ext_p.exists(), f"Missing {ext_p} for ce_cm_total compute conversion!"
+        ext = json.loads(ext_p.read_text())
+        direct_wall_sec = float(ext["sum_3teacher_extract_sec"])
+        total_flops = 0.0
+        for tk, tinfo in ext["teachers"].items():
+            total_flops += 2.0 * TEACHER_PARAMS_APPROX[tk] * float(tinfo["n_teacher_tokens"])
+        tflops_parity_sec = total_flops / RTX4090_DENSE_BF16_FLOPS_PER_SEC
+        extract_eq_sec = max(direct_wall_sec, tflops_parity_sec)
+        ce_sec_per_step = float(tuning["median_ms_per_step_ce_only"]) / 1000.0
+        # Also include 20k training overhead of true_consensus vs ce_only
+        base_cm_steps = int(round(20000 * max(1.0, ratio_r)))
+        extra_steps_extract = int(round(extract_eq_sec / max(1e-6, ce_sec_per_step)))
+        total_steps = base_cm_steps + extra_steps_extract
+        print(
+            f"[CE_CM_TOTAL] direct_wall_sec={direct_wall_sec:.1f}s tflops_parity_sec={tflops_parity_sec:.1f}s "
+            f"-> extract_eq_sec={extract_eq_sec:.1f}s | ce_ms/step={ce_sec_per_step*1000:.3f} "
+            f"-> S_cm_total={total_steps:,} steps (base_cm={base_cm_steps:,} + extract={extra_steps_extract:,})",
+            flush=True,
+        )
+        hp = frozen["ce_only"]
+        for sd in run_seeds:
+            out_f = RESULTS / f"scaleup_ce_cm_total_S20000_s{sd}.json"
+            if out_f.exists():
+                continue
+            ckpt_p = None if args.no_save_20k_ckpts else (RESULTS / "ckpts_20k" / f"ce_cm_total_s{sd}")
+            r = train_single_run(
+                "ce_only", sd, total_steps, float(hp["lr"]), pack, val_seqs, tok, dev,
+                eval_vault_seqs=vault_seqs, eval_code399_seqs=code399_seqs, eval_wt2=True,
+                save_ckpt_prefix=ckpt_p,
+            )
+            r["reported_arm"] = "ce_cm_total"
+            r["nominal_steps"] = 20000
+            r["ce_cm_total_accounting"] = {
+                "direct_wall_sec": round(direct_wall_sec, 2),
+                "tflops_parity_sec": round(tflops_parity_sec, 2),
+                "extract_eq_sec": round(extract_eq_sec, 2),
+                "ce_ms_per_step": round(ce_sec_per_step * 1000.0, 3),
+                "base_cm_steps": base_cm_steps,
+                "extra_steps_extract": extra_steps_extract,
+                "total_steps": total_steps,
+            }
+            out_f.write_text(json.dumps(r))
+            print(
+                f"[GRID:ce_cm_total] S=20000 (act={total_steps}) s={sd} | "
+                f"vault1000(best)={r['best_val_ckpt']['fresh_code_vault_1000']['nll']:.5f} "
+                f"final={r['final_ckpt']['fresh_code_vault_1000']['nll']:.5f} | t={r['train_gpu_sec']:.1f}s",
+                flush=True,
+            )
+        return
 
     all_arms = [
         "ce_only", "true_consensus_3fam", "matched_shuf_within_position",
@@ -510,10 +614,11 @@ def main():
             actual_arm = "ce_only" if arm == "ce_cm_train" else arm
             actual_steps = int(round(S * max(1.0, ratio_r))) if arm == "ce_cm_train" else S
             hp = frozen[actual_arm]
-            for sd in SEEDS:
+            for sd in run_seeds:
                 out_f = RESULTS / f"scaleup_{arm}_S{S}_s{sd}.json"
                 if out_f.exists():
                     continue
+                ckpt_p = None if (args.no_save_20k_ckpts or S != 20000) else (RESULTS / "ckpts_20k" / f"{arm}_s{sd}")
                 r = train_single_run(
                     actual_arm, sd, actual_steps, float(hp["lr"]), pack, val_seqs, tok, dev,
                     kd_store=kd_store,
@@ -522,6 +627,7 @@ def main():
                     eval_vault_seqs=vault_seqs,
                     eval_code399_seqs=code399_seqs,
                     eval_wt2=(S in (1000, 20000)),
+                    save_ckpt_prefix=ckpt_p,
                 )
                 r["reported_arm"] = arm
                 r["nominal_steps"] = S
