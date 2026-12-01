@@ -104,13 +104,11 @@ def _load_arn_first_choice_is_analogy(arn_csv: Path) -> np.ndarray:
     """Return bool array of length 1095 indicating whether CSV `first_choice` is the true analogy
     (used solely to construct a leak-free shuffled format control in arm c)."""
     flags = []
-    with arn_csv.open(encoding="utf-8", newline="") as f:
+    with arn_csv.open(encoding="utf-8-sig", newline="") as f:
         for r in csv.DictReader(f):
-            a = r["analogy"].strip()
-            c1 = r["first_choice"].strip()
-            c2 = r["second_choice"].strip()
-            assert a == c1 or a == c2
-            flags.append(a == c1)
+            ca = str(r["correct_answer"]).strip()
+            assert ca in ("1", "2"), f"Unexpected correct_answer: {ca!r}"
+            flags.append(ca == "1")
     arr = np.array(flags, dtype=bool)
     assert len(arr) == 1095
     return arr
@@ -629,6 +627,24 @@ def _summarize_student_arm(
         }
         if s_arn is not None:
             rec_p["vs_shuffled"] = S0._paired_boot_diff_ci(arn_h[m], s_arn[m], _det_seed(f"162|{arm_name}|{p}|s"))
+        if p == "far_vs_far":
+            # Referee 2026-12-01 11:35 PT Section D: report far_vs_far against 0.50 chance with CI
+            vs_ch = S0._paired_boot_diff_ci(arn_h[m], np.full(int(m.sum()), 0.5, dtype=np.float64), _det_seed(f"162|{arm_name}|fvf|ch05"))
+            ci_abs = [round(0.5 + vs_ch["ci95"][0], 5), round(0.5 + vs_ch["ci95"][1], 5)]
+            gained = bool(rec_p["vs_base"]["sig_gt_0"])
+            if val > 0.50:
+                lbl_ch = "above_0p50_ci_gt_0p50" if ci_abs[0] > 0.50 else "above_0p50_ci_includes_0p50"
+            elif gained:
+                lbl_ch = "moved toward chance"
+            else:
+                lbl_ch = "at_or_below_0p50_no_gain"
+            rec_p["vs_chance_0p50"] = {
+                "acc": round(val, 5),
+                "acc_ci95": ci_abs,
+                "ends_above_0p50": bool(val > 0.50),
+                "ci95_excludes_0p50_above": bool(ci_abs[0] > 0.50),
+                "label": lbl_ch,
+            }
         by_p[p] = rec_p
 
     nvf_m = masks["near_vs_far"]

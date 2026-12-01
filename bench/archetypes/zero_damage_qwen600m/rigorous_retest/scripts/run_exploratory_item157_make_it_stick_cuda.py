@@ -686,6 +686,25 @@ def main():
                 k: round(float(ev[k]["nll_cv2"] - base_ev[k]["nll_cv2"]), 5) for k in ("wm", "fl", "bn")
             },
         }
+        # Referee 2026-12-01 11:35 PT Section D: report far_vs_far against 0.50 chance with CI
+        fvf_v = th[test_cats == "far_vs_far"]
+        fvf_val = float(fvf_v.mean())
+        vs_ch = I156._paired_boot_diff_ci(fvf_v, np.full(len(fvf_v), 0.5, dtype=np.float64), _det_seed(f"157|{tag}|fvf|ch05"))
+        ci_abs = [round(0.5 + vs_ch["ci95"][0], 5), round(0.5 + vs_ch["ci95"][1], 5)]
+        gained_fvf = bool(out["test_arn_fvf_vs_base"]["sig_gt_0"])
+        if fvf_val > 0.50:
+            lbl_ch = "above_0p50_ci_gt_0p50" if ci_abs[0] > 0.50 else "above_0p50_ci_includes_0p50"
+        elif gained_fvf:
+            lbl_ch = "moved toward chance"
+        else:
+            lbl_ch = "at_or_below_0p50_no_gain"
+        out["test_arn_fvf_vs_chance_0p50"] = {
+            "acc": round(fvf_val, 5),
+            "acc_ci95": ci_abs,
+            "ends_above_0p50": bool(fvf_val > 0.50),
+            "ci95_excludes_0p50_above": bool(ci_abs[0] > 0.50),
+            "label": lbl_ch,
+        }
         if sh_ev is not None:
             out["test_arn_vs_shuf"] = I156._paired_boot_diff_ci(th, sh_ev["test_h"], _det_seed(f"157|{tag}|tst|s"))
             out["test_arn_fvf_vs_shuf"] = I156._paired_boot_diff_ci(th[test_cats == "far_vs_far"], sh_ev["test_h"][test_cats == "far_vs_far"], _det_seed(f"157|{tag}|fvf|s"))
