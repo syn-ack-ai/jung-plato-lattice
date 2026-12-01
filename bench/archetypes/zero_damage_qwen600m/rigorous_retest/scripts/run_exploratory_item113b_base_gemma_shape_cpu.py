@@ -114,7 +114,7 @@ def _run_suite_with_gemma_variant(
             c_tr, c_ev = cl.gpa_consensus([Z_tr[o] for o in others], [Z_ev[o] for o in others], n_iters=10)
             fit = i52c._fit_ridge_fixed_map(c_tr, Z_tr[t], c_ev, Z_ev[t], tr_folds, ev_gids, n_ev_groups)
             loo_fits[t] = fit
-            boot = i65._boot_r2_single(fit["g_sse"], fit["g_sst"], i52c._det_seed(f"113b|{variant_label}|65|{dep}|{t}"))
+            boot = i65._boot_r2_single(fit["g_sse"], fit["g_sst_fixed_mean"], i52c._det_seed(f"113b|{variant_label}|65|{dep}|{t}"))
             loo_summary[t] = boot
 
         ranking = sorted(TEACHERS_5, key=lambda t: loo_summary[t]["r2_frob"])
@@ -124,8 +124,8 @@ def _run_suite_with_gemma_variant(
         fg, fn = loo_fits["gemma4_31b"], loo_fits[next_low]
         rng_p = np.random.default_rng(i52c._det_seed(f"113b|{variant_label}|65diff|{dep}"))
         idx_p = rng_p.integers(0, n_ev_groups, size=(10000, n_ev_groups))
-        r2_g = 1.0 - fg["g_sse"][idx_p].sum(1) / np.maximum(1e-12, fg["g_sst"][idx_p].sum(1))
-        r2_n = 1.0 - fn["g_sse"][idx_p].sum(1) / np.maximum(1e-12, fn["g_sst"][idx_p].sum(1))
+        r2_g = 1.0 - fg["g_sse"][idx_p].sum(1) / np.maximum(1e-12, fg["g_sst_fixed_mean"][idx_p].sum(1))
+        r2_n = 1.0 - fn["g_sse"][idx_p].sum(1) / np.maximum(1e-12, fn["g_sst_fixed_mean"][idx_p].sum(1))
         dd = r2_g - r2_n
         lo_d, hi_d = np.percentile(dd, [2.5, 97.5])
 
@@ -154,8 +154,8 @@ def _run_suite_with_gemma_variant(
                     continue
                 fit = i52c._fit_ridge_fixed_map(Z_tr[ALL_7[i]], Z_tr[ALL_7[j]], Z_ev[ALL_7[i]], Z_ev[ALL_7[j]], tr_folds, ev_gids, n_ev_groups)
                 pair_sse[i, j] = fit["g_sse"]
-                pair_sst[i, j] = fit["g_sst"]
-                r2_full[i, j] = 1.0 - float(fit["g_sse"].sum()) / max(1e-12, float(fit["g_sst"].sum()))
+                pair_sst[i, j] = fit["g_sst_fixed_mean"]
+                r2_full[i, j] = 1.0 - float(fit["g_sse"].sum()) / max(1e-12, float(fit["g_sst_fixed_mean"].sum()))
 
         dist_full = 1.0 - 0.5 * (r2_full + r2_full.T)
         np.fill_diagonal(dist_full, 0.0)
@@ -264,8 +264,8 @@ def main():
             zi_tr, zi_ev, _ = cl.pca_project(it_npz[f"tr_pts_{dep}"].astype(np.float64), it_npz[f"ev_pts_{dep}"].astype(np.float64), d_out=K_DIM)
             f_bi = i52c._fit_ridge_fixed_map(zb_tr, zi_tr, zb_ev, zi_ev, tr_folds, ev_gids, n_ev_groups)
             f_ib = i52c._fit_ridge_fixed_map(zi_tr, zb_tr, zi_ev, zb_ev, tr_folds, ev_gids, n_ev_groups)
-            r_bi = 1.0 - float(f_bi["g_sse"].sum()) / max(1e-12, float(f_bi["g_sst"].sum()))
-            r_ib = 1.0 - float(f_ib["g_sse"].sum()) / max(1e-12, float(f_ib["g_sst"].sum()))
+            r_bi = 1.0 - float(f_bi["g_sse"].sum()) / max(1e-12, float(f_bi["g_sst_fixed_mean"].sum()))
+            r_ib = 1.0 - float(f_ib["g_sse"].sum()) / max(1e-12, float(f_ib["g_sst_fixed_mean"].sum()))
             direct_base_vs_it[f"d{dep}"] = {"base_to_it_r2": round(r_bi, 5), "it_to_base_r2": round(r_ib, 5), "sym_r2": round(0.5 * (r_bi + r_ib), 5)}
 
     sb = res_base["summary_50_90"]
