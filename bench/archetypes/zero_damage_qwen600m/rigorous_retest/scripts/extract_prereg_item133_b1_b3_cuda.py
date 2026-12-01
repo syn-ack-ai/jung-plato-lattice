@@ -33,6 +33,13 @@ import extract_partb_108_109_110_111_113b_cuda as PB
 
 DEPTHS_6 = PB.DEPTHS_6
 
+# Section D.2 (Author Reorientation Direction 2026-11-30 22:35 PT):
+# Mandatory 12-model lineup = the 6 base models of Item 133z-1 AND their 6 chat twins.
+REQUIRED_12_BASE_AND_CHAT_D2 = (
+    "gemma4_31b_base", "gemma4_e4b_base", "qwen35_9b_base", "qwen3_06b_base", "mistral7b_base", "olmo3_7b_base",
+    "gemma4_31b",      "gemma4_e4b",      "qwen35_9b",      "qwen3_06b",      "mistral7b",      "olmo3_7b",
+)
+
 
 def _sha256_file(p: Path) -> str:
     h = hashlib.sha256()
@@ -75,7 +82,13 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--dataset-kind", type=str, required=True, choices=("b1", "b3"))
     ap.add_argument("--stories-jsonl", type=Path, required=True)
-    ap.add_argument("--models", type=str, required=True, help="Comma-separated model keys from MODEL_REGISTRY")
+    ap.add_argument(
+        "--models",
+        type=str,
+        default=",".join(REQUIRED_12_BASE_AND_CHAT_D2),
+        help="Comma-separated model keys from MODEL_REGISTRY (default = Section D.2 6 base + 6 chat twins)",
+    )
+    ap.add_argument("--allow-subset", action="store_true", help="Allow running a subset without all 12 D.2 base+chat models")
     ap.add_argument("--out-dir", type=Path, required=True)
     ap.add_argument("--batch-size", type=int, default=8)
     ap.add_argument("--max-len", type=int, default=2048)
@@ -103,6 +116,9 @@ def main():
     }, indent=2) + "\n", encoding="utf-8")
 
     model_keys = [m.strip() for m in args.models.split(",") if m.strip()]
+    if not args.allow_subset:
+        missing_d2 = [m for m in REQUIRED_12_BASE_AND_CHAT_D2 if m not in model_keys]
+        assert not missing_d2, f"Section D.2 requires all 6 base models of 133z-1 and their 6 chat twins; missing={missing_d2}"
     summary = {"dataset_kind": args.dataset_kind, "n_stories": len(texts), "input_sha256": in_sha, "models": {}}
 
     for mkey in model_keys:
