@@ -64,6 +64,7 @@ import run_exploratory_item150_anchor_swap_comparison_stage_cuda as I150
 import run_exploratory_item156_working_out_relay_cuda as I156
 
 PARTITIONS = I156.PARTITIONS
+K4_LABEL_ORDER_162B = ("A", "B", "B", "A")
 LAMBDAS = (0.5, 2.0, 5.0, 20.0)
 SEEDS_3B = (101, 102, 103)
 STEPS_3B = 240
@@ -74,6 +75,47 @@ KL_BETA = 1.0
 
 def _det_seed(tag: str) -> int:
     return int(zlib.crc32(tag.encode("utf-8")) & 0x7FFFFFFF)
+
+
+def _det_seed_162b(tag: str) -> int:
+    """Bit-for-bit identical seed function to Item 162 arm b (`_det_seed`)."""
+    return int(hashlib.sha256(tag.encode()).hexdigest()[:8], 16) % (2**31 - 1)
+
+
+def _select_fit_k4_examples_162b(rows: list[dict], fit_idx: np.ndarray, target_row_idx: int) -> list[dict]:
+    """Bit-for-bit identical to Item 162 arm b `_select_fit_k4_examples_for_item`:
+    4 balanced non-alternating (A, B, B, A) solved examples (1 per partition) for `target_row_idx`
+    drawn strictly from OTHER fit items of different proverbs and disjoint stories."""
+    tr = rows[target_row_idx]
+    forb_prov = tr["proverb"].strip().lower()
+    forb_stories = {tr["query"].strip(), tr["analogy"].strip(), tr["distractor"].strip()}
+    rng = np.random.default_rng(_det_seed_162b(f"162|k4fit|{target_row_idx}"))
+    by_p = {p: [] for p in PARTITIONS}
+    for i in fit_idx.tolist():
+        if i == target_row_idx:
+            continue
+        r = rows[int(i)]
+        if r["proverb"].strip().lower() == forb_prov:
+            continue
+        if any(r[k].strip() in forb_stories for k in ("query", "analogy", "distractor")):
+            continue
+        by_p[r["category"]].append(int(i))
+    chosen, used_p = [], set()
+    for part, ans_l in zip(PARTITIONS, K4_LABEL_ORDER_162B):
+        cands = sorted(by_p[part])
+        rng.shuffle(cands)
+        pick = next((idx for idx in cands if rows[idx]["proverb"].strip().lower() not in used_p), None)
+        assert pick is not None, f"No disjoint k=4 fit example for row {target_row_idx} part {part}"
+        r = rows[pick]
+        used_p.add(r["proverb"].strip().lower())
+        ca, cb = (r["analogy"], r["distractor"]) if ans_l == "A" else (r["distractor"], r["analogy"])
+        chosen.append({"row_idx": int(pick), "ans": ans_l, "query": r["query"], "cand_a": ca, "cand_b": cb})
+    assert tuple(e["ans"] for e in chosen) == K4_LABEL_ORDER_162B
+    return chosen
+
+
+def _format_fewshot_example_162b(anchor: str, cand_a: str, cand_b: str, ans_letter: str) -> str:
+    return SBC.R2_PROMPT_TEMPLATE.format(anchor=anchor, cand_a=cand_a, cand_b=cand_b) + f" {ans_letter}\n\n"
 
 
 def _load_108d_prompts_native(manifest_json: Path, aft_json: Path, tok, nl_prefix: bool) -> tuple[list, np.ndarray]:
@@ -400,6 +442,7 @@ def main():
     ap.add_argument("--recipient-band-override", type=str, default=None, help="Comma-separated recipient layer indices (e.g. '14,15,16,17,18,19')")
     ap.add_argument("--donor-band-override", type=str, default=None, help="Comma-separated donor layer indices (e.g. '26,27,28,29,30' or Item 150b peak)")
     ap.add_argument("--donor-band-note", type=str, default="", help="Provenance note for donor band override")
+    ap.add_argument("--include-fewshot-donor", action="store_true", help="Author 10:30 PT amendment: add fewshot_donor (Item 162 arm b k=4 prefix) and fewshot_donor_shuffled arms to part 3b")
     args = ap.parse_args()
 
     t0 = time.time()
@@ -450,7 +493,46 @@ def main():
         d_win_lo, d_win_hi, d_win_src = I156._load_window_from_item150(args.item150_report_json, args.donor, d_nl)
         d_needed = list(range(d_win_lo, d_win_hi + 1))
     d_fit_p = _mk_arn_prompts(d_tok, fit_idx, nl_pref=False)
-    d_fit_st, _ = I156._capture_candidate_states_and_score(d_model, d_layers, d_A, d_B, d_fit_p, d_needed, d_dev)
+    d_zero_opt_ids = [[ids[t] for t in pos] for ids, pos in d_fit_p]
+    d_fit_st, d_fit_m_zero = I156._capture_candidate_states_and_score(d_model, d_layers, d_A, d_B, d_fit_p, d_needed, d_dev)
+
+    d_fit_st_fs = None
+    d_fs_opt_ids = None
+    d_fit_diag = {
+        "zero_shot_fit_arn_acc": round(float((0.5 * (d_fit_m_zero[0::2] - d_fit_m_zero[1::2]) > 0.0).mean()), 5),
+        "zero_shot_fit_cd_rate": round(float(((d_fit_m_zero[0::2] > 0.0) & (d_fit_m_zero[1::2] < 0.0)).mean()), 5),
+    }
+    if args.include_fewshot_donor:
+        assert same_tok, "Author 10:30 PT fewshot_donor requires identical donor/recipient tokenizers for option-block token-ID alignment!"
+        d_fit_p_fs = []
+        for i in fit_idx:
+            r = rows_raw[int(i)]
+            exs = _select_fit_k4_examples_162b(rows_raw, fit_idx, int(i))
+            pref = "".join(_format_fewshot_example_162b(e["query"], e["cand_a"], e["cand_b"], e["ans"]) for e in exs)
+            for ca, cb in ((r["analogy"], r["distractor"]), (r["distractor"], r["analogy"])):
+                ptxt, cs, ce = I156._make_prompt_with_spans(r["query"], ca, cb)
+                full_txt = pref + ptxt
+                d_fit_p_fs.append(
+                    I156._prepare_prompt_and_option_positions(
+                        d_tok, full_txt, len(pref) + cs, len(pref) + ce, exact_all_opt_tokens=True, nl_prefix=False
+                    )
+                )
+        d_fs_opt_ids = [[ids[t] for t in pos] for ids, pos in d_fit_p_fs]
+        for pi in range(len(d_fit_p)):
+            assert d_fs_opt_ids[pi] == d_zero_opt_ids[pi], (
+                f"Option-block token-ID mismatch between few-shot and zero-shot donor at fit prompt {pi}: "
+                f"len {len(d_fs_opt_ids[pi])} vs {len(d_zero_opt_ids[pi])}"
+            )
+        d_fit_st_fs, d_fit_m_fs = I156._capture_candidate_states_and_score(d_model, d_layers, d_A, d_B, d_fit_p_fs, d_needed, d_dev)
+        d_fit_diag["fewshot_k4_fit_arn_acc"] = round(float((0.5 * (d_fit_m_fs[0::2] - d_fit_m_fs[1::2]) > 0.0).mean()), 5)
+        d_fit_diag["fewshot_k4_fit_cd_rate"] = round(float(((d_fit_m_fs[0::2] > 0.0) & (d_fit_m_fs[1::2] < 0.0)).mean()), 5)
+        d_fit_diag["fewshot_donor_vs_zero_donor_opt_token_id_match"] = f"{len(d_fit_p)}/{len(d_fit_p)}"
+        print(
+            f"[ITEM157] donor fit diag | zero_acc={d_fit_diag['zero_shot_fit_arn_acc']:.4f} cd={d_fit_diag['zero_shot_fit_cd_rate']:.4f} "
+            f"| fewshot_k4_acc={d_fit_diag['fewshot_k4_fit_arn_acc']:.4f} cd={d_fit_diag['fewshot_k4_fit_cd_rate']:.4f} "
+            f"| opt_tok_id_match={d_fit_diag['fewshot_donor_vs_zero_donor_opt_token_id_match']}",
+            flush=True,
+        )
     del d_model, d_layers, d_tok
     gc.collect()
     torch.cuda.empty_cache()
@@ -522,8 +604,15 @@ def main():
     ref_guard_logits = SBC._capture_guard_logits(r_model, guard_seqs, r_dev)
 
     # Fit whitened Procrustes target maps (donor -> recipient) on fit items' candidate tokens ONLY
+    r_fit_opt_ids = [[ids[t] for t in pos] for ids, pos in r_fit_p]
+    if same_tok:
+        for pi in range(len(r_fit_p)):
+            assert r_fit_opt_ids[pi] == d_zero_opt_ids[pi], f"Option-block token-ID mismatch donor vs recipient at prompt {pi}"
+            if d_fs_opt_ids is not None:
+                assert r_fit_opt_ids[pi] == d_fs_opt_ids[pi], f"Option-block token-ID mismatch fewshot donor vs recipient at prompt {pi}"
+        d_fit_diag["donor_recipient_opt_token_id_identity"] = f"{len(r_fit_p)}/{len(r_fit_p)}"
+
     r_fit_st_base, _ = I156._capture_candidate_states_and_score(r_model, r_layers, r_A, r_B, r_fit_p, r_band, r_dev)
-    target_real_by_layer, target_shuf_by_layer = {}, {}
     sh_rng = np.random.default_rng(_det_seed(f"157|shuf|{args.donor}|{args.recipient}"))
     sh_item_perm = sh_rng.permutation(len(fit_idx))
     for ii in range(len(sh_item_perm)):
@@ -531,26 +620,33 @@ def main():
             nxt = (ii + 1) % len(sh_item_perm)
             sh_item_perm[ii], sh_item_perm[nxt] = sh_item_perm[nxt], sh_item_perm[ii]
 
-    for rl, dl in zip(r_band, d_band):
-        d_al = []
-        for da, (_, rpos) in zip(d_fit_st[dl], r_fit_p):
-            if same_tok or len(da) == len(rpos):
-                d_al.append(da)
-            else:
-                idx = np.clip(np.round(np.linspace(0, len(da) - 1, len(rpos))).astype(int), 0, len(da) - 1)
-                d_al.append(da[idx])
-        X_fit = np.concatenate(d_al, axis=0)
-        Y_fit = np.concatenate(r_fit_st_base[rl], axis=0)
-        mp = I156._fit_whitened_procrustes(X_fit, Y_fit, alpha=0.5, gamma=0.02)
-        target_real_by_layer[rl] = [I156._apply_map(a, mp) for a in d_al]
-        sh_list = []
-        for pi in range(len(r_fit_p)):
-            spi = int(sh_item_perm[pi // 2]) * 2 + (pi % 2)
-            da = d_fit_st[dl][spi]
-            nr = len(r_fit_p[pi][1])
-            idx = np.clip(np.round(np.linspace(0, len(da) - 1, nr)).astype(int), 0, len(da) - 1)
-            sh_list.append(I156._apply_map(da[idx], mp))
-        target_shuf_by_layer[rl] = sh_list
+    def _build_target_pair(donor_st_dict: dict[int, list[np.ndarray]]) -> tuple[dict[int, list[np.ndarray]], dict[int, list[np.ndarray]]]:
+        t_real, t_shuf = {}, {}
+        for rl, dl in zip(r_band, d_band):
+            d_al = []
+            for da, (_, rpos) in zip(donor_st_dict[dl], r_fit_p):
+                if same_tok or len(da) == len(rpos):
+                    assert len(da) == len(rpos), f"Exact token-ID length mismatch: {len(da)} vs {len(rpos)}"
+                    d_al.append(da)
+                else:
+                    idx = np.clip(np.round(np.linspace(0, len(da) - 1, len(rpos))).astype(int), 0, len(da) - 1)
+                    d_al.append(da[idx])
+            X_fit = np.concatenate(d_al, axis=0)
+            Y_fit = np.concatenate(r_fit_st_base[rl], axis=0)
+            mp = I156._fit_whitened_procrustes(X_fit, Y_fit, alpha=0.5, gamma=0.02)
+            t_real[rl] = [I156._apply_map(a, mp) for a in d_al]
+            sh_list = []
+            for pi in range(len(r_fit_p)):
+                spi = int(sh_item_perm[pi // 2]) * 2 + (pi % 2)
+                da = donor_st_dict[dl][spi]
+                nr = len(r_fit_p[pi][1])
+                idx = np.clip(np.round(np.linspace(0, len(da) - 1, nr)).astype(int), 0, len(da) - 1)
+                sh_list.append(I156._apply_map(da[idx], mp))
+            t_shuf[rl] = sh_list
+        return t_real, t_shuf
+
+    target_real_by_layer, target_shuf_by_layer = _build_target_pair(d_fit_st)
+    target_fs_real_by_layer, target_fs_shuf_by_layer = (_build_target_pair(d_fit_st_fs) if d_fit_st_fs is not None else (None, None))
 
     def _eval_full():
         _, fh = _eval_ab_b1_or_batched(r_model, fit_ab_pairs, r_A, r_B, pad_id, r_dev, eff_bs_ab)
@@ -578,6 +674,8 @@ def main():
             "test_arn_total": round(float(th.mean()), 5),
             "test_arn_slope": round(float(th[test_cats == "near_vs_far"].mean() - th[test_cats == "far_vs_near"].mean()), 5),
             "test_arn_vs_base": I156._paired_boot_diff_ci(th, base_ev["test_h"], _det_seed(f"157|{tag}|tst|b")),
+            "test_arn_fvf_vs_base": I156._paired_boot_diff_ci(th[test_cats == "far_vs_far"], base_ev["test_h"][test_cats == "far_vs_far"], _det_seed(f"157|{tag}|fvf|b")),
+            "test_arn_fvn_vs_base": I156._paired_boot_diff_ci(th[test_cats == "far_vs_near"], base_ev["test_h"][test_cats == "far_vs_near"], _det_seed(f"157|{tag}|fvn|b")),
             "storyanalogy_acc": round(float(sah.mean()), 5),
             "storyanalogy_vs_base": I156._paired_boot_diff_ci(sah, base_ev["sa_h"], _det_seed(f"157|{tag}|sa|b")),
             "item108d_all_acc": round(float(h108.mean()), 5),
@@ -590,6 +688,8 @@ def main():
         }
         if sh_ev is not None:
             out["test_arn_vs_shuf"] = I156._paired_boot_diff_ci(th, sh_ev["test_h"], _det_seed(f"157|{tag}|tst|s"))
+            out["test_arn_fvf_vs_shuf"] = I156._paired_boot_diff_ci(th[test_cats == "far_vs_far"], sh_ev["test_h"][test_cats == "far_vs_far"], _det_seed(f"157|{tag}|fvf|s"))
+            out["test_arn_fvn_vs_shuf"] = I156._paired_boot_diff_ci(th[test_cats == "far_vs_near"], sh_ev["test_h"][test_cats == "far_vs_near"], _det_seed(f"157|{tag}|fvn|s"))
             out["storyanalogy_vs_shuf"] = I156._paired_boot_diff_ci(sah, sh_ev["sa_h"], _det_seed(f"157|{tag}|sa|s"))
             out["item108d_all_vs_shuf"] = I156._paired_boot_diff_ci(h108, sh_ev["h108"], _det_seed(f"157|{tag}|108a|s"))
             out["item108d_adv_vs_shuf"] = I156._paired_boot_diff_ci(h108[is_adv_108d], sh_ev["h108"][is_adv_108d], _det_seed(f"157|{tag}|108v|s"))
@@ -659,7 +759,17 @@ def main():
     # ---- PART 3b: TARGETED CANDIDATE-TOKEN TRAINING + ITEM 148 KL ANCHOR (SEEDS 101-103) ----
     res_3b = {}
     arm_3b_evs = {}
-    for arm_name, tgt_dict in (("real_donor", target_real_by_layer), ("shuffled_donor", target_shuf_by_layer)):
+    arm_specs_3b = [
+        ("real_donor", target_real_by_layer),
+        ("shuffled_donor", target_shuf_by_layer),
+    ]
+    if args.include_fewshot_donor:
+        arm_specs_3b.extend([
+            ("fewshot_donor", target_fs_real_by_layer),
+            ("fewshot_donor_shuffled", target_fs_shuf_by_layer),
+        ])
+
+    for arm_name, tgt_dict in arm_specs_3b:
         evs, dgs = [], []
         for sd in SEEDS_3B:
             wrappers, state, dg = _train_3b_one_seed(
@@ -701,11 +811,51 @@ def main():
     s3b_shuf["kl_on_seed_t"] = SBC._seed_t_ci([d["kl_on"] for d in arm_3b_evs["shuffled_donor"][1]])
     res_3b = {"real_donor": s3b_real, "shuffled_donor": s3b_shuf}
     print(
-        f"[ITEM157] 3b DONE | real: fit={s3b_real['fit_arn_total']:.4f} test={s3b_real['test_arn_total']:.4f} "
-        f"SA={s3b_real['storyanalogy_acc']:.4f} 108d={s3b_real['item108d_all_acc']:.4f} wm={s3b_real['nll_delta_vs_base']['wm']:+.4f} "
-        f"| shuf_test={s3b_shuf['test_arn_total']:.4f} | {s3b_real['reading_step3']}",
+        f"[ITEM157] 3b ZERO-SHOT DONOR | real: fvf={s3b_real['test_arn_by_partition']['far_vs_far']:.4f} SA={s3b_real['storyanalogy_acc']:.4f} "
+        f"108d={s3b_real['item108d_all_acc']:.4f} (adv={s3b_real['item108d_adv_acc']:.4f}) | tot={s3b_real['test_arn_total']:.4f} "
+        f"fvn={s3b_real['test_arn_by_partition']['far_vs_near']:.4f} wm={s3b_real['nll_delta_vs_base']['wm']:+.4f} "
+        f"| shuf_fvf={s3b_shuf['test_arn_by_partition']['far_vs_far']:.4f} shuf_tot={s3b_shuf['test_arn_total']:.4f} | {s3b_real['reading_step3']}",
         flush=True,
     )
+    if args.include_fewshot_donor:
+        m_fs = _mean_ev(arm_3b_evs["fewshot_donor"][0])
+        m_fs_sh = _mean_ev(arm_3b_evs["fewshot_donor_shuffled"][0])
+        s3b_fs = _summarize_vs_base_and_shuf(m_fs, m_fs_sh, "3b_fewshot_donor")
+        s3b_fs_sh = _summarize_vs_base_and_shuf(m_fs_sh, None, "3b_fewshot_donor_shuf")
+        s3b_fs["fro_seed_t"] = SBC._seed_t_ci([d["fro"] for d in arm_3b_evs["fewshot_donor"][1]])
+        s3b_fs["kl_on_seed_t"] = SBC._seed_t_ci([d["kl_on"] for d in arm_3b_evs["fewshot_donor"][1]])
+        s3b_fs_sh["fro_seed_t"] = SBC._seed_t_ci([d["fro"] for d in arm_3b_evs["fewshot_donor_shuffled"][1]])
+        s3b_fs_sh["kl_on_seed_t"] = SBC._seed_t_ci([d["kl_on"] for d in arm_3b_evs["fewshot_donor_shuffled"][1]])
+        res_3b["fewshot_donor"] = s3b_fs
+        res_3b["fewshot_donor_shuffled"] = s3b_fs_sh
+        print(
+            f"[ITEM157] 3b FEW-SHOT DONOR  | real: fvf={s3b_fs['test_arn_by_partition']['far_vs_far']:.4f} SA={s3b_fs['storyanalogy_acc']:.4f} "
+            f"108d={s3b_fs['item108d_all_acc']:.4f} (adv={s3b_fs['item108d_adv_acc']:.4f}) | tot={s3b_fs['test_arn_total']:.4f} "
+            f"fvn={s3b_fs['test_arn_by_partition']['far_vs_near']:.4f} wm={s3b_fs['nll_delta_vs_base']['wm']:+.4f} "
+            f"| shuf_fvf={s3b_fs_sh['test_arn_by_partition']['far_vs_far']:.4f} shuf_tot={s3b_fs_sh['test_arn_total']:.4f} | {s3b_fs['reading_step3']}",
+            flush=True,
+        )
+
+    headline_fvf_sa_108d_first = {}
+    for aname, sdict in res_3b.items():
+        headline_fvf_sa_108d_first[aname] = {
+            "far_vs_far": sdict["test_arn_by_partition"]["far_vs_far"],
+            "far_vs_far_vs_base": sdict["test_arn_fvf_vs_base"],
+            "far_vs_far_vs_shuf": sdict.get("test_arn_fvf_vs_shuf"),
+            "storyanalogy_acc": sdict["storyanalogy_acc"],
+            "storyanalogy_vs_base": sdict["storyanalogy_vs_base"],
+            "storyanalogy_vs_shuf": sdict.get("storyanalogy_vs_shuf"),
+            "item108d_all_acc": sdict["item108d_all_acc"],
+            "item108d_all_vs_base": sdict["item108d_all_vs_base"],
+            "item108d_all_vs_shuf": sdict.get("item108d_all_vs_shuf"),
+            "item108d_adv_acc": sdict["item108d_adv_acc"],
+            "item108d_adv_vs_base": sdict["item108d_adv_vs_base"],
+            "item108d_adv_vs_shuf": sdict.get("item108d_adv_vs_shuf"),
+            "test_arn_total": sdict["test_arn_total"],
+            "far_vs_near": sdict["test_arn_by_partition"]["far_vs_near"],
+            "nll_delta_vs_base": sdict["nll_delta_vs_base"],
+            "reading_step3": sdict.get("reading_step3"),
+        }
 
     rep = {
         "status": "COMPLETE",
@@ -717,17 +867,21 @@ def main():
         "donor_hf_revision_sha": d_rev,
         "donor_band_layers": d_band,
         "donor_window_source": d_win_src,
+        "donor_band_caveat_1030": "Donor band was located on no-example (k=0) prompts.",
+        "donor_fit_diagnostics": d_fit_diag,
         "recipient": args.recipient,
         "recipient_hf_revision_sha": r_rev,
         "recipient_band_layers": r_band,
         "recipient_window_source": r_win_src,
         "lora_layer_range": [2, int(max(r_band))],
         "precision": "bfloat16 (LoRA/KL/JPL float32)",
-        "amendment_2026_12_01_0940": {
+        "amendment_2026_12_01_0940_and_1030": {
             "skip_3a": bool(args.skip_3a),
             "recipient_band_override": args.recipient_band_override,
             "donor_band_override": args.donor_band_override,
             "donor_band_note": args.donor_band_note,
+            "include_fewshot_donor": bool(args.include_fewshot_donor),
+            "fewshot_donor_prefix_rule": "Item 162 arm b (k=4, A/B/B/A, 1/partition, other fit items, different proverbs & disjoint stories); donor states at final-item candidate tokens only; aligned by exact token ID inside option block; recipient zero-shot.",
         },
         "fallback_caveat_D3": (
             "Steps 2-3 then move story descriptions, not a located comparing step."
@@ -735,6 +889,7 @@ def main():
             else None
         ),
         "pad_guard": {"ab": pg_ab, "nll": pg_nll},
+        "summary_headline_fvf_sa_108d_first": headline_fvf_sa_108d_first,
         "base_reference": {
             "fit_arn_total": round(float(base_ev["fit_h"].mean()), 5),
             "test_arn_total": round(float(base_ev["test_h"].mean()), 5),
@@ -748,10 +903,7 @@ def main():
         },
         "part_3a_closed_form_imprint": res_3a,
         "part_3b_targeted_training": res_3b,
-        "part_3b_per_seed_diagnostics": {
-            "real_donor": arm_3b_evs["real_donor"][1],
-            "shuffled_donor": arm_3b_evs["shuffled_donor"][1],
-        },
+        "part_3b_per_seed_diagnostics": {k: arm_3b_evs[k][1] for k in arm_3b_evs},
         "script_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
         "elapsed_sec": round(time.time() - t0, 1),
     }
