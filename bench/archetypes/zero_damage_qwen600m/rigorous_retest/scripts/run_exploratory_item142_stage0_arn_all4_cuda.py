@@ -12,11 +12,12 @@ What it computes (exact FP32 forced-choice logit read, `enable_thinking=False` o
       * ALL FOUR ARN partitions (1,095 items): `far_vs_near` (hard), `near_vs_far` (easy),
         `far_vs_far` (previously unscored), `near_vs_near` (previously unscored), `total` (1,095), and
         `surface_slope = near_vs_far - far_vs_near`, in BOTH `raw` and `chat` formats.
-      * Paired 10k item-bootstrap 95% CIs vs. untouched base AND 5-seed t 95% CIs for every partition & slope.
+      * Paired 10k item-bootstrap 95% CIs vs. untouched base AND 5-seed t 95% CIs for every partition, total, & slope.
       * Item 142 Reading Rule on `total` (1,095): `T1 - T1s` and `T1 - base` (paired item-boot CI + 5-seed t CI + MDE).
-      * Saves per-item hit vectors strictly locally outside git on `dreamer` (`--hits-cache-npz`).
+      * Saves BOTH per-item hit AND margin vectors for ARN (raw & chat, 1,095) AND StoryAnalogy (360) strictly locally
+        outside git on `dreamer` (`--hits-cache-npz`) so later intervals need no further pass (Referee Note Point 2).
   - Pass 2 (`120d` trainable, 135 saved adapters, same 9 arms x 3 doses x 5 seeds):
-      * Same full 4-partition + slope + paired 10k item-bootstrap 95% CIs vs. base (completing Referee Note Point 3).
+      * Same full 4-partition + total + slope + StoryAnalogy + paired 10k item-bootstrap 95% CIs & saved hit/margin vectors.
 """
 import argparse
 import gc
@@ -89,8 +90,9 @@ def _paired_boot_slope_diff_ci(
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--exp263-dir", type=Path, default=I102.EXP263_DIR)
+    ap.add_argument("--storyanalogy-json", type=Path, default=None)
     ap.add_argument("--out-json", type=Path, required=True)
-    ap.add_argument("--hits-cache-npz", type=Path, required=True, help="Local outside-git NPZ storing per-item hit vectors")
+    ap.add_argument("--hits-cache-npz", type=Path, required=True, help="Local outside-git NPZ storing per-item hit & margin vectors for ARN & StoryAnalogy")
     ap.add_argument("--batch-size-ab", type=int, default=32)
     args = ap.parse_args()
 
@@ -99,17 +101,25 @@ def main():
     s1 = I102.s1
     script_sha = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
 
+    sa_json = args.storyanalogy_json
+    if sa_json is None:
+        cand = args.exp263_dir.resolve().parents[3] / "datasets/storyanalogy_mit/storyanalogy_multiple_choice.json"
+        if cand.exists():
+            sa_json = cand
+    assert sa_json is not None and sa_json.exists(), f"Missing StoryAnalogy JSON (checked {sa_json})"
+
     tok = AutoTokenizer.from_pretrained(MODEL_ID)
     pad_id = tok.pad_token_id if tok.pad_token_id is not None else tok.eos_token_id
     tok_A = tok.encode(" A", add_special_tokens=False)[-1]
     tok_B = tok.encode(" B", add_special_tokens=False)[-1]
 
     arn_cats, arn_raw_pairs, arn_chat_pairs = I102._load_arn_prompts(args.exp263_dir / "cache/arn_dataset.csv", tok)
+    sa_pairs = I102._load_storyanalogy_prompts(sa_json, tok)
     masks = {p: (arn_cats == p) for p in PARTITIONS}
     part_counts = {p: int(masks[p].sum()) for p in PARTITIONS}
     part_counts["total"] = int(len(arn_cats))
     assert sum(part_counts[p] for p in PARTITIONS) == len(arn_cats), f"Unexpected ARN category in {set(arn_cats.tolist())}"
-    print(f"[ITEM142_S0] loaded ARN total={len(arn_cats)} counts={part_counts}", flush=True)
+    print(f"[ITEM142_S0] loaded ARN total={len(arn_cats)} counts={part_counts} StoryAnalogy={len(sa_pairs)}", flush=True)
 
     model = AutoModelForCausalLM.from_pretrained(MODEL_ID, dtype=torch.float32).to(dev)
     model.eval()
@@ -120,9 +130,10 @@ def main():
     guard_seqs = [wm_f[int(wm_o[i]) : int(wm_o[i + 1])].astype(np.int64)[:512].tolist() for i in range(4)]
     guard_tuple = s1.capture_unwrapped_guard_logits(model, guard_seqs, pad_id, dev)
 
-    # Evaluate untouched base once
-    _, _, base_raw_h = I102.eval_ab_prompts_fp32(model, arn_raw_pairs, tok_A, tok_B, pad_id, dev, args.batch_size_ab)
-    _, _, base_chat_h = I102.eval_ab_prompts_fp32(model, arn_chat_pairs, tok_A, tok_B, pad_id, dev, args.batch_size_ab)
+    # Evaluate untouched base once (saving BOTH hit AND margin vectors for ARN raw/chat & StoryAnalogy!)
+    _, base_raw_m, base_raw_h = I102.eval_ab_prompts_fp32(model, arn_raw_pairs, tok_A, tok_B, pad_id, dev, args.batch_size_ab)
+    _, base_chat_m, base_chat_h = I102.eval_ab_prompts_fp32(model, arn_chat_pairs, tok_A, tok_B, pad_id, dev, args.batch_size_ab)
+    _, base_sa_m, base_sa_h = I102.eval_ab_prompts_fp32(model, sa_pairs, tok_A, tok_B, pad_id, dev, args.batch_size_ab)
     base_hits = {"arn_raw": base_raw_h, "arn_chat": base_chat_h}
 
     base_summary = {}
@@ -132,18 +143,26 @@ def main():
             "total": round(float(hv.mean()), 5),
             "surface_slope": round(float(hv[masks["near_vs_far"]].mean() - hv[masks["far_vs_near"]].mean()), 5),
         }
+    base_summary["storyanalogy"] = {
+        "acc": round(float(base_sa_h.mean()), 5),
+        "margin": round(float(base_sa_m.mean()), 5),
+    }
     print(
         f"[ITEM142_S0] base raw_total={base_summary['arn_raw']['total']:.4f} "
         f"(fvn={base_summary['arn_raw']['far_vs_near']:.4f} nvf={base_summary['arn_raw']['near_vs_far']:.4f} "
         f"fvf={base_summary['arn_raw']['far_vs_far']:.4f} nvn={base_summary['arn_raw']['near_vs_near']:.4f}) | "
-        f"chat_total={base_summary['arn_chat']['total']:.4f}",
+        f"chat_total={base_summary['arn_chat']['total']:.4f} | SA={base_summary['storyanalogy']['acc']:.4f}",
         flush=True,
     )
 
     hits_cache = {
         "arn_cats": arn_cats,
-        "base__arn_raw": base_raw_h.astype(np.uint8),
-        "base__arn_chat": base_chat_h.astype(np.uint8),
+        "base__arn_raw_hit": base_raw_h.astype(np.uint8),
+        "base__arn_raw_margin": base_raw_m.astype(np.float32),
+        "base__arn_chat_hit": base_chat_h.astype(np.uint8),
+        "base__arn_chat_margin": base_chat_m.astype(np.float32),
+        "base__sa_hit": base_sa_h.astype(np.uint8),
+        "base__sa_margin": base_sa_m.astype(np.float32),
     }
 
     passes_spec = [
@@ -159,7 +178,9 @@ def main():
             dose_hits = {}
             arm_summaries = {}
             for arm in ARMS:
-                raw_seeds, chat_seeds = [], []
+                raw_h_seeds, raw_m_seeds = [], []
+                chat_h_seeds, chat_m_seeds = [], []
+                sa_h_seeds, sa_m_seeds = [], []
                 for sd in SEEDS:
                     pt_p = adir / f"{dose}_{arm}_s{sd}.pt"
                     st = torch.load(pt_p, map_location="cpu", weights_only=True)
@@ -170,21 +191,28 @@ def main():
                         pass_rec["toggle_guards_total"] += 1
                         if tg["verified"]:
                             pass_rec["toggle_guards_passed"] += 1
-                        _, _, rh = I102.eval_ab_prompts_fp32(model, arn_raw_pairs, tok_A, tok_B, pad_id, dev, args.batch_size_ab)
-                        _, _, ch = I102.eval_ab_prompts_fp32(model, arn_chat_pairs, tok_A, tok_B, pad_id, dev, args.batch_size_ab)
-                        raw_seeds.append(rh)
-                        chat_seeds.append(ch)
+                        _, rm, rh = I102.eval_ab_prompts_fp32(model, arn_raw_pairs, tok_A, tok_B, pad_id, dev, args.batch_size_ab)
+                        _, cm, ch = I102.eval_ab_prompts_fp32(model, arn_chat_pairs, tok_A, tok_B, pad_id, dev, args.batch_size_ab)
+                        _, sm, sh = I102.eval_ab_prompts_fp32(model, sa_pairs, tok_A, tok_B, pad_id, dev, args.batch_size_ab)
+                        raw_h_seeds.append(rh); raw_m_seeds.append(rm)
+                        chat_h_seeds.append(ch); chat_m_seeds.append(cm)
+                        sa_h_seeds.append(sh); sa_m_seeds.append(sm)
                     finally:
                         s1.detach_lora_wrappers(wrappers)
                         del wrappers, st
                         gc.collect()
                         torch.cuda.empty_cache()
 
-                raw_arr = np.stack(raw_seeds, axis=0)   # (5, 1095)
-                chat_arr = np.stack(chat_seeds, axis=0) # (5, 1095)
+                raw_arr = np.stack(raw_h_seeds, axis=0)
+                chat_arr = np.stack(chat_h_seeds, axis=0)
+                sa_arr = np.stack(sa_h_seeds, axis=0)
                 dose_hits[arm] = {"arn_raw": raw_arr, "arn_chat": chat_arr}
-                hits_cache[f"{ptag}__{dose}__{arm}__arn_raw"] = raw_arr.astype(np.uint8)
-                hits_cache[f"{ptag}__{dose}__{arm}__arn_chat"] = chat_arr.astype(np.uint8)
+                hits_cache[f"{ptag}__{dose}__{arm}__arn_raw_hit"] = raw_arr.astype(np.uint8)
+                hits_cache[f"{ptag}__{dose}__{arm}__arn_raw_margin"] = np.stack(raw_m_seeds, axis=0).astype(np.float32)
+                hits_cache[f"{ptag}__{dose}__{arm}__arn_chat_hit"] = chat_arr.astype(np.uint8)
+                hits_cache[f"{ptag}__{dose}__{arm}__arn_chat_margin"] = np.stack(chat_m_seeds, axis=0).astype(np.float32)
+                hits_cache[f"{ptag}__{dose}__{arm}__sa_hit"] = sa_arr.astype(np.uint8)
+                hits_cache[f"{ptag}__{dose}__{arm}__sa_margin"] = np.stack(sa_m_seeds, axis=0).astype(np.float32)
 
                 a_rec = {}
                 for fmt, arr in (("arn_raw", raw_arr), ("arn_chat", chat_arr)):
@@ -219,6 +247,19 @@ def main():
                         ),
                     }
                     a_rec[fmt] = f_rec
+                sa_m_arr = np.stack(sa_m_seeds, axis=0)
+                sa_acc_vals = [float(sa_arr[si].mean()) for si in range(len(SEEDS))]
+                sa_m_vals = [float(sa_m_arr[si].mean()) for si in range(len(SEEDS))]
+                a_rec["storyanalogy"] = {
+                    "acc_seed_t": I102._five_seed_t_ci(sa_acc_vals),
+                    "margin_seed_t": I102._five_seed_t_ci(sa_m_vals),
+                    "delta_acc_vs_base_item_boot": _paired_boot_diff_ci(
+                        sa_arr.mean(axis=0), base_sa_h, I102._det_seed(f"142s0|{ptag}|{dose}|{arm}|sa_acc")
+                    ),
+                    "delta_margin_vs_base_item_boot": _paired_boot_diff_ci(
+                        sa_m_arr.mean(axis=0), base_sa_m, I102._det_seed(f"142s0|{ptag}|{dose}|{arm}|sa_margin")
+                    ),
+                }
                 arm_summaries[arm] = a_rec
 
             # Item 142 Reading Rule contrasts on total ARN accuracy (T1 - T1s, T1 - base)
