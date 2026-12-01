@@ -274,9 +274,9 @@ def main():
                             tg = s1.verify_lora_toggle_guard(model, wrappers, b_scales, guard_tuple, dev, label=f"142sa:{skey}_{dose}_{arm}_s{sd}")
                             ev = _eval_all_measures()
                             ev["toggle_guard"] = tg
-                            dg["kl_on"] = round(float(tg["kl_on"]), 6)
-                            dg["kl_off"] = round(float(tg["kl_off"]), 6)
-                            dg["off_max_diff"] = float(tg["off_max_diff"])
+                            dg["kl_on"] = round(float(tg["all_on_kl_from_base"]), 6)
+                            dg["kl_off"] = round(float(tg["all_off_kl_from_base"]), 6)
+                            dg["off_max_diff"] = float(tg["all_off_max_abs_diff_vs_unwrapped_fp32"])
                             dg["toggle_verified"] = bool(tg["verified"])
                         finally:
                             s1.detach_lora_wrappers(wrappers)

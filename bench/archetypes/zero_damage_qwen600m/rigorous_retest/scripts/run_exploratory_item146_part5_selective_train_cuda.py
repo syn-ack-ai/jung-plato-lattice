@@ -414,7 +414,7 @@ def main():
         try:
             tg = s1.verify_lora_toggle_guard(model, wrappers, b_scales, guard_tuple, dev, label=f"146p5:full_T1_x4_s{sd}")
             full_t1_evals.append(_eval_one())
-            full_t1_diags.append({"seed": sd, "fro": round(math.sqrt(fro_sq), 5), "kl_on": round(float(tg["kl_on"]), 6), "toggle_verified": bool(tg["verified"])})
+            full_t1_diags.append({"seed": sd, "fro": round(math.sqrt(fro_sq), 5), "kl_on": round(float(tg["all_on_kl_from_base"]), 6), "toggle_verified": bool(tg["verified"])})
         finally:
             s1.detach_lora_wrappers(wrappers)
             del wrappers, st
@@ -477,9 +477,9 @@ def main():
             try:
                 tg = s1.verify_lora_toggle_guard(model, wrappers, b_scales, guard_tuple, dev, label=f"146p5:{aname}_s{sd}")
                 evs.append(_eval_one())
-                dg["kl_on"] = round(float(tg["kl_on"]), 6)
-                dg["kl_off"] = round(float(tg["kl_off"]), 6)
-                dg["off_max_diff"] = float(tg["off_max_diff"])
+                dg["kl_on"] = round(float(tg["all_on_kl_from_base"]), 6)
+                dg["kl_off"] = round(float(tg["all_off_kl_from_base"]), 6)
+                dg["off_max_diff"] = float(tg["all_off_max_abs_diff_vs_unwrapped_fp32"])
                 dg["toggle_verified"] = bool(tg["verified"])
             finally:
                 s1.detach_lora_wrappers(wrappers)
