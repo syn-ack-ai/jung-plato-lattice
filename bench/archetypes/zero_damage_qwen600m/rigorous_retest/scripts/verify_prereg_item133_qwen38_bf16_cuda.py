@@ -452,7 +452,9 @@ def run_verify_b1(raw_jsonl: Path, out_ver_jsonl: Path, existing_ver_jsonl: Path
             ver_map[fi] = {
                 "fam_idx": int(fi),
                 "fam_id": fid,
-                "cls": rs[0]["cls"],
+                "cls": rs[0].get("cls") or rs[0].get("half"),
+                "half": rs[0].get("half"),
+                "control_kind": rs[0].get("control_kind"),
                 "sig": sig,
                 "ok": ok_vec,
                 "fix": fix_map,
