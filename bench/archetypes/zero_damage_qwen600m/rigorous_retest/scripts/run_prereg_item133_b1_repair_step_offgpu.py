@@ -212,20 +212,18 @@ def main() -> None:
                     r = json.loads(ln)
                     out_by_fam[int(r["fam_idx"])][int(r["retelling"])] = r
         for fi, rdict in out_by_fam.items():
-            if len(rdict) != 5:
+            if len(rdict) != 5 or fi not in by_fam or len(by_fam[fi]) != 5:
+                continue
+            vrec_fi = ver_map.get(fi)
+            if vrec_fi is None or bool(vrec_fi.get("all5_pass", False)):
                 continue
             rs_cand = [rdict[k] for k in range(5)]
-            if args.stage == "r1" and any(int(r.get("repair_round", 0)) >= 1 for r in rs_cand):
-                by_fam[fi] = rdict
-                for r in rs_cand:
-                    raw_by_id[r["id"]] = r
-                resumed_fams.add(fi)
-            elif args.stage == "r2" and any(int(r.get("repair_round", 0)) >= 2 for r in rs_cand):
-                by_fam[fi] = rdict
-                for r in rs_cand:
-                    raw_by_id[r["id"]] = r
-                resumed_fams.add(fi)
-            elif args.stage == "move" and any(bool(r.get("setting_moved_once", False)) for r in rs_cand):
+            rs_orig = [by_fam[fi][k] for k in range(5)]
+            content_changed = any(
+                (rc.get("segs") != ro.get("segs")) or (rc.get("setting") != ro.get("setting"))
+                for rc, ro in zip(rs_cand, rs_orig)
+            )
+            if content_changed:
                 by_fam[fi] = rdict
                 for r in rs_cand:
                     raw_by_id[r["id"]] = r
