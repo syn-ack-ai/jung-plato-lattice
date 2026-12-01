@@ -659,9 +659,10 @@ def cmd_verify(
             }
             if (idx + 1) % 10 == 0 or idx == len(todo) - 1:
                 n_all = sum(1 for v in ver_map.values() if v["all5_pass"])
+                sp_now = OR_CLI.get_spend_summary()["total_cost_usd"] if writer_backend == "openrouter" else 0.0
                 print(
                     f"  B1 VERIFIED {idx+1}/{len(todo)} | all5_pass={n_all}/{len(ver_map)} "
-                    f"| spend=${OR_CLI.get_current_spend_usd():.4f} ({time.time()-t0:.0f}s)",
+                    f"| spend=${sp_now:.4f} ({time.time()-t0:.0f}s)",
                     flush=True,
                 )
                 _save_ver()
