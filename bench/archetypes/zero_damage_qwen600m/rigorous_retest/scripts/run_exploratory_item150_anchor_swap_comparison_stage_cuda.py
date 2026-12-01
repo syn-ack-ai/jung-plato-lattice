@@ -73,20 +73,35 @@ def _paired_boot_mean_ci(vals: np.ndarray, seed: int, n_boot: int = 10000) -> di
     }
 
 
+CAT_MAP = {
+    ("far", "high"): "far_vs_near",
+    ("far", "low"): "far_vs_far",
+    ("near", "high"): "near_vs_near",
+    ("near", "low"): "near_vs_far",
+}
+
+
 def _load_arn_rows(arn_csv: Path) -> list[dict]:
+    """Load CC-BY-4.0 ARN CSV matching load_arn_csv verbatim, with fail-fast non-empty assertions."""
     rows = []
-    with arn_csv.open("r", encoding="utf-8", newline="") as f:
+    with arn_csv.open("r", encoding="utf-8-sig", newline="") as f:
         for idx, r in enumerate(csv.DictReader(f)):
-            q = r.get("query") or r.get("Query") or r.get("query_narrative") or ""
-            a = r.get("analogy") or r.get("Analogy") or r.get("analogy_narrative") or ""
-            d = r.get("distractor") or r.get("Distractor") or r.get("distractor_narrative") or ""
-            cat = r.get("category") or r.get("Category") or ""
-            if not cat:
-                q_dom = (r.get("query_domain") or "").strip().lower()
-                a_dom = (r.get("analogy_domain") or "").strip().lower()
-                d_dom = (r.get("distractor_domain") or "").strip().lower()
-                cat = f"{'near' if (a_dom and a_dom == q_dom) else 'far'}_vs_{'near' if (d_dom and d_dom == q_dom) else 'far'}"
-            rows.append({"idx": idx, "query": q.strip(), "analogy": a.strip(), "distractor": d.strip(), "category": cat})
+            al = r["analogy_level"].strip().lower()
+            ds = r["distractor_similarity"].strip().lower()
+            cat = CAT_MAP[(al, ds)]
+            ans = r["correct_answer"].strip()
+            assert ans in ("1", "2"), f"Unexpected correct_answer={ans!r} at row {idx}"
+            c1 = r["first_choice"].strip()
+            c2 = r["second_choice"].strip()
+            q = r["query_narrative"].strip()
+            a = c1 if ans == "1" else c2
+            d = c2 if ans == "1" else c1
+            assert len(q) > 20 and len(a) > 20 and len(d) > 20, f"Empty ARN text at row {idx}"
+            rows.append({"idx": idx, "id": str(r["id"]).strip(), "query": q, "analogy": a, "distractor": d, "category": cat})
+    assert len(rows) == 1095, f"Expected 1095 ARN rows, got {len(rows)}"
+    cats = [x["category"] for x in rows]
+    for p in ("far_vs_near", "near_vs_far", "far_vs_far", "near_vs_near"):
+        assert cats.count(p) > 200, f"ARN partition {p} unexpectedly small: {cats.count(p)}"
     return rows
 
 
