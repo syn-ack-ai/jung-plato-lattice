@@ -57,8 +57,8 @@ def main():
     prev_derang_sha = str(g31_prev["pairing_derangement_sha256"])
 
     rows = I150._load_arn_rows(args.arn_csv)
-    partner_idxs = I150._make_deterministic_derangement(cd_idxs, rows, seed=150001)
-    derang_sha = hashlib.sha256(",".join(f"{a}:{b}" for a, b in zip(cd_idxs, partner_idxs)).encode()).hexdigest()
+    partner_idxs = I150._make_deterministic_derangement(cd_idxs, rows, seed=I150._det_seed("150|der|gemma4_31b_base|native"))
+    derang_sha = hashlib.sha256(json.dumps(list(zip(cd_idxs, partner_idxs))).encode("utf-8")).hexdigest()
     assert derang_sha == prev_derang_sha, f"Derangement SHA mismatch: {derang_sha} != {prev_derang_sha}"
 
     repo_id = PB.MODEL_REGISTRY["gemma4_31b_base"]

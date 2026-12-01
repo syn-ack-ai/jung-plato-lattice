@@ -60,7 +60,7 @@ FILTER_REPORT_JSON = V4_DIR / "prereg_item133_b3_generation_and_lex_filter_repor
 TARGET_SETTINGS_PER_FAMILY = 214  # Deviation 7 (2026-11-30): 107 selection + 107 test (family contrast no longer scored)
 SEL_SETTINGS_PER_FAMILY = 107
 TEST_SETTINGS_PER_FAMILY = 107
-CAND_SETTINGS_PER_FAMILY = 230  # 16-setting buffer over 214 target from the 460 shared jung_figures pool
+CAND_SETTINGS_PER_FAMILY = 250  # Supply Top-Up Deviation (2026-12-01 11:10 PT): raised 230->250 (settings 230..249 from same 460 pool)
 SEED_SPLIT_B3 = 13373
 
 STOPWORDS = {
@@ -687,8 +687,13 @@ def cmd_lex_filter() -> None:
 
         rng = np.random.default_rng(SEED_SPLIT_B3 + list(ROLE_FAMILIES.keys()).index(fk))
         perm = rng.permutation(chosen_sids).tolist()
-        sel_sids = sorted(perm[:SEL_SETTINGS_PER_FAMILY])
-        test_sids = sorted(perm[SEL_SETTINGS_PER_FAMILY:TARGET_SETTINGS_PER_FAMILY])
+        # Shortfall rule (2026-12-01 11:10 PT): if < 214 pass, split all passing into equal sel/test halves
+        # (dropping 1 at random by the fixed seed if odd) and flag the reduced count.
+        n_usable = len(perm) - (len(perm) % 2)
+        n_half = min(SEL_SETTINGS_PER_FAMILY, n_usable // 2)
+        sel_sids = sorted(perm[:n_half])
+        test_sids = sorted(perm[n_half : 2 * n_half])
+        shortfall_dropped_odd = (len(chosen_sids) < TARGET_SETTINGS_PER_FAMILY) and (len(perm) % 2 == 1)
 
         sel_rows = [r for s_idx in sel_sids for r in sorted(rows_by_group[(fk, s_idx)], key=lambda x: x["role_idx"])]
         test_rows = [r for s_idx in test_sids for r in sorted(rows_by_group[(fk, s_idx)], key=lambda x: x["role_idx"])]
@@ -703,8 +708,12 @@ def cmd_lex_filter() -> None:
             "n_candidate_settings": len(cand_sids),
             "n_verified_all8_settings": len(ver_pass_sids),
             "verification_acceptance_rate": round(ver_acc_rate, 6),
-            "n_selected_accepted_settings": len(chosen_sids),
-            "meets_target_214": len(chosen_sids) == TARGET_SETTINGS_PER_FAMILY,
+            "n_selected_accepted_settings": len(sel_sids) + len(test_sids),
+            "n_selection_settings": len(sel_sids),
+            "n_test_settings": len(test_sids),
+            "meets_target_214": (len(sel_sids) + len(test_sids)) == TARGET_SETTINGS_PER_FAMILY,
+            "shortfall_reduced_count_flagged": (len(sel_sids) + len(test_sids)) < TARGET_SETTINGS_PER_FAMILY,
+            "shortfall_dropped_odd_setting": bool(shortfall_dropped_odd),
             "pre_filter_lexical_loso": {k: v for k, v in pre_lex.items() if not k.startswith("_")},
             "selection_lexical_loso": {k: v for k, v in sel_lex.items() if not k.startswith("_")},
             "test_lexical_loso": {k: v for k, v in test_lex.items() if not k.startswith("_")},
