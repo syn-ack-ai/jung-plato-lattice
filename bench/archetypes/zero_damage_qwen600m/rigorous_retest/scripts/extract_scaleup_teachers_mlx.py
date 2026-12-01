@@ -74,6 +74,41 @@ def _assert_allowed_base_teacher(model_path: str, revision: str | None = None) -
         raise ValueError(f"ALLOW-LIST VIOLATION: {model_path} requires pinned revision {pinned}, got {revision!r}")
 
 
+def _verify_observed_hf_cache_snapshot(model_path: str, pinned_revision: str, hf_hub_cache: Path | None = None) -> dict:
+    """Read the actual snapshot commit hash(es) on disk in the local Hugging Face hub cache,
+    assert that the observed snapshot actually used matches `pinned_revision`, and return the observed metadata."""
+    _assert_allowed_base_teacher(model_path, pinned_revision)
+    if hf_hub_cache is None:
+        hf_home = Path(os.environ.get("HF_HOME", str(Path.home() / ".cache" / "huggingface")))
+        hf_hub_cache = Path(os.environ.get("HUGGINGFACE_HUB_CACHE", str(hf_home / "hub")))
+    repo_dir = hf_hub_cache / f"models--{model_path.replace('/', '--')}"
+    snap_dir = repo_dir / "snapshots"
+    if not snap_dir.is_dir():
+        raise FileNotFoundError(f"Local HF cache missing snapshots dir for {model_path}: {snap_dir}")
+    observed_snaps = sorted([p.name for p in snap_dir.iterdir() if p.is_dir()])
+    refs_main_p = repo_dir / "refs" / "main"
+    refs_main = refs_main_p.read_text(encoding="utf-8").strip() if refs_main_p.exists() else None
+    if pinned_revision not in observed_snaps:
+        raise AssertionError(
+            f"OBSERVED HF SNAPSHOT MISMATCH for {model_path}: pinned={pinned_revision} not in local snapshots={observed_snaps}"
+        )
+    if len(observed_snaps) != 1:
+        raise AssertionError(
+            f"AMBIGUOUS LOCAL HF SNAPSHOTS for {model_path}: expected single snapshot [{pinned_revision}], found {observed_snaps}"
+        )
+    if refs_main is not None and refs_main != pinned_revision:
+        raise AssertionError(
+            f"HF CACHE refs/main MISMATCH for {model_path}: refs/main={refs_main} != pinned={pinned_revision}"
+        )
+    return {
+        "model_path": model_path,
+        "observed_snapshot_sha": observed_snaps[0],
+        "observed_refs_main_sha": refs_main,
+        "pinned_revision": pinned_revision,
+        "verified_equal_to_pinned": True,
+    }
+
+
 def _file_sha256(path: Path) -> str:
     h = hashlib.sha256()
     with open(path, "rb") as f:
@@ -337,10 +372,14 @@ def fit_and_pack_targets():
 
     tkeys = [k for k, _, _, _ in TEACHERS]
     raw = {k: dict(np.load(CACHE / f"pca256_{k}.npz", allow_pickle=True)) for k in tkeys}
+    observed_hf_snapshots = {}
     for k, mpath, rev, _ in TEACHERS:
         _assert_allowed_base_teacher(mpath, rev)
         stored_m = str(raw[k]["model_path"].item())
         assert stored_m == mpath, f"Cached {k} model mismatch: expected {mpath}, got {stored_m}"
+        obs = _verify_observed_hf_cache_snapshot(mpath, rev)
+        observed_hf_snapshots[k] = obs
+        print(f"[PACK] Verified observed local HF cache snapshot for {k}: {obs['observed_snapshot_sha']} == pinned {rev}", flush=True)
 
     # Build shared-valid keep mask across all 3 teachers + Qwen3 tokenizer
     keep = np.zeros(len(train_rows), dtype=bool)
@@ -385,7 +424,8 @@ def fit_and_pack_targets():
         base_teachers_only=np.array(True),
         scaleup_deviation_id=np.array("deviation_1_2_2026-12-01_base_teachers_allowlist"),
         teacher_models_json=np.array(json.dumps({k: m for k, m, _, _ in TEACHERS})),
-        teacher_revisions_json=np.array(json.dumps({k: rev for k, _, rev, _ in TEACHERS})),
+        teacher_revisions_json=np.array(json.dumps({k: observed_hf_snapshots[k]["observed_snapshot_sha"] for k in tkeys})),
+        observed_hf_cache_snapshots_json=np.array(json.dumps(observed_hf_snapshots)),
         tr_keep_mask=keep,
         tr_ids_flat=np.array(tr_ids_l, dtype=np.int32),
         tr_ids_off=np.array(tr_ids_o, dtype=np.int64),
@@ -416,8 +456,9 @@ def fit_and_pack_targets():
     pack_sha = _file_sha256(out_npz)
     timings = {k: json.loads((CACHE / f"timing_{k}.json").read_text()) for k in tkeys}
     summary = {
-        "deviation_id": "deviation_1_2026-12-01_0720PT_base_teachers",
+        "deviation_id": "deviation_1_2_2026-12-01_base_teachers_allowlist",
         "base_teachers_only": True,
+        "observed_hf_cache_snapshots": observed_hf_snapshots,
         "pack_filename": out_npz.name,
         "pack_sha256": pack_sha,
         "n_aligned_train_fns": int(keep.sum()),
