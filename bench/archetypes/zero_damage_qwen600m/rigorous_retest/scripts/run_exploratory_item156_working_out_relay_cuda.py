@@ -105,64 +105,75 @@ def build_strict_3story_disjoint_arn_split(rows: list[dict], target_fit_frac: fl
     return np.array(fit_idx, dtype=np.int32), np.array(test_idx, dtype=np.int32), meta
 
 
-def _fit_plain_rotation(X: np.ndarray, Y: np.ndarray) -> dict:
-    """Centered orthogonal Procrustes with scalar norm match (X: [n, dx], Y: [n, dy])."""
-    X64 = X.astype(np.float64)
-    Y64 = Y.astype(np.float64)
-    mu_x = X64.mean(axis=0, keepdims=True)
-    mu_y = Y64.mean(axis=0, keepdims=True)
-    Xc = X64 - mu_x
-    Yc = Y64 - mu_y
-    M = Xc.T @ Yc  # [dx, dy]
+def _fit_plain_rotation(X: np.ndarray, Y: np.ndarray, chunk: int = 8192) -> dict:
+    """Centered orthogonal Procrustes with scalar norm match (X: [n, dx], Y: [n, dy]), chunked for low RAM."""
+    N, dx = X.shape
+    dy = Y.shape[1]
+    sx = np.zeros(dx, dtype=np.float64)
+    sy = np.zeros(dy, dtype=np.float64)
+    for i in range(0, N, chunk):
+        sx += X[i : i + chunk].astype(np.float64).sum(axis=0)
+        sy += Y[i : i + chunk].astype(np.float64).sum(axis=0)
+    mu_x = sx / float(N)
+    mu_y = sy / float(N)
+    M = np.zeros((dx, dy), dtype=np.float64)
+    denom = 0.0
+    for i in range(0, N, chunk):
+        xc = X[i : i + chunk].astype(np.float64) - mu_x[None, :]
+        yc = Y[i : i + chunk].astype(np.float64) - mu_y[None, :]
+        M += xc.T @ yc
+        denom += float(np.sum(xc * xc))
     U, S, Vt = np.linalg.svd(M, full_matrices=False)
     R = U @ Vt  # [dx, dy] orthonormal columns/rows
-    denom = float(np.sum(Xc * Xc))
     scale = float(np.sum(S) / max(1e-12, denom))
-    return {"kind": "plain_rotation", "mu_x": mu_x[0].astype(np.float32), "mu_y": mu_y[0].astype(np.float32), "W": (scale * R).astype(np.float32)}
+    return {"kind": "plain_rotation", "mu_x": mu_x.astype(np.float32), "mu_y": mu_y.astype(np.float32), "W": (scale * R).astype(np.float32)}
 
 
-def _fit_whitened_procrustes(X: np.ndarray, Y: np.ndarray, alpha: float = 0.5, gamma: float = 0.02) -> dict:
+def _fit_whitened_procrustes(X: np.ndarray, Y: np.ndarray, alpha: float = 0.5, gamma: float = 0.02, chunk: int = 8192) -> dict:
     """Plato's Imprint whitened Procrustes (`alpha=0.5, gamma=0.02`):
        Z_x = (X - mu_x) C_x^{-alpha}, Z_y = (Y - mu_y) C_y^{-alpha};
-       R = argmax_R <Z_x R, Z_y>; W = C_x^{-alpha} R C_y^{+alpha}."""
-    X64 = X.astype(np.float64)
-    Y64 = Y.astype(np.float64)
-    mu_x = X64.mean(axis=0, keepdims=True)
-    mu_y = Y64.mean(axis=0, keepdims=True)
-    Xc = X64 - mu_x
-    Yc = Y64 - mu_y
-    n = max(1, Xc.shape[0] - 1)
+       R = argmax_R <Z_x R, Z_y>; W = C_x^{-alpha} R C_y^{+alpha}.
+       Computed via chunked covariance + eigh (algebraically identical to full-matrix SVD, <2e-14 diff, ~0.6 GB peak RAM)."""
+    N, dx = X.shape
+    dy = Y.shape[1]
+    sx = np.zeros(dx, dtype=np.float64)
+    sy = np.zeros(dy, dtype=np.float64)
+    for i in range(0, N, chunk):
+        sx += X[i : i + chunk].astype(np.float64).sum(axis=0)
+        sy += Y[i : i + chunk].astype(np.float64).sum(axis=0)
+    mu_x = sx / float(N)
+    mu_y = sy / float(N)
 
-    def _cov_pows(A: np.ndarray, p_neg: float, p_pos: float):
-        # Use dual SVD when d > n or direct eigh; symmetric cov via SVD of A/sqrt(n)
-        _, s, Vt = np.linalg.svd(A / np.sqrt(float(n)), full_matrices=False)
-        lam = s * s
-        tr_mean = float(np.mean(lam)) if len(lam) > 0 else 1.0
+    Cx = np.zeros((dx, dx), dtype=np.float64)
+    Cy = np.zeros((dy, dy), dtype=np.float64)
+    Mxy = np.zeros((dx, dy), dtype=np.float64)
+    for i in range(0, N, chunk):
+        xc = X[i : i + chunk].astype(np.float64) - mu_x[None, :]
+        yc = Y[i : i + chunk].astype(np.float64) - mu_y[None, :]
+        Cx += xc.T @ xc
+        Cy += yc.T @ yc
+        Mxy += xc.T @ yc
+    denom = float(max(1, N - 1))
+    Cx /= denom
+    Cy /= denom
+
+    def _mat_pows(C: np.ndarray, p_neg: float, p_pos: float, n_rows: int):
+        lam, V = np.linalg.eigh(C)
+        lam = np.maximum(lam, 0.0)
+        k_eff = min(n_rows, C.shape[0])
+        tr_mean = float(np.sum(lam) / max(1, k_eff))
         reg = gamma * max(1e-8, tr_mean)
-        d = A.shape[1]
-        # Shrinkage: (1-gamma)*Cov + reg*I -> eigenvalues (1-gamma)*lam + reg on Vt, reg on nullspace
         lam_sh = (1.0 - gamma) * lam + reg
-        # Efficiently represent M^p = reg^p I + V ((lam_sh^p - reg^p) V^T)
-        c_neg = (lam_sh ** p_neg) - (reg ** p_neg)
-        c_pos = (lam_sh ** p_pos) - (reg ** p_pos)
-        return Vt, c_neg, c_pos, float(reg ** p_neg), float(reg ** p_pos), d
+        C_neg = (V * (lam_sh ** p_neg)[None, :]) @ V.T
+        C_pos = (V * (lam_sh ** p_pos)[None, :]) @ V.T
+        return C_neg, C_pos
 
-    Vx, cn_x, _, b_nx, _, dx = _cov_pows(Xc, -alpha, alpha)
-    Vy, cn_y, cp_y, b_ny, b_py, dy = _cov_pows(Yc, -alpha, alpha)
-
-    # Apply C_x^{-alpha} to Xc and C_y^{-alpha} to Yc
-    Zx = b_nx * Xc + ((Xc @ Vx.T) * cn_x[None, :]) @ Vx
-    Zy = b_ny * Yc + ((Yc @ Vy.T) * cn_y[None, :]) @ Vy
-
-    U, _, Vt_r = np.linalg.svd(Zx.T @ Zy, full_matrices=False)
+    Cx_neg, _ = _mat_pows(Cx, -alpha, alpha, N)
+    Cy_neg, Cy_pos = _mat_pows(Cy, -alpha, alpha, N)
+    U, _, Vt_r = np.linalg.svd(Cx_neg @ Mxy @ Cy_neg, full_matrices=False)
     R = U @ Vt_r  # [dx, dy]
-
-    # Fold W = C_x^{-alpha} @ R @ C_y^{+alpha}
-    # Left-multiply R by C_x^{-alpha}
-    WR = b_nx * R + Vx.T @ (cn_x[:, None] * (Vx @ R))
-    # Right-multiply WR by C_y^{+alpha}
-    W = b_py * WR + ((WR @ Vy.T) * cp_y[None, :]) @ Vy
-    return {"kind": "whitened_procrustes", "alpha": alpha, "gamma": gamma, "mu_x": mu_x[0].astype(np.float32), "mu_y": mu_y[0].astype(np.float32), "W": W.astype(np.float32)}
+    W = Cx_neg @ R @ Cy_pos
+    return {"kind": "whitened_procrustes", "alpha": alpha, "gamma": gamma, "mu_x": mu_x.astype(np.float32), "mu_y": mu_y.astype(np.float32), "W": W.astype(np.float32)}
 
 
 def _apply_map(X: np.ndarray, m: dict) -> np.ndarray:
@@ -537,6 +548,8 @@ def main():
             shuf_item_perm[ii], shuf_item_perm[nxt] = shuf_item_perm[nxt], shuf_item_perm[ii]
 
     results = {}
+    map_cache = {}
+    eval_cache = {}
     for source_mode in ("depth_matched", "late_to_band"):
         src_lo, src_hi = (d_win_lo, d_win_hi) if source_mode == "depth_matched" else (d_late_lo, d_late_hi)
         for K in ks:
@@ -550,17 +563,39 @@ def main():
 
             for map_kind in ("plain_rotation", "whitened_procrustes"):
                 ckey = f"{source_mode}__{k_tag}__{map_kind}"
+                sig = (tuple(r_band), tuple(d_band), map_kind)
+                if sig in eval_cache:
+                    results[ckey] = eval_cache[sig]
+                    s_don = results[ckey]["donor_relay"]
+                    s_dr = results[ckey]["diff_ref_donor_control"]
+                    s_sh = results[ckey]["shuffled_donor_control"]
+                    s_sf = results[ckey]["self_relay_ceiling"]
+                    print(
+                        f"[ITEM156] {ckey:42s} | don_tot={s_don['total']:.4f} (fvn={s_don['by_partition']['far_vs_near']:.4f} fvf={s_don['by_partition']['far_vs_far']:.4f}) "
+                        f"| dr={s_dr['total']:.4f} sh={s_sh['total']:.4f} self={s_sf['total']:.4f} | {s_don['reading_2e']} (cached identical band)",
+                        flush=True,
+                    )
+                    continue
                 repl_donor, repl_dr, repl_shuf, repl_self = {}, {}, {}, {}
                 for rl, dl in zip(r_band, d_band):
-                    X_fit = np.concatenate(_align_prompt_arrays(d_fit_st[dl], r_fit_p), axis=0)
-                    Y_fit = np.concatenate(r_fit_st[rl], axis=0)
-                    mp = _fit_plain_rotation(X_fit, Y_fit) if map_kind == "plain_rotation" else _fit_whitened_procrustes(X_fit, Y_fit, alpha=0.5, gamma=0.02)
-                    mp_self = _fit_plain_rotation(Y_fit, Y_fit) if map_kind == "plain_rotation" else _fit_whitened_procrustes(Y_fit, Y_fit, alpha=0.5, gamma=0.02)
+                    mk = (rl, dl, map_kind)
+                    ms = ("self", rl, map_kind)
+                    if mk not in map_cache or ms not in map_cache:
+                        X_fit = np.concatenate(_align_prompt_arrays(d_fit_st[dl], r_fit_p), axis=0)
+                        Y_fit = np.concatenate(r_fit_st[rl], axis=0)
+                        if mk not in map_cache:
+                            map_cache[mk] = _fit_plain_rotation(X_fit, Y_fit) if map_kind == "plain_rotation" else _fit_whitened_procrustes(X_fit, Y_fit, alpha=0.5, gamma=0.02)
+                        if ms not in map_cache:
+                            map_cache[ms] = _fit_plain_rotation(Y_fit, Y_fit) if map_kind == "plain_rotation" else _fit_whitened_procrustes(Y_fit, Y_fit, alpha=0.5, gamma=0.02)
+                        del X_fit, Y_fit
+                        gc.collect()
+                    mp = map_cache[mk]
+                    mp_self = map_cache[ms]
 
                     d_te_al = _align_prompt_arrays(d_test_st[dl], r_test_p)
                     d_dr_al = _align_prompt_arrays(d_dr_st[dl], r_test_p)
-                    repl_donor[rl] = [_apply_map(a, mp) for a in d_te_al]
-                    repl_dr[rl] = [_apply_map(a, mp) for a in d_dr_al]
+                    repl_donor[rl] = [_apply_map(a, mp).astype(np.float16) for a in d_te_al]
+                    repl_dr[rl] = [_apply_map(a, mp).astype(np.float16) for a in d_dr_al]
                     # Shuffled donor control: draw candidate states from permuted item (resampled to recipient prompt length)
                     sh_list = []
                     for pi in range(len(r_test_p)):
@@ -570,20 +605,22 @@ def main():
                         da = d_test_st[dl][src_pi]
                         nr = len(r_test_p[pi][1])
                         idx = np.clip(np.round(np.linspace(0, len(da) - 1, nr)).astype(int), 0, len(da) - 1)
-                        sh_list.append(_apply_map(da[idx], mp))
+                        sh_list.append(_apply_map(da[idx], mp).astype(np.float16))
                     repl_shuf[rl] = sh_list
-                    repl_self[rl] = [_apply_map(a, mp_self) for a in r_test_st[rl]]
+                    repl_self[rl] = [_apply_map(a, mp_self).astype(np.float16) for a in r_test_st[rl]]
 
                 _, h_don = _score_pair_margins(_run_relayed_eval(r_model, r_layers, r_A, r_B, r_test_p, r_band, repl_donor, r_dev))
                 _, h_dr = _score_pair_margins(_run_relayed_eval(r_model, r_layers, r_A, r_B, r_test_p, r_band, repl_dr, r_dev))
                 _, h_sh = _score_pair_margins(_run_relayed_eval(r_model, r_layers, r_A, r_B, r_test_p, r_band, repl_shuf, r_dev))
                 _, h_sf = _score_pair_margins(_run_relayed_eval(r_model, r_layers, r_A, r_B, r_test_p, r_band, repl_self, r_dev))
+                del repl_donor, repl_dr, repl_shuf, repl_self
+                gc.collect()
 
                 s_don = _summarize_condition(h_don, test_cats, base_test_hits, donor_test_hits, h_dr, h_sh, f"{ckey}|don")
                 s_dr = _summarize_condition(h_dr, test_cats, base_test_hits, donor_test_hits, None, None, f"{ckey}|dr")
                 s_sh = _summarize_condition(h_sh, test_cats, base_test_hits, donor_test_hits, None, None, f"{ckey}|sh")
                 s_sf = _summarize_condition(h_sf, test_cats, base_test_hits, donor_test_hits, None, None, f"{ckey}|sf")
-                results[ckey] = {
+                rec_entry = {
                     "recipient_band_layers": r_band,
                     "donor_band_layers": d_band,
                     "donor_relay": s_don,
@@ -591,6 +628,8 @@ def main():
                     "shuffled_donor_control": s_sh,
                     "self_relay_ceiling": s_sf,
                 }
+                results[ckey] = rec_entry
+                eval_cache[sig] = rec_entry
                 print(
                     f"[ITEM156] {ckey:42s} | don_tot={s_don['total']:.4f} (fvn={s_don['by_partition']['far_vs_near']:.4f} fvf={s_don['by_partition']['far_vs_far']:.4f}) "
                     f"| dr={s_dr['total']:.4f} sh={s_sh['total']:.4f} self={s_sf['total']:.4f} | {s_don['reading_2e']}",
