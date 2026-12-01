@@ -22,11 +22,15 @@ Exact Specification (Points 3a-3g):
         `fro`, `kl_on`, and `rsa58`. Saves per-item vectors outside git (`--hits-cache-npz`).
   - 3f. `x4` (`T1b`, `T1bs`, `C0b`, `C0bs`) stays the PRE-STATED comparison (predictions i-iii);
         `x1, x2, x8`, dose-dial settings, and `plain_ce` are labelled DESCRIPTIVE.
-  - 3g. REFEREE'S ADDITION (author may strike): deterministic 50/50 split of the 1,095 ARN items by
-        source-story connected components `(proverb, query, analogy, distractor)` (zero story overlap
-        verified by assert) into a selection half and a held-out test half. Choose the best `(dose, dial)`
-        setting of `T1b` on the selection half ONLY; report its gain over untouched student and over
-        matched `T1bs` on the held-out test half with 10k paired item-bootstrap 95% CIs.
+  - 3g. REFEREE'S ADDITION (author may strike): deterministic 50/50 split of the 1,095 ARN items grouped by
+        proverb (asserting zero shared proverb or `query_narrative` between halves; does NOT require
+        disjointness of `first_choice`/`second_choice` stories — prints at start-up the exact count of
+        test-half items whose `first_choice` or `second_choice` text also appears in any selection-half
+        item, alongside strictly 3-story-disjoint count). Choose the best `(dose, dial)` setting of `T1b`
+        on the selection half ONLY; report its gain over untouched student and over matched `T1bs` on the
+        held-out test half with 10k paired item-bootstrap 95% CIs (removes selection bias from the ARN
+        test-half gain only). Note: Item 157 (which trains on one half) must NOT reuse this proverb split
+        as-is; Item 157 requires a test set where NONE of an item's three stories appears in any fit item.
 """
 import argparse
 import csv
@@ -68,7 +72,8 @@ def _sha256_file(p: Path) -> str:
 
 
 def _build_50_50_story_split(arn_csv: Path) -> tuple[np.ndarray, dict]:
-    """Deterministic balanced 50/50 ARN split by source-story proverb family (0 query/proverb/analogy overlap)."""
+    """Deterministic balanced 50/50 ARN split grouped by proverb (asserts zero proverb or query_narrative overlap;
+    reports exact count of test-half items whose first_choice or second_choice also appears in any selection-half item)."""
     rows = list(csv.DictReader(arn_csv.open("r", encoding="utf-8-sig", newline="")))
     N = len(rows)
     assert N == 1095
@@ -86,26 +91,48 @@ def _build_50_50_story_split(arn_csv: Path) -> tuple[np.ndarray, dict]:
         else:
             n_tst += len(grp)
 
-    # Assert ZERO overlap of proverb, query_narrative (source story), or analogy story between halves
+    # Assert ZERO overlap of proverb or query_narrative between halves; audit choice-story overlap transparently
     sel_p, tst_p, sel_q, tst_q = set(), set(), set(), set()
+    sel_all_stories = set()
     for i, r in enumerate(rows):
         pv = r["proverb"].strip().lower()
         qn = r["query_narrative"].strip().lower()
+        c1 = r["first_choice"].strip().lower()
+        c2 = r["second_choice"].strip().lower()
         if sel_mask[i]:
-            sel_p.add(pv); sel_q.add(qn)
+            sel_p.add(pv)
+            sel_q.add(qn)
+            sel_all_stories.update((qn, c1, c2))
         else:
-            tst_p.add(pv); tst_q.add(qn)
+            tst_p.add(pv)
+            tst_q.add(qn)
     assert len(sel_p & tst_p) == 0, "Proverb leakage across 50/50 split!"
     assert len(sel_q & tst_q) == 0, "Source-story query_narrative leakage across 50/50 split!"
     assert abs(n_sel - n_tst) <= 5, f"Imbalanced 50/50 split: {n_sel} vs {n_tst}"
+
+    n_choice_overlap = 0
+    n_strict_3story_disjoint = 0
+    for i, r in enumerate(rows):
+        if not sel_mask[i]:
+            qn = r["query_narrative"].strip().lower()
+            c1 = r["first_choice"].strip().lower()
+            c2 = r["second_choice"].strip().lower()
+            if (c1 in sel_all_stories) or (c2 in sel_all_stories):
+                n_choice_overlap += 1
+            if (qn not in sel_all_stories) and (c1 not in sel_all_stories) and (c2 not in sel_all_stories):
+                n_strict_3story_disjoint += 1
+
     split_sha = hashlib.sha256(sel_mask.astype(np.uint8).tobytes()).hexdigest()
     meta = {
+        "split_grouping": "proverb_family_only_zero_proverb_and_query_overlap",
         "n_proverb_groups": len(groups),
         "n_selection_proverbs": len(sel_p),
         "n_test_proverbs": len(tst_p),
         "n_selection_items": int(n_sel),
         "n_test_items": int(n_tst),
-        "zero_proverb_and_source_story_overlap_verified": True,
+        "zero_proverb_and_query_narrative_overlap_verified": True,
+        "test_items_with_first_or_second_choice_in_selection_half": int(n_choice_overlap),
+        "test_items_strictly_3story_disjoint_from_selection_half": int(n_strict_3story_disjoint),
         "split_mask_sha256": split_sha,
     }
     return sel_mask, meta
@@ -214,6 +241,13 @@ def main():
     arn_csv = args.exp263_dir / "cache/arn_dataset.csv"
     sel_mask, split_meta = _build_50_50_story_split(arn_csv)
     tst_mask = ~sel_mask
+    print(
+        f"[ITEM154] ARN proverb split: sel={split_meta['n_selection_items']} test={split_meta['n_test_items']} | "
+        f"test_items_with_first_or_second_choice_in_selection={split_meta['test_items_with_first_or_second_choice_in_selection_half']}/{split_meta['n_test_items']} "
+        f"(strict_3story_disjoint={split_meta['test_items_strictly_3story_disjoint_from_selection_half']}/{split_meta['n_test_items']}) "
+        f"sha={split_meta['split_mask_sha256'][:12]}",
+        flush=True,
+    )
 
     rsa_p = args.rsa_targets_npz or (args.exp263_dir / "cache/eval_item102_rsa_targets.npz")
     rsa_sha = _sha256_file(rsa_p) if rsa_p.exists() else None
