@@ -418,8 +418,12 @@ def _train_3b_one_seed(
         w.scale = 1.0
     if grad_ckpt and hasattr(model, "gradient_checkpointing_enable"):
         model.gradient_checkpointing_enable()
-        if hasattr(model, "enable_input_require_grads"):
+        if hasattr(model, "enable_input_require_grads") and not getattr(model, "_item157_input_req_grads", False):
             model.enable_input_require_grads()
+            model._item157_input_req_grads = True
+
+    class _StopAfterBand(Exception):
+        pass
 
     opt = torch.optim.AdamW(lora_params, lr=1.5e-4, weight_decay=0.01, betas=(0.9, 0.95))
     rng = np.random.default_rng(seed)
@@ -447,17 +451,30 @@ def _train_3b_one_seed(
                     b_perm, b_cur = rng.permutation(len(bg_seqs)), 0
                 b_idxs.append(int(b_perm[b_cur])); b_cur += 1
 
-            # 1) Candidate-token JPL alignment loss across 4 fit prompts (B=1 each, scaled by 1/4)
+            # 1) Candidate-token JPL alignment loss across 4 fit prompts (B=1 each, scaled by 1/4).
+            # Early-stop right after `band_end`: identical forward/grad through L0..band_end and prevents
+            # un-backpropped upper layers (L20..L41 on Gemma-4) from retaining ~24.6 MB/pass autograd graphs.
             jpl_sum = 0.0
             for pi in f_idxs:
                 ids, pos = fit_prompts[pi]
                 inp = torch.tensor([ids], dtype=torch.long, device=dev)
                 pt = torch.tensor(pos, dtype=torch.long, device=dev)
                 cap = {}
-                hks = [layers[li].register_forward_hook(lambda _m, _i, out, idx=li: cap.__setitem__(idx, out[0] if isinstance(out, tuple) else out)) for li in band_layers]
+
+                def _make_hook(idx: int):
+                    def _hk(_m, _i, out):
+                        cap[idx] = out[0] if isinstance(out, tuple) else out
+                        if idx == band_end:
+                            raise _StopAfterBand()
+                    return _hk
+
+                hks = [layers[li].register_forward_hook(_make_hook(li)) for li in band_layers]
                 try:
-                    with torch.autocast("cuda", dtype=torch.bfloat16):
-                        PB._forward_hidden_only(model, inp, torch.ones_like(inp))
+                    try:
+                        with torch.autocast("cuda", dtype=torch.bfloat16):
+                            PB._forward_hidden_only(model, inp, torch.ones_like(inp))
+                    except _StopAfterBand:
+                        pass
                     loss_p = inp.new_tensor(0.0, dtype=torch.float32)
                     for li in band_layers:
                         hs = cap[li][0, pt, :].float()
@@ -466,10 +483,11 @@ def _train_3b_one_seed(
                         loss_p = loss_p + ((1.0 - F.cosine_similarity(pr, zs, dim=-1).mean()) + F.mse_loss(F.normalize(pr, dim=-1), F.normalize(zs, dim=-1))) / float(len(band_layers))
                     jpl_sum += float(loss_p.item()) / 4.0
                     ((JPL_WEIGHT / 4.0) * loss_p).backward()
+                    del loss_p
                 finally:
                     for hk in hks:
                         hk.remove()
-                del inp, cap
+                del inp, pt, cap
 
             # 2) Item 148 KL anchor (beta=1.0) on ordinary background passages (B=1 each, scaled by 1/2)
             kl_sum = 0.0
@@ -491,7 +509,7 @@ def _train_3b_one_seed(
                 kl_p = (b_p * (b_lp - a_lp)).sum(dim=-1).mean()
                 kl_sum += float(kl_p.item()) / 2.0
                 ((KL_BETA / 2.0) * kl_p).backward()
-                del inp, b_lp, b_p, a_lg, a_lp
+                del inp, b_lp, b_p, a_lg, a_lp, kl_p
 
             if step == 0:
                 kl_step0 = kl_sum
@@ -502,6 +520,7 @@ def _train_3b_one_seed(
 
         if grad_ckpt and hasattr(model, "gradient_checkpointing_disable"):
             model.gradient_checkpointing_disable()
+        model.eval()
         fro_sq = 0.0
         state = {}
         for tag, _, _, w in wrappers:
@@ -914,16 +933,41 @@ def main():
     for arm_name, tgt_dict in arm_specs_3b:
         evs, dgs = [], []
         for sd in SEEDS_3B:
-            wrappers, state, dg = _train_3b_one_seed(
-                r_model, r_layers, r_dmodel, r_fit_p, tgt_dict, bg_seqs, r_band, sd, pad_id, r_dev, args.grad_ckpt
-            )
+            ad_path = args.out_dir / f"item157_3b_{args.recipient}_{arm_name}_s{sd}.pt"
+            if ad_path.exists():
+                state = torch.load(ad_path, map_location="cpu", weights_only=False)
+                band_end = max(r_band)
+                wrappers = []
+                fro_sq = 0.0
+                for li in range(2, band_end + 1):
+                    layer = r_layers[li]
+                    for attr, tag in (("o_proj", f"L{li}.self_attn.o_proj"), ("down_proj", f"L{li}.mlp.down_proj")):
+                        parent = layer.self_attn if attr == "o_proj" else layer.mlp
+                        if hasattr(parent, attr) and tag in state:
+                            w = SBC.BF16ToggleLoRALinear(getattr(parent, attr), r=16, alpha=16.0)
+                            with torch.no_grad():
+                                w.lora_A.data.copy_(state[tag]["lora_A"].to(r_dev))
+                                w.lora_B.data.copy_(state[tag]["lora_B"].to(r_dev))
+                                w.scale = float(state[tag]["scale"])
+                                dw = ((w.lora_B @ w.lora_A) * w.scale).detach().float()
+                                fro_sq += float(torch.linalg.matrix_norm(dw).item() ** 2)
+                            setattr(parent, attr, w)
+                            wrappers.append((tag, parent, attr, w))
+                assert len(wrappers) == len(state), f"Resumed adapter wrapper mismatch: {len(wrappers)} vs {len(state)}"
+                dg = {"seed": int(sd), "band_layers": r_band, "lora_max_layer": int(band_end), "fro": round(math.sqrt(fro_sq), 5), "resumed": True}
+                print(f"[ITEM157] RESUMED saved adapter {ad_path.name} (fro={dg['fro']:.5f})", flush=True)
+            else:
+                wrappers, state, dg = _train_3b_one_seed(
+                    r_model, r_layers, r_dmodel, r_fit_p, tgt_dict, bg_seqs, r_band, sd, pad_id, r_dev, args.grad_ckpt
+                )
             try:
                 orig_scales = [float(w.scale) for _, _, _, w in wrappers]
                 tg = SBC._verify_toggle_guard(r_model, wrappers, orig_scales, guard_seqs, ref_guard_logits, r_dev, label=f"157_3b:{args.recipient}_{arm_name}_s{sd}")
                 dg["kl_on"] = round(float(tg["kl_on"]), 6)
                 dg["toggle_verified"] = bool(tg["verified"])
                 evs.append(_eval_full())
-                torch.save(state, args.out_dir / f"item157_3b_{args.recipient}_{arm_name}_s{sd}.pt")
+                if not ad_path.exists():
+                    torch.save(state, ad_path)
             finally:
                 SBC._detach_lora_layers(wrappers)
                 del wrappers, state
