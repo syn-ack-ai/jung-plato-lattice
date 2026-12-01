@@ -590,7 +590,9 @@ def main():
             b_scales = s1.load_adapter_into_wrappers(wrappers, state, dev)
             scaled = {k: float(v) * float(scale_mult) for k, v in b_scales.items()}
             tg = s1.verify_lora_toggle_guard(model, wrappers, scaled, guard_tuple, dev, label=guard_tag)
-            s1.set_lora_scales(wrappers, scaled)
+            for wtag, _, _, _, w in wrappers:
+                w.scale = scaled[wtag]
+                w.enabled = True
             ev_r = _eval_all()
             return ev_r, round(float(tg["all_on_kl_from_base"]), 6), float(tg["all_off_max_abs_diff_vs_unwrapped_fp32"])
         finally:
