@@ -21,6 +21,13 @@ Arms (each with its T1s shuffled twin, x4 = 240 steps, warmup 32, seeds 101-105,
        Full LoRA (L2..L27), Gemma target at `d70` ONLY, loss divided by `4.0` (1/4 Item 102 per-depth weight).
   - 5e (`d50_d70_only_w1over4_T1`, `d50_d70_only_w1over4_T1s`; Referee Addition 2026-11-30, author may strike):
        Full LoRA (L2..L27), Gemma target at `d50` & `d70` ONLY, loss divided by `4.0` (1/4 per-depth weight each).
+  - 5f (`d30_only_w1over4_T1`, `d30_only_w1over4_T1s`; Author Addition 2026-11-30 20:48 PT, referee proposal):
+       Full LoRA (L2..L27), Gemma target at `d30` (block 8) ONLY, loss divided by `4.0` (1/4 Item 102 weight).
+  - 5g (`d30_d50_only_w1over4_T1`, `d30_d50_only_w1over4_T1s`; Author Addition 2026-11-30 20:48 PT, referee proposal):
+       Full LoRA (L2..L27), Gemma target at `d30` & `d50` (blocks 8, 14) ONLY, loss divided by `4.0` (1/4 each).
+  - 5h (`xdepth_s30_t70_w1over4_T1`, `xdepth_s30_t70_w1over4_T1s`; Author Addition 2026-11-30 20:48 PT, referee proposal):
+       Full LoRA (L2..L27), CROSS-DEPTH: student read block for `d30` (block 8) taught with Gemma `d70` target,
+       no loss term at other depths, loss divided by `4.0` (1/4 weight), pre-warmed head & fit reported.
   - References: untouched `base` and saved full `T1_x4` (`x4_T1_s101..105.pt`).
 
 Measures (identical to Part 3 + fro/kl_on):
@@ -84,16 +91,19 @@ def train_selective_jpl_arm(
     t_npz,
     target_arm: str,
     active_layers: list[int],
-    active_depths: tuple[int, ...],
+    active_depth_pairs: tuple[tuple[int, int], ...],
     seed: int,
     steps: int = STEPS_X4,
     warmup_steps: int = WARMUP_X4,
     n_code_tr: int = 1596,
     loss_divisor: float = None,
 ):
-    """Exact Item 102 120c recipe (frozen pre-warmed heads) generalized to selective LoRA layers & alignment depths."""
+    """Exact Item 102 120c recipe (frozen pre-warmed heads) generalized to selective LoRA layers and arbitrary
+    (student_depth, target_depth) pairings (supporting both depth-matched 5a-5g and cross-depth 5h)."""
     t0 = time.time()
-    div_val = float(len(active_depths)) if loss_divisor is None else float(loss_divisor)
+    student_depths = tuple(sd_ for sd_, _ in active_depth_pairs)
+    assert len(set(student_depths)) == len(student_depths), f"Duplicate student depths in {active_depth_pairs}"
+    div_val = float(len(active_depth_pairs)) if loss_divisor is None else float(loss_divisor)
     torch.manual_seed(seed)
     np.random.seed(seed)
     random.seed(seed)
@@ -105,7 +115,7 @@ def train_selective_jpl_arm(
     s1 = I102.s1
     DEPTH_TO_BLOCK = I102.DEPTH_TO_BLOCK
 
-    max_read_blk = max(DEPTH_TO_BLOCK[d] for d in active_depths)
+    max_read_blk = max(DEPTH_TO_BLOCK[s_dep] for s_dep in student_depths)
     assert min(active_layers) <= max_read_blk, f"No LoRA layer <= max read block {max_read_blk}!"
 
     for prm in model.parameters():
@@ -120,14 +130,16 @@ def train_selective_jpl_arm(
             lora_params.extend([w.lora_A, w.lora_B])
 
     all_tgts, std_meta = I102._build_arm_targets(t_npz, target_arm, seed)
-    jpl_tgts = {dep: all_tgts[dep] for dep in active_depths}
+    # Key jpl_tgts & jpl_mlps by student_depth so s4d.prewarm_mlps_depths & eval_prewarm_mlp_fit
+    # hook DEPTH_TO_BLOCK[student_depth] while regressing onto target_depth's Gemma target!
+    jpl_tgts = {s_dep: all_tgts[t_dep] for s_dep, t_dep in active_depth_pairs}
     jpl_mlps = {}
-    for dep in active_depths:
-        d_out = int(jpl_tgts[dep].shape[1])
-        jpl_mlps[dep] = p2.DiscardableTransitionMLP(d_in=1024, d_hid=max(512, d_out), d_out=d_out).to(dev)
+    for s_dep, _ in active_depth_pairs:
+        d_out = int(jpl_tgts[s_dep].shape[1])
+        jpl_mlps[s_dep] = p2.DiscardableTransitionMLP(d_in=1024, d_hid=max(512, d_out), d_out=d_out).to(dev)
 
-    s4d.prewarm_mlps_depths(model, wrappers_raw, t_npz, jpl_tgts, jpl_mlps, active_depths, pad_id, dev, seed + 888)
-    prewarm_fit = s1.eval_prewarm_mlp_fit(model, wrappers_raw, t_npz, jpl_tgts, jpl_mlps, active_depths, pad_id, dev)
+    s4d.prewarm_mlps_depths(model, wrappers_raw, t_npz, jpl_tgts, jpl_mlps, student_depths, pad_id, dev, seed + 888)
+    prewarm_fit = s1.eval_prewarm_mlp_fit(model, wrappers_raw, t_npz, jpl_tgts, jpl_mlps, student_depths, pad_id, dev)
     for mm in jpl_mlps.values():
         mm.eval()
         for prm in mm.parameters():
@@ -165,7 +177,7 @@ def train_selective_jpl_arm(
                 ids = ids_f[int(ids_o[pi]) : int(ids_o[pi + 1])].astype(np.int64)[:512]
                 pts = np.clip(pts_f[int(pts_o[pi]) : int(pts_o[pi + 1])].astype(np.int64), 0, len(ids) - 1)
                 if len(ids) >= 8 and len(pts) >= 3:
-                    batch.append((ids, pts, {dep: jpl_tgts[dep][int(pts_o[pi]) : int(pts_o[pi + 1])] for dep in active_depths}))
+                    batch.append((ids, pts, {s_dep: jpl_tgts[s_dep][int(pts_o[pi]) : int(pts_o[pi + 1])] for s_dep in student_depths}))
                     tokens_seen += len(ids)
                     passages_seen += 1
 
@@ -178,26 +190,26 @@ def train_selective_jpl_arm(
 
             cap = {}
             hks = [
-                model.model.layers[DEPTH_TO_BLOCK[dep]].register_forward_hook(
-                    lambda _m, _i, out, idx=DEPTH_TO_BLOCK[dep]: cap.__setitem__(idx, out[0] if isinstance(out, tuple) else out)
+                model.model.layers[DEPTH_TO_BLOCK[s_dep]].register_forward_hook(
+                    lambda _m, _i, out, idx=DEPTH_TO_BLOCK[s_dep]: cap.__setitem__(idx, out[0] if isinstance(out, tuple) else out)
                 )
-                for dep in active_depths
+                for s_dep in student_depths
             ]
             try:
                 with torch.autocast("cuda", dtype=torch.bfloat16):
                     _ = model.model(input_ids=inp, attention_mask=att, use_cache=False)
                 loss = inp.new_tensor(0.0, dtype=torch.float32)
-                for dep in active_depths:
-                    li = DEPTH_TO_BLOCK[dep]
+                for s_dep in student_depths:
+                    li = DEPTH_TO_BLOCK[s_dep]
                     dh = torch.cat(
                         [cap[li][bi, pts, :].float()[1:] - cap[li][bi, pts, :].float()[:-1] for bi, (_, pts, _) in enumerate(batch)],
                         dim=0,
                     )
                     dz = torch.cat(
-                        [torch.from_numpy(ts[dep]).to(dev)[1:] - torch.from_numpy(ts[dep]).to(dev)[:-1] for _, _, ts in batch],
+                        [torch.from_numpy(ts[s_dep]).to(dev)[1:] - torch.from_numpy(ts[s_dep]).to(dev)[:-1] for _, _, ts in batch],
                         dim=0,
                     )
-                    pred = jpl_mlps[dep](dh)
+                    pred = jpl_mlps[s_dep](dh)
                     loss = loss + (
                         (1.0 - F.cosine_similarity(pred, dz, dim=-1).mean())
                         + F.mse_loss(F.normalize(pred, dim=-1), F.normalize(dz, dim=-1))
@@ -232,7 +244,8 @@ def train_selective_jpl_arm(
         diag = {
             "target_arm": target_arm,
             "active_layers": list(active_layers),
-            "active_depths": list(active_depths),
+            "active_depth_pairs_student_to_target": [[int(s_d), int(t_d)] for s_d, t_d in active_depth_pairs],
+            "active_student_blocks": [int(DEPTH_TO_BLOCK[s_d]) for s_d in student_depths],
             "loss_divisor": div_val,
             "per_depth_weight": round(1.0 / div_val, 5),
             "seed": int(seed),
@@ -410,21 +423,31 @@ def main():
 
     best_lays = BAND_LAYERS[args.best_band]
     all_lays = list(range(2, 28))
+    # Each tuple: (arm_name, target_arm, active_layers, active_depth_pairs [(student_d, target_d)], loss_divisor, convention_desc)
     arms_spec = [
-        (f"5a_band_{args.best_band}_T1", "T1", best_lays, (30, 50, 70, 85), 4.0, "div_by_4 (1/4 per depth, exact Item 102)"),
-        (f"5a_band_{args.best_band}_T1s", "T1s", best_lays, (30, 50, 70, 85), 4.0, "div_by_4 (1/4 per depth, exact Item 102)"),
-        ("5b_d70_only_T1", "T1", all_lays, (70,), 1.0, "div_by_len_active (1/1 = 4x Item 102 per-depth weight)"),
-        ("5b_d70_only_T1s", "T1s", all_lays, (70,), 1.0, "div_by_len_active (1/1 = 4x Item 102 per-depth weight)"),
-        ("5c_d50_d70_only_T1", "T1", all_lays, (50, 70), 2.0, "div_by_len_active (1/2 = 2x Item 102 per-depth weight)"),
-        ("5c_d50_d70_only_T1s", "T1s", all_lays, (50, 70), 2.0, "div_by_len_active (1/2 = 2x Item 102 per-depth weight)"),
+        (f"5a_band_{args.best_band}_T1", "T1", best_lays, ((30, 30), (50, 50), (70, 70), (85, 85)), 4.0, "div_by_4 (1/4 per depth, exact Item 102)"),
+        (f"5a_band_{args.best_band}_T1s", "T1s", best_lays, ((30, 30), (50, 50), (70, 70), (85, 85)), 4.0, "div_by_4 (1/4 per depth, exact Item 102)"),
+        ("5b_d70_only_T1", "T1", all_lays, ((70, 70),), 1.0, "div_by_len_active (1/1 = 4x Item 102 per-depth weight)"),
+        ("5b_d70_only_T1s", "T1s", all_lays, ((70, 70),), 1.0, "div_by_len_active (1/1 = 4x Item 102 per-depth weight)"),
+        ("5c_d50_d70_only_T1", "T1", all_lays, ((50, 50), (70, 70)), 2.0, "div_by_len_active (1/2 = 2x Item 102 per-depth weight)"),
+        ("5c_d50_d70_only_T1s", "T1s", all_lays, ((50, 50), (70, 70)), 2.0, "div_by_len_active (1/2 = 2x Item 102 per-depth weight)"),
     ]
     if not args.skip_5de:
         arms_spec.extend([
-            ("5d_d70_only_w1over4_T1", "T1", all_lays, (70,), 4.0, "div_by_4 (1/4 per depth, exact Item 102 weight; Referee 5d)"),
-            ("5d_d70_only_w1over4_T1s", "T1s", all_lays, (70,), 4.0, "div_by_4 (1/4 per depth, exact Item 102 weight; Referee 5d)"),
-            ("5e_d50_d70_only_w1over4_T1", "T1", all_lays, (50, 70), 4.0, "div_by_4 (1/4 per depth each, exact Item 102 weight; Referee 5e)"),
-            ("5e_d50_d70_only_w1over4_T1s", "T1s", all_lays, (50, 70), 4.0, "div_by_4 (1/4 per depth each, exact Item 102 weight; Referee 5e)"),
+            ("5d_d70_only_w1over4_T1", "T1", all_lays, ((70, 70),), 4.0, "div_by_4 (1/4 per depth, exact Item 102 weight; Referee 5d)"),
+            ("5d_d70_only_w1over4_T1s", "T1s", all_lays, ((70, 70),), 4.0, "div_by_4 (1/4 per depth, exact Item 102 weight; Referee 5d)"),
+            ("5e_d50_d70_only_w1over4_T1", "T1", all_lays, ((50, 50), (70, 70)), 4.0, "div_by_4 (1/4 per depth each, exact Item 102 weight; Referee 5e)"),
+            ("5e_d50_d70_only_w1over4_T1s", "T1s", all_lays, ((50, 50), (70, 70)), 4.0, "div_by_4 (1/4 per depth each, exact Item 102 weight; Referee 5e)"),
         ])
+    # Author Addition (2026-11-30 20:48 PT): Early-window (5f, 5g) and Cross-depth (5h), run strictly after 5a-5e
+    arms_spec.extend([
+        ("5f_d30_only_w1over4_T1", "T1", all_lays, ((30, 30),), 4.0, "div_by_4 (1/4 per depth, exact Item 102 weight; 5f early d30 only)"),
+        ("5f_d30_only_w1over4_T1s", "T1s", all_lays, ((30, 30),), 4.0, "div_by_4 (1/4 per depth, exact Item 102 weight; 5f early d30 only)"),
+        ("5g_d30_d50_only_w1over4_T1", "T1", all_lays, ((30, 30), (50, 50)), 4.0, "div_by_4 (1/4 per depth each, exact Item 102 weight; 5g early d30+d50)"),
+        ("5g_d30_d50_only_w1over4_T1s", "T1s", all_lays, ((30, 30), (50, 50)), 4.0, "div_by_4 (1/4 per depth each, exact Item 102 weight; 5g early d30+d50)"),
+        ("5h_xdepth_s30_t70_w1over4_T1", "T1", all_lays, ((30, 70),), 4.0, "div_by_4 (1/4 weight; 5h cross-depth student d30/L8 <- Gemma d70)"),
+        ("5h_xdepth_s30_t70_w1over4_T1s", "T1s", all_lays, ((30, 70),), 4.0, "div_by_4 (1/4 weight; 5h cross-depth student d30/L8 <- Gemma d70 shuffled)"),
+    ])
 
     arm_evals, arm_summaries = {}, {}
     arm_summaries["full_T1_x4_ref"] = P123._summarize_setting(full_t1_evals, base_ev, None, masks, "146p5|full_T1_x4_ref")
@@ -432,7 +455,7 @@ def main():
     arm_summaries["full_T1_x4_ref"]["fro"] = I102._five_seed_t_ci([d["fro"] for d in full_t1_diags])
     arm_summaries["full_T1_x4_ref"]["kl_on"] = I102._five_seed_t_ci([d["kl_on"] for d in full_t1_diags])
 
-    for aname, tgt, lays, deps, ldiv, wconv in arms_spec:
+    for aname, tgt, lays, dep_pairs, ldiv, wconv in arms_spec:
         evs, dgs = [], []
         for sd in SEEDS:
             pt_p = args.out_dir / "adapters" / f"{aname}_s{sd}.pt"
@@ -442,7 +465,7 @@ def main():
                 dg = json.loads(dg_p.read_text(encoding="utf-8"))
             else:
                 st, dg = train_selective_jpl_arm(
-                    model, tok, t_npz, target_arm=tgt, active_layers=lays, active_depths=deps,
+                    model, tok, t_npz, target_arm=tgt, active_layers=lays, active_depth_pairs=dep_pairs,
                     seed=sd, n_code_tr=n_code_tr, loss_divisor=ldiv,
                 )
                 dg["arm"] = aname
@@ -474,10 +497,11 @@ def main():
 
         s_rec = P123._summarize_setting(evs, base_ev, full_t1_evals, masks, f"146p5|{aname}")
         s_rec["active_layers"] = lays
-        s_rec["active_depths"] = list(deps)
+        s_rec["active_depth_pairs_student_to_target"] = [[int(s_d), int(t_d)] for s_d, t_d in dep_pairs]
         s_rec["loss_divisor"] = ldiv
         s_rec["per_depth_weight"] = round(1.0 / ldiv, 5)
         s_rec["weight_convention"] = wconv
+        s_rec["prewarm_mlp_fit_per_seed"] = [d.get("prewarm_mlp_fit") for d in dgs]
         s_rec["fro"] = I102._five_seed_t_ci([d["fro"] for d in dgs])
         s_rec["kl_on"] = I102._five_seed_t_ci([d["kl_on"] for d in dgs])
         s_rec["toggle_guards_all_passed"] = all(bool(d["toggle_verified"]) for d in dgs)
@@ -485,7 +509,7 @@ def main():
 
         rt = s_rec["arn_raw"]["total"]
         print(
-            f"[ITEM146_P5] {aname:26s} (div={ldiv:.0f}) | fro={s_rec['fro']['mean']:.3f} kl_on={s_rec['kl_on']['mean']:.4f} | "
+            f"[ITEM146_P5] {aname:28s} (div={ldiv:.0f}) | fro={s_rec['fro']['mean']:.3f} kl_on={s_rec['kl_on']['mean']:.4f} | "
             f"raw_tot={rt['acc_seed_t']['mean']:.4f} (vb={rt['delta_vs_base_item_boot']['obs']:+.4f} {rt['delta_vs_base_item_boot']['ci95']}) | "
             f"wm={s_rec['nll_vs_base']['wm234']['seed_t_ci']['mean']:+.4f} "
             f"fl={s_rec['nll_vs_base']['fl_conc']['seed_t_ci']['mean']:+.4f} "
@@ -494,7 +518,7 @@ def main():
             flush=True,
         )
 
-    # Reading-rule T1 - T1s contrasts for each of 5a, 5b, 5c (+ 5d, 5e)
+    # Reading-rule T1 - T1s contrasts for each of 5a-5h
     twin_pairs = [
         ("5a_best_band", f"5a_band_{args.best_band}_T1", f"5a_band_{args.best_band}_T1s"),
         ("5b_d70_only", "5b_d70_only_T1", "5b_d70_only_T1s"),
@@ -505,6 +529,11 @@ def main():
             ("5d_d70_only_w1over4", "5d_d70_only_w1over4_T1", "5d_d70_only_w1over4_T1s"),
             ("5e_d50_d70_only_w1over4", "5e_d50_d70_only_w1over4_T1", "5e_d50_d70_only_w1over4_T1s"),
         ])
+    twin_pairs.extend([
+        ("5f_d30_only_w1over4", "5f_d30_only_w1over4_T1", "5f_d30_only_w1over4_T1s"),
+        ("5g_d30_d50_only_w1over4", "5g_d30_d50_only_w1over4_T1", "5g_d30_d50_only_w1over4_T1s"),
+        ("5h_xdepth_s30_t70_w1over4", "5h_xdepth_s30_t70_w1over4_T1", "5h_xdepth_s30_t70_w1over4_T1s"),
+    ])
     twin_contrasts = {}
     for prefix, t1_k, t1s_k in twin_pairs:
         twin_contrasts[prefix] = {}
