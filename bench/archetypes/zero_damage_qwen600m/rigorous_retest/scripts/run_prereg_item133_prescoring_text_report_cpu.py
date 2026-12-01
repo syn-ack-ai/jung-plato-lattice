@@ -149,9 +149,10 @@ def _eval_b1_subset_25member(
         "chance_1_over_F_minus_1": round(1.0 / float(max(1, F - 1)), 5),
         "fused_25member_5fold": {
             "top1": round(float(fused["top1"]), 5),
-            "ci95": [round(float(x), 5) for x in fused["ci95"]],
-            "ci9875": [round(float(x), 5) for x in fused["ci9875"]],
+            "ci95": [round(float(x), 5) for x in fused["top1_ci95"]],
+            "ci9875": [round(float(x), 5) for x in fused["top1_ci9875"]],
             "top5": round(float(fused["top5"]), 5),
+            "top5_ci95": [round(float(x), 5) for x in fused["top5_ci95"]],
         },
         "word_tfidf_full": single["word_tfidf_full"],
         "char_3_5_tfidf_full": single["char_3_5_tfidf_full"],
@@ -281,7 +282,7 @@ def main():
 
         comp_fams_by_grp: Dict[str, List[Tuple[str, List[Dict[str, Any]]]]] = defaultdict(list)
         acc_fams_by_grp: Dict[str, List[Tuple[str, List[Dict[str, Any]]]]] = defaultdict(list)
-        raw_counts = defaultdict(lambda: {"cand_fams": 0, "det_complete_5slot": 0, "ver_judged": 0, "ver_all5_pass": 0, "ver_story_ok": 0, "ver_story_tot": 0, "raw_slots": 0, "words_target": [], "groups_target": []})
+        raw_counts = defaultdict(lambda: {"cand_fams": 0, "det_complete_5slot": 0, "ver_judged": 0, "ver_all5_pass": 0, "ver_story_ok": 0, "ver_story_tot": 0, "ver_n_fail_hist": [0, 0, 0, 0, 0, 0], "ver_slot_ok": [0, 0, 0, 0, 0], "raw_slots": 0, "words_target": [], "groups_target": []})
         for fid in sorted(b1_by_fam.keys()):
             rows = sorted(b1_by_fam[fid], key=lambda x: int(x["retelling"]))
             half = rows[0]["half"]
@@ -298,7 +299,13 @@ def main():
                     if vrec is not None:
                         raw_counts[g]["ver_judged"] += 1
                         raw_counts[g]["ver_story_tot"] += len(vrec["ok"])
-                        raw_counts[g]["ver_story_ok"] += sum(int(bool(x)) for x in vrec["ok"])
+                        n_ok = sum(int(bool(x)) for x in vrec["ok"])
+                        raw_counts[g]["ver_story_ok"] += n_ok
+                        n_fail = len(vrec["ok"]) - n_ok
+                        if 0 <= n_fail <= 5:
+                            raw_counts[g]["ver_n_fail_hist"][n_fail] += 1
+                        for si, okv in enumerate(vrec["ok"][:5]):
+                            raw_counts[g]["ver_slot_ok"][si] += int(bool(okv))
                         if vrec["all5_pass"]:
                             raw_counts[g]["ver_all5_pass"] += 1
                     if is_acc:
@@ -325,6 +332,8 @@ def main():
                 entry["g4_ver_family_pass_rate"] = round(float(d["ver_all5_pass"]) / float(max(1, d["ver_judged"])), 5)
                 entry["g4_ver_story_pass"] = f"{d['ver_story_ok']}/{d['ver_story_tot']}"
                 entry["g4_ver_story_pass_rate"] = round(float(d["ver_story_ok"]) / float(max(1, d["ver_story_tot"])), 5)
+                entry["g4_ver_n_failed_slots_hist_0_to_5"] = {str(k): int(v) for k, v in enumerate(d["ver_n_fail_hist"])}
+                entry["g4_ver_per_slot_pass_rate"] = {f"slot_{si}": round(float(d["ver_slot_ok"][si]) / float(max(1, d["ver_judged"])), 5) for si in range(5)}
                 entry["e2e_accepted_yield"] = round(float(d["ver_all5_pass"]) / float(max(1, d["cand_fams"])), 5)
                 if g in CONTROL_KINDS and acc_n < 30:
                     flagged_ctrl_under_30[g] = acc_n
