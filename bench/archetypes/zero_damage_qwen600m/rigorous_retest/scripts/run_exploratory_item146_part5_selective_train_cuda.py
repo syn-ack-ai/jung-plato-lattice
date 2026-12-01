@@ -14,9 +14,13 @@ Arms (each with its T1s shuffled twin, x4 = 240 steps, warmup 32, seeds 101-105,
        (`--best-band`, with `--best-band-rationale` logged in JSON; asserts band has layers <= 23 so alignment
        gradients reach it; alignment depths 30/50/70/85% as in Item 102).
   - 5b (`d70_only_T1`, `d70_only_T1s`): Full LoRA (L2..L27), Gemma target at `d70` (block 19) ONLY;
-       zero loss term at d30, d50, or d85.
+       loss divided by `len(active_depths)=1` (4x Item 102 per-depth weight); zero loss term at d30/d50/d85.
   - 5c (`d50_d70_only_T1`, `d50_d70_only_T1s`): Full LoRA (L2..L27), Gemma target at `d50` & `d70`
-       (blocks 14, 19) ONLY; zero loss term at d30 or d85.
+       (blocks 14, 19) ONLY; loss divided by `len(active_depths)=2` (2x Item 102 per-depth weight).
+  - 5d (`d70_only_w1over4_T1`, `d70_only_w1over4_T1s`; Referee Addition 2026-11-30, author may strike):
+       Full LoRA (L2..L27), Gemma target at `d70` ONLY, loss divided by `4.0` (1/4 Item 102 per-depth weight).
+  - 5e (`d50_d70_only_w1over4_T1`, `d50_d70_only_w1over4_T1s`; Referee Addition 2026-11-30, author may strike):
+       Full LoRA (L2..L27), Gemma target at `d50` & `d70` ONLY, loss divided by `4.0` (1/4 per-depth weight each).
   - References: untouched `base` and saved full `T1_x4` (`x4_T1_s101..105.pt`).
 
 Measures (identical to Part 3 + fro/kl_on):
@@ -85,9 +89,11 @@ def train_selective_jpl_arm(
     steps: int = STEPS_X4,
     warmup_steps: int = WARMUP_X4,
     n_code_tr: int = 1596,
+    loss_divisor: float = None,
 ):
     """Exact Item 102 120c recipe (frozen pre-warmed heads) generalized to selective LoRA layers & alignment depths."""
     t0 = time.time()
+    div_val = float(len(active_depths)) if loss_divisor is None else float(loss_divisor)
     torch.manual_seed(seed)
     np.random.seed(seed)
     random.seed(seed)
@@ -195,7 +201,7 @@ def train_selective_jpl_arm(
                     loss = loss + (
                         (1.0 - F.cosine_similarity(pred, dz, dim=-1).mean())
                         + F.mse_loss(F.normalize(pred, dim=-1), F.normalize(dz, dim=-1))
-                    ) / float(len(active_depths))
+                    ) / div_val
                 lval = float(loss.item())
                 (jpl_w * loss).backward()
             finally:
@@ -227,6 +233,8 @@ def train_selective_jpl_arm(
             "target_arm": target_arm,
             "active_layers": list(active_layers),
             "active_depths": list(active_depths),
+            "loss_divisor": div_val,
+            "per_depth_weight": round(1.0 / div_val, 5),
             "seed": int(seed),
             "steps": int(steps),
             "warmup_steps": int(warmup_steps),
@@ -280,6 +288,7 @@ def main():
     ap.add_argument("--best-band-rationale", type=str, required=True)
     ap.add_argument("--out-dir", type=Path, required=True)
     ap.add_argument("--out-json", type=Path, required=True)
+    ap.add_argument("--skip-5de", action="store_true", help="Skip Referee Addition 5d/5e if struck by author")
     ap.add_argument("--batch-size-nll", type=int, default=8)
     ap.add_argument("--batch-size-ab", type=int, default=32)
     args = ap.parse_args()
@@ -402,20 +411,28 @@ def main():
     best_lays = BAND_LAYERS[args.best_band]
     all_lays = list(range(2, 28))
     arms_spec = [
-        (f"5a_band_{args.best_band}_T1", "T1", best_lays, (30, 50, 70, 85)),
-        (f"5a_band_{args.best_band}_T1s", "T1s", best_lays, (30, 50, 70, 85)),
-        ("5b_d70_only_T1", "T1", all_lays, (70,)),
-        ("5b_d70_only_T1s", "T1s", all_lays, (70,)),
-        ("5c_d50_d70_only_T1", "T1", all_lays, (50, 70)),
-        ("5c_d50_d70_only_T1s", "T1s", all_lays, (50, 70)),
+        (f"5a_band_{args.best_band}_T1", "T1", best_lays, (30, 50, 70, 85), 4.0, "div_by_4 (1/4 per depth, exact Item 102)"),
+        (f"5a_band_{args.best_band}_T1s", "T1s", best_lays, (30, 50, 70, 85), 4.0, "div_by_4 (1/4 per depth, exact Item 102)"),
+        ("5b_d70_only_T1", "T1", all_lays, (70,), 1.0, "div_by_len_active (1/1 = 4x Item 102 per-depth weight)"),
+        ("5b_d70_only_T1s", "T1s", all_lays, (70,), 1.0, "div_by_len_active (1/1 = 4x Item 102 per-depth weight)"),
+        ("5c_d50_d70_only_T1", "T1", all_lays, (50, 70), 2.0, "div_by_len_active (1/2 = 2x Item 102 per-depth weight)"),
+        ("5c_d50_d70_only_T1s", "T1s", all_lays, (50, 70), 2.0, "div_by_len_active (1/2 = 2x Item 102 per-depth weight)"),
     ]
+    if not args.skip_5de:
+        arms_spec.extend([
+            ("5d_d70_only_w1over4_T1", "T1", all_lays, (70,), 4.0, "div_by_4 (1/4 per depth, exact Item 102 weight; Referee 5d)"),
+            ("5d_d70_only_w1over4_T1s", "T1s", all_lays, (70,), 4.0, "div_by_4 (1/4 per depth, exact Item 102 weight; Referee 5d)"),
+            ("5e_d50_d70_only_w1over4_T1", "T1", all_lays, (50, 70), 4.0, "div_by_4 (1/4 per depth each, exact Item 102 weight; Referee 5e)"),
+            ("5e_d50_d70_only_w1over4_T1s", "T1s", all_lays, (50, 70), 4.0, "div_by_4 (1/4 per depth each, exact Item 102 weight; Referee 5e)"),
+        ])
 
     arm_evals, arm_summaries = {}, {}
     arm_summaries["full_T1_x4_ref"] = P123._summarize_setting(full_t1_evals, base_ev, None, masks, "146p5|full_T1_x4_ref")
+    arm_summaries["full_T1_x4_ref"]["weight_convention"] = "div_by_4 (1/4 per depth across d30/d50/d70/d85; Item 102 120c)"
     arm_summaries["full_T1_x4_ref"]["fro"] = I102._five_seed_t_ci([d["fro"] for d in full_t1_diags])
     arm_summaries["full_T1_x4_ref"]["kl_on"] = I102._five_seed_t_ci([d["kl_on"] for d in full_t1_diags])
 
-    for aname, tgt, lays, deps in arms_spec:
+    for aname, tgt, lays, deps, ldiv, wconv in arms_spec:
         evs, dgs = [], []
         for sd in SEEDS:
             pt_p = args.out_dir / "adapters" / f"{aname}_s{sd}.pt"
@@ -426,9 +443,10 @@ def main():
             else:
                 st, dg = train_selective_jpl_arm(
                     model, tok, t_npz, target_arm=tgt, active_layers=lays, active_depths=deps,
-                    seed=sd, n_code_tr=n_code_tr,
+                    seed=sd, n_code_tr=n_code_tr, loss_divisor=ldiv,
                 )
                 dg["arm"] = aname
+                dg["weight_convention"] = wconv
                 torch.save(st, pt_p)
                 dg_p.write_text(json.dumps(dg, indent=2) + "\n", encoding="utf-8")
 
@@ -457,6 +475,9 @@ def main():
         s_rec = P123._summarize_setting(evs, base_ev, full_t1_evals, masks, f"146p5|{aname}")
         s_rec["active_layers"] = lays
         s_rec["active_depths"] = list(deps)
+        s_rec["loss_divisor"] = ldiv
+        s_rec["per_depth_weight"] = round(1.0 / ldiv, 5)
+        s_rec["weight_convention"] = wconv
         s_rec["fro"] = I102._five_seed_t_ci([d["fro"] for d in dgs])
         s_rec["kl_on"] = I102._five_seed_t_ci([d["kl_on"] for d in dgs])
         s_rec["toggle_guards_all_passed"] = all(bool(d["toggle_verified"]) for d in dgs)
@@ -464,7 +485,7 @@ def main():
 
         rt = s_rec["arn_raw"]["total"]
         print(
-            f"[ITEM146_P5] {aname:22s} | fro={s_rec['fro']['mean']:.3f} kl_on={s_rec['kl_on']['mean']:.4f} | "
+            f"[ITEM146_P5] {aname:26s} (div={ldiv:.0f}) | fro={s_rec['fro']['mean']:.3f} kl_on={s_rec['kl_on']['mean']:.4f} | "
             f"raw_tot={rt['acc_seed_t']['mean']:.4f} (vb={rt['delta_vs_base_item_boot']['obs']:+.4f} {rt['delta_vs_base_item_boot']['ci95']}) | "
             f"wm={s_rec['nll_vs_base']['wm234']['seed_t_ci']['mean']:+.4f} "
             f"fl={s_rec['nll_vs_base']['fl_conc']['seed_t_ci']['mean']:+.4f} "
@@ -473,13 +494,19 @@ def main():
             flush=True,
         )
 
-    # Reading-rule T1 - T1s contrasts for each of 5a, 5b, 5c
-    twin_contrasts = {}
-    for prefix, t1_k, t1s_k in (
+    # Reading-rule T1 - T1s contrasts for each of 5a, 5b, 5c (+ 5d, 5e)
+    twin_pairs = [
         ("5a_best_band", f"5a_band_{args.best_band}_T1", f"5a_band_{args.best_band}_T1s"),
         ("5b_d70_only", "5b_d70_only_T1", "5b_d70_only_T1s"),
         ("5c_d50_d70_only", "5c_d50_d70_only_T1", "5c_d50_d70_only_T1s"),
-    ):
+    ]
+    if not args.skip_5de:
+        twin_pairs.extend([
+            ("5d_d70_only_w1over4", "5d_d70_only_w1over4_T1", "5d_d70_only_w1over4_T1s"),
+            ("5e_d50_d70_only_w1over4", "5e_d50_d70_only_w1over4_T1", "5e_d50_d70_only_w1over4_T1s"),
+        ])
+    twin_contrasts = {}
+    for prefix, t1_k, t1s_k in twin_pairs:
         twin_contrasts[prefix] = {}
         for fmt in ("arn_raw", "arn_chat"):
             a1 = np.stack([e[f"{fmt}_h"] for e in arm_evals[t1_k]], axis=0)
