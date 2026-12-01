@@ -258,7 +258,8 @@ def main():
     census = json.loads(args.census_ckpt_json.read_text(encoding="utf-8"))
     g_raw = census["gemma4_31b"]["cond1_zero_shot_raw"]
     q_raw = census["qwen38_27b"]["cond1_zero_shot_raw"]
-    assert [str(x) for x in g_raw["ids"]] == [str(x) for x in q_raw["ids"]] == [str(i) for i in range(1, n_items + 1)]
+    expected_arn_ids = [str(i) for i in range(1, 1097) if i != 753]
+    assert [str(x) for x in g_raw["ids"]] == [str(x) for x in q_raw["ids"]] == expected_arn_ids
 
     g_h = np.array([1 if float(x) > 0.5 else 0 for x in g_raw["hits"]], dtype=np.uint8)
     q_h = np.array([1 if float(x) > 0.5 else 0 for x in q_raw["hits"]], dtype=np.uint8)
