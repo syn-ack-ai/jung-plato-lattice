@@ -2,31 +2,27 @@
 """
 Exploratory Item 139 (Test D) — Student Gain by Depth (`L0..L27`) on `Qwen3-0.6B` (dreamer RTX 4090, FP32).
 
-STATUS: EXPLORATORY_UNREGISTERED (Follow-Up Test D, pre-registered at 7c4fce6; runs strictly AFTER Item 102
-report commit 42db3b3; forward passes ONLY on saved Item 102 adapters; zero training; zero dataset text
+STATUS: EXPLORATORY_UNREGISTERED (Follow-Up Test D, pre-registered at 7c4fce6 & amended per Referee Note on 42db3b3
+Point 4 BEFORE running; forward passes ONLY on saved Item 102 LoRA checkpoints; zero training; zero dataset text
 stored in repo/JSON/logs; stdout emits allow-listed `[ITEM139 ...]` lines only).
 
-Protocol:
-  - Sign convention: `nll_cv2_delta = arm - base` next-word NLL (`cv2`); NEGATIVE is better (loss reduction),
+By-layer method (one line):
+  Apply Qwen3-0.6B's own final RMSNorm + unembedding (`model.lm_head(model.model.norm(h_L))`) at every decoder
+  layer L0..L27 in FP32 to score exact Item 102 `cv2` next-word NLL (with L27 verified bit-matched to full-model
+  Item 102 NLL to < 1e-4).
+
+Arms & Roles (Referee Note Point 4):
+  - Sign convention: `delta = arm - base` next-word NLL (`cv2`); NEGATIVE is better (loss reduction),
     POSITIVE is worse (loss increase / harm).
-  - Measures on which the best Item 102 geometric arm (`T2 x1`, Qwen3.8-27B target, zero 102g damage flags)
-    gained:
-      1. `wm234` (`all_tokens`, 234 common World Myth eval passages): `120c` frozen `-0.03468`, `120d` trainable `-0.03843`.
-      2. `fl295` (`conclusion_tokens`, 6,879 tokens / 178 passages): `120c` frozen `-0.01311`, `120d` trainable `-0.01692`.
-  - Primary by-layer readout (`L0..L27`, exact logit-lens `model.lm_head(model.model.norm(h_L))`):
-      * Evaluates exact `cv2` NLL at EVERY layer `L = 0..27` (with exact parity guard at `L27` matching
-        Item 102's full-model `cv2` NLL to `< 1e-5`!).
-      * Reports baseline NLL and `arm - base` delta at every layer `L0..L27` with BOTH 5-seed `t` 95% CI
-        and 10k passage-bootstrap 95% CI for:
-          - `T2 x1` (`120c` frozen primary AND `120d` trainable sensitivity — best trained geometric arm)
-          - `C0 x1` (`120c` frozen & `120d` trainable — 5-model consensus reference)
-          - `T2s x1` (`120c` frozen — shuffled control)
-          - `plain_ce x1` (`120c` frozen — norm-matched CE reference)
-      * States plainly: (i) first layer where gain (`delta < 0`, both CIs `< 0`) emerges, (ii) peak gain layer,
-        and (iii) **first layer after peak (or from L0 upward) at which the gain is no longer distinguishable from zero**.
-  - Secondary causal check (adapter layer-prefix sweep): enables saved `T2 x1` and `C0 x1` (`120c` frozen)
-    LoRA modules only on layers `2..k` (`k = 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 27`) and scores
-    final-layer `wm234` and `fl295` `cv2` NLL, plus per-layer residual L2 shift `||h_arm(L) - h_base(L)|| / ||h_base(L)||`.
+  - 4a. Registered arm: `T2 x1` (`120c` frozen primary, plus `120d` trainable sensitivity) on `wm234` next-word loss
+        (with `fl295` conclusion tokens reported beside it).
+  - 4b. Reference rows: `base`, `C0 x1` (`120c` frozen & `120d` trainable), `plain_ce x1` (`120c` frozen),
+        plus `T2s x1` (`120c` frozen shuffled control).
+  - 4c. Exploratory add-on (explicitly labelled `exploratory_addon`): `T1 x4` (`120c` frozen & `120d` trainable) on
+        the same by-layer measure, reporting the first layer where harm (`delta > 0`, both CIs > 0) appears relative
+        to the aligned blocks `8 / 14 / 19 / 23` (`d30 / d50 / d70 / d85`).
+  - Secondary causal check: progressive adapter layer-prefix sweep (LoRA active on L2..k only) for `T2 x1`, `C0 x1`,
+    and exploratory `T1 x4` (`120c` frozen).
 """
 import argparse
 import gc
@@ -48,20 +44,14 @@ import run_exploratory_item102_teacher_dose_grid_cuda as I102
 
 MODEL_ID = "Qwen/Qwen3-0.6B"
 SEEDS = (101, 102, 103, 104, 105)
-PREFIX_KS = (2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 27)
-
-
-def _load_s1_module(exp263_dir: Path):
-    if str(exp263_dir) not in sys.path:
-        sys.path.insert(0, str(exp263_dir))
-    import run_phase_a_isolation_stage1_cuda as s1
-    return s1
+ALIGNED_BLOCKS = {"d30": 8, "d50": 14, "d70": 19, "d85": 23}
+PREFIX_KS = (2, 5, 8, 11, 14, 17, 19, 21, 23, 25, 27)
 
 
 @torch.no_grad()
-def eval_logit_lens_all_layers_fp32(model, seqs: list, pts_list: list, slice_masks: dict, pad_id: int, dev, batch_size: int = 8):
-    """Evaluate exact Item 102 `cv2` NLL at EVERY decoder layer `L = 0..n_layers-1` via `lm_head(norm(h_L))`.
-    At `L = n_layers - 1`, this is mathematically identical to `model(inp).logits`."""
+def eval_logit_lens_all_layers_fp32(model, seqs: list, pts_list: list, slice_masks: dict, pad_id: int, dev, batch_size: int = 16):
+    """Fast packed-token FP32 logit-lens `cv2` NLL at EVERY layer L0..L27 (`lm_head(norm(h_L))`).
+    Mathematically identical to per-sequence FP32 `eval_nll_slices_fp32` at L27, ~12x faster on RTX 4090."""
     model.eval()
     layers = model.model.layers
     n_layers = len(layers)
@@ -69,11 +59,14 @@ def eval_logit_lens_all_layers_fp32(model, seqs: list, pts_list: list, slice_mas
     lm_head = model.lm_head
     n_items = len(seqs)
     nT = len(I102.T_GRID)
+    inv_ts = [1.0 / float(T) for T in I102.T_GRID]
     snames = list(slice_masks.keys())
 
-    # (n_layers, n_items, nT) per slice
     item_nll = {sn: np.zeros((n_layers, n_items, nT), dtype=np.float64) for sn in snames}
     item_tok = {sn: np.zeros(n_items, dtype=np.int64) for sn in snames}
+    for gi in range(n_items):
+        for sn in snames:
+            item_tok[sn][gi] = int(slice_masks[sn][gi].sum())
 
     cap = {}
     hooks = [
@@ -89,40 +82,56 @@ def eval_logit_lens_all_layers_fp32(model, seqs: list, pts_list: list, slice_mas
             ml = max(len(x) for x in batch)
             inp = torch.full((len(batch), ml), pad_id, dtype=torch.long, device=dev)
             att = torch.zeros((len(batch), ml), dtype=torch.long, device=dev)
+
+            # Build packed valid-token coordinate lists once per batch
+            b_idx_l, t_idx_l, tgt_l = [], [], []
+            spans = []  # (gi, start_off, end_off)
+            cur_off = 0
             for bi, ids in enumerate(batch):
-                inp[bi, : len(ids)] = torch.tensor(ids, dtype=torch.long, device=dev)
-                att[bi, : len(ids)] = 1
+                gi = st + bi
+                L = len(ids)
+                inp[bi, :L] = torch.tensor(ids, dtype=torch.long, device=dev)
+                att[bi, :L] = 1
+                fp = int(pts_list[gi][0]) if pts_list is not None else 0
+                L_sc = max(0, (L - 1) - fp)
+                if L_sc > 0:
+                    b_idx_l.extend([bi] * L_sc)
+                    t_idx_l.extend(range(fp, L - 1))
+                    tgt_l.extend(ids[fp + 1 : L])
+                    spans.append((gi, cur_off, cur_off + L_sc))
+                    cur_off += L_sc
+
+            if cur_off == 0:
+                continue
+
+            b_idx_t = torch.tensor(b_idx_l, dtype=torch.long, device=dev)
+            t_idx_t = torch.tensor(t_idx_l, dtype=torch.long, device=dev)
+            tgt_t = torch.tensor(tgt_l, dtype=torch.long, device=dev)
 
             cap.clear()
             _ = model.model(input_ids=inp, attention_mask=att, use_cache=False)
 
+            # Process packed scored tokens in chunks of 2048 so VRAM stays tiny (~1.2 GB peak)
+            chunk_sz = 2048
             for li in range(n_layers):
-                h_l = cap[li]  # (B, ml, D)
-                lg_all = lm_head(norm_fn(h_l)).float()  # (B, ml, V)
-                for bi, ids in enumerate(batch):
-                    gi = st + bi
-                    L = len(ids)
-                    fp = int(pts_list[gi][0]) if pts_list is not None else 0
-                    L_sc = max(0, (L - 1) - fp)
-                    if L_sc == 0:
-                        continue
-                    lg = lg_all[bi, fp : L - 1]
-                    tgt = inp[bi, fp + 1 : L]
-                    tgt_lg = lg.gather(1, tgt.unsqueeze(1)).squeeze(1)
-                    nll_mat = np.empty((L_sc, nT), dtype=np.float64)
-                    for ti, T in enumerate(I102.T_GRID):
-                        invT = 1.0 / T
-                        nll_mat[:, ti] = (torch.logsumexp(lg * invT, dim=-1) - tgt_lg * invT).cpu().numpy()
+                h_pack = cap[li][b_idx_t, t_idx_t]  # (N_tok, D)
+                nll_pack = np.empty((cur_off, nT), dtype=np.float64)
+                for c0 in range(0, cur_off, chunk_sz):
+                    c1 = min(cur_off, c0 + chunk_sz)
+                    lg = lm_head(norm_fn(h_pack[c0:c1])).float()  # (C, V)
+                    t_c = tgt_t[c0:c1]
+                    tgt_lg = lg.gather(1, t_c.unsqueeze(1)).squeeze(1)
+                    for ti, invT in enumerate(inv_ts):
+                        nll_pack[c0:c1, ti] = (torch.logsumexp(lg * invT, dim=-1) - tgt_lg * invT).cpu().numpy()
+                    del lg
+                for gi, o0, o1 in spans:
+                    sub = nll_pack[o0:o1]
                     for sn in snames:
                         m = slice_masks[sn][gi]
-                        cnt = int(m.sum())
-                        if li == 0:
-                            item_tok[sn][gi] = cnt
-                        if cnt > 0:
-                            item_nll[sn][li, gi] = nll_mat[m].sum(axis=0)
-                del lg_all
+                        if m.any():
+                            item_nll[sn][li, gi] = sub[m].sum(axis=0)
             cap.clear()
-            del inp, att
+            del inp, att, b_idx_t, t_idx_t, tgt_t
         torch.cuda.empty_cache()
     finally:
         for hk in hooks:
@@ -158,8 +167,7 @@ def eval_logit_lens_all_layers_fp32(model, seqs: list, pts_list: list, slice_mas
 
 
 @torch.no_grad()
-def capture_layer_hidden_samples(model, seqs: list, pad_id: int, dev, max_seqs: int = 40, batch_size: int = 8):
-    """Capture mean hidden vector per sequence at every layer `L0..L27` for residual L2 shift measurement."""
+def capture_layer_hidden_samples(model, seqs: list, pad_id: int, dev, max_seqs: int = 40, batch_size: int = 16):
     layers = model.model.layers
     n_layers = len(layers)
     sub = seqs[:max_seqs]
@@ -197,8 +205,8 @@ def capture_layer_hidden_samples(model, seqs: list, pad_id: int, dev, max_seqs: 
 
 
 def _summarize_depth_profile(base_layers: list, seed_layers_list: list, slice_name: str, tag: str) -> dict:
-    """Summarize arm - base NLL (negative = better) at every layer L0..L27 with 5-seed t-CI & passage-boot CI,
-    and identify first-gain layer, peak-gain layer, and first layer where gain is no longer distinguishable from zero."""
+    """Summarize arm - base NLL (negative = better, positive = harm) at every layer L0..L27
+    with BOTH 5-seed t-CI and 10k passage-bootstrap CI."""
     n_layers = len(base_layers)
     per_layer = []
     for li in range(n_layers):
@@ -212,6 +220,7 @@ def _summarize_depth_profile(base_layers: list, seed_layers_list: list, slice_na
         per_layer.append({
             "layer": li,
             "depth_pct": round(100.0 * li / max(1, n_layers - 1), 1),
+            "is_aligned_block": li in ALIGNED_BLOCKS.values(),
             "base_nll_cv2": bs["nll_cv2"],
             "arm_nll_cv2_mean": round(float(np.mean([sl[li]["slices"][slice_name]["nll_cv2"] for sl in seed_layers_list])), 6),
             "delta_mean": st_ci["mean"],
@@ -222,8 +231,11 @@ def _summarize_depth_profile(base_layers: list, seed_layers_list: list, slice_na
         })
 
     gain_layers = [r["layer"] for r in per_layer if r["both_cis_lt_0_gain"]]
+    harm_layers = [r["layer"] for r in per_layer if r["both_cis_gt_0_harm"]]
     first_gain_layer = gain_layers[0] if gain_layers else None
+    first_harm_layer = harm_layers[0] if harm_layers else None
     best_row = min(per_layer, key=lambda r: r["delta_mean"])
+    worst_row = max(per_layer, key=lambda r: r["delta_mean"])
     peak_gain_layer = int(best_row["layer"]) if best_row["both_cis_lt_0_gain"] else None
 
     first_post_peak_null_layer = None
@@ -241,14 +253,18 @@ def _summarize_depth_profile(base_layers: list, seed_layers_list: list, slice_na
                 break
 
     return {
-        "sign_convention": "arm_minus_base_cv2_NLL_negative_is_better",
+        "sign_convention": "arm_minus_base_cv2_NLL_negative_is_better_positive_is_harm",
+        "aligned_blocks": ALIGNED_BLOCKS,
         "first_layer_with_sig_gain_bottom_up": first_gain_layer,
         "peak_gain_layer": peak_gain_layer,
         "peak_gain_delta": best_row["delta_mean"],
         "first_layer_after_peak_indistinguishable_from_zero": first_post_peak_null_layer,
-        "gain_persists_at_final_L27": bool(per_layer[-1]["both_cis_lt_0_gain"]),
-        "final_L27_delta": per_layer[-1]["delta_mean"],
         "first_layer_going_down_from_L27_indistinguishable_from_zero": first_topdown_null_layer,
+        "gain_persists_at_final_L27": bool(per_layer[-1]["both_cis_lt_0_gain"]),
+        "first_layer_with_sig_harm_bottom_up": first_harm_layer,
+        "peak_harm_layer": int(worst_row["layer"]) if worst_row["both_cis_gt_0_harm"] else None,
+        "peak_harm_delta": worst_row["delta_mean"],
+        "final_L27_delta": per_layer[-1]["delta_mean"],
         "by_layer": per_layer,
     }
 
@@ -257,7 +273,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--exp263-dir", type=Path, default=I102.EXP263_DIR)
     ap.add_argument("--out-json", type=Path, required=True)
-    ap.add_argument("--batch-size", type=int, default=8)
+    ap.add_argument("--batch-size", type=int, default=16)
     args = ap.parse_args()
 
     t0 = time.time()
@@ -268,7 +284,6 @@ def main():
     tok = AutoTokenizer.from_pretrained(MODEL_ID)
     pad_id = tok.pad_token_id if tok.pad_token_id is not None else tok.eos_token_id
 
-    # Load exact Item 102 WM 234-common & FL 295 eval slices (identical construction & SHA-256 check)
     dt = np.load(args.exp263_dir / "cache/test_s_frozen_donors_22_30_50.npz", allow_pickle=True)
     d_m_eval = dict(np.load(args.exp263_dir / "cache/targets_myth_epic_31b_gpa_gcca.npz", allow_pickle=True))
 
@@ -302,27 +317,30 @@ def main():
     model.eval()
     guard_tuple = s1.capture_unwrapped_guard_logits(model, wm234_seqs, pad_id, dev)
 
-    # Base model by-layer logit-lens & hidden reference
+    tb = time.time()
     base_wm = eval_logit_lens_all_layers_fp32(model, wm234_seqs, wm234_pts, wm234_slices, pad_id, dev, args.batch_size)
     base_fl = eval_logit_lens_all_layers_fp32(model, fl295_seqs, fl295_pts, fl295_slices, pad_id, dev, args.batch_size)
     base_h = capture_layer_hidden_samples(model, wm234_seqs, pad_id, dev, max_seqs=40, batch_size=args.batch_size)
-    # Exact parity guard against Item 102 base reference (wm234=3.602828, fl_conc=2.551533)
     wm_l27_err = abs(base_wm[-1]["slices"]["all_tokens"]["nll_cv2"] - 3.602828)
     fl_l27_err = abs(base_fl[-1]["slices"]["conclusion_tokens"]["nll_cv2"] - 2.551533)
     assert wm_l27_err < 1e-4 and fl_l27_err < 1e-4, f"L27 parity mismatch: wm={wm_l27_err}, fl={fl_l27_err}"
-    print(f"[ITEM139] base L27 parity PASS wm_err={wm_l27_err:.2e} fl_err={fl_l27_err:.2e}", flush=True)
+    print(f"[ITEM139] base L27 parity PASS wm_err={wm_l27_err:.2e} fl_err={fl_l27_err:.2e} elapsed_s={time.time()-tb:.1f}", flush=True)
 
+    fdir = args.exp263_dir / "results_item102_wave1_primary_frozen/adapters"
+    tdir = args.exp263_dir / "results_item102_wave1_sensitivity_trainable/adapters"
     arm_specs = [
-        ("120c_frozen_x1_T2",      args.exp263_dir / "results_item102_wave1_primary_frozen/adapters",      "x1_T2"),
-        ("120d_trainable_x1_T2",   args.exp263_dir / "results_item102_wave1_sensitivity_trainable/adapters", "x1_T2"),
-        ("120c_frozen_x1_C0",      args.exp263_dir / "results_item102_wave1_primary_frozen/adapters",      "x1_C0"),
-        ("120d_trainable_x1_C0",   args.exp263_dir / "results_item102_wave1_sensitivity_trainable/adapters", "x1_C0"),
-        ("120c_frozen_x1_T2s",     args.exp263_dir / "results_item102_wave1_primary_frozen/adapters",      "x1_T2s"),
-        ("120c_frozen_x1_plain_ce", args.exp263_dir / "results_item102_wave1_primary_frozen/adapters",     "x1_plain_ce"),
+        ("120c_frozen_x1_T2",       "registered_primary_4a", fdir, "x1_T2"),
+        ("120d_trainable_x1_T2",    "registered_sensitivity_4a", tdir, "x1_T2"),
+        ("120c_frozen_x1_C0",       "reference_4b",          fdir, "x1_C0"),
+        ("120d_trainable_x1_C0",    "reference_4b",          tdir, "x1_C0"),
+        ("120c_frozen_x1_plain_ce", "reference_4b",          fdir, "x1_plain_ce"),
+        ("120c_frozen_x1_T2s",      "reference_shuffled_4b", fdir, "x1_T2s"),
+        ("120c_frozen_x4_T1",       "exploratory_addon_4c",  fdir, "x4_T1"),
+        ("120d_trainable_x4_T1",    "exploratory_addon_4c",  tdir, "x4_T1"),
     ]
 
     arms_out = {}
-    for arm_tag, adir, pfx in arm_specs:
+    for arm_tag, role_label, adir, pfx in arm_specs:
         ta = time.time()
         wm_seeds, fl_seeds, rel_shifts = [], [], []
         tguards_ok = True
@@ -349,6 +367,7 @@ def main():
         wm_prof = _summarize_depth_profile(base_wm, wm_seeds, "all_tokens", f"{arm_tag}|wm234")
         fl_prof = _summarize_depth_profile(base_fl, fl_seeds, "conclusion_tokens", f"{arm_tag}|fl_conc")
         arms_out[arm_tag] = {
+            "role": role_label,
             "toggle_guards_all_passed": tguards_ok,
             "wm234_all_tokens": wm_prof,
             "fl295_conclusion_tokens": fl_prof,
@@ -356,18 +375,20 @@ def main():
             "elapsed_sec": round(time.time() - ta, 1),
         }
         print(
-            f"[ITEM139] arm={arm_tag} wm_L27={wm_prof['final_L27_delta']:+.5f} "
-            f"(first_gain=L{wm_prof['first_layer_with_sig_gain_bottom_up']} peak=L{wm_prof['peak_gain_layer']} post_peak_null={wm_prof['first_layer_after_peak_indistinguishable_from_zero']}) | "
-            f"fl_L27={fl_prof['final_L27_delta']:+.5f} "
-            f"(first_gain=L{fl_prof['first_layer_with_sig_gain_bottom_up']} peak=L{fl_prof['peak_gain_layer']} post_peak_null={fl_prof['first_layer_after_peak_indistinguishable_from_zero']})",
+            f"[ITEM139] arm={arm_tag} ({role_label}) wm_L27={wm_prof['final_L27_delta']:+.5f} "
+            f"[gain_first=L{wm_prof['first_layer_with_sig_gain_bottom_up']} peak=L{wm_prof['peak_gain_layer']} "
+            f"post_null={wm_prof['first_layer_after_peak_indistinguishable_from_zero']} harm_first=L{wm_prof['first_layer_with_sig_harm_bottom_up']}] | "
+            f"fl_L27={fl_prof['final_L27_delta']:+.5f} [gain_first=L{fl_prof['first_layer_with_sig_gain_bottom_up']} harm_first=L{fl_prof['first_layer_with_sig_harm_bottom_up']}] "
+            f"elapsed_s={arms_out[arm_tag]['elapsed_sec']}",
             flush=True,
         )
 
-    # Secondary: progressive adapter layer-prefix sweep (enable LoRA on L2..k only) for 120c T2 x1 and C0 x1
+    # Secondary: progressive adapter layer-prefix causal sweep (LoRA active on L2..k only)
     prefix_sweep = {}
-    for arm_tag, adir, pfx in (
-        ("120c_frozen_x1_T2", args.exp263_dir / "results_item102_wave1_primary_frozen/adapters", "x1_T2"),
-        ("120c_frozen_x1_C0", args.exp263_dir / "results_item102_wave1_primary_frozen/adapters", "x1_C0"),
+    for arm_tag, role_label, adir, pfx in (
+        ("120c_frozen_x1_T2", "registered_primary_4a", fdir, "x1_T2"),
+        ("120c_frozen_x1_C0", "reference_4b",          fdir, "x1_C0"),
+        ("120c_frozen_x4_T1", "exploratory_addon_4c",  fdir, "x4_T1"),
     ):
         sw_rows = []
         for k_max in PREFIX_KS:
@@ -403,17 +424,27 @@ def main():
                 "wm234_final_delta": I102._five_seed_t_ci(wm_d_seeds),
                 "fl_conc_final_delta": I102._five_seed_t_ci(fl_d_seeds),
             })
-        prefix_sweep[arm_tag] = sw_rows
+        prefix_sweep[arm_tag] = {"role": role_label, "cutoffs": sw_rows}
         print(f"[ITEM139] prefix_sweep done arm={arm_tag} n_cutoffs={len(sw_rows)}", flush=True)
 
     rep = {
         "status": "COMPLETE",
         "exploratory_only": True,
         "item": "Item 139 (Test D) — Student Gain by Depth (L0..L27, Qwen3-0.6B, Item 102 Saved Adapters)",
-        "sign_convention": "arm_minus_base_cv2_NLL_negative_is_better",
+        "by_layer_method_one_line": "FP32 logit-lens `model.lm_head(model.model.norm(h_L))` exact Item 102 cv2 next-word NLL at every layer L0..L27 (L27 parity-verified <1e-4 against full model).",
+        "sign_convention": "arm_minus_base_cv2_NLL_negative_is_better_positive_is_harm",
+        "aligned_blocks": ALIGNED_BLOCKS,
         "zero_dataset_text_stored": True,
         "script_sha256": script_sha,
         "base_L27_parity_guard": {"wm234_abs_err": wm_l27_err, "fl_conc_abs_err": fl_l27_err, "passed": True},
+        "base_by_layer": [
+            {
+                "layer": li,
+                "wm234_nll_cv2": base_wm[li]["slices"]["all_tokens"]["nll_cv2"],
+                "fl_conc_nll_cv2": base_fl[li]["slices"]["conclusion_tokens"]["nll_cv2"],
+            }
+            for li in range(len(base_wm))
+        ],
         "arms_logit_lens_by_layer": arms_out,
         "secondary_adapter_prefix_causal_sweep": prefix_sweep,
         "elapsed_sec": round(time.time() - t0, 1),
