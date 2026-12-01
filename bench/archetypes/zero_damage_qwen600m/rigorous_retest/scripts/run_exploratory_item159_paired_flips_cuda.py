@@ -185,8 +185,14 @@ def _section_E2_k0_to_k4(sc0: dict, sc4: dict, test_cats: np.ndarray, tag_prefix
         j_arr = np.asarray(j_diffs, dtype=np.float64)
         j_ci = [round(float(np.quantile(j_arr, 0.025)), 5), round(float(np.quantile(j_arr, 0.975)), 5)]
 
-        faint_pref = bool((obs_diff < 0.0) and (ci_hi < 0.0))
-        reading_E = "examples released a faint preference" if faint_pref else "examples changed the preference"
+        # Referee 2026-12-01 12:50 PT Section F (supersedes two-outcome reading BEFORE Section E runs):
+        # Three outcomes on primary (cell-stratified) bootstrap CI for median(|m0|[w2r]) - median(|m0|[bw]):
+        if ci_hi < 0.0:
+            reading_E = "examples released a faint preference"
+        elif ci_lo > 0.0:
+            reading_E = "examples changed firm preferences"
+        else:
+            reading_E = "not separated on this example set"
         out[part] = {
             "cells": cells_out,
             "wrong_to_right_minus_both_wrong_median_abs_margin_k0": {
@@ -196,10 +202,12 @@ def _section_E2_k0_to_k4(sc0: dict, sc4: dict, test_cats: np.ndarray, tag_prefix
                 "median_bw": round(float(np.median(bw_v)), 5),
                 "obs_diff_w2r_minus_bw": round(obs_diff, 5),
                 "ci95_item_boot_10k": [round(ci_lo, 5), round(ci_hi, 5)],
-                "sig_w2r_smaller_than_bw": faint_pref,
+                "ci_high_lt_0": bool(ci_hi < 0.0),
+                "ci_low_gt_0": bool(ci_lo > 0.0),
                 "ci95_joint_partition_boot_10k_sensitivity": j_ci,
             },
             "locked_reading_E": reading_E,
+            "reading_note": ("descriptive, n = 13" if (part == "far_vs_near" and len(w2r_v) == 13) else None),
         }
     return out
 

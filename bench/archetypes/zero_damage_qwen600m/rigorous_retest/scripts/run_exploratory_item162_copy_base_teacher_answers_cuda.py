@@ -361,6 +361,7 @@ def _score_pairs_exact_b1_with_orders(model, pairs: list[tuple[list[int], list[i
     hit = (order_avg_margin > 0.0).astype(np.float64)
     cd_both_right = ((m_ord1 > 0.0) & (m_ord2 > 0.0)).astype(np.float64)
     same_story = ((diff_ab > 0.0) != (diff_ba > 0.0)).astype(np.float64)
+    per_prompt_hit = 0.5 * ((diff_ab > 0.0).astype(np.float64) + (diff_ba < 0.0).astype(np.float64))
     pA_ord1 = float((diff_ab > 0.0).mean())
     pA_ord2 = float((diff_ba > 0.0).mean())
     return {
@@ -371,10 +372,32 @@ def _score_pairs_exact_b1_with_orders(model, pairs: list[tuple[list[int], list[i
         "cd": cd_both_right,
         "same_story": same_story,
         "same_story_correct": cd_both_right,
+        "per_prompt_hit": per_prompt_hit,
         "pA_ord_ab": round(pA_ord1, 5),
         "pA_ord_ba": round(pA_ord2, 5),
         "pA_mean": round(0.5 * (pA_ord1 + pA_ord2), 5),
     }
+
+
+def _summarize_section_D_arn(evs: list[dict], test_cats: np.ndarray) -> dict:
+    """Referee 2026-12-01 12:50 PT Section D: for every ARN table (total + 4 partitions), report
+    P(A), content-answered share (same story in both orders), and per-prompt accuracy beside order-averaged score."""
+    def _one(mask: np.ndarray) -> dict:
+        pA_s = [float(0.5 * ((e["arn"]["diff_ab"][mask] > 0.0).mean() + (e["arn"]["diff_ba"][mask] > 0.0).mean())) for e in evs]
+        ss_s = [float(e["arn"]["same_story"][mask].mean()) for e in evs]
+        pph_s = [float(e["arn"]["per_prompt_hit"][mask].mean()) for e in evs]
+        oah_s = [float(e["arn"]["hit"][mask].mean()) for e in evs]
+        return {
+            "n": int(mask.sum()),
+            "pA": round(float(np.mean(pA_s)), 5),
+            "content_answered_share": round(float(np.mean(ss_s)), 5),
+            "per_prompt_acc": round(float(np.mean(pph_s)), 5),
+            "order_avg_acc": round(float(np.mean(oah_s)), 5),
+        }
+    out = {"total": _one(np.ones(len(test_cats), dtype=bool))}
+    for p in PARTITIONS:
+        out[p] = _one(test_cats == p)
+    return out
 
 
 def _summarize_content_answered_refB(
@@ -459,6 +482,7 @@ def _train_copy_one_seed(
     dev,
     seed: int,
     add_t1bw25: bool = False,
+    shuf_jpl: bool = False,
     jpl_pack: dict | None = None,
 ):
     """Train one seed of Item 162 (`e4b` bf16 or `qwen06b` fp32):
@@ -510,7 +534,7 @@ def _train_copy_one_seed(
     if add_t1bw25:
         assert jpl_pack is not None
         t153_npz = jpl_pack["t153_npz"]
-        jpl_tgts, _ = I154._build_whitened_t1bw_targets(t153_npz, is_shuf=False, seed=seed, alpha=0.25, gamma=0.02)
+        jpl_tgts, _ = I154._build_whitened_t1bw_targets(t153_npz, is_shuf=bool(shuf_jpl), seed=seed, alpha=0.25, gamma=0.02)
         d_in = int(model.get_input_embeddings().weight.shape[1])
         jpl_heads = {d: S4.DiscardableHead(d_in=d_in, d_hid=512, d_out=256).to(dev) for d in I102.DEPTHS}
         _set_lora(False)
@@ -784,6 +808,7 @@ def _summarize_student_arm(
         "fro_mean": round(float(np.mean([d["fro"] for d in dgs])), 4),
         "kl_on_mean": round(float(np.mean([d["kl_on"] for d in dgs])), 6),
         "toggle_guards_all_passed": all(d["off_max_diff"] < 1e-4 for d in dgs),
+        "section_D_arn_actual_vs_order_avg": _summarize_section_D_arn(evs, test_cats),
         "arn_test_596": {
             "by_partition": by_p,
             "total": {
@@ -864,6 +889,7 @@ def main():
     ap.add_argument("--brand-new-jsonl", type=Path, default=None)
     ap.add_argument("--exp263-dir", type=Path, default=I102.EXP263_DIR)
     ap.add_argument("--replay-buffer-npz", type=Path, default=None)
+    ap.add_argument("--unconditional-b7-arm-b", action="store_true", help="Referee 2026-12-01 12:50 PT Section C: run B7 on arm b + shuffled-shape-target twin unconditionally")
     ap.add_argument("--out-dir", type=Path, default=None)
     ap.add_argument("--out-json", type=Path, default=None)
     args = ap.parse_args()
@@ -1071,7 +1097,7 @@ def main():
         flush=True,
     )
 
-    def _run_arm(arm_key: str, p_true_v: np.ndarray, add_b7: bool = False):
+    def _run_arm(arm_key: str, p_true_v: np.ndarray, add_b7: bool = False, shuf_jpl: bool = False):
         evs, dgs = [], []
         for sd in seeds:
             ad_p = args.out_dir / "adapters" / f"162_{student_kind}_{arm_key}_s{sd}.pt"
@@ -1081,7 +1107,7 @@ def main():
             else:
                 state, diag = _train_copy_one_seed(
                     student_kind, model, layers, fit_pairs, p_true_v, tok_A, tok_B,
-                    replay_seqs, prompt_lens, pad_id, dev, seed=sd, add_t1bw25=add_b7, jpl_pack=jpl_pack,
+                    replay_seqs, prompt_lens, pad_id, dev, seed=sd, add_t1bw25=add_b7, shuf_jpl=shuf_jpl, jpl_pack=jpl_pack,
                 )
                 torch.save({"adapter_state": state, "diag": diag}, ad_p)
             if student_kind == "e4b":
@@ -1200,35 +1226,95 @@ def main():
             flush=True,
         )
 
-    # Conditional Section B7 (Referee Addition): if arm a, b, e, or g meets B6 (vs its matched twin), repeat with T1bw25!
+    # Conditional Section B7 + Unconditional Section C (2026-12-01 12:50 PT: arm b + shuffled-shape-target twin)
     b7_reports = {}
     b7_evs_map = {}
+    section_C_unconditional_b7 = None
     for arm in ("teacher_zero", "teacher_fewshot", "teacher_zero_hard", "teacher_fewshot_hard"):
-        if arm_reports[arm]["reading_B6"]["B6_criterion_met"] and jpl_pack is not None:
-            print(f"[ITEM162] B7 TRIGGERED for {arm} on {student_kind} -> adding T1bw25 (jpl_w=0.40)", flush=True)
+        run_uncond_c = bool(args.unconditional_b7_arm_b and arm == "teacher_fewshot")
+        if (arm_reports[arm]["reading_B6"]["B6_criterion_met"] or run_uncond_c) and jpl_pack is not None:
+            print(f"[ITEM162] B7 RUNNING for {arm} on {student_kind} (uncond_C={run_uncond_c}) -> adding T1bw25 (jpl_w=0.40)", flush=True)
             pt_v, _ = _build_arm_soft_targets_p_true(
                 tpack["fit_p_zero"], tpack["fit_p_fs4"], tpack["fit_margin_zero"], tpack["fit_margin_fs4"],
                 tpack["fit_first_is_analogy"].astype(bool), arm,
             )
             b7_key = f"{arm}_plus_T1bw25_B7"
-            evs_b7, dgs_b7 = _run_arm(b7_key, pt_v, add_b7=True)
+            evs_b7, dgs_b7 = _run_arm(b7_key, pt_v, add_b7=True, shuf_jpl=False)
             b7_evs_map[b7_key] = evs_b7
             twin_key = MATCHED_TWIN[arm]
             twin_b7 = arm_evs[twin_key]
             rep_b7 = _summarize_student_arm(b7_key, evs_b7, dgs_b7, base_ev, twin_b7, teacher_ref, test_cats, is_adv_108d, prec_str)
             rep_b7["matched_format_control"] = twin_key
-            # Direct paired comparison B7 minus answer-copying-only
             h_b7 = np.mean([e["arn"]["hit"] for e in evs_b7], axis=0)
             h_a = np.mean([e["arn"]["hit"] for e in arm_evs[arm]], axis=0)
             sa_b7 = np.mean([e["sa"]["hit"] for e in evs_b7], axis=0)
             sa_a = np.mean([e["sa"]["hit"] for e in arm_evs[arm]], axis=0)
+            h108_b7 = np.mean([e["h108"]["hit"] for e in evs_b7], axis=0)
+            h108_a = np.mean([e["h108"]["hit"] for e in arm_evs[arm]], axis=0)
             rep_b7["vs_copy_only_paired_ci"] = {
                 "arn_total": S0._paired_boot_diff_ci(h_b7, h_a, _det_seed(f"162|b7|{arm}|tot")),
                 "far_vs_near": S0._paired_boot_diff_ci(h_b7[test_cats == "far_vs_near"], h_a[test_cats == "far_vs_near"], _det_seed(f"162|b7|{arm}|fvn")),
                 "far_vs_far": S0._paired_boot_diff_ci(h_b7[test_cats == "far_vs_far"], h_a[test_cats == "far_vs_far"], _det_seed(f"162|b7|{arm}|fvf")),
                 "storyanalogy": S0._paired_boot_diff_ci(sa_b7, sa_a, _det_seed(f"162|b7|{arm}|sa")),
+                "item108d_all": S0._paired_boot_diff_ci(h108_b7, h108_a, _det_seed(f"162|b7|{arm}|108a")),
+                "item108d_adv": S0._paired_boot_diff_ci(h108_b7[is_adv_108d], h108_a[is_adv_108d], _det_seed(f"162|b7|{arm}|108v")),
             }
             b7_reports[b7_key] = rep_b7
+
+            if run_uncond_c:
+                sh_key = f"{arm}_plus_T1bw25_shuf_B7"
+                print(f"[ITEM162] Section C twin RUNNING: {sh_key} (Item 154 shuffled-target rule on shape loss)", flush=True)
+                evs_sh, dgs_sh = _run_arm(sh_key, pt_v, add_b7=True, shuf_jpl=True)
+                b7_evs_map[sh_key] = evs_sh
+                rep_sh = _summarize_student_arm(sh_key, evs_sh, dgs_sh, base_ev, twin_b7, teacher_ref, test_cats, is_adv_108d, prec_str)
+                rep_sh["matched_format_control"] = twin_key
+                h_sh = np.mean([e["arn"]["hit"] for e in evs_sh], axis=0)
+                sa_sh = np.mean([e["sa"]["hit"] for e in evs_sh], axis=0)
+                h108_sh = np.mean([e["h108"]["hit"] for e in evs_sh], axis=0)
+                rep_sh["vs_copy_only_paired_ci"] = {
+                    "arn_total": S0._paired_boot_diff_ci(h_sh, h_a, _det_seed(f"162|b7sh|{arm}|tot")),
+                    "far_vs_near": S0._paired_boot_diff_ci(h_sh[test_cats == "far_vs_near"], h_a[test_cats == "far_vs_near"], _det_seed(f"162|b7sh|{arm}|fvn")),
+                    "far_vs_far": S0._paired_boot_diff_ci(h_sh[test_cats == "far_vs_far"], h_a[test_cats == "far_vs_far"], _det_seed(f"162|b7sh|{arm}|fvf")),
+                    "storyanalogy": S0._paired_boot_diff_ci(sa_sh, sa_a, _det_seed(f"162|b7sh|{arm}|sa")),
+                    "item108d_all": S0._paired_boot_diff_ci(h108_sh, h108_a, _det_seed(f"162|b7sh|{arm}|108a")),
+                    "item108d_adv": S0._paired_boot_diff_ci(h108_sh[is_adv_108d], h108_a[is_adv_108d], _det_seed(f"162|b7sh|{arm}|108v")),
+                }
+                b7_reports[sh_key] = rep_sh
+                vs_sh_twin = {
+                    "arn_total": S0._paired_boot_diff_ci(h_b7, h_sh, _det_seed("162|secC|tot|sh")),
+                    "far_vs_near": S0._paired_boot_diff_ci(h_b7[test_cats == "far_vs_near"], h_sh[test_cats == "far_vs_near"], _det_seed("162|secC|fvn|sh")),
+                    "far_vs_far": S0._paired_boot_diff_ci(h_b7[test_cats == "far_vs_far"], h_sh[test_cats == "far_vs_far"], _det_seed("162|secC|fvf|sh")),
+                    "storyanalogy": S0._paired_boot_diff_ci(sa_b7, sa_sh, _det_seed("162|secC|sa|sh")),
+                    "item108d_all": S0._paired_boot_diff_ci(h108_b7, h108_sh, _det_seed("162|secC|108a|sh")),
+                    "item108d_adv": S0._paired_boot_diff_ci(h108_b7[is_adv_108d], h108_sh[is_adv_108d], _det_seed("162|secC|108v|sh")),
+                }
+                vs_b = rep_b7["vs_copy_only_paired_ci"]
+                sh_vs_b = rep_sh["vs_copy_only_paired_ci"]
+                far_b7_vs_b = vs_b["far_vs_far"]["sig_gt_0"] or vs_b["far_vs_near"]["sig_gt_0"]
+                far_b7_vs_sh = vs_sh_twin["far_vs_far"]["sig_gt_0"] or vs_sh_twin["far_vs_near"]["sig_gt_0"]
+                xfer_b7_vs_b = vs_b["storyanalogy"]["sig_gt_0"] or vs_b["item108d_all"]["sig_gt_0"] or vs_b["item108d_adv"]["sig_gt_0"]
+                xfer_b7_vs_sh = vs_sh_twin["storyanalogy"]["sig_gt_0"] or vs_sh_twin["item108d_all"]["sig_gt_0"] or vs_sh_twin["item108d_adv"]["sig_gt_0"]
+                nll_dmg_b7 = any(v["seed_t_ci95"]["sig_gt_0"] for k, v in rep_b7["nll_vs_base"].items() if k in ("wm", "wm234", "brand_new", "bn"))
+                sh_beats_b = (sh_vs_b["far_vs_far"]["sig_gt_0"] or sh_vs_b["far_vs_near"]["sig_gt_0"]) and (
+                    sh_vs_b["storyanalogy"]["sig_gt_0"] or sh_vs_b["item108d_all"]["sig_gt_0"] or sh_vs_b["item108d_adv"]["sig_gt_0"]
+                )
+                if far_b7_vs_b and far_b7_vs_sh and xfer_b7_vs_b and xfer_b7_vs_sh and (not nll_dmg_b7):
+                    sec_c_read = "passage shapes help once tied to the answer"
+                elif far_b7_vs_b and xfer_b7_vs_b and sh_beats_b and (not (far_b7_vs_sh and xfer_b7_vs_sh)) and (not nll_dmg_b7):
+                    sec_c_read = "an extra state loss helps, content does not matter"
+                else:
+                    sec_c_read = "answers alone do the work"
+                section_C_unconditional_b7 = {
+                    "b7_arm_key": b7_key,
+                    "shuffled_shape_twin_key": sh_key,
+                    "comparison_arm_key": arm,
+                    "b7_vs_arm_b_paired_ci": vs_b,
+                    "b7_vs_shuffled_shape_twin_paired_ci": vs_sh_twin,
+                    "shuffled_shape_twin_vs_arm_b_paired_ci": sh_vs_b,
+                    "nll_damage_detected_b7": bool(nll_dmg_b7),
+                    "locked_reading_section_C": sec_c_read,
+                }
+                print(f"[ITEM162] SECTION_C_VERDICT ({student_kind}): {sec_c_read}", flush=True)
 
     # Author's Direction 2026-12-01 12:05 PT Point 4: save EVERY arm's per-item answers in BOTH answer orders outside git
     per_item_orders_npz = args.out_dir / f"item162_{student_kind}_per_item_orders_local.npz"
@@ -1279,6 +1365,7 @@ def main():
             "arn_surface_slope": round(float(base_ev["arn"]["hit"][test_cats == "near_vs_far"].mean() - base_ev["arn"]["hit"][test_cats == "far_vs_near"].mean()), 5),
             "arn_pA_mean": base_ev["arn"]["pA_mean"],
             "arn_cd_nvf_rate": round(float(base_ev["arn"]["cd"][test_cats == "near_vs_far"].mean()), 5),
+            "section_D_arn_actual_vs_order_avg": _summarize_section_D_arn([base_ev], test_cats),
             "content_answered_refB": _summarize_content_answered_refB([base_ev], None, test_cats, "untouched"),
             "storyanalogy_acc": round(float(base_ev["sa"]["hit"].mean()), 5),
             "item108d_all_acc": round(float(base_ev["h108"]["hit"].mean()), 5),
@@ -1287,6 +1374,7 @@ def main():
         },
         "arms": arm_reports,
         "conditional_B7_with_T1bw25": b7_reports,
+        "section_C_unconditional_b7_arm_b": section_C_unconditional_b7,
         "elapsed_sec": round(time.time() - t0_all, 1),
     }
     args.out_json.parent.mkdir(parents=True, exist_ok=True)

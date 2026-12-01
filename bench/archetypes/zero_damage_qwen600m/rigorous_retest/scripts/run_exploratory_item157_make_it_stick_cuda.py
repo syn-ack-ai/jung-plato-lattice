@@ -190,7 +190,33 @@ def _eval_ab_with_orders_bf16(model, pairs: list, tok_A: int, tok_B: int, pad_id
     hits = (margins > 0.0).astype(np.float64)
     same_story = ((ab > 0.0) != (ba > 0.0)).astype(np.float64)
     same_story_correct = ((ab > 0.0) & (ba < 0.0)).astype(np.float64)
-    return {"margins": margins, "hits": hits, "same_story": same_story, "same_story_correct": same_story_correct}
+    per_prompt_hit = 0.5 * ((ab > 0.0).astype(np.float64) + (ba < 0.0).astype(np.float64))
+    return {
+        "margins": margins, "hits": hits, "diff_ab": ab, "diff_ba": ba,
+        "same_story": same_story, "same_story_correct": same_story_correct,
+        "per_prompt_hit": per_prompt_hit,
+    }
+
+
+def _summarize_section_D_157(ev_list: list[dict], test_cats: np.ndarray) -> dict:
+    """Referee 2026-12-01 12:50 PT Section D: P(A), content-answered share, per-prompt accuracy,
+    beside order-averaged score for total and every partition."""
+    def _one(mask: np.ndarray) -> dict:
+        pA_s = [float(0.5 * ((e["test_dab"][mask] > 0.0).mean() + (e["test_dba"][mask] > 0.0).mean())) for e in ev_list]
+        ss_s = [float(e["test_ss"][mask].mean()) for e in ev_list]
+        pph_s = [float(e["test_pph"][mask].mean()) for e in ev_list]
+        oah_s = [float(e["test_h"][mask].mean()) for e in ev_list]
+        return {
+            "n": int(mask.sum()),
+            "pA": round(float(np.mean(pA_s)), 5),
+            "content_answered_share": round(float(np.mean(ss_s)), 5),
+            "per_prompt_acc": round(float(np.mean(pph_s)), 5),
+            "order_avg_acc": round(float(np.mean(oah_s)), 5),
+        }
+    out = {"total": _one(np.ones(len(test_cats), dtype=bool))}
+    for p in PARTITIONS:
+        out[p] = _one(test_cats == p)
+    return out
 
 
 def _summarize_content_answered_157(ev_list: list[dict], base_ev: dict | None, test_cats: np.ndarray, tag: str) -> dict:
@@ -736,7 +762,9 @@ def main():
         bn = SBC._eval_nll_bf16(r_model, bn_seqs, None, pad_id, r_dev, eff_bs_nll)
         return {
             "fit_h": fh, "test_h": th,
+            "test_dab": t_ord["diff_ab"], "test_dba": t_ord["diff_ba"],
             "test_ss": t_ord["same_story"], "test_sc": t_ord["same_story_correct"],
+            "test_pph": t_ord["per_prompt_hit"],
             "sa_h": sah, "h108": h108, "wm": wm, "fl": fl, "bn": bn,
         }
 
@@ -773,6 +801,7 @@ def main():
         # replace "moved toward chance" with "less lure-following" vs "noisier".
         ev_list_b = raw_evs if raw_evs is not None else [ev]
         ca_refB = _summarize_content_answered_157(ev_list_b, base_ev, test_cats, tag)
+        out["section_D_arn_actual_vs_order_avg"] = _summarize_section_D_157(ev_list_b, test_cats)
         out["content_answered_refB"] = ca_refB
         fvf_v = th[test_cats == "far_vs_far"]
         fvf_val = float(fvf_v.mean())
@@ -1007,6 +1036,7 @@ def main():
             "fit_arn_total": round(float(base_ev["fit_h"].mean()), 5),
             "test_arn_total": round(float(base_ev["test_h"].mean()), 5),
             "test_arn_by_partition": {p: round(float(base_ev["test_h"][test_cats == p].mean()), 5) for p in PARTITIONS},
+            "section_D_arn_actual_vs_order_avg": _summarize_section_D_157([base_ev], test_cats),
             "content_answered_refB": _summarize_content_answered_157([base_ev], None, test_cats, "untouched"),
             "storyanalogy_acc": round(float(base_ev["sa_h"].mean()), 5),
             "item108d_all_acc": round(float(base_ev["h108"].mean()), 5),
