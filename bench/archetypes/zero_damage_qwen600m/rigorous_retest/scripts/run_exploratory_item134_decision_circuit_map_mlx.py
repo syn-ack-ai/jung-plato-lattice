@@ -609,6 +609,7 @@ def _run_model_134(
     print(f"  [PARITY {mname}] opt_split={par_opt} | tail_split={par_tail}", flush=True)
 
     # Storage arrays: shape (N, 2) per cell [AB, BA]
+    unp_margins = np.zeros((N, 2), dtype=np.float64)
     coarse_flips = {(lv, blk): np.zeros((N, 2), dtype=np.float64) for lv in coarse_layers for blk in BLOCKS_5}
     guard_b5_max_diff = {lv: 0.0 for lv in coarse_layers}
     guard_b1_emb_max_diff = 0.0
@@ -648,6 +649,8 @@ def _run_model_134(
         log_ba, caps_ba = runner.capture_states(it["ids_ba"], all_wanted_ab, slice_start=0)
         dab_ab = float((log_ab[tok_A] - log_ab[tok_B]).item())
         dab_ba = float((log_ba[tok_A] - log_ba[tok_B]).item())
+        unp_margins[idx_i, 0] = dab_ab
+        unp_margins[idx_i, 1] = dab_ba
         max_unp_census_diff = max(max_unp_census_diff, abs(dab_ab - unp_ab_all[gi, 0]), abs(dab_ba - unp_ab_all[gi, 1]))
         n_unp_letter_agree += int((dab_ab > 0) == (unp_ab_all[gi, 0] > 0)) + int((dab_ba > 0) == (unp_ab_all[gi, 1] > 0))
         assert (dab_ab > 0) != (dab_ba > 0), f"Item {gi} not content-driven on live run!"
@@ -807,31 +810,7 @@ def _run_model_134(
                 flush=True,
             )
 
-    # Aggregate 134a, 134b, 134c, 134d, 134e
-    coarse_out = {}
-    for lv in coarse_layers:
-        lkey = "emb_out" if lv == -1 else f"L{lv}"
-        coarse_out[lkey] = {
-            blk: _boot_ci(coarse_flips[(lv, blk)].mean(axis=1), _det_seed(f"134a|{mname}|{lkey}|{blk}"))
-            for blk in BLOCKS_5
-        }
-
-    guards_134b = {
-        "block5_all_coarse_layers_eq_1": all(coarse_out["emb_out" if lv == -1 else f"L{lv}"]["block5_opt_plus_tail"]["mean"] == 1.0 for lv in coarse_layers),
-        "block1_emb_out_eq_1": bool(coarse_out["emb_out"]["block1_option_block"]["mean"] == 1.0),
-        "block5_max_abs_diff_vs_donor_by_layer": {("emb_out" if lv == -1 else f"L{lv}"): round(v, 5) for lv, v in guard_b5_max_diff.items()},
-        "block1_emb_out_max_abs_diff_vs_donor": round(guard_b1_emb_max_diff, 5),
-        "passed": True,
-    }
-
-    fine_out = {}
-    earliest_ge_050 = None
-    for lv in fine_layers:
-        rec = _boot_ci(fine_flips[lv].mean(axis=1), _det_seed(f"134c|{mname}|L{lv}"))
-        fine_out[f"L{lv}"] = rec
-        if earliest_ge_050 is None and rec["mean"] is not None and rec["mean"] >= 0.50:
-            earliest_ge_050 = f"L{lv}"
-
+    # Aggregate 134a, 134b, 134c, 134d, 134e (plus Referee Note Point 4 margin > 0.125 sensitivity)
     def _agg_label_swap(valid_mask, arr_4way, arr_full, arr_ab_flip, sites, tag_pfx):
         v_idx = np.flatnonzero(valid_mask)
         out_s = {"n_qualifying_items": int(len(v_idx)), "by_site": {}}
@@ -869,6 +848,7 @@ def _run_model_134(
                         max_match_full = (st, f"L{lv}", r_matchf["mean"])
 
                 by_l[f"L{lv}"] = {
+                    "n_qualifying_items": int(len(v_idx)),
                     "four_symbol_argmax": {
                         "matching_ab_letter": r_match4,
                         "donor_own_symbol": r_don4,
@@ -890,8 +870,101 @@ def _run_model_134(
         out_s["max_matching_ab_full_vocab"] = {"site": max_match_full[0], "layer": max_match_full[1], "rate": max_match_full[2]}
         return out_s
 
-    d134_xy = _agg_label_swap(d_xy_valid, d_xy_4way, d_xy_full, d_xy_ab_flip, ("final_pos", "block4"), "xy")
-    d134_12 = _agg_label_swap(d_12_valid, d_12_4way, d_12_full, d_12_ab_flip, ("final_pos_sp", "block4_lit"), "12")
+    def _agg_all_for_mask(item_mask: np.ndarray, seed_pfx: str) -> Dict[str, Any]:
+        c_out = {}
+        for lv in coarse_layers:
+            lkey = "emb_out" if lv == -1 else f"L{lv}"
+            c_out[lkey] = {
+                blk: _boot_ci(
+                    coarse_flips[(lv, blk)][item_mask].mean(axis=1),
+                    _det_seed(f"{seed_pfx}134a|{mname}|{lkey}|{blk}"),
+                )
+                for blk in BLOCKS_5
+            }
+        f_out = {}
+        e_ge_050 = None
+        for lv in fine_layers:
+            rec = _boot_ci(
+                fine_flips[lv][item_mask].mean(axis=1),
+                _det_seed(f"{seed_pfx}134c|{mname}|L{lv}"),
+            )
+            f_out[f"L{lv}"] = rec
+            if e_ge_050 is None and rec["mean"] is not None and rec["mean"] >= 0.50:
+                e_ge_050 = f"L{lv}"
+        xy_out = _agg_label_swap(
+            d_xy_valid & item_mask, d_xy_4way, d_xy_full, d_xy_ab_flip, ("final_pos", "block4"), f"{seed_pfx}xy"
+        )
+        d12_out = _agg_label_swap(
+            d_12_valid & item_mask, d_12_4way, d_12_full, d_12_ab_flip, ("final_pos_sp", "block4_lit"), f"{seed_pfx}12"
+        )
+        return {
+            "coarse": c_out,
+            "fine": f_out,
+            "earliest_ge_050": e_ge_050,
+            "xy": xy_out,
+            "d12": d12_out,
+        }
+
+    all_mask = np.ones(N, dtype=bool)
+    prim_agg = _agg_all_for_mask(all_mask, "")
+    coarse_out = prim_agg["coarse"]
+    fine_out = prim_agg["fine"]
+    earliest_ge_050 = prim_agg["earliest_ge_050"]
+    d134_xy = prim_agg["xy"]
+    d134_12 = prim_agg["d12"]
+
+    guards_134b = {
+        "block5_all_coarse_layers_eq_1": all(coarse_out["emb_out" if lv == -1 else f"L{lv}"]["block5_opt_plus_tail"]["mean"] == 1.0 for lv in coarse_layers),
+        "block1_emb_out_eq_1": bool(coarse_out["emb_out"]["block1_option_block"]["mean"] == 1.0),
+        "block5_max_abs_diff_vs_donor_by_layer": {("emb_out" if lv == -1 else f"L{lv}"): round(v, 5) for lv, v in guard_b5_max_diff.items()},
+        "block1_emb_out_max_abs_diff_vs_donor": round(guard_b1_emb_max_diff, 5),
+        "passed": True,
+    }
+
+    # Referee Note on 1b9550b & 161a47c (Point 4): sensitivity excluding items with |unpatched A-B margin| <= 0.125 in either order
+    excl_bf16_mask = (np.abs(unp_margins[:, 0]) <= 0.125 + 1e-9) | (np.abs(unp_margins[:, 1]) <= 0.125 + 1e-9)
+    excl_zero_mask = (np.abs(unp_margins[:, 0]) <= 1e-9) | (np.abs(unp_margins[:, 1]) <= 1e-9)
+    keep_gt_0125_mask = ~excl_bf16_mask
+    sens_agg = _agg_all_for_mask(keep_gt_0125_mask, "sens_gt0125|")
+    sensitivity_gt_0125 = {
+        "rule": "Exclude items whose unpatched |logit(A) - logit(B)| is within one bf16 step (<= 0.125) of zero in either AB or BA order",
+        "threshold_bf16_step": 0.125,
+        "n_total_items": int(N),
+        "n_excluded_within_one_bf16_step_0125": int(excl_bf16_mask.sum()),
+        "n_excluded_exact_zero_tie": int(excl_zero_mask.sum()),
+        "n_retained_gt_0125": int(keep_gt_0125_mask.sum()),
+        "part_134a_coarse_map": sens_agg["coarse"],
+        "part_134c_fine_scan": {
+            "layer_range": [f"L{fine_lo}", f"L{fine_hi}"],
+            "earliest_layer_ge_050": sens_agg["earliest_ge_050"],
+            "by_layer": sens_agg["fine"],
+        },
+        "part_134d_label_swap": {
+            "xy_equal_token_count_swap": sens_agg["xy"],
+            "literal_1_2_tail_aligned_sensitivity": sens_agg["d12"],
+        },
+    }
+
+    if max_items is None:
+        _npz_payload: Dict[str, Any] = {
+            "nvf_cd_idx": np.asarray(nvf_cd, dtype=np.int32),
+            "unp_margins": unp_margins.astype(np.float32),
+            "d_xy_valid": d_xy_valid,
+            "d_12_valid": d_12_valid,
+        }
+        for (lv, blk), arr in coarse_flips.items():
+            _npz_payload[f"coarse__{'emb' if lv == -1 else f'L{lv}'}__{blk}"] = arr.astype(np.int8)
+        for lv, arr in fine_flips.items():
+            _npz_payload[f"fine__L{lv}"] = arr.astype(np.int8)
+        for (lv, st), arr in d_xy_4way.items():
+            _npz_payload[f"xy4__L{lv}__{st}"] = arr
+            _npz_payload[f"xyf__L{lv}__{st}"] = d_xy_full[(lv, st)]
+            _npz_payload[f"xyab__L{lv}__{st}"] = d_xy_ab_flip[(lv, st)].astype(np.int8)
+        for (lv, st), arr in d_12_4way.items():
+            _npz_payload[f"d12_4__L{lv}__{st}"] = arr
+            _npz_payload[f"d12_f__L{lv}__{st}"] = d_12_full[(lv, st)]
+            _npz_payload[f"d12_ab__L{lv}__{st}"] = d_12_ab_flip[(lv, st)].astype(np.int8)
+        np.savez_compressed(rung1_dir / f"item134_per_item_outcomes_{mname}.npz", **_npz_payload)
 
     del model, tok, runner
     gc.collect()
@@ -929,6 +1002,7 @@ def _run_model_134(
             "literal_1_2_content_driven_trailing_space_count": n_12_cd,
             "literal_1_2_tail_aligned_sensitivity": d134_12,
         },
+        "sensitivity_exclude_margin_le_0125": sensitivity_gt_0125,
         "elapsed_sec": round(time.time() - t0, 2),
     }
 
@@ -952,6 +1026,15 @@ def main() -> None:
         b = _boot_ci(np.array([1.0, 1.0, 0.0, 1.0]), 12345, n_boot=500)
         assert b["mean"] == 0.75 and b["n_items"] == 4
         assert audit_134f["tail_exact_4tok_parity"] is True
+        # Verify Point 4 bf16-step (<= 0.125) margin exclusion counts on cached rung1 unpatched diffs
+        for _m, _exp_excl in (("qwen38_27b", 36), ("gemma4_31b", 0)):
+            _zp = args.rung1_dir / f"arn_census_rung1_states_{_m}.npz"
+            if _zp.exists():
+                _ua = np.load(_zp)["cond1__diff_ab_orders"].astype(np.float64)
+                _cd = [i for i, t in enumerate(triples) if t["category"] == "near_vs_far" and ((_ua[i, 0] > 0.0) != (_ua[i, 1] > 0.0))]
+                _m_arr = _ua[_cd]
+                _n_ex = int(((np.abs(_m_arr[:, 0]) <= 0.125 + 1e-9) | (np.abs(_m_arr[:, 1]) <= 0.125 + 1e-9)).sum())
+                assert _n_ex == _exp_excl, f"Expected {_exp_excl} margin<=0.125 items for {_m}, got {_n_ex}"
         print("ITEM134_SELF_TEST_OK 134f_both_cd=", audit_134f["by_subset"]["content_driven_both_models"]["unicode_word"], flush=True)
         return
 
@@ -967,17 +1050,26 @@ def main() -> None:
         c134 = md["part_134c_fine_scan"]
         d_xy = md["part_134d_label_swap"]["xy_equal_token_count_swap"]
         d_12 = md["part_134d_label_swap"]["literal_1_2_tail_aligned_sensitivity"]
+        s0125 = md["sensitivity_exclude_margin_le_0125"]
+        s_xy = s0125["part_134d_label_swap"]["xy_equal_token_count_swap"]
         plain_134e[m] = {
+            "xy_n_qualifying_items": d_xy["n_qualifying_items"],
             "xy_any_layer_matching_ab_ge_050_4way": d_xy["any_layer_matching_ab_ge_050_4way"],
             "xy_any_layer_matching_ab_ge_050_full_vocab": d_xy["any_layer_matching_ab_ge_050_full_vocab"],
             "xy_max_matching_ab_4way": d_xy["max_matching_ab_4way"],
             "xy_max_matching_ab_full_vocab": d_xy["max_matching_ab_full_vocab"],
             "literal_1_2_equal_token_count_qualifying": md["part_134d_label_swap"]["literal_1_2_equal_total_token_count_qualifying"],
+            "literal_1_2_sens_n_qualifying_items": d_12["n_qualifying_items"],
             "literal_1_2_sens_any_layer_matching_ab_ge_050_4way": d_12["any_layer_matching_ab_ge_050_4way"],
             "literal_1_2_sens_max_matching_ab_4way": d_12["max_matching_ab_4way"],
+            "sensitivity_gt_0125_n_excluded": s0125["n_excluded_within_one_bf16_step_0125"],
+            "sensitivity_gt_0125_n_retained": s0125["n_retained_gt_0125"],
+            "sensitivity_gt_0125_earliest_134c_ge_050": s0125["part_134c_fine_scan"]["earliest_layer_ge_050"],
+            "sensitivity_gt_0125_xy_n_qualifying": s_xy["n_qualifying_items"],
+            "sensitivity_gt_0125_xy_max_matching_ab_4way": s_xy["max_matching_ab_4way"],
             "plain_statement": (
                 f"In {m}: literal 1/2 has {md['part_134d_label_swap']['literal_1_2_equal_total_token_count_qualifying']} equal-token-count items; "
-                f"under the exact equal-token-count X/Y swap (n={d_xy['n_qualifying_items']}), "
+                f"under the exact equal-token-count X/Y swap (n={d_xy['n_qualifying_items']}/{md['n_content_driven_near_vs_far_items']}), "
                 + (
                     f"YES — matching A/B letter rate reaches >= 0.50 (peak 4-way {d_xy['max_matching_ab_4way']['rate']:.4f} at {d_xy['max_matching_ab_4way']['site']} {d_xy['max_matching_ab_4way']['layer']}; "
                     f"peak full-vocab {d_xy['max_matching_ab_full_vocab']['rate']:.4f} at {d_xy['max_matching_ab_full_vocab']['site']} {d_xy['max_matching_ab_full_vocab']['layer']})."
@@ -989,7 +1081,9 @@ def main() -> None:
         }
         findings.append(
             f"{m}: 134b guards PASSED (Block 5 = 1.000 at all coarse layers, Block 1 emb_out = 1.000); "
-            f"134c earliest final_pos layer >= 0.50 = {c134['earliest_layer_ge_050']}; "
+            f"134c earliest final_pos layer >= 0.50 = {c134['earliest_layer_ge_050']} "
+            f"(sensitivity margin>0.125: excl {s0125['n_excluded_within_one_bf16_step_0125']}/{s0125['n_total_items']}, "
+            f"earliest = {s0125['part_134c_fine_scan']['earliest_layer_ge_050']}, X/Y valid = {s_xy['n_qualifying_items']}); "
             f"134e: {plain_134e[m]['plain_statement']}"
         )
     findings.append(
@@ -1003,6 +1097,10 @@ def main() -> None:
         "item": "134_decision_circuit_coarse_fine_and_label_swap",
         "status": "COMPLETE" if args.max_items is None else f"SMOKE_MAX_ITEMS_{args.max_items}",
         "exploratory_only": True,
+        "stated_limit_referee_point3": (
+            "An 'unchanged' outcome does not distinguish 'no decision at this site' from 'decision held as a pointer to content'. "
+            "This map times when the slot is fixed in the tail, not when the comparison is made."
+        ),
         "script_sha256": sha256_file(Path(__file__).resolve()),
         "models": models_out,
         "part_134e_plain_statements": plain_134e,
