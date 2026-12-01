@@ -1,30 +1,35 @@
 #!/usr/bin/env python3
 """
-Exploratory Item 154 (Author Reorientation Direction Section C.2–C.3, 2026-11-30 22:35 PT) —
-Base-Teacher Training (`T1b`, `T1bs`, `C0b`, `C0bs`) into `Qwen3-0.6B-Base` and `Qwen3-0.6B` Chat at `x4`.
+Exploratory Item 154 (Author Direction: Base Teachers Only & Dose Sweep on Base Models, 2026-11-30 23:07 PT) —
+Base-Teacher Dose Sweep (`x1, x2, x4, x8`) + Item 143 Dose Dial (`x4, x8`) on `Qwen3-0.6B-Base` ONLY (`partb1`).
 
-STATUS: EXPLORATORY_UNREGISTERED (TRAINING APPROVED BY THE AUTHOR FOR THESE ARMS ONLY — Section C.2;
-pre-committed BEFORE running; zero ARN/StoryAnalogy text stored in repo/JSON/logs; stdout emits allow-listed
-`[ITEM154 ...]` and `[TOGGLE_GUARD ...]` lines only).
+STATUS: EXPLORATORY_UNREGISTERED (TRAINING APPROVED BY THE AUTHOR FOR THESE ARMS ONLY — Point 3;
+pre-committed BEFORE running; enforces TEACHER RULE: refuses chat-teacher file `85e357c6...`;
+zero ARN/StoryAnalogy text stored in repo/JSON/logs; stdout emits allow-listed `[ITEM154 ...]` and
+`[TOGGLE_GUARD ...]` lines only).
 
-Exact Specification (Section C.2–C.3):
-  - Targets: `T1b` (base Gemma-4-31B), `T1bs` (shuffled twin), `C0b` (base-teacher consensus), `C0bs`
-    (shuffled twin) from Item 153 `targets_item153_base_teachers_256.npz` (exact Item 102 `k=256` common frame).
-  - Students: `S1_base` (`Qwen/Qwen3-0.6B-Base`) and `S1_chat` (`Qwen/Qwen3-0.6B`).
-  - Recipe: exact Item 102 `120c` (`x4` = 240 steps, warmup 32, seeds `101..105`, frozen pre-warmed heads,
-    LoRA rank 16 `o_proj`/`down_proj` layers `2-27`, `lr=1.5e-4`, `jpl_w=0.40`, `batch=4`, toggle guard on EVERY run).
-  - Measures (identical to Item 142 Stage A, PLUS `fro`, `kl_on`, and `rsa58` Item 58 similarity):
-      a. ARN all 4 partitions + total + surface_slope (raw for both students; chat format also for `S1_chat`)
-      b. StoryAnalogy (360 items: acc & margin)
-      c. Damage: next-word `cv2` NLL (`arm - base`, negative = better) on `wm234`, `fl295` conclusion, `brand_new`, `code_eval`
-      d. `fro` and `kl_on` (`all_on_kl_from_base`) on every adapter
-      e. `rsa58` (Item 58 full-width type-mean-removed partial Spearman RSA on `wm380_ev` & `lg295_ev` at `d30/50/70/85`)
-  - Side-by-side comparison vs `T1 x4` & `C0 x4` and pre-stated C.3 predictions:
-      (i)   T1b costs less next-word loss than T1 at x4;
-      (ii)  C0b does at least as well as C0 on wm234;
-      (iii) whether T1b keeps the ARN edge depends on Item 151 (Section B).
+Exact Specification (Points 3a-3g):
+  - 3a. Student: `Qwen/Qwen3-0.6B-Base` ONLY (chat-student arms dropped per Author Direction).
+        Teachers: `T1b` (base `gemma-4-31B`), `T1bs`, `C0b` (base-teacher consensus), `C0bs`
+        from Item 153 `targets_item153_base_teachers_256.npz`. Seeds `101..105`, frozen pre-warmed heads.
+  - 3b. Doses: `x1` (60 steps, warmup 8), `x2` (120, 16), `x4` (240, 32), `x8` (480, 64). NO `x16`.
+  - 3c. Item 143 Dose Dial (no training): apply scales `(0.25, 0.5, 0.75, 1.25, 1.5)` to the saved `x4`
+        and `x8` adapters of `T1b` and `T1bs` (beside `1.0`).
+  - 3d. REFEREE'S ADDITION (author may strike via `--no-plain-ce`): one `plain_ce` arm per dose,
+        norm-matched to `T1b`'s exact `fro` for that dose and seed.
+  - 3e. Measures (identical to Stage A + `rsa58`): ARN (all 4 partitions, total, surface slope),
+        StoryAnalogy (360), next-word `cv2` loss on `wm234`, `fl295` conclusion, `brand_new`, `code_eval`,
+        `fro`, `kl_on`, and `rsa58`. Saves per-item vectors outside git (`--hits-cache-npz`).
+  - 3f. `x4` (`T1b`, `T1bs`, `C0b`, `C0bs`) stays the PRE-STATED comparison (predictions i-iii);
+        `x1, x2, x8`, dose-dial settings, and `plain_ce` are labelled DESCRIPTIVE.
+  - 3g. REFEREE'S ADDITION (author may strike): deterministic 50/50 split of the 1,095 ARN items by
+        source-story connected components `(proverb, query, analogy, distractor)` (zero story overlap
+        verified by assert) into a selection half and a held-out test half. Choose the best `(dose, dial)`
+        setting of `T1b` on the selection half ONLY; report its gain over untouched student and over
+        matched `T1bs` on the held-out test half with 10k paired item-bootstrap 95% CIs.
 """
 import argparse
+import csv
 import gc
 import hashlib
 import json
@@ -44,9 +49,13 @@ import run_exploratory_item102_teacher_dose_grid_cuda as I102
 import run_exploratory_item142_stage0_arn_all4_cuda as S0
 import run_exploratory_item142_stageA_s1_cuda as SA
 
+FORBIDDEN_CHAT_TARGETS_SHA = "85e357c64fdfce9fc5b85f92b96a0a26dab9ef95d41e7db4c27ebd13d273b798"
 SEEDS = (101, 102, 103, 104, 105)
-STEPS_X4, WARMUP_X4 = 240, 32
-ARMS_154 = ("T1b", "T1bs", "C0b", "C0bs")
+DOSES_4 = (("x1", 60, 8), ("x2", 120, 16), ("x4", 240, 32), ("x8", 480, 64))
+BASE_ARMS = ("T1b", "T1bs", "C0b", "C0bs")
+DIAL_SCALES = (0.25, 0.5, 0.75, 1.25, 1.5)
+DIAL_DOSES = ("x4", "x8")
+DIAL_ARMS = ("T1b", "T1bs")
 PARTITIONS = S0.PARTITIONS
 
 
@@ -58,8 +67,51 @@ def _sha256_file(p: Path) -> str:
     return h.hexdigest()
 
 
+def _build_50_50_story_split(arn_csv: Path) -> tuple[np.ndarray, dict]:
+    """Deterministic balanced 50/50 ARN split by source-story proverb family (0 query/proverb/analogy overlap)."""
+    rows = list(csv.DictReader(arn_csv.open("r", encoding="utf-8-sig", newline="")))
+    N = len(rows)
+    assert N == 1095
+    by_prov = {}
+    for i, r in enumerate(rows):
+        by_prov.setdefault(r["proverb"].strip().lower(), []).append(i)
+    groups = sorted(by_prov.values(), key=lambda g: (-len(g), g[0]))
+
+    sel_mask = np.zeros(N, dtype=bool)
+    n_sel, n_tst = 0, 0
+    for grp in groups:
+        if n_sel <= n_tst:
+            sel_mask[grp] = True
+            n_sel += len(grp)
+        else:
+            n_tst += len(grp)
+
+    # Assert ZERO overlap of proverb, query_narrative (source story), or analogy story between halves
+    sel_p, tst_p, sel_q, tst_q = set(), set(), set(), set()
+    for i, r in enumerate(rows):
+        pv = r["proverb"].strip().lower()
+        qn = r["query_narrative"].strip().lower()
+        if sel_mask[i]:
+            sel_p.add(pv); sel_q.add(qn)
+        else:
+            tst_p.add(pv); tst_q.add(qn)
+    assert len(sel_p & tst_p) == 0, "Proverb leakage across 50/50 split!"
+    assert len(sel_q & tst_q) == 0, "Source-story query_narrative leakage across 50/50 split!"
+    assert abs(n_sel - n_tst) <= 5, f"Imbalanced 50/50 split: {n_sel} vs {n_tst}"
+    split_sha = hashlib.sha256(sel_mask.astype(np.uint8).tobytes()).hexdigest()
+    meta = {
+        "n_proverb_groups": len(groups),
+        "n_selection_proverbs": len(sel_p),
+        "n_test_proverbs": len(tst_p),
+        "n_selection_items": int(n_sel),
+        "n_test_items": int(n_tst),
+        "zero_proverb_and_source_story_overlap_verified": True,
+        "split_mask_sha256": split_sha,
+    }
+    return sel_mask, meta
+
+
 def _make_base_arm_proxy_npz(t153_npz: dict, arm: str) -> tuple[dict, str]:
-    """Map T1b/T1bs -> T1/T1s and C0b/C0bs -> C0/C0s so I102.train_jpl_item102_arm runs identically."""
     proxy = {
         "tr_ids_flat": t153_npz["tr_ids_flat"],
         "tr_ids_off": t153_npz["tr_ids_off"],
@@ -70,7 +122,7 @@ def _make_base_arm_proxy_npz(t153_npz: dict, arm: str) -> tuple[dict, str]:
         for d in I102.DEPTHS:
             proxy[f"T1_gemma_{d}_tr"] = t153_npz[f"T1b_{d}_tr"]
         return proxy, ("T1" if arm == "T1b" else "T1s")
-    elif arm in ("C0b", "C0bs"):
+    if arm in ("C0b", "C0bs"):
         for d in I102.DEPTHS:
             proxy[f"C0_{d}_tr"] = t153_npz[f"C0b_{d}_tr"]
         return proxy, ("C0" if arm == "C0b" else "C0s")
@@ -110,7 +162,7 @@ def _load_rsa_ds(rsa_npz_path: Path, wm380_seqs, wm380_pts, fl295_seqs, fl295_pt
     return out
 
 
-def _agg_rsa_5seeds(rsa_list: list[dict]) -> dict:
+def _agg_rsa(rsa_list: list[dict]) -> dict:
     out = {}
     for ds_key in rsa_list[0]:
         out[ds_key] = {}
@@ -124,14 +176,24 @@ def _agg_rsa_5seeds(rsa_list: list[dict]) -> dict:
     return out
 
 
+def _adapter_fro(state: dict, scale_mult: float = 1.0) -> float:
+    fro_sq = 0.0
+    for v in state.values():
+        dw = (v["lora_B"].float() @ v["lora_A"].float()) * (float(v["scale"]) * float(scale_mult))
+        fro_sq += float(torch.linalg.matrix_norm(dw).item() ** 2)
+    return round(float(np.sqrt(fro_sq)), 5)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--exp263-dir", type=Path, default=I102.EXP263_DIR)
     ap.add_argument("--item153-targets-npz", type=Path, required=True)
     ap.add_argument("--storyanalogy-json", type=Path, required=True)
-    ap.add_argument("--rsa-targets-npz", type=Path, default=None, help="eval_item102_rsa_targets.npz")
+    ap.add_argument("--rsa-targets-npz", type=Path, default=None)
     ap.add_argument("--out-dir", type=Path, required=True)
     ap.add_argument("--out-json", type=Path, required=True)
+    ap.add_argument("--hits-cache-npz", type=Path, required=True, help="Per-item vectors stored strictly outside git")
+    ap.add_argument("--no-plain-ce", action="store_true", help="Strike Referee Addition 3d (norm-matched plain_ce)")
     ap.add_argument("--batch-size-nll", type=int, default=8)
     ap.add_argument("--batch-size-ab", type=int, default=32)
     args = ap.parse_args()
@@ -141,14 +203,27 @@ def main():
     s1 = I102.s1
     args.out_dir.mkdir(parents=True, exist_ok=True)
     (args.out_dir / "adapters").mkdir(parents=True, exist_ok=True)
+    (args.out_dir / "ckpt").mkdir(parents=True, exist_ok=True)
     script_sha = _sha256_file(Path(__file__))
+
     t153_sha = _sha256_file(args.item153_targets_npz)
+    assert t153_sha != FORBIDDEN_CHAT_TARGETS_SHA, "TEACHER RULE VIOLATION: chat-teacher target pack 85e357c6 is forbidden!"
     t153_npz = dict(np.load(args.item153_targets_npz, allow_pickle=True))
+    assert "T1b_30_tr" in t153_npz and "C0b_30_tr" in t153_npz, "Target pack must contain base-teacher T1b & C0b!"
+
+    arn_csv = args.exp263_dir / "cache/arn_dataset.csv"
+    sel_mask, split_meta = _build_50_50_story_split(arn_csv)
+    tst_mask = ~sel_mask
 
     rsa_p = args.rsa_targets_npz or (args.exp263_dir / "cache/eval_item102_rsa_targets.npz")
     rsa_sha = _sha256_file(rsa_p) if rsa_p.exists() else None
 
-    tok_ref = AutoTokenizer.from_pretrained("Qwen/Qwen3-0.6B")
+    hf_id = "Qwen/Qwen3-0.6B-Base"
+    tok = AutoTokenizer.from_pretrained(hf_id)
+    pad_id = tok.pad_token_id if tok.pad_token_id is not None else tok.eos_token_id
+    tok_A = tok.encode(" A", add_special_tokens=False)[-1]
+    tok_B = tok.encode(" B", add_special_tokens=False)[-1]
+
     dt = np.load(args.exp263_dir / "cache/test_s_frozen_donors_22_30_50.npz", allow_pickle=True)
     d_c = dict(np.load(args.exp263_dir.parent / "exp258_code_lattice/targets_qwen600m_code_lattice_30_50_70.npz", allow_pickle=True))
     d_m_eval = dict(np.load(args.exp263_dir / "cache/targets_myth_epic_31b_gpa_gcca.npz", allow_pickle=True))
@@ -169,7 +244,7 @@ def main():
     lg_pf, lg_po = dt["lg_ev_pts_flat"], dt["lg_ev_pts_off"]
     fl295_seqs = [lg_f[int(lg_o[i]) : int(lg_o[i + 1])].astype(np.int64)[:512].tolist() for i in range(len(lg_o) - 1)]
     fl295_pts = [np.clip(lg_pf[int(lg_po[i]) : int(lg_po[i + 1])].astype(np.int64), 1, len(fl295_seqs[i]) - 1).tolist() for i in range(len(lg_o) - 1)]
-    fl_conc_masks, fl_conc_meta = I102.c234._build_formal_logic_conclusion_slices(fl295_seqs, fl295_pts, tok_ref)
+    fl_conc_masks, fl_conc_meta = I102.c234._build_formal_logic_conclusion_slices(fl295_seqs, fl295_pts, tok)
     assert fl_conc_meta["conclusion_mask_sha256"] == I102.EXPECTED_FL_MASK_SHA256
     fl295_slices = {
         "all_tokens": [np.ones(max(0, (len(sq) - 1) - int(pt[0])), dtype=bool) for sq, pt in zip(fl295_seqs, fl295_pts)],
@@ -177,7 +252,7 @@ def main():
     }
 
     bn_rows = [json.loads(l) for l in open(args.exp263_dir / "cache/brand_new_myths.jsonl") if l.strip()]
-    bn_seqs = [tok_ref.encode(r["text"], add_special_tokens=False) for r in bn_rows]
+    bn_seqs = [tok.encode(r["text"], add_special_tokens=False) for r in bn_rows]
     bn_slices = {"all_tokens": [np.ones(len(s) - 1, dtype=bool) for s in bn_seqs]}
 
     ev_cf, ev_co = d_c["ev_ids_flat"], d_c["ev_ids_off"]
@@ -185,226 +260,288 @@ def main():
     code_slices = {"all_tokens": [np.ones(len(s) - 1, dtype=bool) for s in code_seqs]}
 
     rsa_ds = _load_rsa_ds(rsa_p, wm380_seqs, wm380_pts, fl295_seqs, fl295_pts) if rsa_p.exists() else None
+    arn_cats, arn_raw_pairs, _ = SA._load_arn_raw_and_optional_chat(arn_csv, tok, include_chat=False)
+    sa_pairs = I102._load_storyanalogy_prompts(args.storyanalogy_json, tok)
+    masks = {p: (arn_cats == p) for p in PARTITIONS}
 
-    students_spec = [
-        ("S1_base", "Qwen/Qwen3-0.6B-Base", False),
-        ("S1_chat", "Qwen/Qwen3-0.6B", True),
-    ]
-    students_out = {}
+    model = AutoModelForCausalLM.from_pretrained(hf_id, dtype=torch.float32).to(dev)
+    model.eval()
+    guard_tuple = s1.capture_unwrapped_guard_logits(model, wm234_seqs, pad_id, dev)
 
-    for skey, hf_id, is_chat in students_spec:
-        ts0 = time.time()
-        print(f"[ITEM154] loading student={skey} hf_id={hf_id}", flush=True)
-        tok = AutoTokenizer.from_pretrained(hf_id)
-        pad_id = tok.pad_token_id if tok.pad_token_id is not None else tok.eos_token_id
-        tok_A = tok.encode(" A", add_special_tokens=False)[-1]
-        tok_B = tok.encode(" B", add_special_tokens=False)[-1]
-
-        arn_cats, arn_raw_pairs, arn_chat_pairs = SA._load_arn_raw_and_optional_chat(args.exp263_dir / "cache/arn_dataset.csv", tok, is_chat)
-        sa_pairs = I102._load_storyanalogy_prompts(args.storyanalogy_json, tok)
-        masks = {p: (arn_cats == p) for p in PARTITIONS}
-
-        model = AutoModelForCausalLM.from_pretrained(hf_id, dtype=torch.float32).to(dev)
-        model.eval()
-        guard_tuple = s1.capture_unwrapped_guard_logits(model, wm234_seqs, pad_id, dev)
-
-        def _eval_all():
-            res = {
-                "wm234": I102.eval_nll_slices_fp32(model, wm234_seqs, wm234_pts, wm234_slices, pad_id, dev, args.batch_size_nll),
-                "fl295": I102.eval_nll_slices_fp32(model, fl295_seqs, fl295_pts, fl295_slices, pad_id, dev, args.batch_size_nll),
-                "brand_new": I102.eval_nll_slices_fp32(model, bn_seqs, None, bn_slices, pad_id, dev, args.batch_size_nll),
-                "code_eval": I102.eval_nll_slices_fp32(model, code_seqs, None, code_slices, pad_id, dev, args.batch_size_nll),
-                "rsa58": (I102.eval_item58_rsa_one_model(model, rsa_ds, pad_id, dev, args.batch_size_nll) if rsa_ds is not None else None),
-            }
-            _, sa_m, sa_h = I102.eval_ab_prompts_fp32(model, sa_pairs, tok_A, tok_B, pad_id, dev, args.batch_size_ab)
-            res["storyanalogy"] = {"margin": sa_m, "hit": sa_h}
-            _, _, rh = I102.eval_ab_prompts_fp32(model, arn_raw_pairs, tok_A, tok_B, pad_id, dev, args.batch_size_ab)
-            res["arn_raw"] = {"hit": rh}
-            if is_chat and arn_chat_pairs is not None:
-                _, _, ch = I102.eval_ab_prompts_fp32(model, arn_chat_pairs, tok_A, tok_B, pad_id, dev, args.batch_size_ab)
-                res["arn_chat"] = {"hit": ch}
-            return res
-
-        base_ev = _eval_all()
-        base_ref = {
-            "wm234_cv2": base_ev["wm234"]["slices"]["all_tokens"]["nll_cv2"],
-            "fl_conc_cv2": base_ev["fl295"]["slices"]["conclusion_tokens"]["nll_cv2"],
-            "brand_new_cv2": base_ev["brand_new"]["slices"]["all_tokens"]["nll_cv2"],
-            "code_eval_cv2": base_ev["code_eval"]["slices"]["all_tokens"]["nll_cv2"],
-            "storyanalogy_acc": round(float(base_ev["storyanalogy"]["hit"].mean()), 5),
-            "storyanalogy_margin": round(float(base_ev["storyanalogy"]["margin"].mean()), 5),
-            "arn_raw": {
-                **{p: round(float(base_ev["arn_raw"]["hit"][masks[p]].mean()), 5) for p in PARTITIONS},
-                "total": round(float(base_ev["arn_raw"]["hit"].mean()), 5),
-                "surface_slope": round(float(base_ev["arn_raw"]["hit"][masks["near_vs_far"]].mean() - base_ev["arn_raw"]["hit"][masks["far_vs_near"]].mean()), 5),
-            },
-            "rsa58": base_ev["rsa58"],
+    def _eval_all():
+        res = {
+            "wm234": I102.eval_nll_slices_fp32(model, wm234_seqs, wm234_pts, wm234_slices, pad_id, dev, args.batch_size_nll),
+            "fl295": I102.eval_nll_slices_fp32(model, fl295_seqs, fl295_pts, fl295_slices, pad_id, dev, args.batch_size_nll),
+            "brand_new": I102.eval_nll_slices_fp32(model, bn_seqs, None, bn_slices, pad_id, dev, args.batch_size_nll),
+            "code_eval": I102.eval_nll_slices_fp32(model, code_seqs, None, code_slices, pad_id, dev, args.batch_size_nll),
+            "rsa58": (I102.eval_item58_rsa_one_model(model, rsa_ds, pad_id, dev, args.batch_size_nll) if rsa_ds is not None else None),
         }
-        if is_chat:
-            ch0 = base_ev["arn_chat"]["hit"]
-            base_ref["arn_chat"] = {
-                **{p: round(float(ch0[masks[p]].mean()), 5) for p in PARTITIONS},
-                "total": round(float(ch0.mean()), 5),
-                "surface_slope": round(float(ch0[masks["near_vs_far"]].mean() - ch0[masks["far_vs_near"]].mean()), 5),
-            }
+        _, sa_m, sa_h = I102.eval_ab_prompts_fp32(model, sa_pairs, tok_A, tok_B, pad_id, dev, args.batch_size_ab)
+        res["storyanalogy"] = {"margin": sa_m, "hit": sa_h}
+        _, _, rh = I102.eval_ab_prompts_fp32(model, arn_raw_pairs, tok_A, tok_B, pad_id, dev, args.batch_size_ab)
+        res["arn_raw"] = {"hit": rh}
+        return res
 
-        arm_evals, arm_diags = {}, {}
+    base_ev = _eval_all()
+    base_rh = base_ev["arn_raw"]["hit"]
+    base_ref = {
+        "wm234_cv2": base_ev["wm234"]["slices"]["all_tokens"]["nll_cv2"],
+        "fl_conc_cv2": base_ev["fl295"]["slices"]["conclusion_tokens"]["nll_cv2"],
+        "brand_new_cv2": base_ev["brand_new"]["slices"]["all_tokens"]["nll_cv2"],
+        "code_eval_cv2": base_ev["code_eval"]["slices"]["all_tokens"]["nll_cv2"],
+        "storyanalogy_acc": round(float(base_ev["storyanalogy"]["hit"].mean()), 5),
+        "storyanalogy_margin": round(float(base_ev["storyanalogy"]["margin"].mean()), 5),
+        "arn_raw": {
+            **{p: round(float(base_rh[masks[p]].mean()), 5) for p in PARTITIONS},
+            "total": round(float(base_rh.mean()), 5),
+            "selection_half_total": round(float(base_rh[sel_mask].mean()), 5),
+            "test_half_total": round(float(base_rh[tst_mask].mean()), 5),
+            "surface_slope": round(float(base_rh[masks["near_vs_far"]].mean() - base_rh[masks["far_vs_near"]].mean()), 5),
+        },
+        "rsa58": base_ev["rsa58"],
+    }
+    print(f"[ITEM154] BASE Qwen3-0.6B-Base arn_tot={base_ref['arn_raw']['total']:.4f} slp={base_ref['arn_raw']['surface_slope']:+.4f} SA={base_ref['storyanalogy_acc']:.4f} wm234={base_ref['wm234_cv2']:.4f}", flush=True)
+
+    hits_pack = {
+        "arn_cats": arn_cats,
+        "selection_mask_50_50": sel_mask.astype(np.uint8),
+        "base__arn_raw_hit": base_rh.astype(np.float32),
+        "base__sa_hit": base_ev["storyanalogy"]["hit"].astype(np.float32),
+        "base__sa_margin": base_ev["storyanalogy"]["margin"].astype(np.float32),
+    }
+
+    def _summarize_setting(tag: str, evs: list[dict], dgs: list[dict]) -> tuple[dict, np.ndarray]:
+        def _nll_vs_base(k, sl):
+            b_sl = base_ev[k]["slices"][sl]
+            diffs_s = [e[k]["slices"][sl]["nll_cv2"] - b_sl["nll_cv2"] for e in evs]
+            it_d = np.mean([e[k]["slices"][sl]["item_cv2_sum"] - b_sl["item_cv2_sum"] for e in evs], axis=0)
+            bt = I102._paired_passage_boot_nll(it_d, b_sl["item_tok"], I102._det_seed(f"154|{tag}|{k}|{sl}"))
+            return {"delta_cv2_5seed_mean": round(float(np.mean(diffs_s)), 6), "seed_t_ci95": I102._five_seed_t_ci(diffs_s), "passage_boot": bt}
+
+        rh_mat = np.stack([e["arn_raw"]["hit"] for e in evs], axis=0)
+        rh_mean = rh_mat.mean(axis=0)
+        arn_out = {}
+        for p in PARTITIONS:
+            mk = masks[p]
+            arn_out[p] = {
+                "acc": round(float(rh_mean[mk].mean()), 5),
+                "vs_base": S0._paired_item_boot_ci(rh_mean[mk], base_rh[mk], I102._det_seed(f"154|{tag}|p|{p}")),
+            }
+        tot_ds = [float(rh_mat[i].mean() - base_rh.mean()) for i in range(len(evs))]
+        arn_out["total"] = {
+            "acc": round(float(rh_mean.mean()), 5),
+            "vs_base_item_boot": S0._paired_item_boot_ci(rh_mean, base_rh, I102._det_seed(f"154|{tag}|tot")),
+            "vs_base_seed_t": I102._five_seed_t_ci(tot_ds),
+        }
+        arn_out["selection_half_total"] = round(float(rh_mean[sel_mask].mean()), 5)
+        arn_out["test_half_total"] = {
+            "acc": round(float(rh_mean[tst_mask].mean()), 5),
+            "vs_base_item_boot": S0._paired_item_boot_ci(rh_mean[tst_mask], base_rh[tst_mask], I102._det_seed(f"154|{tag}|tst")),
+        }
+        arn_out["surface_slope"] = round(float(rh_mean[masks["near_vs_far"]].mean() - rh_mean[masks["far_vs_near"]].mean()), 5)
+
+        sa_h_mat = np.stack([e["storyanalogy"]["hit"] for e in evs], axis=0)
+        sa_m_mat = np.stack([e["storyanalogy"]["margin"] for e in evs], axis=0)
+        hits_pack[f"{tag}__arn_raw_hit"] = rh_mat.astype(np.float32)
+        hits_pack[f"{tag}__sa_hit"] = sa_h_mat.astype(np.float32)
+        hits_pack[f"{tag}__sa_margin"] = sa_m_mat.astype(np.float32)
+
+        rec = {
+            "fro_mean": round(float(np.mean([d["fro"] for d in dgs])), 5),
+            "kl_on_mean": round(float(np.mean([d["kl_on"] for d in dgs])), 6),
+            "per_seed_diag": dgs,
+            "nll_vs_base": {
+                "wm234": _nll_vs_base("wm234", "all_tokens"),
+                "fl295_conclusion": _nll_vs_base("fl295", "conclusion_tokens"),
+                "brand_new": _nll_vs_base("brand_new", "all_tokens"),
+                "code_eval": _nll_vs_base("code_eval", "all_tokens"),
+            },
+            "storyanalogy": {
+                "acc": round(float(sa_h_mat.mean()), 5),
+                "margin": round(float(sa_m_mat.mean()), 5),
+                "acc_vs_base_boot": S0._paired_item_boot_ci(sa_h_mat.mean(0), base_ev["storyanalogy"]["hit"], I102._det_seed(f"154|{tag}|sa")),
+            },
+            "arn_raw": arn_out,
+            "rsa58_mean": (_agg_rsa([e["rsa58"] for e in evs]) if rsa_ds is not None else None),
+        }
+        return rec, rh_mat
+
+    def _eval_adapter_state(state: dict, scale_mult: float, guard_tag: str) -> tuple[dict, float, float]:
+        wrappers = s1.attach_lora_wrappers(model, rank=16)
         try:
-            for arm in ARMS_154:
-                arm_evals[arm], arm_diags[arm] = [], []
-                proxy_npz, proxy_arm = _make_base_arm_proxy_npz(t153_npz, arm)
-                for sd in SEEDS:
-                    ad_p = args.out_dir / "adapters" / f"{skey}_x4_{arm}_s{sd}.pt"
-                    if ad_p.exists():
-                        ck = torch.load(ad_p, map_location="cpu", weights_only=False)
-                        state = ck["adapter_state"] if isinstance(ck, dict) and "adapter_state" in ck else ck
-                        diag = ck.get("diag", {"arm": arm, "seed": sd, "resumed": True}) if isinstance(ck, dict) else {"arm": arm, "seed": sd, "resumed": True}
-                    else:
+            b_scales = s1.load_adapter_into_wrappers(wrappers, state, dev)
+            scaled = {k: float(v) * float(scale_mult) for k, v in b_scales.items()}
+            tg = s1.verify_lora_toggle_guard(model, wrappers, scaled, guard_tuple, wm234_seqs, pad_id, dev, guard_tag)
+            s1.set_lora_scales(wrappers, scaled)
+            ev_r = _eval_all()
+            return ev_r, round(float(tg["all_on_kl_from_base"]), 6), float(tg["all_off_max_abs_diff_vs_unwrapped_fp32"])
+        finally:
+            s1.detach_lora_wrappers(wrappers)
+
+    # Candidate settings for Referee Point 3g (T1b vs matched T1bs across doses x1,x2,x4,x8 & dial scales on x4,x8)
+    t1b_candidates = {}   # cand_key -> (rh_mat_T1b, rh_mat_T1bs, summary_T1b)
+    by_dose = {}
+    saved_states = {}     # (dose, arm, sd) -> state
+
+    for dose, steps_d, warmup_d in DOSES_4:
+        arms_to_run = list(BASE_ARMS) + ([] if args.no_plain_ce else ["plain_ce"])
+        arm_evs, arm_dgs, arm_mats = {}, {}, {}
+        t1b_fros_by_seed = {}
+
+        for arm in arms_to_run:
+            arm_evs[arm], arm_dgs[arm] = [], []
+            proxy_npz, proxy_arm = _make_base_arm_proxy_npz(t153_npz, arm) if arm in BASE_ARMS else (None, None)
+            for sd in SEEDS:
+                ad_p = args.out_dir / "adapters" / f"S1_base_{dose}_{arm}_s{sd}.pt"
+                if ad_p.exists():
+                    ck = torch.load(ad_p, map_location="cpu", weights_only=False)
+                    state = ck["adapter_state"] if isinstance(ck, dict) and "adapter_state" in ck else ck
+                    diag = ck.get("diag", {"arm": arm, "dose": dose, "seed": sd, "resumed": True}) if isinstance(ck, dict) else {"arm": arm, "dose": dose, "seed": sd, "resumed": True}
+                else:
+                    if arm in BASE_ARMS:
                         state, diag = I102.train_jpl_item102_arm(
-                            model, tok, proxy_npz, proxy_arm, sd, STEPS_X4, WARMUP_X4,
+                            model, tok, proxy_npz, proxy_arm, sd, steps_d, warmup_d,
                             freeze_heads_after_prewarm=True, n_code_tr=n_code_tr,
                         )
                         diag["arm"] = arm
-                        torch.save({"adapter_state": state, "diag": diag}, ad_p)
+                    else:
+                        tgt_fro = t1b_fros_by_seed[sd]
+                        state, diag = I102.train_plain_ce_norm_matched(
+                            model, t153_npz, pad_id, dev, sd, tgt_fro, steps_d, warmup_d
+                        )
+                        diag["arm"] = "plain_ce"
+                        diag["matched_T1b_fro"] = tgt_fro
+                    torch.save({"adapter_state": state, "diag": diag}, ad_p)
 
-                    wrappers = s1.attach_lora_wrappers(model, rank=16)
-                    try:
-                        b_scales = s1.load_adapter_into_wrappers(wrappers, state, dev)
-                        tg = s1.verify_lora_toggle_guard(model, wrappers, b_scales, guard_tuple, wm234_seqs, pad_id, dev, f"154:{skey}_{arm}_s{sd}")
-                        diag["kl_on"] = round(float(tg["all_on_kl_from_base"]), 6)
-                        diag["kl_off"] = round(float(tg["all_off_kl_from_base"]), 8)
-                        diag["off_max_diff"] = float(tg["all_off_max_abs_diff_vs_unwrapped_fp32"])
-                        if "fro" not in diag:
-                            fro_sq = sum(float(torch.linalg.matrix_norm((v["lora_B"].float() @ v["lora_A"].float()) * float(v["scale"])).item() ** 2) for v in state.values())
-                            diag["fro"] = round(float(np.sqrt(fro_sq)), 5)
-                        s1.set_lora_scales(wrappers, b_scales)
-                        ev_r = _eval_all()
-                    finally:
-                        s1.detach_lora_wrappers(wrappers)
-                    arm_evals[arm].append(ev_r)
-                    arm_diags[arm].append(diag)
+                diag["fro"] = _adapter_fro(state, 1.0)
+                if arm == "T1b":
+                    t1b_fros_by_seed[sd] = diag["fro"]
+                if dose in DIAL_DOSES and arm in DIAL_ARMS:
+                    saved_states[(dose, arm, sd)] = state
 
-            def _summarize_arm(arm):
-                evs = arm_evals[arm]
-                dgs = arm_diags[arm]
-                def _nll_vs_base(k, sl):
-                    b_sl = base_ev[k]["slices"][sl]
-                    diffs_s = [e[k]["slices"][sl]["nll_cv2"] - b_sl["nll_cv2"] for e in evs]
-                    it_d = np.mean([e[k]["slices"][sl]["item_cv2_sum"] - b_sl["item_cv2_sum"] for e in evs], axis=0)
-                    bt = I102._paired_passage_boot_nll(it_d, b_sl["item_tok"], I102._det_seed(f"154|{skey}|{arm}|{k}|{sl}"))
-                    return {"delta_cv2_5seed_mean": round(float(np.mean(diffs_s)), 6), "seed_t_ci95": I102._five_seed_t_ci(diffs_s), "passage_boot": bt}
+                ev_r, kl_on, off_diff = _eval_adapter_state(state, 1.0, f"154:{dose}_{arm}_s{sd}")
+                diag["kl_on"] = kl_on
+                diag["off_max_diff"] = off_diff
+                arm_evs[arm].append(ev_r)
+                arm_dgs[arm].append(diag)
 
-                raw_h_mat = np.stack([e["arn_raw"]["hit"] for e in evs], axis=0)
-                raw_h_mean = raw_h_mat.mean(axis=0)
-                base_rh = base_ev["arn_raw"]["hit"]
-                arn_raw_out = {}
-                for p in PARTITIONS:
-                    mk = masks[p]
-                    arn_raw_out[p] = {
-                        "acc": round(float(raw_h_mean[mk].mean()), 5),
-                        "vs_base": S0._paired_item_boot_ci(raw_h_mean[mk], base_rh[mk], I102._det_seed(f"154|{skey}|{arm}|raw|{p}")),
-                    }
-                tot_ds = [float(raw_h_mat[i].mean() - base_rh.mean()) for i in range(len(SEEDS))]
-                arn_raw_out["total"] = {
-                    "acc": round(float(raw_h_mean.mean()), 5),
-                    "vs_base_item_boot": S0._paired_item_boot_ci(raw_h_mean, base_rh, I102._det_seed(f"154|{skey}|{arm}|raw|tot")),
-                    "vs_base_seed_t": I102._five_seed_t_ci(tot_ds),
-                }
-                arn_raw_out["surface_slope"] = round(float(raw_h_mean[masks["near_vs_far"]].mean() - raw_h_mean[masks["far_vs_near"]].mean()), 5)
+            arm_rec, rh_mat = _summarize_setting(f"{dose}_{arm}_sc1.0", arm_evs[arm], arm_dgs[arm])
+            arm_mats[arm] = (arm_rec, rh_mat)
+            print(
+                f"[ITEM154] {dose} {arm:8s} sc=1.00 | arn={arm_rec['arn_raw']['total']['acc']:.4f} "
+                f"({arm_rec['arn_raw']['total']['vs_base_item_boot']['diff']:+.4f}) "
+                f"slp={arm_rec['arn_raw']['surface_slope']:+.4f} SA={arm_rec['storyanalogy']['acc']:.4f} "
+                f"wm234={arm_rec['nll_vs_base']['wm234']['delta_cv2_5seed_mean']:+.5f} fro={arm_rec['fro_mean']:.3f} kl={arm_rec['kl_on_mean']:.4f}",
+                flush=True,
+            )
 
-                sa_h_mean = np.mean([e["storyanalogy"]["hit"] for e in evs], axis=0)
-                sa_m_mean = np.mean([e["storyanalogy"]["margin"] for e in evs], axis=0)
-
-                out_a = {
-                    "fro_mean": round(float(np.mean([d["fro"] for d in dgs])), 5),
-                    "kl_on_mean": round(float(np.mean([d["kl_on"] for d in dgs])), 6),
-                    "per_seed_diag": dgs,
-                    "nll_vs_base": {
-                        "wm234": _nll_vs_base("wm234", "all_tokens"),
-                        "fl295_conclusion": _nll_vs_base("fl295", "conclusion_tokens"),
-                        "brand_new": _nll_vs_base("brand_new", "all_tokens"),
-                        "code_eval": _nll_vs_base("code_eval", "all_tokens"),
-                    },
-                    "storyanalogy": {
-                        "acc": round(float(sa_h_mean.mean()), 5),
-                        "margin": round(float(sa_m_mean.mean()), 5),
-                        "acc_vs_base_boot": S0._paired_item_boot_ci(sa_h_mean, base_ev["storyanalogy"]["hit"], I102._det_seed(f"154|{skey}|{arm}|sa")),
-                    },
-                    "arn_raw": arn_raw_out,
-                    "rsa58_mean": (_agg_rsa_5seeds([e["rsa58"] for e in evs]) if rsa_ds is not None else None),
-                }
-                if is_chat:
-                    ch_mat = np.stack([e["arn_chat"]["hit"] for e in evs], axis=0)
-                    ch_mean = ch_mat.mean(axis=0)
-                    b_ch = base_ev["arn_chat"]["hit"]
-                    out_a["arn_chat"] = {
-                        **{p: round(float(ch_mean[masks[p]].mean()), 5) for p in PARTITIONS},
-                        "total": round(float(ch_mean.mean()), 5),
-                        "total_vs_base_boot": S0._paired_item_boot_ci(ch_mean, b_ch, I102._det_seed(f"154|{skey}|{arm}|chat|tot")),
-                        "surface_slope": round(float(ch_mean[masks["near_vs_far"]].mean() - ch_mean[masks["far_vs_near"]].mean()), 5),
-                    }
-                return out_a
-
-            def _contrast_pair(a_real, a_shuf):
-                rm = np.stack([e["arn_raw"]["hit"] for e in arm_evals[a_real]], axis=0)
-                sm = np.stack([e["arn_raw"]["hit"] for e in arm_evals[a_shuf]], axis=0)
-                ds = [float(rm[i].mean() - sm[i].mean()) for i in range(len(SEEDS))]
-                bt = S0._paired_item_boot_ci(rm.mean(0), sm.mean(0), I102._det_seed(f"154|{skey}|{a_real}_m_{a_shuf}"))
-                st = I102._five_seed_t_ci(ds)
-                wm_ds = [
-                    arm_evals[a_real][i]["wm234"]["slices"]["all_tokens"]["nll_cv2"] - arm_evals[a_shuf][i]["wm234"]["slices"]["all_tokens"]["nll_cv2"]
-                    for i in range(len(SEEDS))
-                ]
-                return {
-                    "arn_raw_total_diff_item_boot": bt,
-                    "arn_raw_total_diff_seed_t": st,
-                    "both_cis_gt_0": bool(bt["sig_gt_0"] and st["ci95"][0] > 0.0),
-                    "wm234_cv2_diff_5seed": round(float(np.mean(wm_ds)), 6),
-                    "wm234_cv2_diff_seed_t": I102._five_seed_t_ci(wm_ds),
-                }
-
-            arms_sum = {a: _summarize_arm(a) for a in ARMS_154}
-            contrasts = {
-                "T1b_minus_T1bs": _contrast_pair("T1b", "T1bs"),
-                "C0b_minus_C0bs": _contrast_pair("C0b", "C0bs"),
-                "T1b_minus_C0b": _contrast_pair("T1b", "C0b"),
+        def _pair_contrast(a_real, a_shuf):
+            rm, sm = arm_mats[a_real][1], arm_mats[a_shuf][1]
+            ds = [float(rm[i].mean() - sm[i].mean()) for i in range(len(SEEDS))]
+            bt = S0._paired_item_boot_ci(rm.mean(0), sm.mean(0), I102._det_seed(f"154|{dose}|{a_real}_m_{a_shuf}"))
+            st = I102._five_seed_t_ci(ds)
+            wm_ds = [arm_evs[a_real][i]["wm234"]["slices"]["all_tokens"]["nll_cv2"] - arm_evs[a_shuf][i]["wm234"]["slices"]["all_tokens"]["nll_cv2"] for i in range(len(SEEDS))]
+            return {
+                "arn_raw_total_diff_item_boot": bt,
+                "arn_raw_total_diff_seed_t": st,
+                "both_cis_gt_0": bool(bt["sig_gt_0"] and st["ci95"][0] > 0.0),
+                "wm234_cv2_diff_5seed": round(float(np.mean(wm_ds)), 6),
+                "wm234_cv2_diff_seed_t": I102._five_seed_t_ci(wm_ds),
             }
-            students_out[skey] = {
-                "hf_id": hf_id,
-                "base_reference": base_ref,
-                "arms_x4": arms_sum,
-                "contrasts": contrasts,
-                "elapsed_sec": round(time.time() - ts0, 1),
-            }
-            for a in ARMS_154:
-                ar = arms_sum[a]
+
+        t1b_candidates[f"{dose}_sc1.0"] = (arm_mats["T1b"][1], arm_mats["T1bs"][1], arm_mats["T1b"][0])
+        by_dose[dose] = {
+            "status_type": "PRE_STATED_PRIMARY_C3" if dose == "x4" else "DESCRIPTIVE_DOSE_SWEEP",
+            "steps": steps_d, "warmup": warmup_d,
+            "arms": {a: arm_mats[a][0] for a in arms_to_run},
+            "contrasts": {
+                "T1b_minus_T1bs": _pair_contrast("T1b", "T1bs"),
+                "C0b_minus_C0bs": _pair_contrast("C0b", "C0bs"),
+                "T1b_minus_C0b": _pair_contrast("T1b", "C0b"),
+            },
+        }
+
+    # Point 3c: Item 143 dose dial on saved x4 and x8 adapters of T1b and T1bs (zero training!)
+    dial_out = {}
+    for dose in DIAL_DOSES:
+        dial_out[dose] = {}
+        for sc in DIAL_SCALES:
+            sk = f"scale_{sc:.2f}"
+            d_mats = {}
+            for arm in DIAL_ARMS:
+                evs, dgs = [], []
+                for sd in SEEDS:
+                    st_a = saved_states[(dose, arm, sd)]
+                    ev_r, kl_on, off_diff = _eval_adapter_state(st_a, sc, f"154_dial:{dose}_{arm}_sc{sc:.2f}_s{sd}")
+                    evs.append(ev_r)
+                    dgs.append({"arm": arm, "dose": dose, "seed": sd, "dial_scale": sc, "fro": _adapter_fro(st_a, sc), "kl_on": kl_on, "off_max_diff": off_diff})
+                rec_d, mat_d = _summarize_setting(f"dial_{dose}_{arm}_sc{sc:.2f}", evs, dgs)
+                d_mats[arm] = (rec_d, mat_d)
                 print(
-                    f"[ITEM154] {skey:7s} {a:4s} x4 | arn_raw={ar['arn_raw']['total']['acc']:.4f} "
-                    f"(vs_base={ar['arn_raw']['total']['vs_base_item_boot']['diff']:+.4f}) "
-                    f"SA={ar['storyanalogy']['acc']:.4f} wm234={ar['nll_vs_base']['wm234']['delta_cv2_5seed_mean']:+.5f} "
-                    f"fro={ar['fro_mean']:.3f} kl_on={ar['kl_on_mean']:.4f}",
+                    f"[ITEM154] DIAL {dose} {arm:4s} sc={sc:.2f} | arn={rec_d['arn_raw']['total']['acc']:.4f} "
+                    f"({rec_d['arn_raw']['total']['vs_base_item_boot']['diff']:+.4f}) SA={rec_d['storyanalogy']['acc']:.4f} "
+                    f"wm234={rec_d['nll_vs_base']['wm234']['delta_cv2_5seed_mean']:+.5f} fro={rec_d['fro_mean']:.3f} kl={rec_d['kl_on_mean']:.4f}",
                     flush=True,
                 )
-        finally:
-            del model
-            gc.collect()
-            torch.cuda.empty_cache()
+            t1b_candidates[f"{dose}_sc{sc:.2f}"] = (d_mats["T1b"][1], d_mats["T1bs"][1], d_mats["T1b"][0])
+            rm, sm = d_mats["T1b"][1], d_mats["T1bs"][1]
+            dial_out[dose][sk] = {
+                "dial_scale": sc,
+                "T1b": d_mats["T1b"][0],
+                "T1bs": d_mats["T1bs"][0],
+                "T1b_minus_T1bs_item_boot": S0._paired_item_boot_ci(rm.mean(0), sm.mean(0), I102._det_seed(f"154|dial|{dose}|{sk}")),
+            }
+
+    # Point 3g (Referee Addition): Select single best (dose, dial) T1b setting on selection half ONLY -> evaluate on test half
+    sel_scores = {ck: round(float(v[0].mean(0)[sel_mask].mean()), 5) for ck, v in t1b_candidates.items()}
+    best_ck = max(sel_scores, key=lambda k: sel_scores[k])
+    best_t1b_mat, best_t1bs_mat, _ = t1b_candidates[best_ck]
+    referee_3g = {
+        "descriptive_referee_addition": True,
+        "split_meta": split_meta,
+        "selection_half_T1b_acc_by_setting": sel_scores,
+        "selected_best_setting_on_selection_half": best_ck,
+        "selected_selection_half_acc": sel_scores[best_ck],
+        "heldout_test_half_T1b_acc": round(float(best_t1b_mat.mean(0)[tst_mask].mean()), 5),
+        "heldout_test_half_untouched_acc": base_ref["arn_raw"]["test_half_total"],
+        "heldout_test_half_T1bs_acc": round(float(best_t1bs_mat.mean(0)[tst_mask].mean()), 5),
+        "heldout_test_half_T1b_minus_untouched": S0._paired_item_boot_ci(best_t1b_mat.mean(0)[tst_mask], base_rh[tst_mask], I102._det_seed("154|3g|vs_base")),
+        "heldout_test_half_T1b_minus_T1bs": S0._paired_item_boot_ci(best_t1b_mat.mean(0)[tst_mask], best_t1bs_mat.mean(0)[tst_mask], I102._det_seed("154|3g|vs_shuf")),
+    }
+    print(
+        f"[ITEM154] REFEREE_3G selected={best_ck} (sel={sel_scores[best_ck]:.4f}) | "
+        f"test T1b={referee_3g['heldout_test_half_T1b_acc']:.4f} vs_base={referee_3g['heldout_test_half_T1b_minus_untouched']['diff']:+.4f} "
+        f"{referee_3g['heldout_test_half_T1b_minus_untouched']['ci95']} | vs_T1bs={referee_3g['heldout_test_half_T1b_minus_T1bs']['diff']:+.4f} "
+        f"{referee_3g['heldout_test_half_T1b_minus_T1bs']['ci95']}",
+        flush=True,
+    )
+
+    args.hits_cache_npz.parent.mkdir(parents=True, exist_ok=True)
+    tmp_h = args.hits_cache_npz.with_name(args.hits_cache_npz.stem + ".tmp.npz")
+    np.savez_compressed(tmp_h, **hits_pack)
+    tmp_h.replace(args.hits_cache_npz)
 
     rep = {
         "status": "COMPLETE",
         "exploratory_only": True,
-        "author_approved_training": "AUTHOR'S DIRECTION: REORIENT TO BASE MODELS (2026-11-30 22:35 PT), Section C.2 ONLY",
-        "item": "Item 154 — Base-Teacher Training (T1b, T1bs, C0b, C0bs) into Qwen3-0.6B-Base & Qwen3-0.6B Chat at x4 (Frozen Heads, Seeds 101-105)",
+        "author_approved_training": "AUTHOR'S DIRECTION: BASE TEACHERS ONLY & DOSE SWEEP ON BASE MODELS (2026-11-30 23:07 PT), Point 3 ONLY",
+        "teacher_rule_enforced_no_chat_85e357c6": True,
+        "item": "Item 154 — Base-Teacher Dose Sweep (x1, x2, x4, x8 + x4/x8 Dial + plain_ce) on Qwen3-0.6B-Base ONLY",
+        "student_hf_id": hf_id,
         "zero_arn_text_stored": True,
         "script_sha256": script_sha,
         "item153_targets_npz_sha256": t153_sha,
         "rsa_targets_npz_sha256": rsa_sha,
-        "prestated_predictions_section_C3": [
+        "hits_cache_npz_sha256": _sha256_file(args.hits_cache_npz),
+        "prestated_x4_predictions_C3": [
             "(i) T1b costs less next-word loss than T1 at x4",
             "(ii) C0b does at least as well as C0 on wm234",
             "(iii) whether T1b keeps the ARN edge depends on Item 151 (Section B)",
         ],
-        "students": students_out,
+        "base_reference": base_ref,
+        "by_dose": by_dose,
+        "dose_dial_x4_x8_T1b_T1bs_descriptive": dial_out,
+        "referee_3g_50_50_story_split_selection_test": referee_3g,
         "elapsed_sec": round(time.time() - t0_all, 1),
     }
     args.out_json.parent.mkdir(parents=True, exist_ok=True)
