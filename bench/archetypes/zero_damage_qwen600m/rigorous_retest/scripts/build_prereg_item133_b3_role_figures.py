@@ -90,7 +90,11 @@ PREFIX_BAN = re.compile(
 )
 
 # ---------------------------------------------------------------------------
-# 4 Role Families x 8 Roles each (Deviation 5 like-for-like redesign, 2026-11-30)
+# 4 Role Families x 8 Roles each (Deviation 6 B3 v3 redesign, 2026-11-30):
+#   - jung_figures:        target (unchanged; Stage 1 v2 stories kept)
+#   - office_workplace:    occupational reference ONLY, excluded from headline contrast (Stage 1 v2 kept)
+#   - belbin_team:         interpersonal role system replacing ship_crew
+#   - benne_sheats_group:  interpersonal role system replacing hospital_staff
 # One shared setting pool (jung_figures settings) for all 4 families; role names
 # are internal labels only; one uniform ban rule (title + inflections + <= 6
 # job-title synonyms per role; ZERO tools, objects, or places; shown to writer).
@@ -117,25 +121,25 @@ ROLE_BAN_SPECS: Dict[str, List[Tuple[str, Tuple[str, ...], Tuple[str, ...]]]] = 
         ("Data_Archivist", ("data archivist", "archivist", "archivists"), ("librarian", "cataloger", "cataloguer", "curator", "records manager")),
         ("Facilities_Repair", ("facilities repair", "facilities manager", "repairman", "repairwoman", "repairperson"), ("technician", "technicians", "mechanic", "handyman", "janitor", "custodian")),
     ],
-    "ship_crew": [
-        ("Navigator", ("navigator", "navigators", "navigate", "navigates", "navigated", "navigating", "navigation"), ("pilot", "pilots", "wayfinder", "pathfinder")),
-        ("Helmsman", ("helmsman", "helmsmen", "helm"), ("steersman", "steersmen", "coxswain", "driver")),
-        ("Lookout", ("lookout", "lookouts"), ("spotter", "watchman", "sentry", "scout", "observer")),
-        ("Quartermaster", ("quartermaster", "quartermasters"), ("purser", "steward", "storekeeper", "supply officer", "provisioner")),
-        ("Bosun", ("bosun", "bosuns", "boatswain", "boatswains"), ("deckhand", "rigger", "foreman", "overseer", "crew chief")),
-        ("Chief_Engineer", ("chief engineer", "engineer", "engineers"), ("machinist", "mechanic", "stoker", "oiler", "technician")),
-        ("Ship_Cook", ("ship cook", "ship's cook", "cook", "cooks"), ("chef", "chefs", "baker", "caterer")),
-        ("Radio_Operator", ("radio operator", "radio operators", "operator", "operators"), ("signaler", "signaller", "telegrapher", "dispatcher", "communicator")),
+    "belbin_team": [
+        ("Plant", ("plant", "plants"), ("innovator", "inventor", "visionary", "ideator", "brainstormer", "maverick")),
+        ("Resource_Investigator", ("resource investigator", "investigator", "investigators"), ("networker", "scout", "liaison", "connector", "prospector", "explorer")),
+        ("Coordinator", ("coordinator", "coordinators", "coordinate", "coordinates", "coordinated", "coordinating"), ("chairperson", "chairman", "facilitator", "organizer", "organiser", "orchestrator")),
+        ("Shaper", ("shaper", "shapers"), ("taskmaster", "driver", "pusher", "pacemaker", "enforcer", "challenger")),
+        ("Monitor_Evaluator", ("monitor evaluator", "monitor", "monitors", "evaluator", "evaluators"), ("analyst", "critic", "judge", "appraiser", "assessor", "skeptic")),
+        ("Teamworker", ("teamworker", "teamworkers", "team worker", "team player"), ("peacemaker", "diplomat", "mediator", "conciliator", "harmonizer", "supporter")),
+        ("Implementer", ("implementer", "implementers", "implement", "implements", "implemented", "implementing"), ("executor", "organizer", "organiser", "operator", "administrator", "planner")),
+        ("Completer_Finisher", ("completer finisher", "completer", "completers", "finisher", "finishers"), ("perfectionist", "proofreader", "inspector", "checker", "polisher", "detailer")),
     ],
-    "hospital_staff": [
-        ("Triage_Nurse", ("triage nurse", "triage nurses", "triage", "nurse", "nurses"), ("medic", "medics", "clinician", "attending")),
-        ("Surgeon", ("surgeon", "surgeons"), ("doctor", "physician", "specialist", "operator")),
-        ("Anesthesiologist", ("anesthesiologist", "anesthesiologists", "anaesthesiologist"), ("anesthetist", "anaesthetist", "sedationist", "clinician")),
-        ("Pharmacist", ("pharmacist", "pharmacists"), ("apothecary", "chemist", "druggist", "dispenser", "compounder")),
-        ("Radiologist", ("radiologist", "radiologists"), ("sonographer", "roentgenologist", "diagnostician", "specialist")),
-        ("Physical_Therapist", ("physical therapist", "physical therapists", "therapist", "therapists"), ("physiotherapist", "physiotherapists", "kinesiologist", "chiropractor", "trainer")),
-        ("Discharge_Coordinator", ("discharge coordinator", "discharge coordinators", "coordinator", "coordinators"), ("social worker", "case manager", "caseworker", "liaison", "planner")),
-        ("Hospital_Orderly", ("hospital orderly", "orderly", "orderlies"), ("porter", "porters", "transporter", "attendant", "aide")),
+    "benne_sheats_group": [
+        ("Initiator", ("initiator", "initiators", "initiate", "initiates", "initiated", "initiating"), ("starter", "instigator", "proposer", "catalyst", "pioneer", "sparkplug")),
+        ("Information_Seeker", ("information seeker", "seeker", "seekers"), ("questioner", "inquirer", "fact-checker", "researcher", "investigator", "prober")),
+        ("Elaborator", ("elaborator", "elaborators", "elaborate", "elaborates", "elaborated", "elaborating"), ("explainer", "expander", "clarifier", "illustrator", "developer", "interpreter")),
+        ("Evaluator_Critic", ("evaluator critic", "evaluator", "evaluators", "critic", "critics"), ("judge", "assessor", "appraiser", "skeptic", "reviewer", "auditor")),
+        ("Energizer", ("energizer", "energizers", "energize", "energizes", "energized", "energizing"), ("motivator", "cheerleader", "stimulator", "pacemaker", "rallyer", "galvanizer")),
+        ("Encourager", ("encourager", "encouragers", "encourage", "encourages", "encouraged", "encouraging"), ("supporter", "booster", "affirmer", "validator", "uplifter", "ally")),
+        ("Harmonizer", ("harmonizer", "harmonizers", "harmonize", "harmonizes", "harmonized", "harmonizing"), ("peacemaker", "mediator", "conciliator", "reconciler", "diplomat", "pacifier")),
+        ("Gatekeeper_Expediter", ("gatekeeper expediter", "gatekeeper", "gatekeepers", "expediter", "expediters", "expeditor"), ("moderator", "chairperson", "facilitator", "timekeeper", "referee", "host")),
     ],
 }
 
@@ -165,7 +169,7 @@ ROLE_FAMILIES: Dict[str, Dict[str, Any]] = {
         "ban_words": _flatten_ban_words("jung_figures"),
     },
     "office_workplace": {
-        "kind": "control_office",
+        "kind": "reference_office_excluded_from_headline",
         "roles": [
             ("Auditor", "traces two figures that do not match back to the original records, calmly flags the overlooked difference, and leaves a clear trail so it can be corrected"),
             ("Negotiator", "hears out two deadlocked parties with competing priorities, uncovers a concession both could accept, and brings them to a firm agreement"),
@@ -178,33 +182,33 @@ ROLE_FAMILIES: Dict[str, Dict[str, Any]] = {
         ],
         "ban_words": _flatten_ban_words("office_workplace"),
     },
-    "ship_crew": {
-        "kind": "control_ship",
+    "belbin_team": {
+        "kind": "control_interpersonal_belbin",
         "roles": [
-            ("Navigator", "checks the planned route against shifting conditions, notices a slow drift toward a hidden hazard, and recommends an earlier turn that takes everyone safely around it"),
-            ("Helmsman", "keeps a shared effort on a steady line through repeated jolts, answering each one with a small timely correction so nothing swings out of control"),
-            ("Lookout", "watches the way ahead without distraction, spots an unmarked danger while it is still distant, and calls out its exact position in time for the others to avoid it"),
-            ("Quartermaster", "keeps count of dwindling shared supplies during a stretch that runs longer than planned, and adjusts each day's share so that everything lasts until the end"),
-            ("Bosun", "inspects worn gear before trouble arrives, finds the pieces most likely to fail, and directs a small group of helpers to mend them properly in time"),
-            ("Chief_Engineer", "hears a faint irregular sound from the machinery everyone depends on, traces it to one overheating part, and steadies it without shutting everything down"),
-            ("Ship_Cook", "keeps the whole group fed on time in awkward, unsteady conditions, improvising calmly when a key store of supplies is lost"),
-            ("Radio_Operator", "relays urgent messages between distant parties over a poor, noisy connection, writes down the exact details, and confirms that each message was received correctly"),
+            ("Plant", "approaches a stuck shared problem from an odd private angle, offers an idea the others first dismiss as impractical, and turns out to be right once someone tries it"),
+            ("Resource_Investigator", "wanders outside the group with easy curiosity, comes back with a useful contact or a borrowed idea, and loses interest once the first excitement fades"),
+            ("Coordinator", "draws out what each person is best suited to, states the common aim plainly, and shares out the work without keeping the best part for themselves"),
+            ("Shaper", "pushes a drifting group hard toward a decision, challenges every excuse to the point of friction, and gets things moving at the cost of a few bruised feelings"),
+            ("Monitor_Evaluator", "stands coolly apart from the group's enthusiasm, weighs each option slowly and without favour, and delivers an unwelcome but accurate judgment"),
+            ("Teamworker", "senses friction building between two colleagues, eases it with quiet tact and small kindnesses, and declines to take a side when pressed"),
+            ("Implementer", "turns a loose agreement into an orderly routine, holds to the plan with stubborn discipline, and resists a late change of direction"),
+            ("Completer_Finisher", "frets over small flaws the others have stopped noticing, rechecks the finished work alone, and will not release it until the last detail is right"),
         ],
-        "ban_words": _flatten_ban_words("ship_crew"),
+        "ban_words": _flatten_ban_words("belbin_team"),
     },
-    "hospital_staff": {
-        "kind": "control_hospital",
+    "benne_sheats_group": {
+        "kind": "control_interpersonal_benne_sheats",
         "roles": [
-            ("Triage_Nurse", "sizes up a crowded waiting group quickly, notices that a quiet person is getting worse fast, and moves them ahead of louder people with minor complaints"),
-            ("Surgeon", "carries out a delicate hands-on fix under pressure, adapts calmly when an unexpected complication appears midway, and finishes cleanly with as little collateral damage as possible"),
-            ("Anesthesiologist", "watches small changes in the state of something or someone fragile throughout another person's risky work on it, making fine continuous adjustments so it stays stable"),
-            ("Pharmacist", "catches a dangerous hidden clash between two things that were each requested separately, alerts those responsible at once, and proposes a safe substitute"),
-            ("Radiologist", "studies faint patterns in a picture or readout that others cannot interpret, tells a harmless flaw apart from an early sign of real damage, and alerts the people responsible promptly"),
-            ("Physical_Therapist", "guides a stiff, fearful person recovering from a setback through gradually harder practice, and marks the first steady unassisted attempt"),
-            ("Discharge_Coordinator", "arranges equipment, transport and instructions for the helpers before someone leaves a supervised place, so they do not end up straight back where they started"),
-            ("Hospital_Orderly", "moves a fragile load carefully through cramped passages, keeps its trailing attachments from snagging, and calms the anxious person who depends on it"),
+            ("Initiator", "breaks a group's hesitation by proposing a first concrete step, suggests a fresh way of going about the effort, and gets the others started"),
+            ("Information_Seeker", "interrupts a confident discussion to ask what is actually known, presses for the missing facts, and will not move on until someone checks"),
+            ("Elaborator", "takes up another person's half-formed suggestion, spells out how it would work in practice, and shows the others what would follow from it"),
+            ("Evaluator_Critic", "holds the group's work against the standard it set for itself, names plainly where it falls short, and questions whether the plan is realistic"),
+            ("Energizer", "lifts a tired group's pace with restless enthusiasm, prods them into attempting more than they intended, and keeps things moving when attention sags"),
+            ("Encourager", "notices a hesitant person's small contribution, praises it warmly in front of the others, and leaves them feeling their part matters"),
+            ("Harmonizer", "steps between two quarrelling people, eases the tension with a light remark, and helps each see the other's point"),
+            ("Gatekeeper_Expediter", "notices who has not been heard, opens a space for the quiet person to speak, and gently reins in the one who has been dominating"),
         ],
-        "ban_words": _flatten_ban_words("hospital_staff"),
+        "ban_words": _flatten_ban_words("benne_sheats_group"),
     },
 }
 
@@ -376,10 +380,12 @@ def cmd_generate(
     port: int = 8184,
     max_settings: int = CAND_SETTINGS_PER_FAMILY,
     writer_backend: str = "openrouter",
+    families_filter: Sequence[str] | None = None,
     cap_usd: float = OR_CLI.DEFAULT_SPEND_CAP_USD,
 ) -> None:
     OUT_DATA_DIR.mkdir(parents=True, exist_ok=True)
-    slots = [s for s in build_all_slots() if s["setting_idx"] < max_settings]
+    fam_set = set(families_filter) if families_filter else set(ROLE_FAMILIES.keys())
+    slots = [s for s in build_all_slots() if s["setting_idx"] < max_settings and s["role_family"] in fam_set]
     done: Dict[str, Dict[str, Any]] = {}
     if RAW_JSONL.exists():
         with open(RAW_JSONL, encoding="utf-8") as f:
@@ -387,8 +393,9 @@ def cmd_generate(
                 if line.strip():
                     r = json.loads(line)
                     done[r["id"]] = r
-    print(f"B3 GENERATE ({writer_backend}, cap=${cap_usd:.2f}): {len(done)}/{len(slots)} already complete", flush=True)
-    if len(done) == len(slots):
+    done_in_scope = sum(1 for s in slots if s["id"] in done)
+    print(f"B3 GENERATE ({writer_backend}, fams={sorted(fam_set)}, cap=${cap_usd:.2f}): {done_in_scope}/{len(slots)} already complete", flush=True)
+    if done_in_scope == len(slots):
         return
 
     # Track per-(role_family, role) content-word counts for dynamic disguise-by-construction!
@@ -591,48 +598,44 @@ def cmd_verify() -> None:
 
 
 def eval_pure_lexical_role_loo(rows: Sequence[Dict[str, Any]]) -> Dict[str, Any]:
-    """PURE LEXICAL-ONLY leave-one-setting-out 8-way role centroid retrieval (ZERO model states!).
-    Tests word TF-IDF (full + PCA widths 8..256) and char 3-5-gram TF-IDF."""
+    """PURE LEXICAL-ONLY one-shot cross-setting 8-way role matching (Deviation 6 Point 4; ZERO model states!).
+    For each query story and each other complete 8-role setting, ranks the 8 role stories by centered
+    cosine similarity and scores top-1 for the same role (chance = 0.125), averaged over other settings."""
     texts = [r["text"] for r in rows]
     sids = np.array([int(r["setting_idx"]) for r in rows], dtype=np.int32)
     rids = np.array([int(r["role_idx"]) for r in rows], dtype=np.int32)
     N = len(rows)
-    R = 8
+    pm = AP.build_b3_oneshot_pairs(sids, rids, n_roles=8)
 
-    def loso_from_gram(G: np.ndarray) -> Tuple[float, np.ndarray]:
-        d = np.sqrt(np.maximum(1e-12, np.diag(G)))
-        C = G / np.outer(d, d)
-        hits = np.zeros(N, dtype=np.float64)
-        for i in range(N):
-            si = sids[i]
-            scores = np.empty(R, dtype=np.float64)
-            for r in range(R):
-                mask = (rids == r) & (sids != si)
-                scores[r] = float(C[i, mask].mean())
-            hits[i] = 1.0 if int(np.argmax(scores)) == int(rids[i]) else 0.0
-        return float(hits.mean()), hits
+    def oneshot_from_gram(G: np.ndarray) -> Tuple[float, np.ndarray]:
+        pair_s = AP.compute_b3_oneshot_pair_scores(G, pm)
+        hits_p = (np.argmax(pair_s, axis=1) == pm["pair_r"]).astype(np.float64)
+        pq = pm["pair_q"]
+        story_acc = np.bincount(pq, weights=hits_p, minlength=N) / np.maximum(1, np.bincount(pq, minlength=N))
+        return float(story_acc.mean()), story_acc
 
     res: Dict[str, float] = {}
     per_row_max_hits = np.zeros(N, dtype=np.float64)
     tf_w = AP.TfidfModel("word")
     Gw = AP.centered_gram(tf_w.fit_transform(texts), center=True)
-    t1_w, h_w = loso_from_gram(Gw)
+    t1_w, h_w = oneshot_from_gram(Gw)
     res["word_tfidf_full"] = round(t1_w, 6)
     per_row_max_hits = np.maximum(per_row_max_hits, h_w)
 
     for w, Zw in AP.gram_pca_coords(Gw, AP.PCA_WIDTHS).items():
-        t1_p, h_p = loso_from_gram(AP.centered_gram(Zw, center=True))
+        t1_p, h_p = oneshot_from_gram(AP.centered_gram(Zw, center=True))
         res[f"word_tfidf_pca_w{w}"] = round(t1_p, 6)
         per_row_max_hits = np.maximum(per_row_max_hits, h_p)
 
     for cname in ("char_3_5", "char_wb_3_5"):
         tf_c = AP.TfidfModel(cname)
-        t1_c, h_c = loso_from_gram(AP.centered_gram(tf_c.fit_transform(texts), center=True))
+        t1_c, h_c = oneshot_from_gram(AP.centered_gram(tf_c.fit_transform(texts), center=True))
         res[f"{cname}_tfidf_full"] = round(t1_c, 6)
         per_row_max_hits = np.maximum(per_row_max_hits, h_c)
 
     best_k = max(res.keys(), key=lambda k: res[k])
     return {
+        "scoring_mode": AP.B3_SCORING_MODE,
         "n_stories": N,
         "n_settings": len(set(sids.tolist())),
         "chance": 0.125,
@@ -713,9 +716,9 @@ def cmd_lex_filter() -> None:
             "test_setting_indices": test_sids,
         }
 
-    # 133p-2 acceptance rate disparity check (> 0.10 -> STOP and report!)
+    # 133p-2 acceptance rate disparity check (> 0.10 -> STOP and report!) against headline interpersonal controls
     jung_acc = fam_summary["jung_figures"]["verification_acceptance_rate"]
-    ctrl_accs = [fam_summary[k]["verification_acceptance_rate"] for k in ("office_workplace", "ship_crew", "hospital_staff")]
+    ctrl_accs = [fam_summary[k]["verification_acceptance_rate"] for k in ("belbin_team", "benne_sheats_group")]
     pooled_ctrl_acc = float(np.mean(ctrl_accs))
     max_disparity = max(abs(jung_acc - pooled_ctrl_acc), max(abs(jung_acc - c) for c in ctrl_accs))
     stop_triggered = max_disparity > 0.10
@@ -834,13 +837,18 @@ def main() -> None:
     ap.add_argument("--workers", type=int, default=16)
     ap.add_argument("--port", type=int, default=8184)
     ap.add_argument("--max-settings", type=int, default=CAND_SETTINGS_PER_FAMILY)
+    ap.add_argument("--families", default="", help="Optional comma-separated subset of role families to generate.")
     ap.add_argument("--cap-usd", type=float, default=OR_CLI.DEFAULT_SPEND_CAP_USD)
     args = ap.parse_args()
+    fam_filter = [x.strip() for x in args.families.split(",") if x.strip()] or None
 
     if args.phase == "self-test":
         run_self_test()
     elif args.phase == "generate":
-        cmd_generate(n_workers=args.workers, port=args.port, max_settings=args.max_settings, writer_backend=args.writer, cap_usd=args.cap_usd)
+        cmd_generate(
+            n_workers=args.workers, port=args.port, max_settings=args.max_settings,
+            writer_backend=args.writer, families_filter=fam_filter, cap_usd=args.cap_usd,
+        )
     elif args.phase == "verify":
         cmd_verify()
     elif args.phase == "lex-filter":

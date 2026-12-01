@@ -375,6 +375,7 @@ def cmd_generate(
     max_fams: int = CAND_TOTAL_FAMS,
     writer_backend: str = "openrouter",
     stage1_per_class: int = 0,
+    max_det_setting_moves: int = 2,
     cap_usd: float = OR_CLI.DEFAULT_SPEND_CAP_USD,
 ) -> None:
     OUT_DATA_DIR.mkdir(parents=True, exist_ok=True)
@@ -397,49 +398,91 @@ def cmd_generate(
                 if line.strip():
                     r = json.loads(line)
                     done[r["id"]] = r
-    print(f"B1 GENERATE ({writer_backend}, cap=${cap_usd:.2f}): {len(done)}/{len(fams)*5} already complete (target fams={len(fams)})", flush=True)
+    print(
+        f"B1 GENERATE ({writer_backend}, cap=${cap_usd:.2f}, det_moves<={max_det_setting_moves}): "
+        f"{len(done)}/{len(fams)*5} already complete (target fams={len(fams)})",
+        flush=True,
+    )
     todo_fams = [f for f in fams if any(f"b1_{int(f['fam_idx']):03d}_r{r}" not in done for r in range(5))]
     if not todo_fams:
         return
 
     snap = {
-        int(f["fam_idx"]): {r: done[f"b1_{int(f['fam_idx']):03d}_r{r}"]["text"] for r in range(5) if f"b1_{int(f['fam_idx']):03d}_r{r}" in done}
+        int(f["fam_idx"]): {r: done[f"b1_{int(f['fam_idx']):03d}_r{r}"] for r in range(5) if f"b1_{int(f['fam_idx']):03d}_r{r}" in done}
         for f in todo_fams
     }
     proc = _start_inkling_server(port=port, n_slots=n_workers) if writer_backend == "inkling_local" else None
     fail_log = OUT_DATA_DIR / "b1_classic_det_fail_log.jsonl"
     t0 = time.time()
     errs = 0
+    total_det_moves = 0
     try:
-        def work_fam(fam: Dict[str, Any]) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
+        def work_fam(fam: Dict[str, Any]) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]], int]:
             fi = int(fam["fam_idx"])
-            sets = settings_for_b1_family(fi)
-            cur = dict(snap[fi])
+            rot = settings_rotation_for_b1_family(fi)
+            sets = rot[:5]
+            cur_rows = dict(snap[fi])
+            cur_txts = {r: row["text"] for r, row in cur_rows.items()}
+            used_settings = set(sets) | {row["setting"] for row in cur_rows.values()}
+            det_moves_used = 0
             new_rows, fail_rows = [], []
             for r_idx in range(5):
-                if r_idx in cur:
+                if r_idx in cur_txts:
                     continue
-                try:
-                    row = _gen_one_b1_story(
-                        port, fam, r_idx, sets[r_idx], list(cur.values()),
-                        writer_backend=writer_backend, tag="b1_classic", cap_usd=cap_usd,
-                    )
-                    cur[r_idx] = row["text"]
-                    new_rows.append(row)
-                except OR_CLI.SpendCapReachedError:
-                    raise
-                except Exception as e:
-                    fail_rows.append({"fam_idx": fi, "fam_id": fam["fam_id"], "half": fam["half"], "control_kind": fam["control_kind"], "retelling": r_idx, "error": str(e), "tries": 7})
-                    print(f"  WARN b1_{fi:03d}_r{r_idx} ({fam['fam_id']}): {e}", flush=True)
-            return new_rows, fail_rows
+                target_setting = sets[r_idx]
+                slot_row = None
+                last_exc: Exception | None = None
+                slot_moves = 0
+                # Try assigned setting first; if deterministic gates fail after all tries, move to next unused
+                # setting in the family's deterministic rotation and try again (<= max_det_setting_moves per family).
+                while True:
+                    try:
+                        slot_row = _gen_one_b1_story(
+                            port, fam, r_idx, target_setting, list(cur_txts.values()),
+                            writer_backend=writer_backend,
+                            seed_offset=slot_moves * 500000 + det_moves_used * 100000,
+                            tag="b1_classic", cap_usd=cap_usd,
+                        )
+                        slot_row["det_setting_moves_on_slot"] = slot_moves
+                        break
+                    except OR_CLI.SpendCapReachedError:
+                        raise
+                    except Exception as e:
+                        last_exc = e
+                        if det_moves_used >= max_det_setting_moves:
+                            break
+                        next_unused = next((st for st in rot if st not in used_settings), None)
+                        if next_unused is None:
+                            break
+                        det_moves_used += 1
+                        slot_moves += 1
+                        used_settings.add(next_unused)
+                        target_setting = next_unused
+                if slot_row is not None:
+                    cur_txts[r_idx] = slot_row["text"]
+                    new_rows.append(slot_row)
+                else:
+                    fail_rows.append({
+                        "fam_idx": fi,
+                        "fam_id": fam["fam_id"],
+                        "half": fam["half"],
+                        "control_kind": fam["control_kind"],
+                        "retelling": r_idx,
+                        "error": str(last_exc),
+                        "tries": 7 * (1 + slot_moves),
+                        "det_moves_attempted_on_slot": slot_moves,
+                    })
+                    print(f"  WARN b1_{fi:03d}_r{r_idx} ({fam['fam_id']}): {last_exc} [det_moves={slot_moves}]", flush=True)
+            return new_rows, fail_rows, det_moves_used
 
         completed = len(fams) - len(todo_fams)
         with concurrent.futures.ThreadPoolExecutor(max_workers=n_workers) as ex:
             futs = {ex.submit(work_fam, fam): fam for fam in todo_fams}
             with open(RAW_JSONL, "a", encoding="utf-8") as out_f, open(fail_log, "a", encoding="utf-8") as ff:
                 for fut in concurrent.futures.as_completed(futs):
-                    rows, fail_rows = fut.result()
+                    rows, fail_rows, d_moves = fut.result()
                     errs += len(fail_rows)
+                    total_det_moves += d_moves
                     for r in rows:
                         done[r["id"]] = r
                         out_f.write(json.dumps(r) + "\n")
@@ -450,7 +493,7 @@ def cmd_generate(
                     completed += 1
                     if completed % 20 == 0 or completed == len(fams):
                         sp = OR_CLI.get_spend_summary()["total_cost_usd"] if writer_backend == "openrouter" else 0.0
-                        print(f"  B1 GEN fams {completed}/{len(fams)} stories={len(done)} errs={errs} spend=${sp:.4f} ({time.time()-t0:.0f}s)", flush=True)
+                        print(f"  B1 GEN fams {completed}/{len(fams)} stories={len(done)} errs={errs} det_moves={total_det_moves} spend=${sp:.4f} ({time.time()-t0:.0f}s)", flush=True)
     finally:
         if proc is not None:
             proc.terminate()
@@ -459,7 +502,7 @@ def cmd_generate(
             except Exception:
                 proc.kill()
     sp = OR_CLI.get_spend_summary()["total_cost_usd"] if writer_backend == "openrouter" else 0.0
-    print(f"B1_GENERATE_DONE stories={len(done)}/{len(fams)*5} errs={errs} spend=${sp:.4f} in {time.time()-t0:.0f}s", flush=True)
+    print(f"B1_GENERATE_DONE stories={len(done)}/{len(fams)*5} errs={errs} det_moves={total_det_moves} spend=${sp:.4f} in {time.time()-t0:.0f}s", flush=True)
 
 
 def cmd_verify(
@@ -934,6 +977,7 @@ def main() -> None:
     ap.add_argument("--port", type=int, default=8183)
     ap.add_argument("--max-fams", type=int, default=CAND_TOTAL_FAMS)
     ap.add_argument("--stage1-per-class", type=int, default=0)
+    ap.add_argument("--max-det-moves", type=int, default=2)
     ap.add_argument("--repair-rounds", type=int, default=2)
     ap.add_argument("--no-setting-move", action="store_true")
     ap.add_argument("--cap-usd", type=float, default=OR_CLI.DEFAULT_SPEND_CAP_USD)
@@ -944,7 +988,8 @@ def main() -> None:
     elif args.phase == "generate":
         cmd_generate(
             n_workers=args.workers, port=args.port, max_fams=args.max_fams,
-            writer_backend=args.writer, stage1_per_class=args.stage1_per_class, cap_usd=args.cap_usd,
+            writer_backend=args.writer, stage1_per_class=args.stage1_per_class,
+            max_det_setting_moves=args.max_det_moves, cap_usd=args.cap_usd,
         )
     elif args.phase == "verify":
         cmd_verify(

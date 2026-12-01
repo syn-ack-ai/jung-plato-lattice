@@ -35,7 +35,7 @@ import json
 import math
 import re
 import struct
-from collections import Counter
+from collections import Counter, defaultdict
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
@@ -1731,6 +1731,223 @@ def eval_d3a_pooled_fusion_gain_contrast(
     }
 
 
+# ---------------------------------------------------------------------------
+# Deviation 6 (2026-11-30, Point 4): B3 One-Shot Cross-Setting Role Matching
+# Replaces centroid role retrieval (0.94-0.98 text-only ceiling) for EVERY B3
+# primary and for the 25-member word-only family. Chance = 1/8 = 0.125.
+# ---------------------------------------------------------------------------
+
+B3_SCORING_MODE = "oneshot_cross_setting_matching"
+B3_PARITY_GATE_MAX_DIFF = 0.05
+
+
+def build_b3_oneshot_pairs(
+    setting_codes: np.ndarray,
+    role_codes: np.ndarray,
+    n_roles: int = 8,
+) -> Dict[str, Any]:
+    """Build exact one-shot cross-setting evaluation index tables for one B3 family.
+    For every query story i (setting s_i, role r_i) and every other complete `n_roles`-role
+    setting s' != s_i, extracts the `n_roles` story indices of setting s' (chance = 1/n_roles)."""
+    s_arr = np.asarray(setting_codes, dtype=np.int32)
+    r_arr = np.asarray(role_codes, dtype=np.int32)
+    N = len(s_arr)
+    by_s: Dict[int, Dict[int, int]] = defaultdict(dict)
+    for idx, (s, r) in enumerate(zip(s_arr.tolist(), r_arr.tolist())):
+        by_s[s][r] = idx
+    all_s = sorted(by_s.keys())
+    comp_s = [s for s in all_s if len(by_s[s]) == n_roles]
+    tgt_idx = np.array([[by_s[s][r] for r in range(n_roles)] for s in comp_s], dtype=np.int32)
+    sid_to_code = {s: i for i, s in enumerate(all_s)}
+    s_dense = np.array([sid_to_code[s] for s in s_arr.tolist()], dtype=np.int32)
+    pair_q, pair_tj = [], []
+    for i in range(N):
+        si = s_arr[i]
+        for j, sj in enumerate(comp_s):
+            if sj != si:
+                pair_q.append(i)
+                pair_tj.append(j)
+    pair_q_arr = np.array(pair_q, dtype=np.int32)
+    pair_tj_arr = np.array(pair_tj, dtype=np.int32)
+    return {
+        "n_stories": N,
+        "n_settings": len(all_s),
+        "n_complete_target_settings": len(comp_s),
+        "n_roles": n_roles,
+        "setting_dense_codes": s_dense,
+        "role_codes": r_arr,
+        "tgt_idx": tgt_idx,
+        "pair_q": pair_q_arr,
+        "pair_tj": pair_tj_arr,
+        "pair_r": r_arr[pair_q_arr],
+        "pair_qs": s_dense[pair_q_arr],
+        "pair_ts": np.array([sid_to_code[comp_s[j]] for j in pair_tj_arr], dtype=np.int32),
+    }
+
+
+def compute_b3_oneshot_pair_scores(G: np.ndarray, pair_meta: Dict[str, Any]) -> np.ndarray:
+    """From a centered Gram matrix G (N, N), return (P, n_roles) cosine scores for every
+    (query story i, other complete setting s') pair."""
+    d = np.sqrt(np.maximum(1e-12, np.diag(G)))
+    C = G / np.outer(d, d)
+    return C[pair_meta["pair_q"][:, None], pair_meta["tgt_idx"][pair_meta["pair_tj"]]]
+
+
+def score_b3_oneshot_pair_scores(
+    pair_scores: np.ndarray,
+    pair_meta: Dict[str, Any],
+    boot_draws: np.ndarray,
+) -> Dict[str, Any]:
+    """Score one-shot top-1 averaged over other settings per story, with setting-clustered bootstrap."""
+    hits_p = (np.argmax(pair_scores, axis=1) == pair_meta["pair_r"]).astype(np.float64)
+    N = pair_meta["n_stories"]
+    pq = pair_meta["pair_q"]
+    story_acc = np.bincount(pq, weights=hits_p, minlength=N) / np.maximum(1, np.bincount(pq, minlength=N))
+    b = cluster_bootstrap_mean(story_acc, pair_meta["setting_dense_codes"], pair_meta["n_settings"], boot_draws)
+    return {
+        "oneshot_top1": round(float(story_acc.mean()), 6),
+        "ci95": ci_95(b),
+        "ci9875": ci_9875(b),
+        "_story_acc": story_acc,
+        "_boot_t1": b,
+    }
+
+
+def eval_b3_oneshot_fusion_d3a(
+    sel_pair_scores_by_fam: Dict[str, Dict[str, np.ndarray]],
+    sel_meta_by_fam: Dict[str, Dict[str, Any]],
+    test_pair_scores_by_fam: Dict[str, Dict[str, np.ndarray]],
+    test_meta_by_fam: Dict[str, Dict[str, Any]],
+    test_boot_draws_by_fam: Dict[str, np.ndarray],
+    model_key: str,
+    sel_model_pair_scores_by_fam: Dict[str, np.ndarray],
+    test_model_pair_scores_by_fam: Dict[str, np.ndarray],
+    headline_ctrl_fams: Sequence[str] = ("belbin_team", "benne_sheats_group"),
+    arch_fam: str = "jung_figures",
+    seed: int = 13381,
+    reg_grid: Sequence[float] = (0.05, 0.25, 1.0, 5.0, 20.0),
+) -> Dict[str, Any]:
+    """Deviation 6 Point 4 + D3-a: One-shot cross-setting fusion gain per B3 family and
+    jung_figures minus pooled headline controls, fitting non-negative weights ONCE on pooled
+    selection settings (using strictly within-selection pairs) and applying ONCE to test settings."""
+    fams_for_fit = [arch_fam] + list(headline_ctrl_fams)
+    word_names = list(sel_pair_scores_by_fam[arch_fam].keys())
+
+    def _fit_pooled_os(scores_by_fam: Dict[str, Dict[str, np.ndarray]], names: Sequence[str], s_seed: int) -> Tuple[np.ndarray, float]:
+        Z_by_f = {f: np.stack([_row_zscore_2d(scores_by_fam[f][k]) for k in names], axis=0) for f in fams_for_fit}
+        n_cv = 5
+        fold_by_f: Dict[str, np.ndarray] = {}
+        for fi_idx, f in enumerate(fams_for_fit):
+            S_f = sel_meta_by_fam[f]["n_settings"]
+            pf = np.random.default_rng(s_seed + fi_idx).permutation(S_f)
+            s2f = np.empty(S_f, dtype=np.int32)
+            for ii, ss in enumerate(pf):
+                s2f[ss] = ii % min(n_cv, S_f)
+            fold_by_f[f] = s2f
+        best_reg, best_cv = float(reg_grid[0]), -1.0
+        for reg in reg_grid:
+            all_va = []
+            for fd in range(n_cv):
+                tr_Z, tr_y = [], []
+                va_pairs = []
+                for f in fams_for_fit:
+                    meta = sel_meta_by_fam[f]
+                    s2f = fold_by_f[f]
+                    tr_m = (s2f[meta["pair_qs"]] != fd) & (s2f[meta["pair_ts"]] != fd)
+                    va_m = (s2f[meta["pair_qs"]] == fd) & (s2f[meta["pair_ts"]] != fd)
+                    if np.any(tr_m):
+                        tr_Z.append(Z_by_f[f][:, tr_m, :])
+                        tr_y.append(meta["pair_r"][tr_m])
+                    if np.any(va_m):
+                        va_pairs.append((Z_by_f[f][:, va_m, :], meta["pair_r"][va_m]))
+                if not tr_Z or not va_pairs:
+                    continue
+                w_in = _fit_pooled_convex_fusion_weights(list(zip(tr_Z, tr_y)), l2_reg=float(reg))
+                for Zv, yv in va_pairs:
+                    Sv = np.tensordot(w_in, Zv, axes=(0, 0))
+                    all_va.append((np.argmax(Sv, axis=1) == yv).astype(np.float64))
+            sc = float(np.concatenate(all_va).mean()) if all_va else -1.0
+            if sc > best_cv + 1e-12:
+                best_cv, best_reg = sc, float(reg)
+        w_full = _fit_pooled_convex_fusion_weights(
+            [(Z_by_f[f], sel_meta_by_fam[f]["pair_r"]) for f in fams_for_fit],
+            l2_reg=best_reg,
+        )
+        return w_full, best_reg
+
+    w_word, reg_w = _fit_pooled_os(sel_pair_scores_by_fam, word_names, seed)
+    plus_names = list(word_names) + [f"model_{model_key}"]
+    sel_plus = {f: dict(sel_pair_scores_by_fam[f], **{f"model_{model_key}": sel_model_pair_scores_by_fam[f]}) for f in fams_for_fit}
+    w_plus, reg_p = _fit_pooled_os(sel_plus, plus_names, seed + 10)
+
+    per_fam: Dict[str, Any] = {}
+    for f in list(test_pair_scores_by_fam.keys()):
+        meta = test_meta_by_fam[f]
+        dr = test_boot_draws_by_fam[f]
+        Zw = np.stack([_row_zscore_2d(test_pair_scores_by_fam[f][k]) for k in word_names], axis=0)
+        Sw = np.tensordot(w_word, Zw, axes=(0, 0))
+        rw = score_b3_oneshot_pair_scores(Sw, meta, dr)
+
+        te_p_dict = dict(test_pair_scores_by_fam[f], **{f"model_{model_key}": test_model_pair_scores_by_fam[f]})
+        Zp = np.stack([_row_zscore_2d(te_p_dict[k]) for k in plus_names], axis=0)
+        Sp = np.tensordot(w_plus, Zp, axes=(0, 0))
+        rp = score_b3_oneshot_pair_scores(Sp, meta, dr)
+
+        g_pt = float(rp["oneshot_top1"] - rw["oneshot_top1"])
+        g_boot = rp["_boot_t1"] - rw["_boot_t1"]
+        hr_pt = g_pt / max(1e-6, 1.0 - float(rw["oneshot_top1"]))
+        hr_boot = g_boot / np.maximum(1e-6, 1.0 - rw["_boot_t1"])
+        per_fam[f] = {
+            "word_only_oneshot_top1": rw["oneshot_top1"],
+            "word_only_ci9875": rw["ci9875"],
+            "with_model_oneshot_top1": rp["oneshot_top1"],
+            "with_model_ci9875": rp["ci9875"],
+            "fusion_gain": round(g_pt, 6),
+            "fusion_gain_ci95": ci_95(g_boot),
+            "fusion_gain_ci9875": ci_9875(g_boot),
+            "headroom_share": round(float(hr_pt), 6),
+            "headroom_share_ci9875": ci_9875(hr_boot),
+            "_boot_word": rw["_boot_t1"],
+            "_boot_gain": g_boot,
+            "_boot_hr": hr_boot,
+        }
+
+    ctrl_gain_pt = float(np.mean([per_fam[c]["fusion_gain"] for c in headline_ctrl_fams]))
+    ctrl_gain_boot = np.mean([per_fam[c]["_boot_gain"] for c in headline_ctrl_fams], axis=0)
+    ctrl_word_pt = float(np.mean([per_fam[c]["word_only_oneshot_top1"] for c in headline_ctrl_fams]))
+    ctrl_hr_pt = float(np.mean([per_fam[c]["headroom_share"] for c in headline_ctrl_fams]))
+    ctrl_hr_boot = np.mean([per_fam[c]["_boot_hr"] for c in headline_ctrl_fams], axis=0)
+
+    diff_pt = float(per_fam[arch_fam]["fusion_gain"] - ctrl_gain_pt)
+    diff_boot = per_fam[arch_fam]["_boot_gain"] - ctrl_gain_boot
+    hr_diff_pt = float(per_fam[arch_fam]["headroom_share"] - ctrl_hr_pt)
+    hr_diff_boot = per_fam[arch_fam]["_boot_hr"] - ctrl_hr_boot
+    abs_gap = abs(float(per_fam[arch_fam]["word_only_oneshot_top1"] - ctrl_word_pt))
+
+    return {
+        "scoring_mode": B3_SCORING_MODE,
+        "model_key": model_key,
+        "headline_ctrl_fams": list(headline_ctrl_fams),
+        "pooled_word_reg": reg_w,
+        "pooled_with_model_reg": reg_p,
+        "by_family": {f: {k: v for k, v in per_fam[f].items() if not k.startswith("_")} for f in per_fam},
+        "contrast_jung_minus_pooled_controls": {
+            "diff_fusion_gain": round(diff_pt, 6),
+            "diff_ci95": ci_95(diff_boot),
+            "diff_ci9875": ci_9875(diff_boot),
+            "half_width_9875": round(0.5 * (ci_9875(diff_boot)[1] - ci_9875(diff_boot)[0]), 6),
+        },
+        "headroom_d3c": {
+            "word_only_abs_gap_vs_pooled_controls": round(abs_gap, 6),
+            "headroom_reporting_triggered_gt_002": bool(abs_gap > 0.02),
+            "diff_headroom_share": round(hr_diff_pt, 6),
+            "diff_headroom_share_ci9875": ci_9875(hr_diff_boot),
+        },
+        "_boot_diff_gain": diff_boot,
+        "_boot_diff_hr": hr_diff_boot,
+    }
+
+
 def aggregate_single_verdict_d3b(
     per_model_pts: Dict[str, float],
     per_model_boots: Dict[str, np.ndarray],
@@ -2045,6 +2262,39 @@ def run_self_test() -> None:
     assert len(ia) == len(ib) == 3 and ldiag["n_matched_each"] == 3, ldiag
     assert apply_d3d_length_verdict_rule("SHOWN", "UNDETERMINED")["final_primary_verdict"] == "UNDETERMINED"
     assert apply_d3d_length_verdict_rule("SHOWN", "SHOWN")["final_primary_verdict"] == "SHOWN"
+
+    # 3d. Deviation 6 Point 4: B3 one-shot cross-setting role matching (chance 0.125) + D3-a fusion contrast
+    assert B3_SCORING_MODE == "oneshot_cross_setting_matching" and B3_PARITY_GATE_MAX_DIFF == 0.05
+    S_b3, R_b3 = 10, 8
+    s_b3 = np.repeat(np.arange(S_b3), R_b3).astype(np.int32)
+    r_b3 = np.tile(np.arange(R_b3), S_b3).astype(np.int32)
+    pm_b3 = build_b3_oneshot_pairs(s_b3, r_b3, n_roles=R_b3)
+    dr_b3 = make_cluster_bootstrap_draws(S_b3, 200, 13389)
+    # Random noise Gram -> near 0.125; pure role-aligned Gram -> 1.0
+    X_noise = rng.normal(0, 1, (S_b3 * R_b3, 32))
+    G_noise = centered_gram(X_noise, center=True)
+    res_n = score_b3_oneshot_pair_scores(compute_b3_oneshot_pair_scores(G_noise, pm_b3), pm_b3, dr_b3)
+    assert 0.0 <= res_n["oneshot_top1"] <= 0.35, res_n
+    role_proto = rng.normal(0, 1, (R_b3, 32))
+    X_sig = role_proto[r_b3] + rng.normal(0, 0.1, (S_b3 * R_b3, 32))
+    G_sig = centered_gram(X_sig, center=True)
+    res_s = score_b3_oneshot_pair_scores(compute_b3_oneshot_pair_scores(G_sig, pm_b3), pm_b3, dr_b3)
+    assert res_s["oneshot_top1"] > 0.98, res_s
+    os_fams = ("jung_figures", "belbin_team", "benne_sheats_group")
+    sel_w_os = {f: {"w0": compute_b3_oneshot_pair_scores(G_noise, pm_b3)} for f in os_fams}
+    te_w_os = {f: {"w0": compute_b3_oneshot_pair_scores(G_noise, pm_b3)} for f in os_fams}
+    sel_m_os = {
+        "jung_figures": compute_b3_oneshot_pair_scores(G_sig, pm_b3),
+        "belbin_team": compute_b3_oneshot_pair_scores(G_noise, pm_b3),
+        "benne_sheats_group": compute_b3_oneshot_pair_scores(G_noise, pm_b3),
+    }
+    te_m_os = dict(sel_m_os)
+    os_d3 = eval_b3_oneshot_fusion_d3a(
+        sel_w_os, {f: pm_b3 for f in os_fams}, te_w_os, {f: pm_b3 for f in os_fams},
+        {f: dr_b3 for f in os_fams}, "m1", sel_m_os, te_m_os, seed=13390,
+    )
+    assert os_d3["scoring_mode"] == B3_SCORING_MODE
+    assert os_d3["contrast_jung_minus_pooled_controls"]["diff_fusion_gain"] > 0.50, os_d3["contrast_jung_minus_pooled_controls"]
 
     # 4. Scorecard Part A hard gate + 133af limits block (margin_top1 == 0.10) + Point F Qwen verifier disclosure
     sc = build_model_scorecard_v1("test_m", "chat-tuned", "independent", {"overall_passed": False}, {"p1": "SHOWN"}, None, None, ["word_mean"], {}, stack="mlx_4bit")
