@@ -318,6 +318,99 @@ def _gap_closed(student_arm: float, student_base: float, teacher_val: float) -> 
     return round(float((student_arm - student_base) / gap), 5)
 
 
+@torch.no_grad()
+def _score_pairs_exact_b1_with_orders(model, pairs: list[tuple[list[int], list[int]]], tok_A: int, tok_B: int, dev, use_bf16: bool) -> dict:
+    """Exact B=1 forward passes matching `I159._score_pairs_exact_b1`, ALSO returning `same_story`
+    (chose the same story in both orders: `(diff_ab > 0) != (diff_ba > 0)`) and `same_story_correct`
+    for Referee 2026-12-01 11:55 PT Section B reporting."""
+    model.eval()
+    n = len(pairs)
+    diff_ab = np.empty(n, dtype=np.float64)
+    diff_ba = np.empty(n, dtype=np.float64)
+    for i, (ids_ab, ids_ba) in enumerate(pairs):
+        for j, ids in enumerate((ids_ab, ids_ba)):
+            inp = torch.tensor([ids], dtype=torch.long, device=dev)
+            if use_bf16:
+                with torch.autocast("cuda", dtype=torch.bfloat16):
+                    lg = model(input_ids=inp, use_cache=False).logits[0, -1].float()
+            else:
+                lg = model(input_ids=inp, use_cache=False).logits[0, -1].float()
+            d_ab = float(lg[tok_A].item() - lg[tok_B].item())
+            if j == 0:
+                diff_ab[i] = d_ab
+            else:
+                diff_ba[i] = d_ab
+            del inp
+    m_ord1 = diff_ab
+    m_ord2 = -diff_ba
+    order_avg_margin = 0.5 * (m_ord1 + m_ord2)
+    hit = (order_avg_margin > 0.0).astype(np.float64)
+    cd_both_right = ((m_ord1 > 0.0) & (m_ord2 > 0.0)).astype(np.float64)
+    same_story = ((diff_ab > 0.0) != (diff_ba > 0.0)).astype(np.float64)
+    pA_ord1 = float((diff_ab > 0.0).mean())
+    pA_ord2 = float((diff_ba > 0.0).mean())
+    return {
+        "hit": hit,
+        "margin": order_avg_margin,
+        "cd": cd_both_right,
+        "same_story": same_story,
+        "same_story_correct": cd_both_right,
+        "pA_ord_ab": round(pA_ord1, 5),
+        "pA_ord_ba": round(pA_ord2, 5),
+        "pA_mean": round(0.5 * (pA_ord1 + pA_ord2), 5),
+    }
+
+
+def _summarize_content_answered_refB(
+    evs: list[dict],
+    base_ev: dict | None,
+    test_cats: np.ndarray,
+    tag: str,
+) -> dict:
+    """Referee 2026-12-01 11:55 PT Section B: for far_vs_near and far_vs_far, report the share of
+    items answered by content (same story chosen in both orders) and accuracy among those items."""
+    out = {}
+    n_seeds = len(evs)
+    for part in ("far_vs_near", "far_vs_far"):
+        m = (test_cats == part)
+        n_p = int(m.sum())
+        ss_seeds = [e["arn"]["same_story"][m].astype(np.float64) for e in evs]
+        sc_seeds = [e["arn"]["same_story_correct"][m].astype(np.float64) for e in evs]
+        ss_mean_item = np.mean(ss_seeds, axis=0)
+        share_per_seed = [float(x.mean()) for x in ss_seeds]
+        acc_per_seed = [float(c.sum() / d.sum()) if d.sum() > 0 else float("nan") for c, d in zip(sc_seeds, ss_seeds)]
+        valid_acc = [x for x in acc_per_seed if not np.isnan(x)]
+        item_c = np.sum(sc_seeds, axis=0)
+        item_d = np.sum(ss_seeds, axis=0)
+        tot_c, tot_d = int(item_c.sum()), int(item_d.sum())
+        # Item-cluster 10k bootstrap for pooled content-answered accuracy
+        rng = np.random.default_rng(_det_seed(f"162|refB|{tag}|{part}|acc"))
+        idx_b = rng.integers(0, n_p, size=(10000, n_p))
+        den_b = item_d[idx_b].sum(axis=1)
+        num_b = item_c[idx_b].sum(axis=1)
+        ok_b = den_b > 0
+        if ok_b.any():
+            rat_b = num_b[ok_b] / den_b[ok_b]
+            acc_ci = [round(float(np.quantile(rat_b, 0.025)), 5), round(float(np.quantile(rat_b, 0.975)), 5)]
+        else:
+            acc_ci = [None, None]
+        rec = {
+            "n_items": n_p,
+            "content_answered_share": round(float(np.mean(share_per_seed)), 5),
+            "content_answered_share_sd": round(float(np.std(share_per_seed, ddof=1)), 5) if n_seeds > 1 else 0.0,
+            "mean_content_answered_count": round(float(tot_d / n_seeds), 2),
+            "acc_among_content_answered_pooled": round(float(tot_c / tot_d), 5) if tot_d > 0 else None,
+            "acc_among_content_answered_ci95": acc_ci,
+            "acc_among_content_answered_seed_mean": round(float(np.mean(valid_acc)), 5) if valid_acc else None,
+            "pooled_correct_over_content_answered": f"{tot_c}/{tot_d}",
+        }
+        if base_ev is not None:
+            b_ss = base_ev["arn"]["same_story"][m].astype(np.float64)
+            rec["content_answered_share_vs_base"] = S0._paired_boot_diff_ci(ss_mean_item, b_ss, _det_seed(f"162|refB|{tag}|{part}|cd_b"))
+        out[part] = rec
+    return out
+
+
 def _eval_student_suite(
     model,
     test_arn_pairs: list,
@@ -329,7 +422,7 @@ def _eval_student_suite(
     use_bf16: bool,
     nll_eval_fn,
 ) -> dict:
-    sc_arn = I159._score_pairs_exact_b1(model, test_arn_pairs, tok_A, tok_B, dev, use_bf16=use_bf16)
+    sc_arn = _score_pairs_exact_b1_with_orders(model, test_arn_pairs, tok_A, tok_B, dev, use_bf16=use_bf16)
     sc_sa = I159._score_pairs_exact_b1(model, sa_pairs, tok_A, tok_B, dev, use_bf16=use_bf16)
     sc_108 = I159._score_pairs_exact_b1(model, p108d_pairs, tok_A, tok_B, dev, use_bf16=use_bf16)
     nll = nll_eval_fn()
@@ -617,6 +710,7 @@ def _summarize_student_arm(
 
     masks = {p: (test_cats == p) for p in PARTITIONS}
     by_p = {}
+    content_answered_refB = _summarize_content_answered_refB(evs, base_ev, test_cats, arm_name)
     for p in PARTITIONS:
         m = masks[p]
         val = float(arn_h[m].mean())
@@ -627,15 +721,23 @@ def _summarize_student_arm(
         }
         if s_arn is not None:
             rec_p["vs_shuffled"] = S0._paired_boot_diff_ci(arn_h[m], s_arn[m], _det_seed(f"162|{arm_name}|{p}|s"))
+        if p in ("far_vs_near", "far_vs_far"):
+            rec_p["content_answered_refB"] = content_answered_refB[p]
         if p == "far_vs_far":
-            # Referee 2026-12-01 11:35 PT Section D: report far_vs_far against 0.50 chance with CI
+            # Referee 2026-12-01 11:35 PT Section D + 11:55 PT Section B:
+            # Replace "moved toward chance" with "less lure-following" vs "noisier".
             vs_ch = S0._paired_boot_diff_ci(arn_h[m], np.full(int(m.sum()), 0.5, dtype=np.float64), _det_seed(f"162|{arm_name}|fvf|ch05"))
             ci_abs = [round(0.5 + vs_ch["ci95"][0], 5), round(0.5 + vs_ch["ci95"][1], 5)]
             gained = bool(rec_p["vs_base"]["sig_gt_0"])
-            if val > 0.50:
+            cd_fell = bool(content_answered_refB["far_vs_far"]["content_answered_share_vs_base"]["sig_lt_0"])
+            if cd_fell and val <= 0.50:
+                lbl_ch = "noisier"
+            elif cd_fell and val > 0.50:
+                lbl_ch = "above_0p50_noisier"
+            elif val > 0.50:
                 lbl_ch = "above_0p50_ci_gt_0p50" if ci_abs[0] > 0.50 else "above_0p50_ci_includes_0p50"
             elif gained:
-                lbl_ch = "moved toward chance"
+                lbl_ch = "less lure-following"
             else:
                 lbl_ch = "at_or_below_0p50_no_gain"
             rec_p["vs_chance_0p50"] = {
@@ -643,6 +745,8 @@ def _summarize_student_arm(
                 "acc_ci95": ci_abs,
                 "ends_above_0p50": bool(val > 0.50),
                 "ci95_excludes_0p50_above": bool(ci_abs[0] > 0.50),
+                "is_less_lure_following": bool((val <= 0.50) and gained and (not cd_fell)),
+                "is_noisier": bool(cd_fell),
                 "label": lbl_ch,
             }
         by_p[p] = rec_p
@@ -773,6 +877,13 @@ def main():
     test_cats = np.array([rows[int(i)]["category"] for i in test_idx])
     is_adv_108d = tpack["h108_is_adv"].astype(bool)
 
+    _i159_k0_ref = {
+        "total": 0.64597,
+        "far_vs_near": 0.54032,
+        "near_vs_far": 0.76404,
+        "far_vs_far": 0.51786,
+        "near_vs_near": 0.75397,
+    }
     teacher_ref = {
         "teacher_hf_id": TEACHER_HF_ID,
         "teacher_rev_sha": str(tpack["teacher_rev_sha"]),
@@ -783,6 +894,21 @@ def main():
         "storyanalogy_acc": round(float(tpack["sa_hit"].mean()), 5),
         "item108d_all_acc": round(float(tpack["h108_hit"].mean()), 5),
         "item108d_adv_acc": round(float(tpack["h108_hit"][is_adv_108d].mean()), 5),
+    }
+    teacher_ref["parity_vs_item159_k0_refC"] = {
+        "total": {"item162": teacher_ref["arn_total"], "item159_k0": _i159_k0_ref["total"], "diff": round(teacher_ref["arn_total"] - _i159_k0_ref["total"], 5)},
+        **{
+            p: {
+                "item162": teacher_ref["arn_by_partition"][p],
+                "item159_k0": _i159_k0_ref[p],
+                "diff": round(teacher_ref["arn_by_partition"][p] - _i159_k0_ref[p], 5),
+            }
+            for p in PARTITIONS
+        },
+        "exact_5decimal_match": (
+            teacher_ref["arn_total"] == _i159_k0_ref["total"]
+            and all(teacher_ref["arn_by_partition"][p] == _i159_k0_ref[p] for p in PARTITIONS)
+        ),
     }
 
     args.out_dir.mkdir(parents=True, exist_ok=True)
@@ -1072,6 +1198,7 @@ def main():
             "arn_surface_slope": round(float(base_ev["arn"]["hit"][test_cats == "near_vs_far"].mean() - base_ev["arn"]["hit"][test_cats == "far_vs_near"].mean()), 5),
             "arn_pA_mean": base_ev["arn"]["pA_mean"],
             "arn_cd_nvf_rate": round(float(base_ev["arn"]["cd"][test_cats == "near_vs_far"].mean()), 5),
+            "content_answered_refB": _summarize_content_answered_refB([base_ev], None, test_cats, "untouched"),
             "storyanalogy_acc": round(float(base_ev["sa"]["hit"].mean()), 5),
             "item108d_all_acc": round(float(base_ev["h108"]["hit"].mean()), 5),
             "item108d_adv_acc": round(float(base_ev["h108"]["hit"][is_adv_108d].mean()), 5),

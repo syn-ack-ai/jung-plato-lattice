@@ -161,6 +161,83 @@ def _eval_ab_b1_or_batched(model, pairs: list, tok_A: int, tok_B: int, pad_id: i
 
 
 @torch.no_grad()
+def _eval_ab_with_orders_bf16(model, pairs: list, tok_A: int, tok_B: int, pad_id: int, dev, batch_size: int) -> dict:
+    """Identical forward passes to `SBC._eval_ab_bf16`, also returning `same_story` (same story chosen in
+    both answer orders) and `same_story_correct` for Referee 2026-12-01 11:55 PT Section B reporting."""
+    model.eval()
+    flat = [x for ab, ba in pairs for x in (ab, ba)]
+    diffs = np.empty(len(flat), dtype=np.float64)
+    order = np.argsort([len(x) for x in flat])
+    for st in range(0, len(order), batch_size):
+        idxs = order[st : st + batch_size]
+        b = [flat[i] for i in idxs]
+        ml = max(len(x) for x in b)
+        inp = torch.full((len(b), ml), pad_id, dtype=torch.long, device=dev)
+        att = torch.zeros((len(b), ml), dtype=torch.long, device=dev)
+        lens = []
+        for bi, ids in enumerate(b):
+            inp[bi, : len(ids)] = torch.tensor(ids, dtype=torch.long, device=dev)
+            att[bi, : len(ids)] = 1
+            lens.append(len(ids) - 1)
+        with torch.autocast("cuda", dtype=torch.bfloat16):
+            lg = model(input_ids=inp, attention_mask=att, use_cache=False).logits
+        for bi, (oi, lp) in enumerate(zip(idxs, lens)):
+            diffs[oi] = float(lg[bi, lp, tok_A].float().item() - lg[bi, lp, tok_B].float().item())
+        del inp, att, lg
+    ab = diffs[0::2]
+    ba = diffs[1::2]
+    margins = 0.5 * (ab - ba)
+    hits = (margins > 0.0).astype(np.float64)
+    same_story = ((ab > 0.0) != (ba > 0.0)).astype(np.float64)
+    same_story_correct = ((ab > 0.0) & (ba < 0.0)).astype(np.float64)
+    return {"margins": margins, "hits": hits, "same_story": same_story, "same_story_correct": same_story_correct}
+
+
+def _summarize_content_answered_157(ev_list: list[dict], base_ev: dict | None, test_cats: np.ndarray, tag: str) -> dict:
+    """Referee 2026-12-01 11:55 PT Section B: for far_vs_near and far_vs_far, report share answered by
+    content (same story in both orders) and accuracy among content-answered items."""
+    out = {}
+    n_seeds = len(ev_list)
+    for part in ("far_vs_near", "far_vs_far"):
+        m = (test_cats == part)
+        n_p = int(m.sum())
+        ss_seeds = [e["test_ss"][m].astype(np.float64) for e in ev_list]
+        sc_seeds = [e["test_sc"][m].astype(np.float64) for e in ev_list]
+        ss_mean_item = np.mean(ss_seeds, axis=0)
+        share_per_seed = [float(x.mean()) for x in ss_seeds]
+        acc_per_seed = [float(c.sum() / d.sum()) if d.sum() > 0 else float("nan") for c, d in zip(sc_seeds, ss_seeds)]
+        valid_acc = [x for x in acc_per_seed if not np.isnan(x)]
+        item_c = np.sum(sc_seeds, axis=0)
+        item_d = np.sum(ss_seeds, axis=0)
+        tot_c, tot_d = int(item_c.sum()), int(item_d.sum())
+        rng = np.random.default_rng(_det_seed(f"157|refB|{tag}|{part}|acc"))
+        idx_b = rng.integers(0, n_p, size=(10000, n_p))
+        den_b = item_d[idx_b].sum(axis=1)
+        num_b = item_c[idx_b].sum(axis=1)
+        ok_b = den_b > 0
+        if ok_b.any():
+            rat_b = num_b[ok_b] / den_b[ok_b]
+            acc_ci = [round(float(np.quantile(rat_b, 0.025)), 5), round(float(np.quantile(rat_b, 0.975)), 5)]
+        else:
+            acc_ci = [None, None]
+        rec = {
+            "n_items": n_p,
+            "content_answered_share": round(float(np.mean(share_per_seed)), 5),
+            "content_answered_share_sd": round(float(np.std(share_per_seed, ddof=1)), 5) if n_seeds > 1 else 0.0,
+            "mean_content_answered_count": round(float(tot_d / n_seeds), 2),
+            "acc_among_content_answered_pooled": round(float(tot_c / tot_d), 5) if tot_d > 0 else None,
+            "acc_among_content_answered_ci95": acc_ci,
+            "acc_among_content_answered_seed_mean": round(float(np.mean(valid_acc)), 5) if valid_acc else None,
+            "pooled_correct_over_content_answered": f"{tot_c}/{tot_d}",
+        }
+        if base_ev is not None:
+            b_ss = base_ev["test_ss"][m].astype(np.float64)
+            rec["content_answered_share_vs_base"] = I156._paired_boot_diff_ci(ss_mean_item, b_ss, _det_seed(f"157|refB|{tag}|{part}|cd_b"))
+        out[part] = rec
+    return out
+
+
+@torch.no_grad()
 def _capture_layer_inputs_and_outputs(model, layers, li: int, prompts: list[tuple[list[int], list[int]]], dev) -> tuple[np.ndarray, np.ndarray]:
     """Capture `mlp.down_proj` input `K` and post-layer residual `H` ONLY at candidate token positions (`B=1`)."""
     model.eval()
@@ -650,13 +727,18 @@ def main():
 
     def _eval_full():
         _, fh = _eval_ab_b1_or_batched(r_model, fit_ab_pairs, r_A, r_B, pad_id, r_dev, eff_bs_ab)
-        _, th = _eval_ab_b1_or_batched(r_model, test_ab_pairs, r_A, r_B, pad_id, r_dev, eff_bs_ab)
+        t_ord = _eval_ab_with_orders_bf16(r_model, test_ab_pairs, r_A, r_B, pad_id, r_dev, eff_bs_ab)
+        th = t_ord["hits"]
         _, sah = _eval_ab_b1_or_batched(r_model, sa_pairs, r_A, r_B, pad_id, r_dev, eff_bs_ab)
         _, h108 = _eval_ab_b1_or_batched(r_model, p108d_pairs, r_A, r_B, pad_id, r_dev, eff_bs_ab)
         wm = SBC._eval_nll_bf16(r_model, wm_seqs, None, pad_id, r_dev, eff_bs_nll)
         fl = SBC._eval_nll_bf16(r_model, fl_seqs, None, pad_id, r_dev, eff_bs_nll)
         bn = SBC._eval_nll_bf16(r_model, bn_seqs, None, pad_id, r_dev, eff_bs_nll)
-        return {"fit_h": fh, "test_h": th, "sa_h": sah, "h108": h108, "wm": wm, "fl": fl, "bn": bn}
+        return {
+            "fit_h": fh, "test_h": th,
+            "test_ss": t_ord["same_story"], "test_sc": t_ord["same_story_correct"],
+            "sa_h": sah, "h108": h108, "wm": wm, "fl": fl, "bn": bn,
+        }
 
     base_ev = _eval_full()
     print(
@@ -665,7 +747,7 @@ def main():
         flush=True,
     )
 
-    def _summarize_vs_base_and_shuf(ev: dict, sh_ev: dict | None, tag: str) -> dict:
+    def _summarize_vs_base_and_shuf(ev: dict, sh_ev: dict | None, tag: str, raw_evs: list[dict] | None = None) -> dict:
         th, fh, sah, h108 = ev["test_h"], ev["fit_h"], ev["sa_h"], ev["h108"]
         out = {
             "fit_arn_total": round(float(fh.mean()), 5),
@@ -686,16 +768,26 @@ def main():
                 k: round(float(ev[k]["nll_cv2"] - base_ev[k]["nll_cv2"]), 5) for k in ("wm", "fl", "bn")
             },
         }
-        # Referee 2026-12-01 11:35 PT Section D: report far_vs_far against 0.50 chance with CI
+        # Referee 2026-12-01 11:35 PT Section D + 11:55 PT Section B:
+        # Content-answered share & accuracy on far_vs_near and far_vs_far;
+        # replace "moved toward chance" with "less lure-following" vs "noisier".
+        ev_list_b = raw_evs if raw_evs is not None else [ev]
+        ca_refB = _summarize_content_answered_157(ev_list_b, base_ev, test_cats, tag)
+        out["content_answered_refB"] = ca_refB
         fvf_v = th[test_cats == "far_vs_far"]
         fvf_val = float(fvf_v.mean())
         vs_ch = I156._paired_boot_diff_ci(fvf_v, np.full(len(fvf_v), 0.5, dtype=np.float64), _det_seed(f"157|{tag}|fvf|ch05"))
         ci_abs = [round(0.5 + vs_ch["ci95"][0], 5), round(0.5 + vs_ch["ci95"][1], 5)]
         gained_fvf = bool(out["test_arn_fvf_vs_base"]["sig_gt_0"])
-        if fvf_val > 0.50:
+        cd_fell_fvf = bool(ca_refB["far_vs_far"]["content_answered_share_vs_base"]["sig_lt_0"])
+        if cd_fell_fvf and fvf_val <= 0.50:
+            lbl_ch = "noisier"
+        elif cd_fell_fvf and fvf_val > 0.50:
+            lbl_ch = "above_0p50_noisier"
+        elif fvf_val > 0.50:
             lbl_ch = "above_0p50_ci_gt_0p50" if ci_abs[0] > 0.50 else "above_0p50_ci_includes_0p50"
         elif gained_fvf:
-            lbl_ch = "moved toward chance"
+            lbl_ch = "less lure-following"
         else:
             lbl_ch = "at_or_below_0p50_no_gain"
         out["test_arn_fvf_vs_chance_0p50"] = {
@@ -703,6 +795,8 @@ def main():
             "acc_ci95": ci_abs,
             "ends_above_0p50": bool(fvf_val > 0.50),
             "ci95_excludes_0p50_above": bool(ci_abs[0] > 0.50),
+            "is_less_lure_following": bool((fvf_val <= 0.50) and gained_fvf and (not cd_fell_fvf)),
+            "is_noisier": bool(cd_fell_fvf),
             "label": lbl_ch,
         }
         if sh_ev is not None:
@@ -822,8 +916,8 @@ def main():
 
     m_real = _mean_ev(arm_3b_evs["real_donor"][0])
     m_shuf = _mean_ev(arm_3b_evs["shuffled_donor"][0])
-    s3b_real = _summarize_vs_base_and_shuf(m_real, m_shuf, "3b_real")
-    s3b_shuf = _summarize_vs_base_and_shuf(m_shuf, None, "3b_shuf")
+    s3b_real = _summarize_vs_base_and_shuf(m_real, m_shuf, "3b_real", raw_evs=arm_3b_evs["real_donor"][0])
+    s3b_shuf = _summarize_vs_base_and_shuf(m_shuf, None, "3b_shuf", raw_evs=arm_3b_evs["shuffled_donor"][0])
     s3b_real["fro_seed_t"] = SBC._seed_t_ci([d["fro"] for d in arm_3b_evs["real_donor"][1]])
     s3b_real["kl_on_seed_t"] = SBC._seed_t_ci([d["kl_on"] for d in arm_3b_evs["real_donor"][1]])
     s3b_shuf["fro_seed_t"] = SBC._seed_t_ci([d["fro"] for d in arm_3b_evs["shuffled_donor"][1]])
@@ -839,8 +933,8 @@ def main():
     if args.include_fewshot_donor:
         m_fs = _mean_ev(arm_3b_evs["fewshot_donor"][0])
         m_fs_sh = _mean_ev(arm_3b_evs["fewshot_donor_shuffled"][0])
-        s3b_fs = _summarize_vs_base_and_shuf(m_fs, m_fs_sh, "3b_fewshot_donor")
-        s3b_fs_sh = _summarize_vs_base_and_shuf(m_fs_sh, None, "3b_fewshot_donor_shuf")
+        s3b_fs = _summarize_vs_base_and_shuf(m_fs, m_fs_sh, "3b_fewshot_donor", raw_evs=arm_3b_evs["fewshot_donor"][0])
+        s3b_fs_sh = _summarize_vs_base_and_shuf(m_fs_sh, None, "3b_fewshot_donor_shuf", raw_evs=arm_3b_evs["fewshot_donor_shuffled"][0])
         s3b_fs["fro_seed_t"] = SBC._seed_t_ci([d["fro"] for d in arm_3b_evs["fewshot_donor"][1]])
         s3b_fs["kl_on_seed_t"] = SBC._seed_t_ci([d["kl_on"] for d in arm_3b_evs["fewshot_donor"][1]])
         s3b_fs_sh["fro_seed_t"] = SBC._seed_t_ci([d["fro"] for d in arm_3b_evs["fewshot_donor_shuffled"][1]])
@@ -913,6 +1007,7 @@ def main():
             "fit_arn_total": round(float(base_ev["fit_h"].mean()), 5),
             "test_arn_total": round(float(base_ev["test_h"].mean()), 5),
             "test_arn_by_partition": {p: round(float(base_ev["test_h"][test_cats == p].mean()), 5) for p in PARTITIONS},
+            "content_answered_refB": _summarize_content_answered_157([base_ev], None, test_cats, "untouched"),
             "storyanalogy_acc": round(float(base_ev["sa_h"].mean()), 5),
             "item108d_all_acc": round(float(base_ev["h108"].mean()), 5),
             "item108d_adv_acc": round(float(base_ev["h108"][is_adv_108d].mean()), 5),
