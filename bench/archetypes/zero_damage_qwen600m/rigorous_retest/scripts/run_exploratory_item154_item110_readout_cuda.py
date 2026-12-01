@@ -232,7 +232,9 @@ def main():
         for sd in SEEDS:
             pt = args.adapters_dir / f"{pref}_s{sd}.pt"
             assert pt.exists(), f"Missing adapter {pt}"
-            st = torch.load(pt, map_location="cpu", weights_only=True)
+            st = torch.load(pt, map_location="cpu", weights_only=False)
+            if isinstance(st, dict) and "adapter_state" in st:
+                st = st["adapter_state"]
             wrappers = s1.attach_lora_wrappers(model, rank=16)
             try:
                 b_scales = s1.load_adapter_into_wrappers(wrappers, st, dev)

@@ -516,11 +516,11 @@ def main():
                     "arn_total": S0._paired_boot_diff_ci(mr - ms, p_r - p_s, _det_seed("160|dd|noa|tot")),
                     "arn_test_half": S0._paired_boot_diff_ci((mr - ms)[tst_mask], (p_r - p_s)[tst_mask], _det_seed("160|dd|noa|tst")),
                 }
-            elif mode_tag == "replay_kl_beta1p0" and "replay_beta1p0_T1b_arn_hit" in ref_d and "replay_beta1p0_T1bs_arn_hit" in ref_d:
-                p_r = ref_d["replay_beta1p0_T1b_arn_hit"].mean(0)
-                p_s = ref_d["replay_beta1p0_T1bs_arn_hit"].mean(0)
-                sp_r = ref_d["replay_beta1p0_T1b_sa_hit"].mean(0)
-                sp_s = ref_d["replay_beta1p0_T1bs_sa_hit"].mean(0)
+            elif mode_tag == "replay_kl_beta1p0" and "replay_beta1p0_T1b__arn_raw_hit" in ref_d and "replay_beta1p0_T1bs__arn_raw_hit" in ref_d:
+                p_r = ref_d["replay_beta1p0_T1b__arn_raw_hit"].mean(0)
+                p_s = ref_d["replay_beta1p0_T1bs__arn_raw_hit"].mean(0)
+                sp_r = ref_d["replay_beta1p0_T1b__sa_hit"].mean(0)
+                sp_s = ref_d["replay_beta1p0_T1bs__sa_hit"].mean(0)
                 c_rec["C4_double_diff_vs_item148b_replay_plain"] = {
                     "storyanalogy": S0._paired_boot_diff_ci(sr - ss, sp_r - sp_s, _det_seed("160|dd|rep|sa")),
                     "fvf": S0._paired_boot_diff_ci((mr - ms)[masks["far_vs_far"]], (p_r - p_s)[masks["far_vs_far"]], _det_seed("160|dd|rep|fvf")),
