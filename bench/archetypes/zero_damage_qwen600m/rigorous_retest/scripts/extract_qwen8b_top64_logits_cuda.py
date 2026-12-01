@@ -1,10 +1,12 @@
-"""Extract Top-64 Teacher Logits + Exact Residual Tail Mass from Same-Tokenizer `Qwen/Qwen3-8B`
-for the Pre-Registered Pillar 3 From-Scratch Scale-Up (`prereg_pillar3_scaleup.md`).
+"""Extract Top-64 Teacher Logits + Exact Residual Tail Mass from Same-Tokenizer BASE `Qwen/Qwen3-8B-Base`
+for the Pre-Registered Pillar 3 From-Scratch Scale-Up (`prereg_pillar3_scaleup.md`, Deviation 2).
 
-Runs SOLO on RTX 4090 (24 GB VRAM) AFTER `targets_scaleup_48k_gpa_and_llama.npz` is built!
+Runs SOLO on RTX 4090 (24 GB VRAM) AFTER `targets_scaleup_48k_base_gpa_and_llama.npz` is built!
 Guarantees:
-  1. Verifies programmatically that `Qwen/Qwen3-8B` and `Qwen/Qwen3-0.6B` have exact identical
-     vocabularies (`vocab_equal == True`) before running a single forward pass.
+  0. Exact allow-list check on BOTH the logit teacher (`Qwen/Qwen3-8B-Base`) and all 3 hidden-state
+     base teachers (+ pinned MLX revisions) inside the target pack; refuses anything else.
+  1. Verifies programmatically that `Qwen/Qwen3-8B-Base` and `Qwen/Qwen3-0.6B` have exact identical
+     vocabularies (`vocab_equal == True`) before running a single forward pass; stops if mismatch.
   2. Extracts aligned Top-64 teacher logits (raw float16 logits `top64_logits`, plus exact logsumexp
      `lse_all` over all 151,669 vocabulary tokens!) for EVERY next-token position across all
      aligned `scaleup_train_48000` functions!
@@ -36,35 +38,54 @@ ROOT = Path(__file__).resolve().parent
 OUT_DIR = ROOT / "qwen8b_top64_cache_base"
 OUT_DIR.mkdir(parents=True, exist_ok=True)
 K = 64
-TEACHER_ID = "Qwen/Qwen3-8B"
+TEACHER_ID = "Qwen/Qwen3-8B-Base"
+TEACHER_PINNED_REV = "49e3418fbbbca6ecbdf9608b4d22e5a407081db4"
+
+ALLOWED_BASE_TEACHER_REPOS = {
+    "google/gemma-4-31B": None,
+    "meta-llama/Llama-3.1-8B": None,
+    "mistralai/Mistral-7B-v0.3": None,
+    "Qwen/Qwen3-8B-Base": None,
+    "mlx-community/gemma-4-31b-4bit": "e236b3eb2f9567ded5875cfa89f1666afa1acbf1",
+    "mlx-community/Meta-Llama-3.1-8B-4bit": "c95a5b8ed0cf27f85f2a25021eeedc5d2266ec8a",
+    "mlx-community/Mistral-7B-v0.3-4bit": "5e8b40756eaa1cb5131715937c77107b4421c3a5",
+}
 
 
-def _assert_base_teacher_pack(d) -> dict:
+def _assert_allowed_base_teacher(repo_id: str, revision: str | None = None) -> None:
+    if repo_id not in ALLOWED_BASE_TEACHER_REPOS:
+        raise ValueError(f"ALLOW-LIST VIOLATION: teacher repo not in base allow-list: {repo_id!r}")
+    pinned = ALLOWED_BASE_TEACHER_REPOS[repo_id]
+    if pinned is not None and revision != pinned:
+        raise ValueError(f"ALLOW-LIST VIOLATION: {repo_id} requires pinned revision {pinned}, got {revision!r}")
+
+
+def _assert_base_teacher_pack(d) -> tuple[dict, dict]:
     if "base_teachers_only" not in d or not bool(d["base_teachers_only"].item()):
-        raise ValueError("BASE-TEACHER RULE VIOLATION: pack is missing base_teachers_only=True!")
+        raise ValueError("ALLOW-LIST VIOLATION: pack is missing base_teachers_only=True!")
     models = json.loads(str(d["teacher_models_json"].item()))
+    revs = json.loads(str(d["teacher_revisions_json"].item())) if "teacher_revisions_json" in d else {}
     for k, mp in models.items():
-        low = str(mp).lower()
-        if "instruct" in low or "-it-" in low or low.endswith("-it") or "_it_" in low:
-            raise ValueError(f"BASE-TEACHER RULE VIOLATION: chat/instruct teacher in pack: {k}={mp}")
-    return models
+        _assert_allowed_base_teacher(str(mp), revs.get(k))
+    return models, revs
 
 
 def main():
     t0 = time.time()
+    _assert_allowed_base_teacher(TEACHER_ID)
     pack_path = ROOT / "targets_scaleup_48k_base_gpa_and_llama.npz"
     assert pack_path.exists(), f"Missing {pack_path} — build BASE MLX teacher pack first!"
 
     # 1. Programmatic tokenizer equality verification!
     tok06 = AutoTokenizer.from_pretrained("Qwen/Qwen3-0.6B")
-    tok8b = AutoTokenizer.from_pretrained(TEACHER_ID)
+    tok8b = AutoTokenizer.from_pretrained(TEACHER_ID, revision=TEACHER_PINNED_REV)
     assert len(tok06) == len(tok8b) and tok06.get_vocab() == tok8b.get_vocab(), "TOKENIZER MISMATCH!"
     pad_id = tok8b.pad_token_id if tok8b.pad_token_id is not None else tok8b.eos_token_id
-    print(f"[QWEN8B_KD] Verified exact tokenizer identity: vocab={len(tok8b)}, pad_id={pad_id}", flush=True)
+    print(f"[QWEN8B_KD] Verified exact tokenizer identity ({TEACHER_ID} vs Qwen/Qwen3-0.6B): vocab={len(tok8b)}, pad_id={pad_id}", flush=True)
 
     d = np.load(pack_path, allow_pickle=True)
-    teacher_models = _assert_base_teacher_pack(d)
-    print(f"[QWEN8B_KD] Verified base-teacher pack {pack_path.name}: {teacher_models}", flush=True)
+    teacher_models, teacher_revs = _assert_base_teacher_pack(d)
+    print(f"[QWEN8B_KD] Verified allow-listed base-teacher pack {pack_path.name}: {teacher_models} revs={teacher_revs}", flush=True)
     ids_flat = d["tr_ids_flat"]
     ids_off = d["tr_ids_off"]
     n_fns = len(ids_off) - 1
@@ -85,7 +106,7 @@ def main():
 
     t_load0 = time.time()
     dev = torch.device("cuda")
-    model = AutoModelForCausalLM.from_pretrained(TEACHER_ID, dtype=torch.bfloat16).to(dev)
+    model = AutoModelForCausalLM.from_pretrained(TEACHER_ID, revision=TEACHER_PINNED_REV, dtype=torch.bfloat16).to(dev)
     model.eval()
     load_sec = time.time() - t_load0
     n_params = sum(p.numel() for p in model.parameters())
@@ -148,6 +169,8 @@ def main():
 
     meta = {
         "teacher_id": TEACHER_ID,
+        "teacher_revision": TEACHER_PINNED_REV,
+        "deviation_id": "deviation_2_2026-12-01_0735PT_qwen3_8b_base_allowlist",
         "n_params": int(n_params),
         "tokenizer_verified_identical_to_qwen3_06b": True,
         "vocab_size": int(len(tok8b)),
@@ -161,6 +184,7 @@ def main():
         "estimated_forward_flops": flops_est,
         "disk_mb": round(sum((OUT_DIR / f).stat().st_size for f in ("top64_idx.bin", "top64_logits.bin", "lse_t1_t2.bin", "nt_off.npy")) / 1e6, 2),
     }
+    (OUT_DIR / "meta.json").write_text(json.dumps(meta, indent=2))
     (ROOT / "extract_timing_qwen8b_base.json").write_text(json.dumps(meta, indent=2))
     print(f"[QWEN8B_KD] ALL DONE in {total_sec/60:.1f}m ({meta['tokens_per_sec']} tok/s, {meta['disk_mb']} MB)!", flush=True)
 

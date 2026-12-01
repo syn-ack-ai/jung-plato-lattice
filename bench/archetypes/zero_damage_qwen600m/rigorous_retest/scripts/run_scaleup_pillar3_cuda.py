@@ -62,15 +62,45 @@ TEACHER_PARAMS_APPROX = {
 RTX4090_DENSE_BF16_FLOPS_PER_SEC = 165.2e12
 
 
-def _assert_base_teacher_pack(pack: dict) -> dict:
+ALLOWED_BASE_TEACHER_REPOS = {
+    "google/gemma-4-31B": None,
+    "meta-llama/Llama-3.1-8B": None,
+    "mistralai/Mistral-7B-v0.3": None,
+    "Qwen/Qwen3-8B-Base": None,
+    "mlx-community/gemma-4-31b-4bit": "e236b3eb2f9567ded5875cfa89f1666afa1acbf1",
+    "mlx-community/Meta-Llama-3.1-8B-4bit": "c95a5b8ed0cf27f85f2a25021eeedc5d2266ec8a",
+    "mlx-community/Mistral-7B-v0.3-4bit": "5e8b40756eaa1cb5131715937c77107b4421c3a5",
+}
+
+
+def _assert_allowed_base_teacher(repo_id: str, revision: str | None = None) -> None:
+    if repo_id not in ALLOWED_BASE_TEACHER_REPOS:
+        raise ValueError(f"ALLOW-LIST VIOLATION: teacher repo not in base allow-list: {repo_id!r}")
+    pinned = ALLOWED_BASE_TEACHER_REPOS[repo_id]
+    if pinned is not None and revision != pinned:
+        raise ValueError(f"ALLOW-LIST VIOLATION: {repo_id} requires pinned revision {pinned}, got {revision!r}")
+
+
+def _assert_base_teacher_pack(pack: dict) -> tuple[dict, dict]:
     if "base_teachers_only" not in pack or not bool(pack["base_teachers_only"].item()):
-        raise ValueError("BASE-TEACHER RULE VIOLATION: pack missing base_teachers_only=True!")
+        raise ValueError("ALLOW-LIST VIOLATION: pack missing base_teachers_only=True!")
     models = json.loads(str(pack["teacher_models_json"].item()))
+    revs = json.loads(str(pack["teacher_revisions_json"].item())) if "teacher_revisions_json" in pack else {}
     for k, mp in models.items():
-        low = str(mp).lower()
-        if "instruct" in low or "-it-" in low or low.endswith("-it") or "_it_" in low:
-            raise ValueError(f"BASE-TEACHER RULE VIOLATION: chat/instruct teacher in pack: {k}={mp}")
-    return models
+        _assert_allowed_base_teacher(str(mp), revs.get(k))
+    return models, revs
+
+
+def _assert_allowed_kd_cache(kd_dir: Path) -> dict:
+    meta_p = kd_dir / "meta.json"
+    if not meta_p.exists():
+        raise FileNotFoundError(f"ALLOW-LIST VIOLATION: missing {meta_p} proving logit teacher identity!")
+    meta = json.loads(meta_p.read_text(encoding="utf-8"))
+    tid = str(meta.get("teacher_id", ""))
+    _assert_allowed_base_teacher(tid)
+    if tid != "Qwen/Qwen3-8B-Base":
+        raise ValueError(f"DEVIATION 2 VIOLATION: logit KD teacher must be Qwen/Qwen3-8B-Base, got {tid!r}")
+    return meta
 
 
 class RMSNorm(nn.Module):
@@ -449,12 +479,18 @@ def main():
     pack_path = Path(args.pack_npz)
     assert pack_path.exists(), f"Missing base-teacher pack {pack_path}"
     pack = dict(np.load(pack_path, allow_pickle=True))
-    teacher_models = _assert_base_teacher_pack(pack)
-    print(f"[SCALEUP] Verified Deviation-1 BASE teacher pack {pack_path.name}: {teacher_models}", flush=True)
+    teacher_models, teacher_revs = _assert_base_teacher_pack(pack)
+    print(f"[SCALEUP] Verified Deviation-1/2 allow-listed BASE pack {pack_path.name}: {teacher_models} revs={teacher_revs}", flush=True)
 
     val_seqs = unpack_ragged(pack["val_ids_flat"], pack["val_ids_off"])
     kd_dir = Path(args.kd_cache_dir)
-    kd_store = Qwen8BTop64Store(kd_dir) if (kd_dir / "nt_off.npy").exists() else None
+    kd_meta = None
+    if (kd_dir / "nt_off.npy").exists():
+        kd_meta = _assert_allowed_kd_cache(kd_dir)
+        kd_store = Qwen8BTop64Store(kd_dir)
+        print(f"[SCALEUP] Verified Deviation-2 logit KD cache: teacher={kd_meta['teacher_id']} rev={kd_meta.get('teacher_revision')}", flush=True)
+    else:
+        kd_store = None
     run_seeds = [int(x) for x in args.seeds.split(",") if x.strip()] if args.seeds else SEEDS
 
     if args.mode == "tune_val500":
@@ -462,8 +498,11 @@ def main():
         # NEVER loads fresh_code_vault_1000!
         lrs = [0.75e-3, 1.5e-3, 3.0e-3]
         tuning = {
-            "deviation_id": "deviation_1_2026-12-01_0720PT_base_teachers",
+            "deviation_id": "deviation_1_2_2026-12-01_base_teachers_allowlist",
             "teacher_models": teacher_models,
+            "teacher_revisions": teacher_revs,
+            "logit_kd_teacher": kd_meta["teacher_id"] if kd_meta else None,
+            "logit_kd_teacher_revision": kd_meta.get("teacher_revision") if kd_meta else None,
             "pack_filename": pack_path.name,
             "steps": 1000, "seed": 101, "val_split": "fresh_code_val_500", "trials": {}, "frozen_best": {},
         }

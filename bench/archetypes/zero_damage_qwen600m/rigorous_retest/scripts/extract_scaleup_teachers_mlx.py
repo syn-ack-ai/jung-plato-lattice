@@ -49,17 +49,29 @@ import extract_and_align_code_lattice as cl  # noqa: E402
 DEPTHS = (30, 50, 70)
 DEPTH_FRACS = {30: 0.30, 50: 0.50, 70: 0.70}
 
+ALLOWED_BASE_TEACHER_REPOS = {
+    "google/gemma-4-31B": None,
+    "meta-llama/Llama-3.1-8B": None,
+    "mistralai/Mistral-7B-v0.3": None,
+    "Qwen/Qwen3-8B-Base": None,
+    "mlx-community/gemma-4-31b-4bit": "e236b3eb2f9567ded5875cfa89f1666afa1acbf1",
+    "mlx-community/Meta-Llama-3.1-8B-4bit": "c95a5b8ed0cf27f85f2a25021eeedc5d2266ec8a",
+    "mlx-community/Mistral-7B-v0.3-4bit": "5e8b40756eaa1cb5131715937c77107b4421c3a5",
+}
+
 TEACHERS = [
-    ("llama31_8b_base", "mlx-community/Meta-Llama-3.1-8B-4bit", 16),
-    ("mistral7b_base",  "mlx-community/Mistral-7B-v0.3-4bit",   16),
-    ("gemma4_31b_base", "mlx-community/gemma-4-31b-4bit",        8),
+    ("llama31_8b_base", "mlx-community/Meta-Llama-3.1-8B-4bit", "c95a5b8ed0cf27f85f2a25021eeedc5d2266ec8a", 16),
+    ("mistral7b_base",  "mlx-community/Mistral-7B-v0.3-4bit",   "5e8b40756eaa1cb5131715937c77107b4421c3a5", 16),
+    ("gemma4_31b_base", "mlx-community/gemma-4-31b-4bit",       "e236b3eb2f9567ded5875cfa89f1666afa1acbf1",  8),
 ]
 
 
-def _assert_base_model_path(model_path: str) -> None:
-    low = model_path.lower()
-    if "instruct" in low or "-it-" in low or low.endswith("-it") or "_it_" in low:
-        raise ValueError(f"BASE-TEACHER RULE VIOLATION: chat/instruct model forbidden: {model_path}")
+def _assert_allowed_base_teacher(model_path: str, revision: str | None = None) -> None:
+    if model_path not in ALLOWED_BASE_TEACHER_REPOS:
+        raise ValueError(f"ALLOW-LIST VIOLATION: teacher repo not in base allow-list: {model_path!r}")
+    pinned = ALLOWED_BASE_TEACHER_REPOS[model_path]
+    if pinned is not None and revision != pinned:
+        raise ValueError(f"ALLOW-LIST VIOLATION: {model_path} requires pinned revision {pinned}, got {revision!r}")
 
 
 def _file_sha256(path: Path) -> str:
@@ -70,8 +82,8 @@ def _file_sha256(path: Path) -> str:
     return h.hexdigest()
 
 
-for _k, _m, _ in TEACHERS:
-    _assert_base_model_path(_m)
+for _k, _m, _rev, _ in TEACHERS:
+    _assert_allowed_base_teacher(_m, _rev)
 
 
 def exact_gram_pca_256(X_in: np.ndarray, d_out: int = 256, chunk: int = 16384):
@@ -104,7 +116,8 @@ def exact_gram_pca_256(X_in: np.ndarray, d_out: int = 256, chunk: int = 16384):
     return Z_out, mu32, W
 
 
-def extract_one_teacher(key: str, model_path: str, batch_size: int):
+def extract_one_teacher(key: str, model_path: str, revision: str, batch_size: int):
+    _assert_allowed_base_teacher(model_path, revision)
     out_npz = CACHE / f"pca256_{key}.npz"
     timing_path = CACHE / f"timing_{key}.json"
     if out_npz.exists() and timing_path.exists():
@@ -118,9 +131,9 @@ def extract_one_teacher(key: str, model_path: str, batch_size: int):
     from mlx_lm import load
 
     mx.set_cache_limit(4 << 30)
-    print(f"\n[SCALEUP_MLX] Loading {key} ({model_path}, bs={batch_size})...", flush=True)
+    print(f"\n[SCALEUP_MLX] Loading {key} ({model_path}@{revision[:12]}, bs={batch_size})...", flush=True)
     t_load0 = time.time()
-    model, tok = load(model_path)
+    model, tok = load(model_path, revision=revision)
     load_sec = time.time() - t_load0
 
     layers = cl._find_layers(model)
@@ -290,6 +303,7 @@ def extract_one_teacher(key: str, model_path: str, batch_size: int):
     timing = {
         "teacher": key,
         "model_path": model_path,
+        "pinned_revision": revision,
         "batch_size_used": use_bs,
         "parity_min_cos": round(min_cos, 6),
         "n_valid_rows": n_valid,
@@ -321,8 +335,12 @@ def fit_and_pack_targets():
     val_rows = [json.loads(l) for l in open(DATA / "fresh_code_val_500.jsonl") if l.strip()]
     vault_rows = [json.loads(l) for l in open(DATA / "fresh_code_vault_1000.jsonl") if l.strip()]
 
-    tkeys = [k for k, _, _ in TEACHERS]
+    tkeys = [k for k, _, _, _ in TEACHERS]
     raw = {k: dict(np.load(CACHE / f"pca256_{k}.npz", allow_pickle=True)) for k in tkeys}
+    for k, mpath, rev, _ in TEACHERS:
+        _assert_allowed_base_teacher(mpath, rev)
+        stored_m = str(raw[k]["model_path"].item())
+        assert stored_m == mpath, f"Cached {k} model mismatch: expected {mpath}, got {stored_m}"
 
     # Build shared-valid keep mask across all 3 teachers + Qwen3 tokenizer
     keep = np.zeros(len(train_rows), dtype=bool)
@@ -365,8 +383,9 @@ def fit_and_pack_targets():
 
     pack = dict(
         base_teachers_only=np.array(True),
-        scaleup_deviation_id=np.array("deviation_1_2026-12-01_0720PT_base_teachers"),
-        teacher_models_json=np.array(json.dumps({k: m for k, m, _ in TEACHERS})),
+        scaleup_deviation_id=np.array("deviation_1_2_2026-12-01_base_teachers_allowlist"),
+        teacher_models_json=np.array(json.dumps({k: m for k, m, _, _ in TEACHERS})),
+        teacher_revisions_json=np.array(json.dumps({k: rev for k, _, rev, _ in TEACHERS})),
         tr_keep_mask=keep,
         tr_ids_flat=np.array(tr_ids_l, dtype=np.int32),
         tr_ids_off=np.array(tr_ids_o, dtype=np.int64),
@@ -422,9 +441,9 @@ def main():
     args = ap.parse_args()
     only = [x.strip() for x in args.only.split(",") if x.strip()] if args.only else None
 
-    for key, mpath, bs in TEACHERS:
+    for key, mpath, rev, bs in TEACHERS:
         if only is None or key in only:
-            extract_one_teacher(key, mpath, bs)
+            extract_one_teacher(key, mpath, rev, bs)
     if only is None or "pack" in only:
         fit_and_pack_targets()
 
