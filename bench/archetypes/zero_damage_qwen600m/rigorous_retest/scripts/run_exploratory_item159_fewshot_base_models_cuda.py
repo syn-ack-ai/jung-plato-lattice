@@ -298,6 +298,11 @@ def main():
         hf_token = Path("/root/.cache/huggingface/token").read_text(encoding="utf-8").strip()
 
     arn_rows = I150._load_arn_rows(args.arn_csv)
+    with args.arn_csv.open("r", encoding="utf-8-sig", newline="") as _f:
+        _provs = [r["proverb"].strip() for r in csv.DictReader(_f)]
+    assert len(_provs) == len(arn_rows), f"Proverb count mismatch: {len(_provs)} vs {len(arn_rows)}"
+    for _row, _pv in zip(arn_rows, _provs):
+        _row["proverb"] = _pv
     fit_idx, test_idx, split_meta = I156.build_strict_3story_disjoint_arn_split(arn_rows)
     arn_examples, arn_ex_meta = _select_arn_fewshot_examples(arn_rows, fit_idx, test_idx)
     test_cats = np.array([arn_rows[int(i)]["category"] for i in test_idx])

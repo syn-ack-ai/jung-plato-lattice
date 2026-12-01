@@ -396,6 +396,10 @@ def main():
     ap.add_argument("--out-json", type=Path, required=True)
     ap.add_argument("--newline-prefix-recipient", action="store_true")
     ap.add_argument("--grad-ckpt", action="store_true")
+    ap.add_argument("--skip-3a", action="store_true", help="Author 09:40 PT stop: skip closed-form 3a imprint, run 3b only")
+    ap.add_argument("--recipient-band-override", type=str, default=None, help="Comma-separated recipient layer indices (e.g. '14,15,16,17,18,19')")
+    ap.add_argument("--donor-band-override", type=str, default=None, help="Comma-separated donor layer indices (e.g. '26,27,28,29,30' or Item 150b peak)")
+    ap.add_argument("--donor-band-note", type=str, default="", help="Provenance note for donor band override")
     args = ap.parse_args()
 
     t0 = time.time()
@@ -436,9 +440,16 @@ def main():
     d_nl = len(d_layers)
     d_A = d_tok.encode("Answer: Option A", add_special_tokens=False)[-1]
     d_B = d_tok.encode("Answer: Option B", add_special_tokens=False)[-1]
-    d_win_lo, d_win_hi, d_win_src = I156._load_window_from_item150(args.item150_report_json, args.donor, d_nl)
+    if args.donor_band_override:
+        d_ov = sorted({int(x.strip()) for x in args.donor_band_override.split(",") if x.strip()})
+        assert len(d_ov) >= 1 and 0 <= d_ov[0] and d_ov[-1] < d_nl, f"Invalid donor band override {d_ov} for d_nl={d_nl}"
+        d_win_lo, d_win_hi = d_ov[0], d_ov[-1]
+        d_win_src = "author_amendment_2026_12_01_0940_donor_override" + (f" ({args.donor_band_note})" if args.donor_band_note else "")
+        d_needed = d_ov
+    else:
+        d_win_lo, d_win_hi, d_win_src = I156._load_window_from_item150(args.item150_report_json, args.donor, d_nl)
+        d_needed = list(range(d_win_lo, d_win_hi + 1))
     d_fit_p = _mk_arn_prompts(d_tok, fit_idx, nl_pref=False)
-    d_needed = list(range(d_win_lo, d_win_hi + 1))
     d_fit_st, _ = I156._capture_candidate_states_and_score(d_model, d_layers, d_A, d_B, d_fit_p, d_needed, d_dev)
     del d_model, d_layers, d_tok
     gc.collect()
@@ -454,13 +465,20 @@ def main():
     r_dmodel = int(r_emb.weight.shape[1])
     r_A = r_tok.encode("Answer: Option A", add_special_tokens=False)[-1]
     r_B = r_tok.encode("Answer: Option B", add_special_tokens=False)[-1]
-    r_win_lo, r_win_hi, r_win_src = I156._load_window_from_item150(args.item150_report_json, args.recipient, r_nl)
-    # Use up to 8 contiguous layers centered inside comparison window for imprint & 3b
-    r_band = I156._select_band_layers(r_win_lo, r_win_hi, min(8, r_win_hi - r_win_lo + 1), r_nl)
-    if len(r_band) == 1:
-        d_band = [int(round(0.5 * (d_win_lo + d_win_hi)))]
+    if args.recipient_band_override:
+        r_band = sorted({int(x.strip()) for x in args.recipient_band_override.split(",") if x.strip()})
+        assert len(r_band) >= 1 and 2 <= r_band[0] and r_band[-1] < r_nl, f"Invalid recipient band override {r_band} for r_nl={r_nl}"
+        r_win_lo, r_win_hi = r_band[0], r_band[-1]
+        r_win_src = "author_amendment_2026_12_01_0940_recipient_peak_override"
     else:
-        d_band = [int(round(d_win_lo + (d_win_hi - d_win_lo) * (j / float(len(r_band) - 1)))) for j in range(len(r_band))]
+        r_win_lo, r_win_hi, r_win_src = I156._load_window_from_item150(args.item150_report_json, args.recipient, r_nl)
+        # Use up to 8 contiguous layers centered inside comparison window for imprint & 3b
+        r_band = I156._select_band_layers(r_win_lo, r_win_hi, min(8, r_win_hi - r_win_lo + 1), r_nl)
+    if len(r_band) == 1:
+        d_band = [d_needed[len(d_needed) // 2]]
+    else:
+        d_band = [d_needed[int(round((len(d_needed) - 1) * (j / float(len(r_band) - 1))))] for j in range(len(r_band))]
+    print(f"[ITEM157] bands | donor={d_band} ({d_win_src}) -> recipient={r_band} ({r_win_src}) | LoRA=L2..L{max(r_band)} | skip_3a={args.skip_3a}", flush=True)
 
     r_fit_p = _mk_arn_prompts(r_tok, fit_idx, nl_pref=args.newline_prefix_recipient)
     r_test_p = _mk_arn_prompts(r_tok, test_idx, nl_pref=args.newline_prefix_recipient)
@@ -589,47 +607,54 @@ def main():
         return out
 
     # ---- PART 3a: CLOSED-FORM SEQUENTIAL W_DOWN IMPRINT ----
-    orig_wdown = {li: r_layers[li].mlp.down_proj.weight.detach().cpu().clone() for li in r_band}
-    res_3a = {}
-    mid_layer = r_band[len(r_band) // 2]
+    if args.skip_3a:
+        res_3a = {
+            "status": "stopped_by_author_not_run",
+            "reason": "the imprint writes the relay's mapping into weights; no comparison band was located in the 0.6B",
+        }
+        print("[ITEM157] 3a skipped (stopped by the author, not run; 2026-12-01 09:40 PT)", flush=True)
+    else:
+        orig_wdown = {li: r_layers[li].mlp.down_proj.weight.detach().cpu().clone() for li in r_band}
+        res_3a = {}
+        mid_layer = r_band[len(r_band) // 2]
 
-    def _run_imprint(edit_layers: list[int], tgt_dict: dict[int, list[np.ndarray]], lam: float) -> tuple[dict, float]:
-        fro_sq = 0.0
-        try:
-            for li in edit_layers:
-                K_fit, H_cur = _capture_layer_inputs_and_outputs(r_model, r_layers, li, r_fit_p, r_dev)
-                Y_tgt = np.concatenate(tgt_dict[li], axis=0)
-                dY = Y_tgt - H_cur
-                C_bg, _ = _accumulate_bg_covariance(r_model, r_layers, li, bg_seqs, r_dev)
-                dW = _solve_wdown_update_gpu(K_fit, dY, C_bg, lam, r_dev)
-                fro_sq += float(torch.linalg.matrix_norm(dW).item() ** 2)
-                with torch.no_grad():
-                    r_layers[li].mlp.down_proj.weight.data.add_(dW.to(r_layers[li].mlp.down_proj.weight.dtype))
-                del C_bg, dW
-                torch.cuda.empty_cache()
-            ev = _eval_full()
-            return ev, math.sqrt(fro_sq)
-        finally:
-            with torch.no_grad():
+        def _run_imprint(edit_layers: list[int], tgt_dict: dict[int, list[np.ndarray]], lam: float) -> tuple[dict, float]:
+            fro_sq = 0.0
+            try:
                 for li in edit_layers:
-                    r_layers[li].mlp.down_proj.weight.data.copy_(orig_wdown[li].to(r_dev))
-            torch.cuda.empty_cache()
+                    K_fit, H_cur = _capture_layer_inputs_and_outputs(r_model, r_layers, li, r_fit_p, r_dev)
+                    Y_tgt = np.concatenate(tgt_dict[li], axis=0)
+                    dY = Y_tgt - H_cur
+                    C_bg, _ = _accumulate_bg_covariance(r_model, r_layers, li, bg_seqs, r_dev)
+                    dW = _solve_wdown_update_gpu(K_fit, dY, C_bg, lam, r_dev)
+                    fro_sq += float(torch.linalg.matrix_norm(dW).item() ** 2)
+                    with torch.no_grad():
+                        r_layers[li].mlp.down_proj.weight.data.add_(dW.to(r_layers[li].mlp.down_proj.weight.dtype))
+                    del C_bg, dW
+                    torch.cuda.empty_cache()
+                ev = _eval_full()
+                return ev, math.sqrt(fro_sq)
+            finally:
+                with torch.no_grad():
+                    for li in edit_layers:
+                        r_layers[li].mlp.down_proj.weight.data.copy_(orig_wdown[li].to(r_dev))
+                torch.cuda.empty_cache()
 
-    for lam in LAMBDAS:
-        ev_real, fro_r = _run_imprint(r_band, target_real_by_layer, lam)
-        ev_shuf, fro_s = _run_imprint(r_band, target_shuf_by_layer, lam)
-        ev_1l, fro_1l = _run_imprint([mid_layer], target_real_by_layer, lam)
-        s_real = _summarize_vs_base_and_shuf(ev_real, ev_shuf, f"3a_lam{lam}_real")
-        s_shuf = _summarize_vs_base_and_shuf(ev_shuf, None, f"3a_lam{lam}_shuf")
-        s_1l = _summarize_vs_base_and_shuf(ev_1l, ev_shuf, f"3a_lam{lam}_1layer")
-        s_real["fro"] = round(fro_r, 5); s_shuf["fro"] = round(fro_s, 5); s_1l["fro"] = round(fro_1l, 5)
-        res_3a[f"lambda_{lam}"] = {"band_imprint": s_real, "shuffled_donor_imprint": s_shuf, "single_layer_imprint": s_1l}
-        print(
-            f"[ITEM157] 3a lam={lam:4.1f} | real: fit={s_real['fit_arn_total']:.4f} test={s_real['test_arn_total']:.4f} "
-            f"SA={s_real['storyanalogy_acc']:.4f} 108d={s_real['item108d_all_acc']:.4f} wm={s_real['nll_delta_vs_base']['wm']:+.4f} "
-            f"| shuf_test={s_shuf['test_arn_total']:.4f} 1L_test={s_1l['test_arn_total']:.4f} | {s_real['reading_step3']}",
-            flush=True,
-        )
+        for lam in LAMBDAS:
+            ev_real, fro_r = _run_imprint(r_band, target_real_by_layer, lam)
+            ev_shuf, fro_s = _run_imprint(r_band, target_shuf_by_layer, lam)
+            ev_1l, fro_1l = _run_imprint([mid_layer], target_real_by_layer, lam)
+            s_real = _summarize_vs_base_and_shuf(ev_real, ev_shuf, f"3a_lam{lam}_real")
+            s_shuf = _summarize_vs_base_and_shuf(ev_shuf, None, f"3a_lam{lam}_shuf")
+            s_1l = _summarize_vs_base_and_shuf(ev_1l, ev_shuf, f"3a_lam{lam}_1layer")
+            s_real["fro"] = round(fro_r, 5); s_shuf["fro"] = round(fro_s, 5); s_1l["fro"] = round(fro_1l, 5)
+            res_3a[f"lambda_{lam}"] = {"band_imprint": s_real, "shuffled_donor_imprint": s_shuf, "single_layer_imprint": s_1l}
+            print(
+                f"[ITEM157] 3a lam={lam:4.1f} | real: fit={s_real['fit_arn_total']:.4f} test={s_real['test_arn_total']:.4f} "
+                f"SA={s_real['storyanalogy_acc']:.4f} 108d={s_real['item108d_all_acc']:.4f} wm={s_real['nll_delta_vs_base']['wm']:+.4f} "
+                f"| shuf_test={s_shuf['test_arn_total']:.4f} 1L_test={s_1l['test_arn_total']:.4f} | {s_real['reading_step3']}",
+                flush=True,
+            )
 
     # ---- PART 3b: TARGETED CANDIDATE-TOKEN TRAINING + ITEM 148 KL ANCHOR (SEEDS 101-103) ----
     res_3b = {}
@@ -696,6 +721,14 @@ def main():
         "recipient_hf_revision_sha": r_rev,
         "recipient_band_layers": r_band,
         "recipient_window_source": r_win_src,
+        "lora_layer_range": [2, int(max(r_band))],
+        "precision": "bfloat16 (LoRA/KL/JPL float32)",
+        "amendment_2026_12_01_0940": {
+            "skip_3a": bool(args.skip_3a),
+            "recipient_band_override": args.recipient_band_override,
+            "donor_band_override": args.donor_band_override,
+            "donor_band_note": args.donor_band_note,
+        },
         "fallback_caveat_D3": (
             "Steps 2-3 then move story descriptions, not a located comparing step."
             if ("fallback" in d_win_src or "fallback" in r_win_src)
@@ -715,6 +748,10 @@ def main():
         },
         "part_3a_closed_form_imprint": res_3a,
         "part_3b_targeted_training": res_3b,
+        "part_3b_per_seed_diagnostics": {
+            "real_donor": arm_3b_evs["real_donor"][1],
+            "shuffled_donor": arm_3b_evs["shuffled_donor"][1],
+        },
         "script_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
         "elapsed_sec": round(time.time() - t0, 1),
     }
