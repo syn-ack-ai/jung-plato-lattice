@@ -51,7 +51,28 @@ import run_exploratory_item156_working_out_relay_cuda as I156
 PARTITIONS = ("far_vs_near", "near_vs_far", "far_vs_far", "near_vs_near")
 BASE_MODELS_5 = ("gemma4_31b_base", "gemma4_e4b_base", "qwen35_9b_base", "llama31_8b_base", "qwen3_06b_base")
 KS = (0, 4, 8)
-CHAT_TWIN_ZERO_SHOT_REF = {"gemma4_31b_chat_fvf": 0.707, "gemma4_31b_chat_cd_nvf_num": 239, "gemma4_31b_chat_cd_nvf_den": 294, "gemma4_31b_chat_cd_nvf_rate": round(239.0 / 294.0, 5)}
+# Non-alternating balanced label orders per Referee Note A1.b (2026-12-01 07:05 PT)
+K4_LABEL_ORDER = ("A", "B", "B", "A")
+K8_LABEL_ORDER = ("A", "B", "B", "A", "B", "A", "A", "B")
+G31B_K4_EXTRA_SEEDS = (159003, 159004)
+# Approximate full-set reference per Referee Note A1.a (Item 151 sha=72c75f0f did NOT save per-item both-order vectors)
+CHAT_TWIN_ZERO_SHOT_APPROX_REF = {
+    "per_item_both_orders_saved_in_item151": False,
+    "approximate_note": (
+        "Item 151 (72c75f0f) saved aggregate means on full 1,095 ARN & 360 StoryAnalogy items, not per-item "
+        "both-order vectors; Item 134 239/294 cd_nvf rate is 4-bit MLX on full 294 near_vs_far. "
+        "All values below are APPROXIMATE full-set references; comparisons use rates, not raw counts."
+    ),
+    "item151_bf16_chat_raw_full1095_approx": {
+        "fvn": 0.64173, "nvf": 0.74320, "fvf": 0.70748, "nvn": 0.71937,
+        "total": 0.70457, "surface_slope": 0.10146, "storyanalogy_full360": 0.94167,
+    },
+    "item151_bf16_chat_tmpl_full1095_approx": {
+        "fvn": 0.64961, "nvf": 0.74490, "fvf": 0.69728, "nvn": 0.72332,
+        "total": 0.70502, "surface_slope": 0.09529, "storyanalogy_full360": 0.96111,
+    },
+    "item134_4bit_mlx_chat_cd_nvf_rate_approx": round(239.0 / 294.0, 5),
+}
 
 
 def _sha256_file(p: Path) -> str:
@@ -66,9 +87,10 @@ def _format_example(anchor: str, cand_a: str, cand_b: str, ans_letter: str) -> s
     return SBC.R2_PROMPT_TEMPLATE.format(anchor=anchor, cand_a=cand_a, cand_b=cand_b) + f" {ans_letter}\n\n"
 
 
-def _select_arn_fewshot_examples(rows: list[dict], fit_idx: np.ndarray, test_idx: np.ndarray) -> tuple[list[dict], dict]:
-    """Select 8 fixed balanced solved ARN examples (2 per partition: 1 A, 1 B; first 4 are k=4 with 1 per partition: 2 A, 2 B)
-    strictly from `fit_idx`, asserting ZERO proverb or story overlap with `test_idx`."""
+def _select_arn_fewshot_examples(rows: list[dict], fit_idx: np.ndarray, test_idx: np.ndarray, seed: int = 159001) -> tuple[list[dict], dict]:
+    """Select 8 fixed balanced solved ARN examples using NON-ALTERNATING balanced label order
+    (k=4: A, B, B, A; k=8: A, B, B, A, B, A, A, B per Referee Note A1.b), 1 per partition in k=4
+    and 2 per partition in k=8, strictly from `fit_idx`, asserting ZERO proverb or story overlap with `test_idx`."""
     test_provs = {rows[int(i)]["proverb"].strip().lower() for i in test_idx}
     test_stories = set()
     for i in test_idx:
@@ -76,7 +98,7 @@ def _select_arn_fewshot_examples(rows: list[dict], fit_idx: np.ndarray, test_idx
         for k in ("query", "analogy", "distractor"):
             test_stories.add(r[k].strip())
 
-    rng = np.random.default_rng(159001)
+    rng = np.random.default_rng(seed)
     by_part = {p: [] for p in PARTITIONS}
     for i in fit_idx.tolist():
         by_part[rows[int(i)]["category"]].append(int(i))
@@ -84,11 +106,9 @@ def _select_arn_fewshot_examples(rows: list[dict], fit_idx: np.ndarray, test_idx
         by_part[p] = sorted(by_part[p])
         rng.shuffle(by_part[p])
 
-    # Build 8 examples: first 4 (k=4) = 1 per partition with balanced A/B (A, B, A, B);
-    # next 4 (k=8 adds 4) = 1 per partition with flipped A/B (B, A, B, A) and distinct proverbs.
     used_provs = set()
     chosen = []
-    for round_j, letters in enumerate((("A", "B", "A", "B"), ("B", "A", "B", "A"))):
+    for round_j, letters in enumerate((K4_LABEL_ORDER, K8_LABEL_ORDER[4:])):
         for part, ans_l in zip(PARTITIONS, letters):
             picked = None
             for idx in by_part[part]:
@@ -107,14 +127,15 @@ def _select_arn_fewshot_examples(rows: list[dict], fit_idx: np.ndarray, test_idx
             chosen.append({"row_idx": int(picked), "category": part, "ans": ans_l, "query": r["query"], "cand_a": ca, "cand_b": cb})
 
     assert len(chosen) == 8
-    assert sum(1 for e in chosen[:4] if e["ans"] == "A") == 2 and sum(1 for e in chosen[:4] if e["ans"] == "B") == 2
-    assert sum(1 for e in chosen if e["ans"] == "A") == 4 and sum(1 for e in chosen if e["ans"] == "B") == 4
+    assert tuple(e["ans"] for e in chosen[:4]) == K4_LABEL_ORDER
+    assert tuple(e["ans"] for e in chosen) == K8_LABEL_ORDER
     meta = {
-        "seed": 159001,
+        "seed": int(seed),
         "k4_row_indices": [e["row_idx"] for e in chosen[:4]],
         "k4_answers": [e["ans"] for e in chosen[:4]],
         "k8_row_indices": [e["row_idx"] for e in chosen],
         "k8_answers": [e["ans"] for e in chosen],
+        "non_alternating_balanced_order_verified": True,
         "zero_proverb_or_story_overlap_with_test_asserted": True,
     }
     return chosen, meta
@@ -139,26 +160,38 @@ def _load_storyanalogy_items(sa_json: Path) -> list[dict]:
     return out
 
 
-def _select_sa_fewshot_and_eval(sa_items: list[dict]) -> tuple[list[dict], list[dict], dict]:
-    rng = np.random.default_rng(159002)
-    perm = rng.permutation(len(sa_items)).tolist()
-    ex_idxs = perm[:8]
-    ev_idxs = sorted(perm[8:])
+def _select_sa_fewshot_and_eval(sa_items: list[dict], seed: int = 159002, fixed_ev_idxs: list[int] | None = None) -> tuple[list[dict], list[dict], dict]:
+    rng = np.random.default_rng(seed)
+    if fixed_ev_idxs is None:
+        perm = rng.permutation(len(sa_items)).tolist()
+        ex_idxs = perm[:8]
+        ev_idxs = sorted(perm[8:])
+    else:
+        ev_set = set(fixed_ev_idxs)
+        pool = [i for i in range(len(sa_items)) if i not in ev_set]
+        # Draw 4 examples from held-out 8 (or sample a fresh disjoint order if extra seed)
+        rng.shuffle(pool)
+        ex_idxs = pool[:8]
+        ev_idxs = list(fixed_ev_idxs)
     assert set(ex_idxs).isdisjoint(set(ev_idxs)) and len(ev_idxs) == 352
-    letters = ("A", "B", "A", "B", "B", "A", "B", "A")
     chosen = []
-    for idx, ans_l in zip(ex_idxs, letters):
+    for idx, ans_l in zip(ex_idxs, K8_LABEL_ORDER):
         r = sa_items[idx]
         ca, cb = (r["analogy"], r["distractor"]) if ans_l == "A" else (r["distractor"], r["analogy"])
         chosen.append({"sa_idx": int(idx), "ans": ans_l, "query": r["query"], "cand_a": ca, "cand_b": cb})
+    assert tuple(e["ans"] for e in chosen[:4]) == K4_LABEL_ORDER
+    assert tuple(e["ans"] for e in chosen) == K8_LABEL_ORDER
     ev_items = [sa_items[i] for i in ev_idxs]
     meta = {
-        "seed": 159002,
+        "seed": int(seed),
         "n_total": 360,
         "n_heldout_examples": 8,
         "n_scored_eval": 352,
         "k4_sa_indices": [e["sa_idx"] for e in chosen[:4]],
+        "k4_answers": [e["ans"] for e in chosen[:4]],
         "k8_sa_indices": [e["sa_idx"] for e in chosen],
+        "k8_answers": [e["ans"] for e in chosen],
+        "non_alternating_balanced_order_verified": True,
         "zero_overlap_with_scored_asserted": True,
     }
     return chosen, ev_items, meta
@@ -348,17 +381,70 @@ def main():
                     flush=True,
                 )
             m_out["conditions"][cname] = {"arn_strict_test_596": c_arn, "storyanalogy_eval_352": c_sa}
+
+            # Referee Addition A1.c: two extra k=4 example sets (seeds 159003, 159004) on gemma4_31b_base
+            if mkey == "gemma4_31b_base" and cname == "native":
+                extra_k4 = {"seed_159001": {"arn": c_arn["k4"], "sa": c_sa["k4"], "arn_examples_meta": arn_ex_meta}}
+                ev_sa_idxs = [r["idx"] for r in sa_eval_items]
+                for ex_sd in G31B_K4_EXTRA_SEEDS:
+                    ex_arn, ex_arn_meta = _select_arn_fewshot_examples(arn_rows, fit_idx, test_idx, seed=ex_sd)
+                    ex_arn_pref = "".join(_format_example(e["query"], e["cand_a"], e["cand_b"], e["ans"]) for e in ex_arn[:4])
+                    arn_p_ex = [
+                        (
+                            SBC._encode_native(tok, ex_arn_pref + SBC.R2_PROMPT_TEMPLATE.format(anchor=arn_rows[int(i)]["query"], cand_a=arn_rows[int(i)]["analogy"], cand_b=arn_rows[int(i)]["distractor"])),
+                            SBC._encode_native(tok, ex_arn_pref + SBC.R2_PROMPT_TEMPLATE.format(anchor=arn_rows[int(i)]["query"], cand_a=arn_rows[int(i)]["distractor"], cand_b=arn_rows[int(i)]["analogy"])),
+                        )
+                        for i in test_idx.tolist()
+                    ]
+                    sc_a_ex = _score_pairs_exact_b1(model, arn_p_ex, tok_A, tok_B, dev, use_bf16=True)
+                    sum_a_ex = _summarize_arn(sc_a_ex, test_cats, arn_sc0, f"{mkey}|extra|arn|s{ex_sd}")
+
+                    ex_sa, _, ex_sa_meta = _select_sa_fewshot_and_eval(sa_items, seed=ex_sd, fixed_ev_idxs=ev_sa_idxs)
+                    ex_sa_pref = "".join(_format_example(e["query"], e["cand_a"], e["cand_b"], e["ans"]) for e in ex_sa[:4])
+                    sa_p_ex = [
+                        (
+                            SBC._encode_native(tok, ex_sa_pref + SBC.R2_PROMPT_TEMPLATE.format(anchor=r["query"], cand_a=r["analogy"], cand_b=r["distractor"])),
+                            SBC._encode_native(tok, ex_sa_pref + SBC.R2_PROMPT_TEMPLATE.format(anchor=r["query"], cand_a=r["distractor"], cand_b=r["analogy"])),
+                        )
+                        for r in sa_eval_items
+                    ]
+                    sc_s_ex = _score_pairs_exact_b1(model, sa_p_ex, tok_A, tok_B, dev, use_bf16=True)
+                    sum_s_ex = _summarize_sa(sc_s_ex, sa_sc0, f"{mkey}|extra|sa|s{ex_sd}")
+                    extra_k4[f"seed_{ex_sd}"] = {"arn": sum_a_ex, "sa": sum_s_ex, "arn_examples_meta": ex_arn_meta, "sa_examples_meta": ex_sa_meta}
+                    bp_e = sum_a_ex["by_partition"]
+                    print(
+                        f"[ITEM159] {mkey:16s} [A1c_s{ex_sd}] (bfloat16) k=4 | "
+                        f"ARN tot={sum_a_ex['total']:.4f} (fvn={bp_e['far_vs_near']:.4f} fvf={bp_e['far_vs_far']:.4f}) "
+                        f"slp={sum_a_ex['surface_slope']:+.4f} P(A)={sum_a_ex['pA_mean']:.3f} cd_nvf_rate={sum_a_ex['cd_nvf_rate']:.3f} | SA={sum_s_ex['acc']:.4f}",
+                        flush=True,
+                    )
+                # Spread summary across the 3 seeds (159001, 159003, 159004)
+                skeys = ["seed_159001", "seed_159003", "seed_159004"]
+                def _spread(vals):
+                    arr = np.array(vals, dtype=np.float64)
+                    return {"values": [round(float(x), 5) for x in vals], "mean": round(float(arr.mean()), 5), "sd": round(float(arr.std(ddof=1)), 5), "min": round(float(arr.min()), 5), "max": round(float(arr.max()), 5), "range": round(float(arr.max() - arr.min()), 5)}
+                m_out["referee_A1c_g31b_k4_3seed_spread"] = {
+                    "seeds": [159001, 159003, 159004],
+                    "arn_total": _spread([extra_k4[k]["arn"]["total"] for k in skeys]),
+                    "arn_far_vs_far": _spread([extra_k4[k]["arn"]["by_partition"]["far_vs_far"] for k in skeys]),
+                    "arn_far_vs_near": _spread([extra_k4[k]["arn"]["by_partition"]["far_vs_near"] for k in skeys]),
+                    "arn_surface_slope": _spread([extra_k4[k]["arn"]["surface_slope"] for k in skeys]),
+                    "arn_cd_nvf_rate": _spread([extra_k4[k]["arn"]["cd_nvf_rate"] for k in skeys]),
+                    "storyanalogy_acc": _spread([extra_k4[k]["sa"]["acc"] for k in skeys]),
+                    "by_seed": extra_k4,
+                }
         results[mkey] = m_out
         del model, tok
         gc.collect()
         torch.cuda.empty_cache()
 
-    # Check pre-stated guess C.4 on gemma4_31b_base
+    # Check pre-stated guess C.4 on gemma4_31b_base (comparing rates against APPROXIMATE full-set ref per A1.a)
     guess_c4 = None
     if "gemma4_31b_base" in results:
         g = results["gemma4_31b_base"]["conditions"]["native"]["arn_strict_test_596"]
+        gs = results["gemma4_31b_base"]["conditions"]["native"]["storyanalogy_eval_352"]
         guess_c4 = {
-            "chat_twin_zero_shot_ref": CHAT_TWIN_ZERO_SHOT_REF,
+            "chat_twin_zero_shot_approx_ref_A1a": CHAT_TWIN_ZERO_SHOT_APPROX_REF,
             "k0_fvf": g["k0"]["by_partition"]["far_vs_far"],
             "k4_fvf": g["k4"]["by_partition"]["far_vs_far"],
             "k8_fvf": g["k8"]["by_partition"]["far_vs_far"],
@@ -369,6 +455,9 @@ def main():
             "k8_cd_nvf_rate": g["k8"]["cd_nvf_rate"],
             "k4_cd_nvf_vs_k0": g["k4"]["vs_k0_cd_nvf_boot"],
             "k8_cd_nvf_vs_k0": g["k8"]["vs_k0_cd_nvf_boot"],
+            "k0_sa_acc_352": gs["k0"]["acc"],
+            "k4_sa_acc_352": gs["k4"]["acc"],
+            "k8_sa_acc_352": gs["k8"]["acc"],
             "fvf_raised_sig_k4_or_k8": bool(g["k4"]["vs_k0_fvf_boot"]["sig_gt_0"] or g["k8"]["vs_k0_fvf_boot"]["sig_gt_0"]),
             "cd_nvf_raised_sig_k4_or_k8": bool(g["k4"]["vs_k0_cd_nvf_boot"]["sig_gt_0"] or g["k8"]["vs_k0_cd_nvf_boot"]["sig_gt_0"]),
         }
