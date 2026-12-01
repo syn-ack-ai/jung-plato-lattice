@@ -31,18 +31,29 @@ Exact Specification (Points 3a-3g):
         held-out test half with 10k paired item-bootstrap 95% CIs (removes selection bias from the ARN
         test-half gain only). Note: Item 157 (which trains on one half) must NOT reuse this proverb split
         as-is; Item 157 requires a test set where NONE of an item's three stories appears in any fit item.
+  - C.1-C.4 (Author Direction 2026-11-30 23:50 PT — WHITENED ARMS, TRAINING APPROVED FOR THESE ARMS ONLY):
+        Queued after the plain x4 arms: `T1bw` and `T1bws` on `Qwen3-0.6B-Base` at `x2` (120, 16) and `x4`
+        (240, 32), seeds 101..105, frozen heads re-warmed on whitened targets. Per depth, on `T1b` targets
+        (k=256), scale each principal direction by `(lambda_i + gamma * mean_lambda)^(-alpha)` with
+        `alpha=0.5, gamma=0.02`, then rescale so mean target L2 norm is unchanged (NO column re-standardization
+        after whitening). Logs per-depth & total gradient norms. Locked C.4 reading: whitening helps iff
+        `(T1bw - T1bws) > (T1b - T1bs)` with paired item CI > 0 on test-half ARN or StoryAnalogy AND `wm234`
+        change is no worse than `T1b` at the same dose; else `"no gain from whitening at this dose"`.
 """
 import argparse
 import csv
 import gc
 import hashlib
 import json
+import math
 from pathlib import Path
+import random
 import sys
 import time
 
 import numpy as np
 import torch
+import torch.nn.functional as F
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -154,6 +165,179 @@ def _make_base_arm_proxy_npz(t153_npz: dict, arm: str) -> tuple[dict, str]:
             proxy[f"C0_{d}_tr"] = t153_npz[f"C0b_{d}_tr"]
         return proxy, ("C0" if arm == "C0b" else "C0s")
     raise ValueError(f"Unknown arm: {arm}")
+
+
+def _build_whitened_t1bw_targets(t153_npz: dict, is_shuf: bool, seed: int, alpha: float = 0.5, gamma: float = 0.02) -> tuple[dict, dict]:
+    """Exact Section C.2 whitening per depth on T1b (k=256): scale each principal direction by
+    `(lambda_i + gamma * mean_lambda)^(-alpha)`, then rescale so mean target L2 norm is unchanged."""
+    jpl_tgts = {}
+    w_meta = {}
+    for dep in I102.DEPTHS:
+        raw = t153_npz[f"T1b_{dep}_tr"].astype(np.float64)
+        Xc = raw - raw.mean(axis=0, keepdims=True)
+        orig_norm = float(np.mean(np.linalg.norm(Xc, axis=1)))
+        cov = (Xc.T @ Xc) / float(max(1, Xc.shape[0] - 1))
+        evals, evecs = np.linalg.eigh(cov)
+        evals = np.maximum(evals, 0.0)
+        mean_lam = float(np.mean(evals))
+        scale_e = (evals + float(gamma) * max(1e-12, mean_lam)) ** (-float(alpha))
+        Xw = ((Xc @ evecs) * scale_e[None, :]) @ evecs.T
+        new_norm = float(np.mean(np.linalg.norm(Xw, axis=1)))
+        Xw = Xw * (orig_norm / max(1e-12, new_norm))
+        final_norm = float(np.mean(np.linalg.norm(Xw, axis=1)))
+        assert abs(final_norm - orig_norm) / max(1e-8, orig_norm) < 1e-4
+        arr = Xw.astype(np.float32)
+        if is_shuf:
+            perm = np.random.default_rng(seed + dep + 500).permutation(len(arr))
+            arr = arr[perm]
+        jpl_tgts[dep] = arr
+        w_meta[f"d{dep}"] = {
+            "alpha": alpha, "gamma": gamma,
+            "orig_mean_norm": round(orig_norm, 6),
+            "whitened_rescaled_mean_norm": round(final_norm, 6),
+            "eig_max": round(float(evals[-1]), 6), "eig_min": round(float(evals[0]), 6),
+            "shuffled": bool(is_shuf),
+        }
+    return jpl_tgts, w_meta
+
+
+def _train_whitened_t1bw_arm(model, tok, t153_npz: dict, is_shuf: bool, seed: int, steps: int, warmup_steps: int, n_code_tr: int = 1596, grad_log_every: int = 20):
+    """Exact Item 102 120c recipe (frozen heads re-warmed on whitened T1bw targets) + per-depth gradient norms (C.3)."""
+    t0 = time.time()
+    torch.manual_seed(seed)
+    np.random.seed(seed)
+    random.seed(seed)
+    dev = next(model.parameters()).device
+    pad_id = tok.pad_token_id if tok.pad_token_id is not None else tok.eos_token_id
+    lr, rank, jpl_w = 1.5e-4, 16, 0.40
+    p2, s4d, s1 = I102.p2, I102.s4d, I102.s1
+    DEPTHS = I102.DEPTHS
+    DEPTH_TO_BLOCK = I102.DEPTH_TO_BLOCK
+
+    for prm in model.parameters():
+        prm.requires_grad_(False)
+    wrappers_raw, lora_params = [], []
+    for li in p2.ACTIVE_LAYERS:
+        layer = model.model.layers[li]
+        for mname, parent, attr in (("o_proj", layer.self_attn, "o_proj"), ("down_proj", layer.mlp, "down_proj")):
+            w = p2.ToggleLoRALinear(getattr(parent, attr), r=rank, alpha=float(rank))
+            setattr(parent, attr, w)
+            wrappers_raw.append((f"L{li}.{mname}", parent, attr, w))
+            lora_params.extend([w.lora_A, w.lora_B])
+
+    jpl_tgts, w_meta = _build_whitened_t1bw_targets(t153_npz, is_shuf=is_shuf, seed=seed, alpha=0.5, gamma=0.02)
+    jpl_mlps = {d: p2.DiscardableTransitionMLP(d_in=1024, d_hid=max(512, int(jpl_tgts[d].shape[1])), d_out=int(jpl_tgts[d].shape[1])).to(dev) for d in DEPTHS}
+
+    s4d.prewarm_mlps_depths(model, wrappers_raw, t153_npz, jpl_tgts, jpl_mlps, DEPTHS, pad_id, dev, seed + 888)
+    prewarm_fit = s1.eval_prewarm_mlp_fit(model, wrappers_raw, t153_npz, jpl_tgts, jpl_mlps, DEPTHS, pad_id, dev)
+    for mm in jpl_mlps.values():
+        mm.eval()
+        for prm in mm.parameters():
+            prm.requires_grad_(False)
+
+    opt = torch.optim.AdamW(lora_params, lr=lr, weight_decay=0.01, betas=(0.9, 0.95))
+    rng = np.random.default_rng(seed)
+    _ = rng.permutation(0)
+    _ = rng.permutation(n_code_tr)
+    n_pass_tot = len(t153_npz["tr_ids_off"]) - 1
+    j_perm, j_cur = rng.permutation(n_pass_tot), 0
+    ids_f, ids_o = t153_npz["tr_ids_flat"], t153_npz["tr_ids_off"]
+    pts_f, pts_o = t153_npz["tr_pts_flat"], t153_npz["tr_pts_off"]
+
+    grad_samples = []
+    grad_norms_all = []
+    loss_step0 = loss_final = None
+
+    try:
+        model.train()
+        for step in range(steps):
+            frac = step / max(1, steps - 1)
+            lr_mul = min(1.0, (step + 1) / float(warmup_steps)) * (0.15 + 0.85 * 0.5 * (1.0 + math.cos(math.pi * frac)))
+            opt.param_groups[0]["lr"] = lr * lr_mul
+            opt.zero_grad(set_to_none=True)
+
+            batch = []
+            while len(batch) < 4:
+                if j_cur >= len(j_perm):
+                    j_perm, j_cur = rng.permutation(n_pass_tot), 0
+                pi = int(j_perm[j_cur]); j_cur += 1
+                ids = ids_f[int(ids_o[pi]) : int(ids_o[pi + 1])].astype(np.int64)[:512]
+                pts = np.clip(pts_f[int(pts_o[pi]) : int(pts_o[pi + 1])].astype(np.int64), 0, len(ids) - 1)
+                if len(ids) >= 8 and len(pts) >= 3:
+                    batch.append((ids, pts, {dep: jpl_tgts[dep][int(pts_o[pi]) : int(pts_o[pi + 1])] for dep in DEPTHS}))
+
+            ml = max(len(x[0]) for x in batch)
+            inp = torch.full((len(batch), ml), pad_id, dtype=torch.long, device=dev)
+            att = torch.zeros((len(batch), ml), dtype=torch.long, device=dev)
+            for bi, (ids, _, _) in enumerate(batch):
+                inp[bi, : len(ids)] = torch.from_numpy(ids).to(dev)
+                att[bi, : len(ids)] = 1
+
+            cap = {}
+            hks = [model.model.layers[DEPTH_TO_BLOCK[d]].register_forward_hook(lambda _m, _i, o, idx=DEPTH_TO_BLOCK[d]: cap.__setitem__(idx, o[0] if isinstance(o, tuple) else o)) for d in DEPTHS]
+            try:
+                with torch.autocast("cuda", dtype=torch.bfloat16):
+                    model(input_ids=inp, attention_mask=att, use_cache=False)
+                term_losses = {}
+                for dep in DEPTHS:
+                    li = DEPTH_TO_BLOCK[dep]
+                    dh = torch.cat([cap[li][bi, pts, :].float()[1:] - cap[li][bi, pts, :].float()[:-1] for bi, (_, pts, _) in enumerate(batch)], dim=0)
+                    dz = torch.cat([torch.from_numpy(ts[dep]).to(dev)[1:] - torch.from_numpy(ts[dep]).to(dev)[:-1] for _, _, ts in batch], dim=0)
+                    pr = jpl_mlps[dep](dh)
+                    term_losses[dep] = (jpl_w / float(len(DEPTHS))) * ((1.0 - F.cosine_similarity(pr, dz, dim=-1).mean()) + F.mse_loss(F.normalize(pr, dim=-1), F.normalize(dz, dim=-1)))
+                total_loss = sum(term_losses.values())
+                lval = float(total_loss.item())
+
+                if (step % grad_log_every == 0) or (step == steps - 1):
+                    rec_g = {"step": int(step)}
+                    for dep in DEPTHS:
+                        gd = torch.autograd.grad(term_losses[dep], lora_params, retain_graph=True, allow_unused=True)
+                        gn_d = math.sqrt(sum(float(g.detach().float().pow(2).sum().item()) for g in gd if g is not None))
+                        rec_g[f"d{dep}_weighted_grad_norm"] = round(gn_d, 6)
+                    grad_samples.append(rec_g)
+
+                total_loss.backward()
+            finally:
+                for hk in hks:
+                    hk.remove()
+            del inp, att, cap
+
+            if step == 0:
+                loss_step0 = round(lval, 6)
+            loss_final = round(lval, 6)
+            gn = float(torch.nn.utils.clip_grad_norm_(lora_params, 1.0).item())
+            grad_norms_all.append(gn)
+            opt.step()
+
+        state = {}
+        for tag, parent, attr, w in wrappers_raw:
+            state[tag] = {"lora_A": w.lora_A.detach().cpu().clone(), "lora_B": w.lora_B.detach().cpu().clone(), "scale": float(w.scale)}
+            setattr(parent, attr, w.base)
+        per_depth_mean = {
+            f"d{dep}_mean_grad_norm": round(float(np.mean([s[f"d{dep}_weighted_grad_norm"] for s in grad_samples])), 6)
+            for dep in DEPTHS
+        }
+        diag = {
+            "arm": ("T1bws" if is_shuf else "T1bw"),
+            "seed": int(seed), "steps": int(steps), "warmup_steps": int(warmup_steps),
+            "freeze_heads_after_prewarm": True,
+            "whitening_meta": w_meta,
+            "prewarm_mlp_fit": prewarm_fit,
+            "loss_step0": loss_step0, "loss_final": loss_final,
+            "total_grad_norm_mean": round(float(np.mean(grad_norms_all)), 5),
+            "per_term_grad_norms_by_depth": per_depth_mean,
+            "per_term_grad_samples": grad_samples,
+            "elapsed_sec": round(time.time() - t0, 1),
+        }
+        return state, diag
+    except Exception:
+        for _, parent, attr, w in wrappers_raw:
+            setattr(parent, attr, w.base)
+        raise
+    finally:
+        del wrappers_raw, jpl_mlps, opt
+        gc.collect()
+        torch.cuda.empty_cache()
 
 
 def _load_rsa_ds(rsa_npz_path: Path, wm380_seqs, wm380_pts, fl295_seqs, fl295_pts) -> dict:
@@ -550,6 +734,76 @@ def main():
         flush=True,
     )
 
+    # Section C.1-C.4: Whitened Base-Teacher Arms T1bw & T1bws at x2 and x4 (queued after plain x4 arms!)
+    whitened_out = {}
+    for w_dose, w_steps, w_warmup in (("x2", 120, 16), ("x4", 240, 32)):
+        w_evs, w_dgs, w_mats = {}, {}, {}
+        for warm, is_sh in (("T1bw", False), ("T1bws", True)):
+            w_evs[warm], w_dgs[warm] = [], []
+            for sd in SEEDS:
+                ad_p = args.out_dir / "adapters" / f"S1_base_{w_dose}_{warm}_s{sd}.pt"
+                if ad_p.exists():
+                    ck = torch.load(ad_p, map_location="cpu", weights_only=False)
+                    state = ck["adapter_state"] if isinstance(ck, dict) and "adapter_state" in ck else ck
+                    diag = ck.get("diag", {"arm": warm, "dose": w_dose, "seed": sd, "resumed": True})
+                else:
+                    state, diag = _train_whitened_t1bw_arm(model, tok, t153_npz, is_shuf=is_sh, seed=sd, steps=w_steps, warmup_steps=w_warmup, n_code_tr=n_code_tr)
+                    torch.save({"adapter_state": state, "diag": diag}, ad_p)
+                diag["fro"] = _adapter_fro(state, 1.0)
+                ev_r, kl_on, off_diff = _eval_adapter_state(state, 1.0, f"154w:{w_dose}_{warm}_s{sd}")
+                diag["kl_on"] = kl_on
+                diag["off_max_diff"] = off_diff
+                w_evs[warm].append(ev_r)
+                w_dgs[warm].append(diag)
+            rec_w, mat_w = _summarize_setting(f"{w_dose}_{warm}_sc1.0", w_evs[warm], w_dgs[warm])
+            # Attach mean per-depth gradient norms (C.3)
+            if all("per_term_grad_norms_by_depth" in d for d in w_dgs[warm]):
+                rec_w["per_term_grad_norms_by_depth_5seed_mean"] = {
+                    f"d{dep}": round(float(np.mean([d["per_term_grad_norms_by_depth"][f"d{dep}_mean_grad_norm"] for d in w_dgs[warm]])), 6)
+                    for dep in I102.DEPTHS
+                }
+            w_mats[warm] = (rec_w, mat_w)
+            print(
+                f"[ITEM154] WHITENED {w_dose} {warm:6s} | arn={rec_w['arn_raw']['total']['acc']:.4f} "
+                f"(tst={rec_w['arn_raw']['test_half_total']['acc']:.4f}) SA={rec_w['storyanalogy']['acc']:.4f} "
+                f"wm234={rec_w['nll_vs_base']['wm234']['delta_cv2_5seed_mean']:+.5f} fro={rec_w['fro_mean']:.3f} kl={rec_w['kl_on_mean']:.4f}",
+                flush=True,
+            )
+
+        # Locked Section C.4 reading: (T1bw - T1bws) - (T1b - T1bs) on test-half ARN & StoryAnalogy + wm234 non-inferiority
+        w_arn = w_mats["T1bw"][1].mean(0) - w_mats["T1bws"][1].mean(0)
+        p_arn = hits_pack[f"{w_dose}_T1b_sc1.0__arn_raw_hit"].mean(0) - hits_pack[f"{w_dose}_T1bs_sc1.0__arn_raw_hit"].mean(0)
+        w_sa = hits_pack[f"{w_dose}_T1bw_sc1.0__sa_hit"].mean(0) - hits_pack[f"{w_dose}_T1bws_sc1.0__sa_hit"].mean(0)
+        p_sa = hits_pack[f"{w_dose}_T1b_sc1.0__sa_hit"].mean(0) - hits_pack[f"{w_dose}_T1bs_sc1.0__sa_hit"].mean(0)
+
+        did_test_arn = S0._paired_item_boot_ci(w_arn[tst_mask], p_arn[tst_mask], I102._det_seed(f"154w|c4|{w_dose}|arn_tst"))
+        did_all_arn = S0._paired_item_boot_ci(w_arn, p_arn, I102._det_seed(f"154w|c4|{w_dose}|arn_all"))
+        did_sa = S0._paired_item_boot_ci(w_sa, p_sa, I102._det_seed(f"154w|c4|{w_dose}|sa"))
+        wm_t1bw = w_mats["T1bw"][0]["nll_vs_base"]["wm234"]["delta_cv2_5seed_mean"]
+        wm_t1b = by_dose[w_dose]["arms"]["T1b"]["nll_vs_base"]["wm234"]["delta_cv2_5seed_mean"]
+        wm_no_worse = bool(wm_t1bw <= wm_t1b)
+        helps = bool((did_test_arn["sig_gt_0"] or did_sa["sig_gt_0"]) and wm_no_worse)
+        reading_c4 = "whitening helps" if helps else "no gain from whitening at this dose"
+
+        whitened_out[w_dose] = {
+            "steps": w_steps, "warmup": w_warmup,
+            "arms": {"T1bw": w_mats["T1bw"][0], "T1bws": w_mats["T1bws"][0]},
+            "T1bw_minus_T1bws_all_arn_boot": S0._paired_item_boot_ci(w_mats["T1bw"][1].mean(0), w_mats["T1bws"][1].mean(0), I102._det_seed(f"154w|{w_dose}|twin_all")),
+            "T1bw_minus_T1bws_test_arn_boot": S0._paired_item_boot_ci(w_mats["T1bw"][1].mean(0)[tst_mask], w_mats["T1bws"][1].mean(0)[tst_mask], I102._det_seed(f"154w|{w_dose}|twin_tst")),
+            "diff_in_diff_T1bw_vs_T1b_test_arn": did_test_arn,
+            "diff_in_diff_T1bw_vs_T1b_all_arn": did_all_arn,
+            "diff_in_diff_T1bw_vs_T1b_storyanalogy": did_sa,
+            "wm234_T1bw_delta": wm_t1bw,
+            "wm234_T1b_delta": wm_t1b,
+            "wm234_no_worse_than_T1b": wm_no_worse,
+            "reading_C4": reading_c4,
+        }
+        print(
+            f"[ITEM154] READING_C4 {w_dose} | DiD test_arn={did_test_arn['diff']:+.4f} {did_test_arn['ci95']} | "
+            f"DiD SA={did_sa['diff']:+.4f} {did_sa['ci95']} | wm_T1bw={wm_t1bw:+.5f} vs T1b={wm_t1b:+.5f} -> {reading_c4}",
+            flush=True,
+        )
+
     args.hits_cache_npz.parent.mkdir(parents=True, exist_ok=True)
     tmp_h = args.hits_cache_npz.with_name(args.hits_cache_npz.stem + ".tmp.npz")
     np.savez_compressed(tmp_h, **hits_pack)
@@ -558,9 +812,9 @@ def main():
     rep = {
         "status": "COMPLETE",
         "exploratory_only": True,
-        "author_approved_training": "AUTHOR'S DIRECTION: BASE TEACHERS ONLY & DOSE SWEEP ON BASE MODELS (2026-11-30 23:07 PT), Point 3 ONLY",
+        "author_approved_training": "AUTHOR'S DIRECTION: BASE TEACHERS ONLY & DOSE SWEEP (23:07 PT Point 3) + WHITENED ARMS T1bw/T1bws (23:50 PT Section C.1)",
         "teacher_rule_enforced_no_chat_85e357c6": True,
-        "item": "Item 154 — Base-Teacher Dose Sweep (x1, x2, x4, x8 + x4/x8 Dial + plain_ce) on Qwen3-0.6B-Base ONLY",
+        "item": "Item 154 — Base-Teacher Dose Sweep (x1, x2, x4, x8 + Dial + plain_ce) & Whitened Arms (T1bw/T1bws x2/x4) on Qwen3-0.6B-Base ONLY",
         "student_hf_id": hf_id,
         "zero_arn_text_stored": True,
         "script_sha256": script_sha,
@@ -576,6 +830,7 @@ def main():
         "by_dose": by_dose,
         "dose_dial_x4_x8_T1b_T1bs_descriptive": dial_out,
         "referee_3g_50_50_story_split_selection_test": referee_3g,
+        "whitened_arms_C1_C4": whitened_out,
         "elapsed_sec": round(time.time() - t0_all, 1),
     }
     args.out_json.parent.mkdir(parents=True, exist_ok=True)
