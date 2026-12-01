@@ -1491,3 +1491,47 @@ All three gates run **before** any Arm 1–10 training and **never** touch `fres
     - `d85`: `0.4353 -> 0.3357 -> 0.3122 -> 0.3090` (`79%` SFT, `19%` DPO, `3%` Instruct)
     - `d90`: `0.4968 -> 0.3898 -> 0.3609 -> 0.3558` (`76%` SFT, `20%` DPO, `4%` Instruct)
   - **Key Scope Caveat:** Evaluated on raw prose passages (`Sec. 4.1`, native BOS), matching Item `116` registration; chat-template wrapping is a separate follow-up question (`Item 151` compares raw vs chat behaviorally).
+- **2026-11-30T22:46-08:00 (DATED APPEND-ONLY DIRECTION & PRE-COMMIT — `AUTHOR'S DIRECTION: REORIENT TO BASE MODELS` [2026-11-30 22:35 PT], Point 4 Verifier Parity Gate Result, & Pre-Committed Upgraded Item `151` + Item `116` Supplements; ZERO `paper/` Edits):**
+  - **Trigger:** Committed primary pre-registered **Item `116`** verdict **`"base more alike"`** (`94ebdcc`, report `b03a8807...`, script `879a4de4` committed before any Wave B state existed). **Running jobs are NOT stopped.** The chat line remains as the comparison. Log append-only; pre-commit scripts before running; nothing into `paper/`.
+  - **Section A — Firm Up Item `116` (registered result `obs_D = +0.23679 [+0.23011, +0.24326]` is NOT changed):**
+    - **A.1 (3 Measures Side-by-Side Per Depth, WITH [`13` pairs] and WITHOUT `gemma4_31b` [`9` pairs], primary `pts` clause-end states):**
+      | Depth | ALL-13 `D_proc` (`>0`) | ALL-13 `D_CKA` (`>0`) | ALL-13 `D_ridge` (`>0`) | NO-`gemma4_31b` (`9`) `D_proc` (`>0`) | NO-`gemma4_31b` (`9`) `D_CKA` (`>0`) | NO-`gemma4_31b` (`9`) `D_ridge` (`>0`) |
+      | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+      | `15%` | `+0.04937` (`11/13`) | `+0.02039` (`12/13`) | `+0.03583` (`12/13`) | `+0.06240` (`8/9`) | `+0.02018` (`8/9`) | `+0.04386` (`9/9`) |
+      | `30%` | `+0.09153` (`13/13`) | `-0.00194` (`8/13`) | `+0.07698` (`13/13`) | `+0.10165` (`9/9`) | `-0.01919` (`4/9`) | `+0.07799` (`9/9`) |
+      | `50%` | `+0.18482` (`13/13`) | `+0.05067` (`12/13`) | `+0.10485` (`13/13`) | `+0.17995` (`9/9`) | `+0.00803` (`8/9`) | `+0.11316` (`9/9`) |
+      | `70%` | `+0.31931` (`13/13`) | `+0.07811` (`13/13`) | `+0.16680` (`13/13`) | `+0.20922` (`9/9`) | `+0.04460` (`9/9`) | `+0.11884` (`9/9`) |
+      | `85%` | `+0.35150` (`13/13`) | `+0.13316` (`13/13`) | `+0.16907` (`13/13`) | `+0.19922` (`9/9`) | `+0.09297` (`9/9`) | `+0.10213` (`9/9`) |
+      | `90%` | `+0.38311` (`13/13`) | `+0.10448` (`13/13`) | `+0.19551` (`13/13`) | `+0.18635` (`9/9`) | `+0.06770` (`9/9`) | `+0.10437` (`9/9`) |
+      - **Plain-language CKA statement (A.1):** Debiased CKA shows **no gap at `30%`** (`-0.002`, `8/13` pairs; `-0.019`, `4/9` without `gemma4_31b`) and **about none at `50%` without `gemma4_31b`** (`+0.008`, `8/9` pairs), and a **clear gap at `70–90%`** (`+0.045` to `+0.093` without `gemma4_31b`, `9/9` pairs at all three depths).
+    - **A.5 (OLMo-3 Staging vs Other Labs' Bases — Procrustes, Debiased CKA, & Ridge Side-by-Side):**
+      | Depth | Procrustes (`Base / SFT / DPO / Inst`) | Debiased CKA (`Base / SFT / DPO / Inst`) | Ridge (`Base / SFT / DPO / Inst`) |
+      | :--- | :---: | :---: | :---: |
+      | `15%` | `0.4032 / 0.3767 / 0.3787 / 0.3786` | `0.9122 / 0.9183 / 0.9188 / 0.9188` | `0.6538 / 0.6333 / 0.6362 / 0.6362` |
+      | `30%` | `0.3977 / 0.3433 / 0.3453 / 0.3445` | `0.9035 / 0.8971 / 0.8973 / 0.8976` | `0.6211 / 0.5848 / 0.5855 / 0.5849` |
+      | `50%` | `0.3795 / 0.3064 / 0.3040 / 0.3029` | `0.9120 / 0.9120 / 0.9098 / 0.9103` | `0.6005 / 0.5483 / 0.5471 / 0.5466` |
+      | `70%` | `0.4621 / 0.3722 / 0.3564 / 0.3541` | `0.9133 / 0.9108 / 0.9090 / 0.9097` | `0.6511 / 0.5903 / 0.5790 / 0.5781` |
+      | `85%` | `0.4353 / 0.3357 / 0.3122 / 0.3090` | `0.8670 / 0.8656 / 0.8609 / 0.8617` | `0.6476 / 0.5824 / 0.5638 / 0.5624` |
+      | `90%` | `0.4968 / 0.3898 / 0.3609 / 0.3558` | `0.9082 / 0.9085 / 0.9029 / 0.9039` | `0.6647 / 0.5944 / 0.5730 / 0.5700` |
+    - **A.2 (`word_mean` second read, descriptive) & A.4 (Fifth lab `Llama-3.1-8B` pair already on disk, descriptive; registered verdict stays on the 13):** Pre-committed `run_exploratory_item116_supplements_cpu.py`, SHA-256 `907e116abb7f7f67805d71a9b71f9e2ede7dbe00e9f8f6dbb9ea9ba4fd24363e`.
+    - **A.3 (Template control, `partb1` fill rule — assigned Item `152`):** Re-extract the 6 chat models with each `sec41` passage wrapped in the model's own chat template as a user turn, reading at the same passage tokens; recompute chat–chat similarity and `D` at all 6 depths (`15–90%`). Pre-commit script next before running.
+  - **Section B — Behaviour First (`Item 151` Upgraded Pre-Commit, runs NOW on `partb1`):**
+    - Upgraded `run_exploratory_item151_base_vs_chat_behaviour_cuda.py` (SHA-256 `40a4b641c463b322d7a240920dce46b779e050dfd374bacf20cef32813063a49`; prior `d885d2df` had not yet executed): adds the locked **Item `108d` 600 ATU folktale triplets** (exact Item `108d` raw prompt with verified bit-identical token IDs & native BOS across base/chat + native chat prompt for chat models; all 7 strata + `adversarial_drop`, 10k ATU-type cluster & paired `base - chat` CIs) for EVERY base model and its chat twin, plus exact Section E.2 jointly content-driven count for `(gemma4_31b_base, qwen35_9b_base)`. Runs **`gemma4_31b` pair FIRST** and reports `surface_slope`, `total` ARN, `StoryAnalogy`, and `108d` folktale triplets first to test whether `"not fooled by look-alikes"` comes from pre-training or post-training.
+  - **Section C — Teaching Line on Base Teachers (Assigned Items `153` & `154`; TRAINING APPROVED BY THE AUTHOR FOR SECTION C.2 ARMS ONLY):**
+    - **C.1 (`Item 153`, pre-commit before running):** Extract on `partb1`, at the exact Item `102` read points (`32,107`) & depths (`30/50/70/85%`) on the verified public `4,907` training passages: `google/gemma-4-31B` (base), `Qwen/Qwen3.5-9B-Base`, `mistralai/Mistral-7B-v0.3`, `allenai/Olmo-3-1025-7B` (+ `meta-llama/Llama-3.1-8B` base if accessible on disk/cache). Build **`T1b`** (base Gemma only) and **`C0b`** (consensus of base teachers) in the exact `k=256` Item `102` frame, with shuffled twins **`T1bs`** and **`C0bs`**. Record all file SHA-256 hashes.
+    - **C.2 (`Item 154`, TRAINING APPROVED BY THE AUTHOR FOR THESE ARMS ONLY; pre-commit before running):** Train `T1b`, `T1bs`, `C0b`, `C0bs` into `Qwen3-0.6B-Base` and `Qwen3-0.6B` chat, `x4`, seeds `101–105`, frozen heads. Measures = Item `142` Stage A + `fro`, `kl_on`, and `rsa58` similarity; compare side-by-side with `T1 x4` and `C0 x4`.
+    - **C.3 (Pre-Stated Predictions Logged BEFORE Running):**
+      - **(i)** `T1b` costs **less next-word loss** than `T1` at `x4`;
+      - **(ii)** `C0b` does **at least as well as `C0`** on `wm234`;
+      - **(iii)** whether `T1b` keeps the ARN edge **depends on Section B** (Item `151` `gemma4_31b` base vs chat).
+    - **C.4:** Then repeat the best recipe from Items `145–148` with `T1b`, and add a `T1b` arm to Item `142` Stage B and Stage C students (Stages B and C continue as launched).
+  - **Section D — Jung Line on Base Models:**
+    - **D.1:** Report **Item `114` next** (currently running on CPU). Present `114e–114f` under the exact heading **`"Jung recheck on base models"`**: `base minus chat` on `108 lex_adv`, `109`, and `110` at `50/70/85%`, **both reads (`word_mean` and `clause_end`)**, registered reading rule, with **`15/30/90%` as descriptive rows**.
+    - **D.2:** B1 classic and B3 extraction (`extract_prereg_item133_b1_b3_cuda.py`) `--models` list MUST include all **6 base models of `133z-1` AND their 6 chat twins** (12 models).
+    - **D.3:** Move **Item `133m`** (`c5533d54...`) to run right after B1 extraction.
+    - **D.4:** If `114e–114f` or `133z` favours base, scorecards lead with base models. **B1/B3 scoring hold is UNCHANGED.**
+  - **Section E — Transfer Line:**
+    - **E.1:** Item `141` (`run_exploratory_item141_twostep_bridge_swap_cuda.py`): add one base pair (`google/gemma-4-31B` base with `Qwen/Qwen3.5-9B-Base`).
+    - **E.2:** Items `134` and `150` on `gemma-4-31B` base and `Qwen3.5-9B-Base`: count jointly content-driven items first (directly from Item `151` ARN arrays); run if `>= 100` qualify, otherwise report the count.
+  - **Section F — Limits:** No base on disk for `Qwen3.8-27B`, `Phi-4-mini`, or `Inkling-2-Mini`. Do NOT request access to gated models. The paper's published line-up is NOT changed by this direction.
+  - **Point 4 Verifier Parity Gate (`2026-11-30`, `verify_prereg_item133_stories_g4_cuda.py` SHA-256 `7d6ee4c0...`, `Qwen/Qwen3.8-27B` rev `37561816e66b5b9153b1b64c10968c18c1e6f4a0`, `bf16` greedy `B=1`):** **PASSED `46/48` (`95.833%`, threshold `>= 45/48`; outline novelty agreement `4/4`) $\implies$ `USE_G4_VERIFIER`** (both disagreements on `deepseek_v41_flash` `b1_novel_r0/r2` where G4 `bf16` was stricter `0` vs local `1`). B3 Stage 1 v3 (`155` groups) verified on G4 in `912.3s`: **`147/155` (`94.84%`) all-8 pass**.
