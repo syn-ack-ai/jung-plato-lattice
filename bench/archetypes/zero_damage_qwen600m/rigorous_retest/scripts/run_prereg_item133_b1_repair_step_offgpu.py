@@ -133,10 +133,9 @@ def _repair_one_family(
             new_row["used_settings_history"] = old_hist
             rs[r_idx] = new_row
             replaced_slots.append(r_idx)
-        except Exception as exc:
-            # Cap errors must propagate immediately to halt cleanly
-            if "cap" in str(exc).lower() or "budget" in str(exc).lower():
-                raise
+        except OR_CLI.SpendCapReachedError:
+            raise
+        except Exception:
             failed_slots.append(r_idx)
 
     # Verify pairwise sibling gates hold on the repaired family (sanity check)
