@@ -1433,3 +1433,5 @@ All three gates run **before** any Arm 1–10 training and **never** touch `fres
          - `run_exploratory_item147_h1_natural_dir_filter_cuda.py`: `1ebb634e78af0cd694e9df9b41e9bcbd9c38885bdafc969b64bfd6d232ce07a6`
     5. **Stage 0 First Line Logged As It Stands (Point 7):**
        `Item 142 Stage 0 (120c frozen pass, x1, raw total): T1 0.6597 vs base 0.6530 (+0.0068, item CI [-0.0117, +0.0254]), T1s 0.6526, T1 minus T1s +0.0071. No gain shown at x1.`
+- **2026-11-30T21:55-08:00 (DATED APPEND-ONLY PRE-RUN BUG-FIX AMENDMENT — Item `142` Stage A script typo `I102.train_jpl_arm` $\to$ `I102.train_jpl_item102_arm`, amending `2cc008ea...` before any adapter trained; ZERO `paper/` Edits):**
+  - Fixed the 1-identifier typo on line 264 of `run_exploratory_item142_stageA_s1_cuda.py` (`I102.train_jpl_arm` $\to$ `I102.train_jpl_item102_arm`; exact same signature & recipe, zero behavioral change; new SHA-256 **`137c3e7447e73dd21d800ed35d358a79a93f97714f4a535be654e751d124b804`**, synced to `dreamer` & `partb1`). Caught immediately after `S1_chat` base eval (`arn_raw_tot=0.6530`, `SA=0.2722`, `wm234=3.6028`) on `partb1` before any adapter trained.

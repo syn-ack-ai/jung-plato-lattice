@@ -261,7 +261,7 @@ def main():
                                 st = torch.load(pt_p, map_location="cpu", weights_only=True)
                                 dg = json.loads(dg_p.read_text(encoding="utf-8"))
                             else:
-                                st, dg = I102.train_jpl_arm(
+                                st, dg = I102.train_jpl_item102_arm(
                                     model, tok, t_npz, arm=arm, seed=sd, steps=steps_d, warmup_steps=warmup_d,
                                     freeze_heads_after_prewarm=True, n_code_tr=n_code_tr,
                                 )
