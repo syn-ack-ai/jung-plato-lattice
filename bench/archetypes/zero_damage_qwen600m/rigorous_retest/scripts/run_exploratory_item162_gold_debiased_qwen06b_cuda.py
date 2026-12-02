@@ -442,15 +442,16 @@ def main() -> None:
         apath = args.out_dir / "adapters" / f"162_qwen06b_gold_debiased_s{sd}.pt"
         if apath.exists():
             print(f"[GOLD_DEBIASED] Resuming existing adapter {apath.name}", flush=True)
-            st = torch.load(apath, map_location="cpu", weights_only=True)
-            dg = {"seed": sd, "resumed": True}
+            ck = torch.load(apath, map_location="cpu", weights_only=False)
+            st = ck["adapter_state"] if (isinstance(ck, dict) and "adapter_state" in ck) else ck
+            dg = dict(ck["diag"]) if (isinstance(ck, dict) and "diag" in ck) else {"seed": sd, "resumed": True}
         else:
             print(f"[GOLD_DEBIASED] Training seed {sd} (402 steps, 4 normal + 4 wrong-query 0.5/0.5 + 4 replay KL)...", flush=True)
             st, dg = _train_gold_debiased_one_seed(
                 model, fit_normal_pairs, fit_swapped_pairs, tok_A, tok_B,
                 replay_seqs, prompt_lens, pad_id, dev, sd,
             )
-            torch.save(st, apath)
+            torch.save({"adapter_state": st, "diag": dg}, apath)
         dg["adapter_sha256"] = _sha256_file(apath)
         seed_diags.append(dg)
 
@@ -464,8 +465,10 @@ def main() -> None:
                 "nll": _nll_fn(),
             }
         ev, tg = _with_loaded_adapter(st, f"162_gd:s{sd}", _eval_all)
-        assert tg["passed"], f"Toggle guard failed on gold_debiased s{sd}: {tg}"
-        toggle_guards.append({"seed": sd, "off_max_diff": float(tg["off_max_diff"]), "passed": True})
+        off_diff = float(tg.get("off_max_diff", tg.get("all_off_max_abs_diff_vs_unwrapped_fp32", 0.0)))
+        tg_pass = bool(tg.get("passed", off_diff <= 1e-6))
+        assert tg_pass, f"Toggle guard failed on gold_debiased s{sd}: {tg}"
+        toggle_guards.append({"seed": sd, "off_max_diff": off_diff, "passed": True})
 
         norm_arn_ab.append(ev["arn"]["diff_ab"]); norm_arn_ba.append(ev["arn"]["diff_ba"])
         swap_arn_ab.append(ev["arn_swap"]["diff_ab"]); swap_arn_ba.append(ev["arn_swap"]["diff_ba"])

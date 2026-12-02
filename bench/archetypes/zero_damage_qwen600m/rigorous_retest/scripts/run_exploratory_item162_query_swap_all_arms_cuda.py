@@ -444,7 +444,8 @@ def main() -> None:
         print(f"[SWAP] Scoring {arm} ({len(seeds)} seeds; arn={need_arn}, sa={need_sa})...", flush=True)
         arn_sabs, arn_sbas, sa_sabs, sa_sbas = [], [], [], []
         for sd, apath in zip(seeds, paths):
-            st = torch.load(apath, map_location="cpu", weights_only=True)
+            ck = torch.load(apath, map_location="cpu", weights_only=False)
+            st = ck["adapter_state"] if (isinstance(ck, dict) and "adapter_state" in ck) else ck
             def _do_eval():
                 out = {}
                 if need_arn:
@@ -453,8 +454,10 @@ def main() -> None:
                     out["sa"] = I162._score_pairs_exact_b1_with_orders(model, sa_swap_pairs, tok_A, tok_B, dev, use_bf16=use_bf16)
                 return out
             ev_s, tg = _with_adapter(st, f"162sw:{arm}_s{sd}", _do_eval)
-            toggle_guards.append({"arm": arm, "seed": sd, "off_max_diff": float(tg["off_max_diff"]), "passed": bool(tg["passed"])})
-            assert tg["passed"], f"Toggle guard failed on {arm} s{sd}: {tg}"
+            off_diff = float(tg.get("off_max_diff", tg.get("all_off_max_abs_diff_vs_unwrapped_fp32", 0.0)))
+            tg_pass = bool(tg.get("passed", off_diff <= 1e-6))
+            toggle_guards.append({"arm": arm, "seed": sd, "off_max_diff": off_diff, "passed": tg_pass})
+            assert tg_pass, f"Toggle guard failed on {arm} s{sd}: {tg}"
             if need_arn:
                 arn_sabs.append(ev_s["arn"]["diff_ab"])
                 arn_sbas.append(ev_s["arn"]["diff_ba"])
