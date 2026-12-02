@@ -624,14 +624,38 @@ def main() -> None:
     row_to_pass = np.empty(n_tot_rows, dtype=np.int32)
     for pi in range(n_pass):
         row_to_pass[int(p_off[pi]) : int(p_off[pi + 1])] = pi
-    clean_ft_rows = clean_fit_rows[np.isin(row_to_pass[clean_fit_rows], ft_pass_idx)]
+    clean_ft_pos = np.flatnonzero(np.isin(row_to_pass[clean_fit_rows], ft_pass_idx))
+    clean_ft_rows = clean_fit_rows[clean_ft_pos]
 
     def _get_capped(ti: int, row_idx: np.ndarray) -> np.ndarray:
         X = mmaps[ti][row_idx].astype(np.float32)
         nrm = np.linalg.norm(X, axis=1, keepdims=True)
         return X * np.minimum(1.0, caps[ti] / np.maximum(nrm, 1e-6))
 
-    rms_list = [I165A._chunked_mean_and_rms(mmaps[ti], clean_fit_rows, caps[ti])[1] for ti in range(len(TEACHERS))]
+    # Pre-cache capped clean_fit_rows ONCE into contiguous RAM fp16 (~36.7 GB out of 176 GB RAM)
+    # to eliminate 240+ redundant random-seek memmap scans during 20-round GPA & Ridge (40x speedup).
+    t_cache0 = time.time()
+    clean_capped_fp16 = []
+    for ti in range(len(TEACHERS)):
+        arr = np.empty((len(clean_fit_rows), dims[ti]), dtype=np.float16)
+        for a in range(0, len(clean_fit_rows), 65536):
+            b = min(len(clean_fit_rows), a + 65536)
+            arr[a:b] = _get_capped(ti, clean_fit_rows[a:b]).astype(np.float16)
+        clean_capped_fp16.append(arr)
+    print(f"[I165_2ND_FIX] Pre-cached 4 contiguous clean_fit_rows fp16 tensors in {time.time()-t_cache0:.1f}s", flush=True)
+
+    rms_list = []
+    for ti in range(len(TEACHERS)):
+        arr = clean_capped_fp16[ti]
+        s = np.zeros(dims[ti], dtype=np.float64)
+        for a in range(0, len(arr), 65536):
+            s += arr[a : a + 65536].astype(np.float64).sum(axis=0)
+        mu_t = (s / float(len(arr))).reshape(1, -1)
+        sq = 0.0
+        for a in range(0, len(arr), 65536):
+            xc = arr[a : a + 65536].astype(np.float64) - mu_t
+            sq += float(np.sum(xc * xc))
+        rms_list.append(float(np.sqrt(sq / float(len(arr) * dims[ti]))))
 
     # 4) ROW 1: Gemma-31B whole (EXACT softcap=30.0 + uncapped parity check!)
     r1_held_states = _get_capped(read_idx, held_rows)
@@ -643,10 +667,7 @@ def main() -> None:
     print(f"  [ROW 1 softcap=30.0] held={row1_loss:.5f} fit={row1_fit_loss:.5f} | (uncapped bug check={row1_no_softcap_check:.5f})", flush=True)
 
     # 5) ROW 2: Gemma-31B PCA-256
-    read_clean_fp16 = np.empty((len(clean_fit_rows), d_read), dtype=np.float16)
-    for a in range(0, len(clean_fit_rows), 32768):
-        b = min(len(clean_fit_rows), a + 32768)
-        read_clean_fp16[a:b] = _get_capped(read_idx, clean_fit_rows[a:b]).astype(np.float16)
+    read_clean_fp16 = clean_capped_fp16[read_idx]
     mu_r, ev_r, V_r = I165A._chunked_pca(read_clean_fp16, dev)
     V_r256 = V_r[:, :256]
     r2_held = mu_r + ((r1_held_states - mu_r) @ V_r256) @ V_r256.T
@@ -658,7 +679,7 @@ def main() -> None:
 
     # 6) REGISTERED ROTATION ROWS (3a, 1p, 3b) under exact softcap=30.0
     def _get_norm_clean_view(ti: int, a: int, b: int) -> np.ndarray:
-        return _get_capped(ti, clean_fit_rows[a:b]) / float(rms_list[ti])
+        return clean_capped_fp16[ti][a:b].astype(np.float32) / float(rms_list[ti])
 
     def _build_rot_combined(row_idx: np.ndarray, maps_u, invP_u, m_read_u) -> np.ndarray:
         out = np.empty((len(row_idx), d_read), dtype=np.float32)
@@ -723,8 +744,8 @@ def main() -> None:
         if ti == read_idx:
             continue
         mu_x_ft, mu_y_ft, G_ft, C_ft = I165C._accum_centered_gram_and_cross(
-            lambda a, b, ti_=ti: _get_capped(ti_, clean_ft_rows[a:b]),
-            lambda a, b: _get_capped(read_idx, clean_ft_rows[a:b]),
+            lambda a, b, ti_=ti: clean_capped_fp16[ti_][clean_ft_pos[a:b]].astype(np.float32),
+            lambda a, b: clean_capped_fp16[read_idx][clean_ft_pos[a:b]].astype(np.float32),
             len(clean_ft_rows), dims[ti], d_read, dev,
         )
         evals_ft, evecs_ft = np.linalg.eigh(G_ft)
@@ -747,8 +768,8 @@ def main() -> None:
         del G_ft, C_ft, evals_ft, evecs_ft, QtC_ft, X_fv, W_ft_best
 
         mu_x_all, mu_y_all, G_all, C_all = I165C._accum_centered_gram_and_cross(
-            lambda a, b, ti_=ti: _get_capped(ti_, clean_fit_rows[a:b]),
-            lambda a, b: _get_capped(read_idx, clean_fit_rows[a:b]),
+            lambda a, b, ti_=ti: clean_capped_fp16[ti_][a:b].astype(np.float32),
+            lambda a, b: clean_capped_fp16[read_idx][a:b].astype(np.float32),
             len(clean_fit_rows), dims[ti], d_read, dev,
         )
         evals_all, evecs_all = np.linalg.eigh(G_all)
@@ -804,35 +825,67 @@ def main() -> None:
     del views_fv_ridge, views_held_ridge, views_sm_ridge
     gc.collect()
 
-    # 8) ROWS 4 & 5 on Row 3d (ridge) under exact softcap=30.0
+    # 8) ROWS 4 & 5 on Row 3d (ridge) under exact softcap=30.0 (GPU-accelerated ridge combine!)
     print("[I165_2ND_FIX] Computing Row 3d PCA & Rows 4/5 codecs under exact softcap=30.0...", flush=True)
+    ridge_gpu = {
+        tkey: (
+            torch.from_numpy(mx.astype(np.float32)).to(dev),
+            torch.from_numpy(my.astype(np.float32)).to(dev),
+            torch.from_numpy(W_m.astype(np.float32)).to(dev),
+        )
+        for tkey, (mx, my, W_m) in ridge_maps.items()
+    }
     r3d_fit_fp16 = np.empty((len(clean_fit_rows), d_read), dtype=np.float16)
-    for a in range(0, len(clean_fit_rows), 16384):
-        b = min(len(clean_fit_rows), a + 16384)
-        idx_c = clean_fit_rows[a:b]
-        acc = _get_capped(read_idx, idx_c)
+    for a in range(0, len(clean_fit_rows), 32768):
+        b = min(len(clean_fit_rows), a + 32768)
+        acc = torch.from_numpy(clean_capped_fp16[read_idx][a:b].astype(np.float32)).to(dev)
         for ti, (tkey, _thf) in enumerate(TEACHERS):
             if ti == read_idx:
                 continue
-            mx, my, W_m = ridge_maps[tkey]
-            acc = acc + (my + (_get_capped(ti, idx_c) - mx) @ W_m)
-        r3d_fit_fp16[a:b] = (acc / float(len(TEACHERS))).astype(np.float16)
+            mx_t, my_t, W_m_t = ridge_gpu[tkey]
+            Xt = torch.from_numpy(clean_capped_fp16[ti][a:b].astype(np.float32)).to(dev)
+            acc = acc + (my_t + (Xt - mx_t) @ W_m_t)
+            del Xt
+        r3d_fit_fp16[a:b] = (acc / float(len(TEACHERS))).cpu().numpy().astype(np.float16)
+        del acc
 
     mu_c, ev_c, V_c = I165A._chunked_pca(r3d_fit_fp16, dev)
     del r3d_fit_fp16
     gc.collect()
     # Build Row 3d states on fit_nt_rows for codec training (aligned 1-to-1 with fit_nt_y)
+    # Map fit_nt_rows into clean_capped_fp16 when clean_fit_rows == fit_rows (or fallback to _get_capped)
+    clean_row_lookup = np.full(n_tot_rows, -1, dtype=np.int32)
+    clean_row_lookup[clean_fit_rows] = np.arange(len(clean_fit_rows), dtype=np.int32)
+    fit_nt_in_clean = clean_row_lookup[fit_nt_rows]
+    all_nt_in_clean = bool(np.all(fit_nt_in_clean >= 0))
     r3d_fit_nt_fp16 = np.empty((len(fit_nt_rows), d_read), dtype=np.float16)
-    for a in range(0, len(fit_nt_rows), 16384):
-        b = min(len(fit_nt_rows), a + 16384)
-        idx_c = fit_nt_rows[a:b]
-        acc = _get_capped(read_idx, idx_c)
-        for ti, (tkey, _thf) in enumerate(TEACHERS):
-            if ti == read_idx:
-                continue
-            mx, my, W_m = ridge_maps[tkey]
-            acc = acc + (my + (_get_capped(ti, idx_c) - mx) @ W_m)
-        r3d_fit_nt_fp16[a:b] = (acc / float(len(TEACHERS))).astype(np.float16)
+    for a in range(0, len(fit_nt_rows), 32768):
+        b = min(len(fit_nt_rows), a + 32768)
+        if all_nt_in_clean:
+            pos_c = fit_nt_in_clean[a:b]
+            acc = torch.from_numpy(clean_capped_fp16[read_idx][pos_c].astype(np.float32)).to(dev)
+            for ti, (tkey, _thf) in enumerate(TEACHERS):
+                if ti == read_idx:
+                    continue
+                mx_t, my_t, W_m_t = ridge_gpu[tkey]
+                Xt = torch.from_numpy(clean_capped_fp16[ti][pos_c].astype(np.float32)).to(dev)
+                acc = acc + (my_t + (Xt - mx_t) @ W_m_t)
+                del Xt
+        else:
+            idx_c = fit_nt_rows[a:b]
+            acc = torch.from_numpy(_get_capped(read_idx, idx_c)).to(dev)
+            for ti, (tkey, _thf) in enumerate(TEACHERS):
+                if ti == read_idx:
+                    continue
+                mx_t, my_t, W_m_t = ridge_gpu[tkey]
+                Xt = torch.from_numpy(_get_capped(ti, idx_c)).to(dev)
+                acc = acc + (my_t + (Xt - mx_t) @ W_m_t)
+                del Xt
+        r3d_fit_nt_fp16[a:b] = (acc / float(len(TEACHERS))).cpu().numpy().astype(np.float16)
+        del acc
+    del clean_capped_fp16, ridge_gpu
+    gc.collect()
+    torch.cuda.empty_cache()
     rows_4_and_5 = {}
     row5_per_row_by_k = {}
     for k in K_GRID:
