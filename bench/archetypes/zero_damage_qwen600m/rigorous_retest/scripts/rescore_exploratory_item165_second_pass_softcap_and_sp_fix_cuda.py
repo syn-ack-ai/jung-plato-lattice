@@ -310,6 +310,77 @@ def _score_teacher_probs_gpu(
     return p_full, p_sh
 
 
+def _run_gpa_fit_gpu(
+    get_views_fn,
+    n_rows: int,
+    dims: list[int],
+    d_ref: int,
+    dev: torch.device,
+    coverage_normalized: bool = False,
+    n_rounds: int = I165A.GPA_ROUNDS,
+    chunk: int = 32768,
+) -> tuple[list[tuple], np.ndarray | None, np.ndarray]:
+    """Mathematically identical to `I165A.run_gpa_fit`, executing `At @ Rt.T` on `dev` for both
+    `coverage_normalized=False` and `True` (avoids 100+ min CPU matmul bottleneck on 5376-dim Gemma)."""
+    K = len(dims)
+    C = np.empty((n_rows, d_ref), dtype=np.float16)
+    for a in range(0, n_rows, chunk):
+        b = min(n_rows, a + chunk)
+        C[a:b] = get_views_fn(0, a, b).astype(np.float16)
+
+    inv_P = None
+    for rnd in range(n_rounds):
+        maps = [
+            I165A._fit_procrustes_map_chunked(
+                lambda a, b, k_=k: get_views_fn(k_, a, b),
+                lambda a, b: C[a:b].astype(np.float32),
+                n_rows, dims[k], d_ref, dev, chunk=chunk,
+            )
+            for k in range(K)
+        ]
+        inv_P_t = None
+        if coverage_normalized:
+            inv_P = I165A._compute_cov_inv_sum_projectors(maps, d_ref)
+            inv_P_t = torch.from_numpy(inv_P).to(dev)
+
+        C_next = np.empty((n_rows, d_ref), dtype=np.float16)
+        mean_acc = np.zeros(d_ref, dtype=np.float64)
+        for a in range(0, n_rows, chunk):
+            b = min(n_rows, a + chunk)
+            dev_sum = torch.zeros((b - a, d_ref), dtype=torch.float32, device=dev)
+            mu_sum = np.zeros((1, d_ref), dtype=np.float64)
+            for k in range(K):
+                mu_a, mu_b, R, s = maps[k]
+                At = torch.from_numpy(get_views_fn(k, a, b).astype(np.float32) - mu_a).to(dev)
+                Rt = torch.from_numpy(R).to(dev)
+                dev_sum += float(s) * (At @ Rt.T)
+                mu_sum += mu_b.astype(np.float64)
+                del At, Rt
+            if coverage_normalized:
+                comb = (dev_sum @ inv_P_t).cpu().numpy() + (mu_sum / float(K)).astype(np.float32)
+            else:
+                comb = (dev_sum / float(K)).cpu().numpy() + (mu_sum / float(K)).astype(np.float32)
+            del dev_sum
+            C_next[a:b] = comb.astype(np.float16)
+            mean_acc += comb.astype(np.float64).sum(axis=0)
+        if inv_P_t is not None:
+            del inv_P_t
+
+        mu_c = (mean_acc / float(n_rows)).astype(np.float32).reshape(1, d_ref)
+        sq_c = 0.0
+        for a in range(0, n_rows, chunk):
+            b = min(n_rows, a + chunk)
+            Xc = C_next[a:b].astype(np.float32) - mu_c
+            sq_c += float(np.sum(Xc.astype(np.float64) ** 2))
+        rms_c = float(np.sqrt(sq_c / float(n_rows * d_ref)))
+        for a in range(0, n_rows, chunk):
+            b = min(n_rows, a + chunk)
+            C[a:b] = ((C_next[a:b].astype(np.float32) - mu_c) / rms_c).astype(np.float16)
+        del C_next
+        print(f"    [GPA_GPU rnd={rnd+1:2d}/{n_rounds}] cov_norm={coverage_normalized} rms_pre={rms_c:.5f}", flush=True)
+    return maps, inv_P, C
+
+
 def _self_test_cpu() -> None:
     # Verify softcap=30.0 exact math & compression of high-magnitude logits
     rng = np.random.default_rng(16599)
@@ -443,6 +514,23 @@ def main() -> None:
         f"fit={len(r7_fit_rows):,} ({100.0*len(r7_fit_rows)/len(fit_nt_rows):.1f}%)",
         flush=True,
     )
+    # Report canonical surface-string piece match rates per teacher BEFORE scoring (08:55 PT Point 2a!)
+    pre_score_match_rates = {}
+    for tkey, _ in TEACHERS:
+        t_mp = surf_maps[tkey]
+        m_k = np.array([(read_id_to_surf.get(int(tid)) in t_mp) for tid in held_y.tolist()], dtype=bool)
+        ex_k = exact_end_flat_by_t[tkey][held_rows]
+        pre_score_match_rates[tkey] = {
+            "held_y_single_token_match_rate": round(float(m_k.mean()), 5),
+            "held_y_exact_and_mapped_rate": round(float((m_k & ex_k).mean()), 5),
+            "n_mapped": int(m_k.sum()),
+            "n_exact_and_mapped": int((m_k & ex_k).sum()),
+        }
+        print(
+            f"  [MATCH_RATE BEFORE SCORING:{tkey}] single_tok={pre_score_match_rates[tkey]['held_y_single_token_match_rate']:.5f} "
+            f"({int(m_k.sum()):,}/{len(held_y):,}) | exact_and_mapped={pre_score_match_rates[tkey]['held_y_exact_and_mapped_rate']:.5f}",
+            flush=True,
+        )
 
     # 3) Load saved state memmaps & Gemma head + 5x-median caps strictly on fit rows
     mmaps = [np.load(args.work_dir / f"states_second_{k}.npy", mmap_mode="r") for k, _ in TEACHERS]
@@ -513,7 +601,7 @@ def main() -> None:
             out[a:b] = I165A._apply_combined_chunk(rviews, rms_list, maps_u, invP_u, m_read_u)
         return out
 
-    maps_3a, invP_3a, avg_fit_3a = I165A.run_gpa_fit(_get_norm_clean_view, len(clean_fit_rows), dims, d_read, dev, coverage_normalized=False)
+    maps_3a, invP_3a, avg_fit_3a = _run_gpa_fit_gpu(_get_norm_clean_view, len(clean_fit_rows), dims, d_read, dev, coverage_normalized=False)
     m_to_read_3a = I165A._fit_procrustes_map_chunked(
         lambda a, b: avg_fit_3a[a:b].astype(np.float32),
         lambda a, b: read_clean_fp16[a:b].astype(np.float32),
@@ -538,7 +626,7 @@ def main() -> None:
     del dev_g, dev_in, r1p_held, P_n
     print(f"  [ROW 1p softcap=30.0] held={row1p_loss:.5f} (vs R1: {row1p_loss - row1_loss:+.5f})", flush=True)
 
-    maps_3b, invP_3b, avg_fit_3b = I165A.run_gpa_fit(_get_norm_clean_view, len(clean_fit_rows), dims, d_read, dev, coverage_normalized=True)
+    maps_3b, invP_3b, avg_fit_3b = _run_gpa_fit_gpu(_get_norm_clean_view, len(clean_fit_rows), dims, d_read, dev, coverage_normalized=True)
     m_to_read_3b = I165A._fit_procrustes_map_chunked(
         lambda a, b: avg_fit_3b[a:b].astype(np.float32),
         lambda a, b: read_clean_fp16[a:b].astype(np.float32),
