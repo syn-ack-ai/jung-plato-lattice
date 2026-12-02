@@ -384,7 +384,7 @@ def main() -> None:
     test_cats = np.array([rows[int(i)]["category"] for i in test_idx])
 
     # Exact Section E seed=159001 k=4 prefix
-    exs_secE, exs_meta = I159._select_arn_fewshot_examples(rows, fit_idx, test_idx, seed=159001, k_max=8)
+    exs_secE, exs_meta = I159._select_arn_fewshot_examples(rows, fit_idx, test_idx, seed=159001)
     k4_secE = exs_secE[:4]
     assert exs_meta["k4_row_indices"] == [337, 888, 372, 319], f"Unexpected Section E k=4 indices: {exs_meta['k4_row_indices']}"
     secE_pref = "".join(I159._format_example(e["query"], e["cand_a"], e["cand_b"], e["ans"]) for e in k4_secE)
