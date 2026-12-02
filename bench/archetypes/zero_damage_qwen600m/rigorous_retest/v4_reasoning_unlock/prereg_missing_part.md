@@ -2829,3 +2829,16 @@ All three gates run **before** any Arm 1–10 training and **never** touch `fres
     - **6 Chat Twins (STRICTLY under Exception 6a — registered `Item 133z` base-vs-chat contrast only):** `gemma4_31b`, `gemma4_e4b`, `qwen35_9b`, `qwen3_06b`, `mistral7b`, `olmo3_7b` (plus optional 7th chat twin `llama31_8b` under Exception 6a / `133z-6`). Extracted strictly AFTER all 6+1 lead base models are saved & SHA-256 synced to `dreamer`.
     - **Excluded / Parked:** `qwen38_27b` (B3 verifier excluded per `133i`/`D3-b` & no base), `phi4_mini` (no base), `inkling2_mini` (no base).
   - **5. Point 5 — `partb1` Order Confirmed (`18:57:02 PT` Expiry):** `(1)` Item 165 Second Pass (`27f64905`, running now) & its softcap-30/SentencePiece rescore (`0fdbbd06`, staged); *(Item 164 Redo `9c5c91e7` & B1 R2 `1504e5b8` already complete)*; `(2)` `B1 move` G4 re-verification (`223` families, `217d63e0` staged); `(3)` `B3` extraction (`6,848` stories, `af130a9b` staged — base models first, copying every `.npz` to `dreamer` with SHA-256 as it lands). **B1 scoring stays strictly HELD.**
+- **2026-12-02T09:29-08:00 (DATED APPEND-ONLY PRE-VAULT COMMIT — PILLAR 3 SCALE-UP `--mode tune_val500` COMPLETE & FROZEN [`scaleup_val500_tuning.json`, SHA-256 `c2125f6c...`], COMMITTED STRICTLY BEFORE `--mode run_grid` / `fresh_code_vault_1000`; ZERO `paper/` EDITS):**
+  - **Artifact:** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/v4_reasoning_unlock/scaleup_val500_tuning.json` (SHA-256 `c2125f6cb8fdf9479e5aedc74cf5e570296fae13105fd1e5f838e2c82ed73ae7`, script `run_scaleup_pillar3_cuda.py` `6d82f6e8`, `fresh_code_val_500` ONLY, `1,000` steps, `seed=101`, allow-listed base teachers `llama31_8b_base` / `mistral7b_base` / `gemma4_31b_base` + `Qwen/Qwen3-8B-Base` top-64 KD cache; `fresh_code_vault_1000` untouched).
+  - **`dreamer` RTX 4090 Hardware Telemetry (`dreamer_4090_telemetry_pillar3.csv`, `500 W` cap untouched after author connector reseat):** `2,449` samples across `83` min: **`mean = 279.2 W`**, **`max = 336.2 W`**, **`mean = 63.6°C`**, **`max = 72.2°C`**, **ZERO Xid / AER errors**, **ZERO CUDA OOMs** across all chunked-KD arms.
+  - **Frozen Hyperparameters & `fresh_code_val_500` Best NLLs (`overhead_ratio_true_over_ce = 1.0491x` [`71.780` vs `68.422 ms/step`]):**
+    - `ce_only`: `lr = 0.0015` $\to$ `4.366801`
+    - `matched_shuf_global`: `lr = 0.0015` $\to$ `4.392143`
+    - `qwen8b_logit_kd`: `lr = 0.0015, alpha = 0.5, T = 1.0` $\to$ `4.338920`
+    - `matched_shuf_within_position`: `lr = 0.0015` $\to$ `4.246707`
+    - `kd_plus_within_pos_shuffled`: `lr = 0.0015, alpha = 0.5, T = 1.0` $\to$ `4.250898` (`stronger_placebo_lr_used = True`)
+    - `true_consensus_3fam`: `lr = 0.0015` $\to$ **`4.146548`** (`-0.220` vs `ce_only`, `-0.100` vs `matched_shuf_within_position`)
+    - `llama_only_teacher`: `lr = 0.0015` $\to$ **`4.089229`**
+    - `kd_plus_consensus`: `lr = 0.00075, alpha = 0.5, T = 1.0` $\to$ **`4.010159`** (`-0.357` vs `ce_only`, `-0.329` vs `qwen8b_logit_kd`, `-0.241` vs `kd_plus_within_pos_shuffled`)
+  - **Next Step After Push:** Launch `--mode run_grid` followed by `--mode run_ce_cm_total` on `dreamer` RTX 4090 with live 2s telemetry.
