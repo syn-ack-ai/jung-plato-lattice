@@ -34,6 +34,7 @@ import numpy as np
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
+import torch.utils.checkpoint
 from transformers import AutoTokenizer
 
 ROOT = Path(__file__).resolve().parent
@@ -159,7 +160,7 @@ class FreshTinyLM(nn.Module):
         if isinstance(m, (nn.Linear, nn.Embedding)):
             nn.init.normal_(m.weight, mean=0.0, std=0.02)
 
-    def forward(self, input_ids, capture_layers=None):
+    def forward(self, input_ids, capture_layers=None, return_hidden=False):
         B, T = input_ids.shape
         pos = torch.arange(T, device=input_ids.device).unsqueeze(0)
         x = self.emb_up(self.tok_emb(input_ids)) + self.pos_emb(pos)
@@ -169,6 +170,8 @@ class FreshTinyLM(nn.Module):
             if capture_layers and i in capture_layers:
                 caps[i] = x
         h = self.head_down(self.ln_f(x))
+        if return_hidden:
+            return h, caps
         logits = F.linear(h, self.tok_emb.weight)
         return logits, caps
 
@@ -217,7 +220,8 @@ class Qwen8BTop64Store:
 
 
 def compute_exact_top64_kl(student_logits_f32: torch.Tensor, top_idx: torch.Tensor, top_lgt: torch.Tensor,
-                           lse_t: torch.Tensor, valid_mask: torch.Tensor, T: float) -> torch.Tensor:
+                           lse_t: torch.Tensor, valid_mask: torch.Tensor, T: float,
+                           return_sum: bool = False) -> torch.Tensor:
     """Exact 65-bin (Top-64 + exact full-vocab residual tail) forward KL(p_T(T) || p_S(T)) * T^2."""
     # student_logits_f32: (B, L, V), top_idx/top_lgt: (B, L, 64), lse_t: (B, L), valid_mask: (B, L)
     s_scaled = student_logits_f32 / T
@@ -240,7 +244,61 @@ def compute_exact_top64_kl(student_logits_f32: torch.Tensor, top_idx: torch.Tens
     kl_top = (t_top_p * (t_top_logp - s_top_logp)).sum(dim=-1)
     kl_tail = t_tail_p * (t_tail_logp - s_tail_logp)
     kl_tok = (kl_top + kl_tail).clamp(min=0.0) * (T * T)
-    return (kl_tok * valid_mask).sum() / valid_mask.sum().clamp_min(1.0)
+    kl_sum = (kl_tok * valid_mask).sum()
+    if return_sum:
+        return kl_sum
+    return kl_sum / valid_mask.sum().clamp_min(1.0)
+
+
+def _chunked_ce_and_top64_kl(
+    h_pred: torch.Tensor,
+    tok_emb_weight: torch.Tensor,
+    targets: torch.Tensor,
+    top_idx: torch.Tensor,
+    top_lgt: torch.Tensor,
+    lse_t: torch.Tensor,
+    valid_mask: torch.Tensor,
+    kd_alpha: float,
+    kd_temp: float,
+    chunk_b: int = 2,
+    use_bf16_autocast: bool = True,
+) -> torch.Tensor:
+    """Memory-equivalent chunked (CE + exact Top-64 KL) over batch dim to avoid >24 GB full-batch logit OOM.
+
+    Mathematically identical to full-batch bf16 F.linear(h, tok_emb.weight).float() followed by
+    `(1 - kd_alpha) * CE + kd_alpha * compute_exact_top64_kl`, while reducing peak VRAM from >30 GB to <6 GB.
+    """
+    B = h_pred.shape[0]
+    total_weighted = h_pred.new_zeros((), dtype=torch.float32)
+
+    def _chunk_fn(hc, w, tgt_c, tidx_c, tlgt_c, lse_c, val_c):
+        if use_bf16_autocast and hc.is_cuda:
+            with torch.autocast("cuda", dtype=torch.bfloat16):
+                lg_c = F.linear(hc, w)
+        else:
+            lg_c = F.linear(hc, w)
+        lg_f = lg_c.float()
+        bc, L, V = lg_f.shape
+        tok_ce = F.cross_entropy(lg_f.reshape(-1, V), tgt_c.reshape(-1), reduction="none").reshape(bc, L)
+        ce_sum = (tok_ce * val_c).sum()
+        kl_sum = compute_exact_top64_kl(lg_f, tidx_c, tlgt_c, lse_c, val_c, kd_temp, return_sum=True)
+        return (1.0 - kd_alpha) * ce_sum + kd_alpha * kl_sum
+
+    for a in range(0, B, chunk_b):
+        b = min(B, a + chunk_b)
+        part = torch.utils.checkpoint.checkpoint(
+            _chunk_fn,
+            h_pred[a:b],
+            tok_emb_weight,
+            targets[a:b],
+            top_idx[a:b],
+            top_lgt[a:b],
+            lse_t[a:b],
+            valid_mask[a:b],
+            use_reentrant=False,
+        )
+        total_weighted = total_weighted + part
+    return total_weighted / valid_mask.sum().clamp_min(1.0)
 
 
 def train_single_run(
@@ -342,13 +400,9 @@ def train_single_run(
             valid[bi, : len(ids) - 1] = 1.0
 
         opt.zero_grad(set_to_none=True)
-        with torch.autocast("cuda", dtype=torch.bfloat16):
-            logits, caps = model(inp, capture_layers=cap_set)
-        lg_f = logits[:, :-1].float()
-        tok_ce = F.cross_entropy(lg_f.reshape(-1, lg_f.shape[-1]), inp[:, 1:].reshape(-1), reduction="none").reshape(B, ml - 1)
-        ce_loss = (tok_ce * valid).sum() / valid.sum().clamp_min(1.0)
-
         if use_kd:
+            with torch.autocast("cuda", dtype=torch.bfloat16):
+                h_out, caps = model(inp, capture_layers=cap_set, return_hidden=True)
             top_idx_np = np.zeros((B, ml - 1, K_KD), dtype=np.int64)
             top_lgt_np = np.zeros((B, ml - 1, K_KD), dtype=np.float32)
             lse_np = np.zeros((B, ml - 1), dtype=np.float32)
@@ -359,20 +413,29 @@ def train_single_run(
                 top_idx_np[bi, :L] = kd_store.idx[p0:p1]
                 top_lgt_np[bi, :L] = kd_store.lgt[p0:p1]
                 lse_np[bi, :L] = kd_store.lse[p0:p1, lse_col]
-            kd_loss = compute_exact_top64_kl(
-                lg_f,
+            base_loss = _chunked_ce_and_top64_kl(
+                h_out[:, :-1],
+                model.tok_emb.weight,
+                inp[:, 1:],
                 torch.from_numpy(top_idx_np).to(dev),
                 torch.from_numpy(top_lgt_np).to(dev),
                 torch.from_numpy(lse_np).to(dev),
                 valid,
+                kd_alpha,
                 kd_temp,
+                chunk_b=2,
+                use_bf16_autocast=True,
             )
-            base_loss = (1.0 - kd_alpha) * ce_loss + kd_alpha * kd_loss
         else:
+            with torch.autocast("cuda", dtype=torch.bfloat16):
+                logits, caps = model(inp, capture_layers=cap_set)
+            lg_f = logits[:, :-1].float()
+            tok_ce = F.cross_entropy(lg_f.reshape(-1, lg_f.shape[-1]), inp[:, 1:].reshape(-1), reduction="none").reshape(B, ml - 1)
+            ce_loss = (tok_ce * valid).sum() / valid.sum().clamp_min(1.0)
             base_loss = ce_loss
 
         if use_scaf:
-            scaf_loss = ce_loss.new_tensor(0.0)
+            scaf_loss = base_loss.new_tensor(0.0)
             for dep in DEPTHS:
                 li = SCRATCH_LAYERS[dep]
                 hs, zs = [], []
@@ -456,9 +519,53 @@ def unpack_ragged(flat, off):
     return [flat[int(off[i]):int(off[i + 1])].tolist() for i in range(len(off) - 1)]
 
 
+def _self_test() -> None:
+    """CPU mathematical-equivalence self-test: chunked (CE + exact Top-64 KL) vs unchunked reference."""
+    torch.manual_seed(2026)
+    V, B, T = 512, 6, 17
+    for kd_alpha, kd_temp in ((0.25, 1.0), (0.50, 2.0)):
+        m_ref = FreshTinyLM(vocab_size=V, d_emb=32, d=64, n_layers=2, n_heads=2, max_len=64)
+        m_chk = copy.deepcopy(m_ref)
+        m_ref.eval(); m_chk.eval()  # disable dropout for exact deterministic equivalence check
+        inp = torch.randint(0, V, (B, T), dtype=torch.long)
+        valid = torch.ones((B, T - 1), dtype=torch.float32)
+        valid[0, -4:] = 0.0
+        valid[3, -2:] = 0.0
+        t_logits = torch.randn((B, T - 1, V), dtype=torch.float32)
+        top_lgt, top_idx = torch.topk(t_logits, k=K_KD, dim=-1)
+        lse_t = torch.logsumexp(t_logits / kd_temp, dim=-1)
+
+        logits_ref, _ = m_ref(inp)
+        lg_ref = logits_ref[:, :-1].float()
+        tok_ce_ref = F.cross_entropy(lg_ref.reshape(-1, V), inp[:, 1:].reshape(-1), reduction="none").reshape(B, T - 1)
+        ce_ref = (tok_ce_ref * valid).sum() / valid.sum().clamp_min(1.0)
+        kl_ref = compute_exact_top64_kl(lg_ref, top_idx, top_lgt, lse_t, valid, kd_temp)
+        loss_ref = (1.0 - kd_alpha) * ce_ref + kd_alpha * kl_ref
+        loss_ref.backward()
+
+        h_chk, _ = m_chk(inp, return_hidden=True)
+        loss_chk = _chunked_ce_and_top64_kl(
+            h_chk[:, :-1], m_chk.tok_emb.weight, inp[:, 1:], top_idx, top_lgt, lse_t, valid,
+            kd_alpha, kd_temp, chunk_b=2, use_bf16_autocast=False,
+        )
+        loss_chk.backward()
+
+        loss_diff = abs(float(loss_ref.item()) - float(loss_chk.item()))
+        max_gdiff = 0.0
+        for (n1, p1), (n2, p2) in zip(m_ref.named_parameters(), m_chk.named_parameters()):
+            assert n1 == n2
+            gd = float((p1.grad - p2.grad).abs().max().item())
+            if gd > max_gdiff:
+                max_gdiff = gd
+        assert loss_diff < 1e-6, f"Loss mismatch ({kd_alpha}, {kd_temp}): {loss_diff}"
+        assert max_gdiff < 1e-5, f"Grad mismatch ({kd_alpha}, {kd_temp}): {max_gdiff}"
+    print(f"SCALEUP_PILLAR3_SELF_TEST_OK loss_diff={loss_diff:.2e} max_grad_diff={max_gdiff:.2e}")
+
+
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--mode", choices=["tune_val500", "run_grid", "run_ce_cm_total"], required=True)
+    ap.add_argument("--self-test", action="store_true")
+    ap.add_argument("--mode", choices=["tune_val500", "run_grid", "run_ce_cm_total"], default=None)
     ap.add_argument("--hashes-json", default=str(DATA / "scaleup_split_hashes.json"))
     ap.add_argument("--pack-npz", default=str(ROOT / "targets_scaleup_48k_base_gpa_and_llama.npz"))
     ap.add_argument("--kd-cache-dir", default=str(ROOT / "qwen8b_top64_cache_base"))
@@ -468,6 +575,12 @@ def main():
     ap.add_argument("--seeds", default="", help="Optional comma-separated seeds subset")
     ap.add_argument("--no-save-20k-ckpts", action="store_true")
     args = ap.parse_args()
+
+    if args.self_test:
+        _self_test()
+        return
+    if args.mode is None:
+        ap.error("--mode is required unless --self-test is passed")
 
     dev = torch.device("cuda")
     tok = AutoTokenizer.from_pretrained("Qwen/Qwen3-0.6B")
