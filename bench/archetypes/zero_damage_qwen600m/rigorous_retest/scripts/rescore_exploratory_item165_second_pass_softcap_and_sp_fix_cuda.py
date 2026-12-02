@@ -32,6 +32,7 @@ import re
 import sys
 import time
 
+from huggingface_hub import snapshot_download
 import numpy as np
 from safetensors import safe_open
 import torch
@@ -45,7 +46,6 @@ if str(SCRIPT_DIR) not in sys.path:
 import run_exploratory_item165_shape_capture_v2_stageA_cuda as I165A
 import run_exploratory_item165_stageA_companions_3cde_cuda as I165C
 import run_exploratory_item165_stageA_second_pass_cuda as I165S2
-import score_exploratory_item165_3e_vs_row7_reconcile_cpu as I165R
 
 TEACHERS = I165S2.TEACHERS
 READ_KEY = I165S2.READ_KEY
@@ -66,11 +66,77 @@ def _det_seed(tag: str) -> int:
 
 
 def _resolve_local_hf_snapshot(hf_id: str) -> Path:
-    return I165R._resolve_local_hf_snapshot(hf_id)
+    """Resolve local HF snapshot directory directly from HF cache without hiding CUDA."""
+    hf_home = Path(os.environ.get("HF_HOME", str(Path.home() / ".cache" / "huggingface")))
+    hub_dir = Path(os.environ.get("HF_HUB_CACHE", str(hf_home / "hub")))
+    repo_dir = hub_dir / f"models--{hf_id.replace('/', '--')}"
+    snaps_dir = repo_dir / "snapshots"
+    if snaps_dir.is_dir():
+        ref_main = repo_dir / "refs" / "main"
+        if ref_main.is_file():
+            rev = ref_main.read_text(encoding="utf-8").strip()
+            cand = snaps_dir / rev
+            if cand.is_dir() and ((cand / "model.safetensors.index.json").exists() or (cand / "model.safetensors").exists()):
+                return cand
+        for cand in sorted(snaps_dir.iterdir()):
+            if cand.is_dir() and ((cand / "model.safetensors.index.json").exists() or (cand / "model.safetensors").exists()):
+                return cand
+    return Path(snapshot_download(hf_id, local_files_only=True))
 
 
 def _load_lm_head_from_cache(hf_id: str) -> np.ndarray:
-    return I165R._load_lm_head_cpu_from_hf_cache(hf_id)
+    snap = _resolve_local_hf_snapshot(hf_id)
+    idx_p = snap / "model.safetensors.index.json"
+    if idx_p.exists():
+        idx = json.loads(idx_p.read_text(encoding="utf-8"))
+        wmap = idx["weight_map"]
+        key = "lm_head.weight" if "lm_head.weight" in wmap else "model.embed_tokens.weight"
+        sf_path = snap / wmap[key]
+    else:
+        sf_path = snap / "model.safetensors"
+        key = "lm_head.weight"
+    with safe_open(str(sf_path), framework="pt", device="cpu") as f:
+        t = f.get_tensor(key)
+        return t.float().numpy()
+
+
+def _passage_paired_stats(a_tok: np.ndarray, b_tok: np.ndarray, pass_ids: np.ndarray, mask: np.ndarray, tag: str) -> dict:
+    """Compute token-level mean diff AND paired per-passage win counts & 10,000-rep bootstrap 95% CI on `mask`."""
+    idx = np.flatnonzero(mask)
+    n_tok = int(len(idx))
+    if n_tok == 0:
+        return {"n_tokens": 0, "n_passages": 0}
+    at = a_tok[idx].astype(np.float64)
+    bt = b_tok[idx].astype(np.float64)
+    pids = pass_ids[idx]
+    uniq_p = np.unique(pids)
+    pa = np.empty(len(uniq_p), dtype=np.float64)
+    pb = np.empty(len(uniq_p), dtype=np.float64)
+    for j, pid in enumerate(uniq_p):
+        m = (pids == pid)
+        pa[j] = float(at[m].mean())
+        pb[j] = float(bt[m].mean())
+    diff = pa - pb
+    rng = np.random.default_rng(_det_seed(f"165_reconcile|{tag}"))
+    bidx = rng.integers(0, len(diff), size=(10000, len(diff)))
+    bm = diff[bidx].mean(axis=1)
+    lo, hi = float(np.quantile(bm, 0.025)), float(np.quantile(bm, 0.975))
+    return {
+        "n_tokens": n_tok,
+        "token_share_of_held": round(n_tok / float(len(mask)), 5),
+        "n_passages_with_tokens": int(len(uniq_p)),
+        "a_token_nll": round(float(at.mean()), 5),
+        "b_token_nll": round(float(bt.mean()), 5),
+        "token_diff_a_minus_b": round(float(at.mean() - bt.mean()), 5),
+        "a_wins_lower_loss": int((pa < pb).sum()),
+        "b_wins_lower_loss": int((pb < pa).sum()),
+        "ties": int((pa == pb).sum()),
+        "a_win_share": round(float((pa < pb).mean()), 5),
+        "passage_mean_diff_a_minus_b": round(float(diff.mean()), 5),
+        "passage_diff_ci95": [round(lo, 5), round(hi, 5)],
+        "ci_strictly_lt_0": bool(hi < 0.0),
+        "ci_strictly_gt_0": bool(lo > 0.0),
+    }
 
 
 def build_canonical_surface_vocab_maps(
@@ -415,8 +481,9 @@ def main() -> None:
 
     assert args.segs_json and args.work_dir and args.out_json
     t0_all = time.time()
-    dev = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    gpu_name = torch.cuda.get_device_name(0) if torch.cuda.is_available() else "cpu"
+    assert torch.cuda.is_available(), "CUDA GPU required for rescore_exploratory_item165_second_pass_softcap_and_sp_fix_cuda.py!"
+    dev = torch.device("cuda")
+    gpu_name = torch.cuda.get_device_name(0)
     print(f"[I165_2ND_FIX] Starting softcap=30.0 + canonical-surface-vocab re-score on {gpu_name}...", flush=True)
 
     # 1) Load exact corpus & splits (100% bit-identical to 27f64905)
@@ -724,9 +791,9 @@ def main() -> None:
     r7_held_row_set = set(r7_held_rows.tolist())
     r7_mask_in_held = np.array([int(r) in r7_held_row_set for r in held_rows.tolist()], dtype=bool)
     r3e_vs_r1_split = {
-        "all_heldout": I165R._passage_paired_stats(row3e_per_row, row1_per_row, held_pids, np.ones(len(held_rows), dtype=bool), "2nd_3e_all"),
-        "row7_canonical_shared": I165R._passage_paired_stats(row3e_per_row, row1_per_row, held_pids, r7_mask_in_held, "2nd_3e_r7"),
-        "remaining_non_row7": I165R._passage_paired_stats(row3e_per_row, row1_per_row, held_pids, ~r7_mask_in_held, "2nd_3e_rem"),
+        "all_heldout": _passage_paired_stats(row3e_per_row, row1_per_row, held_pids, np.ones(len(held_rows), dtype=bool), "2nd_3e_all"),
+        "row7_canonical_shared": _passage_paired_stats(row3e_per_row, row1_per_row, held_pids, r7_mask_in_held, "2nd_3e_r7"),
+        "remaining_non_row7": _passage_paired_stats(row3e_per_row, row1_per_row, held_pids, ~r7_mask_in_held, "2nd_3e_rem"),
     }
     print(
         f"  [ROW 3e_ridge softcap=30 w={dict(zip([k for k,_ in TEACHERS], w3e))}] held={row3e_loss:.5f} fit={row3e_fit_loss:.5f} | "
@@ -890,9 +957,9 @@ def main() -> None:
         p_mix = np.clip(num / np.maximum(den, 1e-12), 1e-15, 1.0)
         nll_mix = (-np.log(p_mix)).astype(np.float32)
         res = {
-            "all_heldout_vs_row1": I165R._passage_paired_stats(nll_mix, row1_per_row, held_pids, np.ones(len(held_y), dtype=bool), f"{tag}_all"),
-            "row7_shared_vs_row1": I165R._passage_paired_stats(nll_mix, row1_per_row, held_pids, r7_mask_in_held, f"{tag}_r7"),
-            "remaining_vs_row1": I165R._passage_paired_stats(nll_mix, row1_per_row, held_pids, ~r7_mask_in_held, f"{tag}_rem"),
+            "all_heldout_vs_row1": _passage_paired_stats(nll_mix, row1_per_row, held_pids, np.ones(len(held_y), dtype=bool), f"{tag}_all"),
+            "row7_shared_vs_row1": _passage_paired_stats(nll_mix, row1_per_row, held_pids, r7_mask_in_held, f"{tag}_r7"),
+            "remaining_vs_row1": _passage_paired_stats(nll_mix, row1_per_row, held_pids, ~r7_mask_in_held, f"{tag}_rem"),
         }
         return res, nll_mix
 
@@ -938,30 +1005,30 @@ def main() -> None:
         "best_single_teacher_canonical_row7_restricted_shared": best_single_sh_key,
         "best_single_teacher_canonical_row7_restricted_shared_nll": round(float(r7_teacher_nlls_sh[best_single_sh_key].mean()), 5),
         "canonical_row7_full_vocab_vs_best_single_teacher": {
-            cname: I165R._passage_paired_stats(
+            cname: _passage_paired_stats(
                 cvec, r7_teacher_nlls_full[best_single_full_key], r7_held_pids, r7_all_true, f"0935_best_{cname}"
             )
             for cname, cvec in r7_combos_full.items()
         },
         "canonical_row7_full_vocab_vs_llama31_8b_base": {
-            cname: I165R._passage_paired_stats(
+            cname: _passage_paired_stats(
                 cvec, r7_teacher_nlls_full["llama31_8b_base"], r7_held_pids, r7_all_true, f"0935_llama_{cname}"
             )
             for cname, cvec in r7_combos_full.items()
         },
         "canonical_row7_restricted_shared_vs_best_single_teacher": {
-            "plain_1of4_restricted_shared": I165R._passage_paired_stats(
+            "plain_1of4_restricted_shared": _passage_paired_stats(
                 r7_plain_eq_sh_nll, r7_teacher_nlls_sh[best_single_sh_key], r7_held_pids, r7_all_true, "0935_sh_best_eq"
             ),
-            "entry30b_fitted_restricted_shared": I165R._passage_paired_stats(
+            "entry30b_fitted_restricted_shared": _passage_paired_stats(
                 r7_30b_sh_nll, r7_teacher_nlls_sh[best_single_sh_key], r7_held_pids, r7_all_true, "0935_sh_best_30b"
             ),
         },
         "canonical_row7_restricted_shared_vs_llama31_8b_base": {
-            "plain_1of4_restricted_shared": I165R._passage_paired_stats(
+            "plain_1of4_restricted_shared": _passage_paired_stats(
                 r7_plain_eq_sh_nll, r7_teacher_nlls_sh["llama31_8b_base"], r7_held_pids, r7_all_true, "0935_sh_llama_eq"
             ),
-            "entry30b_fitted_restricted_shared": I165R._passage_paired_stats(
+            "entry30b_fitted_restricted_shared": _passage_paired_stats(
                 r7_30b_sh_nll, r7_teacher_nlls_sh["llama31_8b_base"], r7_held_pids, r7_all_true, "0935_sh_llama_30b"
             ),
         },
@@ -984,7 +1051,7 @@ def main() -> None:
         "n_positions": int(llama_act_mask.sum()),
         "share_of_held": round(float(llama_act_mask.mean()), 5),
         "comparisons": {
-            cname: I165R._passage_paired_stats(
+            cname: _passage_paired_stats(
                 cvec, llama_all_nll, held_pids, llama_act_mask, f"0935_allllama_{cname}"
             )
             for cname, cvec in allpos_combos.items()
