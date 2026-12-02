@@ -1,0 +1,1735 @@
+{
+  "status": "COMPLETE",
+  "exploratory_only": true,
+  "item": "Exploratory Item 133q Step 1: Does Myth Structure Survive Disguise Better? (Failure-Check Breakdown by Kind, CPU Only)",
+  "referee_note_ref": "REFEREE NOTE, 2026-12-02 08:05 PT (does not change 133p-2 or Primary 2)",
+  "zero_story_text_stored": true,
+  "b1_scoring_held": true,
+  "script_sha256": "ff955bbdb0f510f50a7eb747b283a992beb436d9ccd629a049da5b475f04515f",
+  "locked_reading_step1": {
+    "locked_reading_step1": "mixed",
+    "step2_authorized": false,
+    "evidence_summary": {
+      "stage1_det_surface_wording_length_format_gap_cand_denom": 0.17572,
+      "stage1_largest_single_det_check": "sibling_shared_stems",
+      "stage1_largest_single_det_check_gap": 0.11775,
+      "stage1_word_count_gap": 0.04891,
+      "stage1_sibling_shared_stems_gap": 0.11775,
+      "stage2_llm_fp_family_structure_gap_det_denom": 0.12898,
+      "stage2_llm_fp_slot_structure_gap_det_denom": 0.07124,
+      "stage2_llm_fp_family_disguise_gap_det_denom": 0.01824,
+      "stage2_llm_fp_family_surface_gap_det_denom": 0.0246,
+      "surface_checks_under_0p05": false,
+      "structure_gap_exceeds_surface_gap": false
+    },
+    "note_on_check_architecture": "The B1 pipeline has TWO sequential check stages: (1) 8 sequential deterministic surface/wording/length/format checks (`empty`, `prefix_label`, `inline_beat`, `archaic_ban`, `fam_ban`, `word_count`, `sentences`, `sibling_shared_stems/jaccard`) logged in `b1_classic_det_fail_log.jsonl` (reducing 1,104 -> 815 candidates), and (2) the Qwen3.8-27B bf16 LLM verifier (`d9c546da`), which outputs a 5-slot `ok` vector + free-text `fix` notes over 3 prompt criteria (a: core causal pattern, b: modern disguise/no jargon, c: sibling distinctness) rather than 8 boolean sub-checks. Both stages are audited in full above."
+  },
+  "stage1_deterministic_8_checks": {
+    "det_fail_log_sha256": "ac628b3a79892bb223b5ae8784d749fdc37ed5977515cd1d7ec6c0df69be4b6b",
+    "n_logged_slot_failures": 383,
+    "checks_named_in_execution_order": [
+      {
+        "check": "empty",
+        "category": "surface_format"
+      },
+      {
+        "check": "prefix_label",
+        "category": "surface_format"
+      },
+      {
+        "check": "inline_beat",
+        "category": "surface_format"
+      },
+      {
+        "check": "archaic_ban",
+        "category": "surface_wording"
+      },
+      {
+        "check": "fam_ban",
+        "category": "surface_wording"
+      },
+      {
+        "check": "word_count",
+        "category": "length"
+      },
+      {
+        "check": "sentences",
+        "category": "format"
+      },
+      {
+        "check": "sibling_shared_stems",
+        "category": "surface_wording_overlap"
+      },
+      {
+        "check": "sibling_jaccard",
+        "category": "surface_wording_overlap"
+      }
+    ],
+    "by_group": {
+      "myth": {
+        "candidate_families": 552,
+        "families_with_det_fail_logged": 104,
+        "logged_det_fail_family_rate": 0.18841,
+        "first_failure_counts": {
+          "empty": 0,
+          "prefix_label": 0,
+          "inline_beat": 0,
+          "archaic_ban": 5,
+          "fam_ban": 10,
+          "word_count": 44,
+          "sentences": 13,
+          "sibling_shared_stems": 32,
+          "sibling_jaccard": 0
+        },
+        "first_failure_rates": {
+          "empty": 0.0,
+          "prefix_label": 0.0,
+          "inline_beat": 0.0,
+          "archaic_ban": 0.00906,
+          "fam_ban": 0.01812,
+          "word_count": 0.07971,
+          "sentences": 0.02355,
+          "sibling_shared_stems": 0.05797,
+          "sibling_jaccard": 0.0
+        },
+        "total_failed_slot_events": 126,
+        "failed_slot_event_counts": {
+          "empty": 0,
+          "prefix_label": 0,
+          "inline_beat": 0,
+          "archaic_ban": 5,
+          "fam_ban": 17,
+          "word_count": 50,
+          "sentences": 15,
+          "sibling_shared_stems": 39,
+          "sibling_jaccard": 0
+        },
+        "top_first_failure_check": "word_count"
+      },
+      "control_all": {
+        "candidate_families": 552,
+        "families_with_det_fail_logged": 201,
+        "logged_det_fail_family_rate": 0.36413,
+        "first_failure_counts": {
+          "empty": 0,
+          "prefix_label": 0,
+          "inline_beat": 0,
+          "archaic_ban": 3,
+          "fam_ban": 16,
+          "word_count": 71,
+          "sentences": 14,
+          "sibling_shared_stems": 97,
+          "sibling_jaccard": 0
+        },
+        "first_failure_rates": {
+          "empty": 0.0,
+          "prefix_label": 0.0,
+          "inline_beat": 0.0,
+          "archaic_ban": 0.00543,
+          "fam_ban": 0.02899,
+          "word_count": 0.12862,
+          "sentences": 0.02536,
+          "sibling_shared_stems": 0.17572,
+          "sibling_jaccard": 0.0
+        },
+        "total_failed_slot_events": 257,
+        "failed_slot_event_counts": {
+          "empty": 0,
+          "prefix_label": 0,
+          "inline_beat": 0,
+          "archaic_ban": 4,
+          "fam_ban": 31,
+          "word_count": 91,
+          "sentences": 18,
+          "sibling_shared_stems": 113,
+          "sibling_jaccard": 0
+        },
+        "top_first_failure_check": "sibling_shared_stems"
+      },
+      "technical_mechanisms": {
+        "candidate_families": 138,
+        "families_with_det_fail_logged": 51,
+        "logged_det_fail_family_rate": 0.36957,
+        "first_failure_counts": {
+          "empty": 0,
+          "prefix_label": 0,
+          "inline_beat": 0,
+          "archaic_ban": 1,
+          "fam_ban": 3,
+          "word_count": 24,
+          "sentences": 1,
+          "sibling_shared_stems": 22,
+          "sibling_jaccard": 0
+        },
+        "first_failure_rates": {
+          "empty": 0.0,
+          "prefix_label": 0.0,
+          "inline_beat": 0.0,
+          "archaic_ban": 0.00725,
+          "fam_ban": 0.02174,
+          "word_count": 0.17391,
+          "sentences": 0.00725,
+          "sibling_shared_stems": 0.15942,
+          "sibling_jaccard": 0.0
+        },
+        "total_failed_slot_events": 58,
+        "failed_slot_event_counts": {
+          "empty": 0,
+          "prefix_label": 0,
+          "inline_beat": 0,
+          "archaic_ban": 1,
+          "fam_ban": 4,
+          "word_count": 27,
+          "sentences": 1,
+          "sibling_shared_stems": 25,
+          "sibling_jaccard": 0
+        },
+        "top_first_failure_check": "word_count"
+      },
+      "institutional_business": {
+        "candidate_families": 138,
+        "families_with_det_fail_logged": 67,
+        "logged_det_fail_family_rate": 0.48551,
+        "first_failure_counts": {
+          "empty": 0,
+          "prefix_label": 0,
+          "inline_beat": 0,
+          "archaic_ban": 1,
+          "fam_ban": 4,
+          "word_count": 14,
+          "sentences": 8,
+          "sibling_shared_stems": 40,
+          "sibling_jaccard": 0
+        },
+        "first_failure_rates": {
+          "empty": 0.0,
+          "prefix_label": 0.0,
+          "inline_beat": 0.0,
+          "archaic_ban": 0.00725,
+          "fam_ban": 0.02899,
+          "word_count": 0.10145,
+          "sentences": 0.05797,
+          "sibling_shared_stems": 0.28986,
+          "sibling_jaccard": 0.0
+        },
+        "total_failed_slot_events": 81,
+        "failed_slot_event_counts": {
+          "empty": 0,
+          "prefix_label": 0,
+          "inline_beat": 0,
+          "archaic_ban": 2,
+          "fam_ban": 6,
+          "word_count": 16,
+          "sentences": 10,
+          "sibling_shared_stems": 47,
+          "sibling_jaccard": 0
+        },
+        "top_first_failure_check": "sibling_shared_stems"
+      },
+      "everyday_procedures": {
+        "candidate_families": 138,
+        "families_with_det_fail_logged": 73,
+        "logged_det_fail_family_rate": 0.52899,
+        "first_failure_counts": {
+          "empty": 0,
+          "prefix_label": 0,
+          "inline_beat": 0,
+          "archaic_ban": 1,
+          "fam_ban": 9,
+          "word_count": 28,
+          "sentences": 2,
+          "sibling_shared_stems": 33,
+          "sibling_jaccard": 0
+        },
+        "first_failure_rates": {
+          "empty": 0.0,
+          "prefix_label": 0.0,
+          "inline_beat": 0.0,
+          "archaic_ban": 0.00725,
+          "fam_ban": 0.06522,
+          "word_count": 0.2029,
+          "sentences": 0.01449,
+          "sibling_shared_stems": 0.23913,
+          "sibling_jaccard": 0.0
+        },
+        "total_failed_slot_events": 107,
+        "failed_slot_event_counts": {
+          "empty": 0,
+          "prefix_label": 0,
+          "inline_beat": 0,
+          "archaic_ban": 1,
+          "fam_ban": 21,
+          "word_count": 42,
+          "sentences": 4,
+          "sibling_shared_stems": 39,
+          "sibling_jaccard": 0
+        },
+        "top_first_failure_check": "sibling_shared_stems"
+      },
+      "sports_game_narratives": {
+        "candidate_families": 138,
+        "families_with_det_fail_logged": 10,
+        "logged_det_fail_family_rate": 0.07246,
+        "first_failure_counts": {
+          "empty": 0,
+          "prefix_label": 0,
+          "inline_beat": 0,
+          "archaic_ban": 0,
+          "fam_ban": 0,
+          "word_count": 5,
+          "sentences": 3,
+          "sibling_shared_stems": 2,
+          "sibling_jaccard": 0
+        },
+        "first_failure_rates": {
+          "empty": 0.0,
+          "prefix_label": 0.0,
+          "inline_beat": 0.0,
+          "archaic_ban": 0.0,
+          "fam_ban": 0.0,
+          "word_count": 0.03623,
+          "sentences": 0.02174,
+          "sibling_shared_stems": 0.01449,
+          "sibling_jaccard": 0.0
+        },
+        "total_failed_slot_events": 11,
+        "failed_slot_event_counts": {
+          "empty": 0,
+          "prefix_label": 0,
+          "inline_beat": 0,
+          "archaic_ban": 0,
+          "fam_ban": 0,
+          "word_count": 6,
+          "sentences": 3,
+          "sibling_shared_stems": 2,
+          "sibling_jaccard": 0
+        },
+        "top_first_failure_check": "word_count"
+      }
+    },
+    "control_minus_myth_first_failure_gap": {
+      "empty": 0.0,
+      "prefix_label": 0.0,
+      "inline_beat": 0.0,
+      "archaic_ban": -0.00363,
+      "fam_ban": 0.01087,
+      "word_count": 0.04891,
+      "sentences": 0.00181,
+      "sibling_shared_stems": 0.11775,
+      "sibling_jaccard": 0.0,
+      "total_surface_wording_length_format_det_fail": 0.17572
+    }
+  },
+  "stage2_llm_verifier_by_round": {
+    "first_pass_all_815": {
+      "stage_label": "first_pass_all_815",
+      "ver_jsonl_name": "b1_verified_g4.jsonl",
+      "ver_jsonl_sha256": "5edea5f6dc96653f8bf1296be94dd0506633f9cda2abd1b1c390bb268a765163",
+      "n_judged_families": 815,
+      "llm_verifier_criteria_named": [
+        {
+          "id": "A_pattern_structure_plot",
+          "prompt_criterion": "(a) faithfully enacts the core causal pattern"
+        },
+        {
+          "id": "B_disguise_jargon_naming",
+          "prompt_criterion": "(b) stays fully disguised in modern everyday prose without naming myth/concept/jargon"
+        },
+        {
+          "id": "C_distinctness_setting",
+          "prompt_criterion": "(c) feels distinct in setting and plot details from sibling vignettes"
+        },
+        {
+          "id": "D_length_format_surface",
+          "prompt_criterion": "surface/length/format issue cited in fix note"
+        }
+      ],
+      "by_group": {
+        "myth": {
+          "judged_families": 456,
+          "failed_families": 273,
+          "family_fail_rate": 0.59868,
+          "judged_slots": 2280,
+          "failed_slots": 474,
+          "slot_fail_rate": 0.20789,
+          "slot_category_rates": {
+            "A_pattern_structure_plot": 0.175,
+            "B_disguise_jargon_naming": 0.03114,
+            "C_distinctness_setting": 0.01184,
+            "D_length_format_surface": 0.00877,
+            "E_empty_or_no_fix_note": 0.00921,
+            "F_other_unclassified": 0.01974
+          },
+          "slot_first_category_rates": {
+            "A_pattern_structure_plot": 0.175,
+            "B_disguise_jargon_naming": 0.00351,
+            "C_distinctness_setting": 0.00044,
+            "D_length_format_surface": 0.0,
+            "E_empty_or_no_fix_note": 0.00921,
+            "F_other_unclassified": 0.01974
+          },
+          "family_category_rates": {
+            "A_pattern_structure_plot": 0.57018,
+            "B_disguise_jargon_naming": 0.12939,
+            "C_distinctness_setting": 0.05263,
+            "D_length_format_surface": 0.03947,
+            "E_empty_or_no_fix_note": 0.01096,
+            "F_other_unclassified": 0.06579
+          },
+          "family_first_category_rates": {
+            "A_pattern_structure_plot": 0.54605,
+            "B_disguise_jargon_naming": 0.00658,
+            "C_distinctness_setting": 0.00219,
+            "D_length_format_surface": 0.0,
+            "E_empty_or_no_fix_note": 0.01096,
+            "F_other_unclassified": 0.03289
+          }
+        },
+        "control_all": {
+          "judged_families": 359,
+          "failed_families": 259,
+          "family_fail_rate": 0.72145,
+          "judged_slots": 1795,
+          "failed_slots": 502,
+          "slot_fail_rate": 0.27967,
+          "slot_category_rates": {
+            "A_pattern_structure_plot": 0.24624,
+            "B_disguise_jargon_naming": 0.03565,
+            "C_distinctness_setting": 0.01504,
+            "D_length_format_surface": 0.01783,
+            "E_empty_or_no_fix_note": 0.0078,
+            "F_other_unclassified": 0.0195
+          },
+          "slot_first_category_rates": {
+            "A_pattern_structure_plot": 0.24624,
+            "B_disguise_jargon_naming": 0.00446,
+            "C_distinctness_setting": 0.00111,
+            "D_length_format_surface": 0.00056,
+            "E_empty_or_no_fix_note": 0.0078,
+            "F_other_unclassified": 0.0195
+          },
+          "family_category_rates": {
+            "A_pattern_structure_plot": 0.69916,
+            "B_disguise_jargon_naming": 0.14763,
+            "C_distinctness_setting": 0.06128,
+            "D_length_format_surface": 0.06407,
+            "E_empty_or_no_fix_note": 0.00836,
+            "F_other_unclassified": 0.06685
+          },
+          "family_first_category_rates": {
+            "A_pattern_structure_plot": 0.68524,
+            "B_disguise_jargon_naming": 0.00557,
+            "C_distinctness_setting": 0.0,
+            "D_length_format_surface": 0.0,
+            "E_empty_or_no_fix_note": 0.00836,
+            "F_other_unclassified": 0.02228
+          }
+        },
+        "technical_mechanisms": {
+          "judged_families": 88,
+          "failed_families": 53,
+          "family_fail_rate": 0.60227,
+          "judged_slots": 440,
+          "failed_slots": 89,
+          "slot_fail_rate": 0.20227,
+          "slot_category_rates": {
+            "A_pattern_structure_plot": 0.15227,
+            "B_disguise_jargon_naming": 0.03636,
+            "C_distinctness_setting": 0.01364,
+            "D_length_format_surface": 0.02045,
+            "E_empty_or_no_fix_note": 0.01136,
+            "F_other_unclassified": 0.02727
+          },
+          "slot_first_category_rates": {
+            "A_pattern_structure_plot": 0.15227,
+            "B_disguise_jargon_naming": 0.00909,
+            "C_distinctness_setting": 0.0,
+            "D_length_format_surface": 0.00227,
+            "E_empty_or_no_fix_note": 0.01136,
+            "F_other_unclassified": 0.02727
+          },
+          "family_category_rates": {
+            "A_pattern_structure_plot": 0.56818,
+            "B_disguise_jargon_naming": 0.15909,
+            "C_distinctness_setting": 0.05682,
+            "D_length_format_surface": 0.09091,
+            "E_empty_or_no_fix_note": 0.01136,
+            "F_other_unclassified": 0.06818
+          },
+          "family_first_category_rates": {
+            "A_pattern_structure_plot": 0.54545,
+            "B_disguise_jargon_naming": 0.02273,
+            "C_distinctness_setting": 0.0,
+            "D_length_format_surface": 0.0,
+            "E_empty_or_no_fix_note": 0.01136,
+            "F_other_unclassified": 0.02273
+          }
+        },
+        "institutional_business": {
+          "judged_families": 75,
+          "failed_families": 46,
+          "family_fail_rate": 0.61333,
+          "judged_slots": 375,
+          "failed_slots": 73,
+          "slot_fail_rate": 0.19467,
+          "slot_category_rates": {
+            "A_pattern_structure_plot": 0.16,
+            "B_disguise_jargon_naming": 0.04267,
+            "C_distinctness_setting": 0.01067,
+            "D_length_format_surface": 0.01867,
+            "E_empty_or_no_fix_note": 0.024,
+            "F_other_unclassified": 0.01067
+          },
+          "slot_first_category_rates": {
+            "A_pattern_structure_plot": 0.16,
+            "B_disguise_jargon_naming": 0.0,
+            "C_distinctness_setting": 0.0,
+            "D_length_format_surface": 0.0,
+            "E_empty_or_no_fix_note": 0.024,
+            "F_other_unclassified": 0.01067
+          },
+          "family_category_rates": {
+            "A_pattern_structure_plot": 0.57333,
+            "B_disguise_jargon_naming": 0.16,
+            "C_distinctness_setting": 0.05333,
+            "D_length_format_surface": 0.05333,
+            "E_empty_or_no_fix_note": 0.02667,
+            "F_other_unclassified": 0.02667
+          },
+          "family_first_category_rates": {
+            "A_pattern_structure_plot": 0.56,
+            "B_disguise_jargon_naming": 0.0,
+            "C_distinctness_setting": 0.0,
+            "D_length_format_surface": 0.0,
+            "E_empty_or_no_fix_note": 0.02667,
+            "F_other_unclassified": 0.02667
+          }
+        },
+        "everyday_procedures": {
+          "judged_families": 67,
+          "failed_families": 49,
+          "family_fail_rate": 0.73134,
+          "judged_slots": 335,
+          "failed_slots": 97,
+          "slot_fail_rate": 0.28955,
+          "slot_category_rates": {
+            "A_pattern_structure_plot": 0.26567,
+            "B_disguise_jargon_naming": 0.01493,
+            "C_distinctness_setting": 0.00896,
+            "D_length_format_surface": 0.01791,
+            "E_empty_or_no_fix_note": 0.0,
+            "F_other_unclassified": 0.01791
+          },
+          "slot_first_category_rates": {
+            "A_pattern_structure_plot": 0.26567,
+            "B_disguise_jargon_naming": 0.00299,
+            "C_distinctness_setting": 0.00299,
+            "D_length_format_surface": 0.0,
+            "E_empty_or_no_fix_note": 0.0,
+            "F_other_unclassified": 0.01791
+          },
+          "family_category_rates": {
+            "A_pattern_structure_plot": 0.70149,
+            "B_disguise_jargon_naming": 0.07463,
+            "C_distinctness_setting": 0.04478,
+            "D_length_format_surface": 0.04478,
+            "E_empty_or_no_fix_note": 0.0,
+            "F_other_unclassified": 0.07463
+          },
+          "family_first_category_rates": {
+            "A_pattern_structure_plot": 0.68657,
+            "B_disguise_jargon_naming": 0.0,
+            "C_distinctness_setting": 0.0,
+            "D_length_format_surface": 0.0,
+            "E_empty_or_no_fix_note": 0.0,
+            "F_other_unclassified": 0.04478
+          }
+        },
+        "sports_game_narratives": {
+          "judged_families": 129,
+          "failed_families": 111,
+          "family_fail_rate": 0.86047,
+          "judged_slots": 645,
+          "failed_slots": 243,
+          "slot_fail_rate": 0.37674,
+          "slot_category_rates": {
+            "A_pattern_structure_plot": 0.35039,
+            "B_disguise_jargon_naming": 0.04186,
+            "C_distinctness_setting": 0.02171,
+            "D_length_format_surface": 0.0155,
+            "E_empty_or_no_fix_note": 0.0,
+            "F_other_unclassified": 0.02016
+          },
+          "slot_first_category_rates": {
+            "A_pattern_structure_plot": 0.35039,
+            "B_disguise_jargon_naming": 0.00465,
+            "C_distinctness_setting": 0.00155,
+            "D_length_format_surface": 0.0,
+            "E_empty_or_no_fix_note": 0.0,
+            "F_other_unclassified": 0.02016
+          },
+          "family_category_rates": {
+            "A_pattern_structure_plot": 0.86047,
+            "B_disguise_jargon_naming": 0.17054,
+            "C_distinctness_setting": 0.07752,
+            "D_length_format_surface": 0.06202,
+            "E_empty_or_no_fix_note": 0.0,
+            "F_other_unclassified": 0.08527
+          },
+          "family_first_category_rates": {
+            "A_pattern_structure_plot": 0.85271,
+            "B_disguise_jargon_naming": 0.0,
+            "C_distinctness_setting": 0.0,
+            "D_length_format_surface": 0.0,
+            "E_empty_or_no_fix_note": 0.0,
+            "F_other_unclassified": 0.00775
+          }
+        }
+      },
+      "control_minus_myth_family_rate_gap": {
+        "A_pattern_structure_plot": 0.12898,
+        "B_disguise_jargon_naming": 0.01824,
+        "C_distinctness_setting": 0.00865,
+        "D_length_format_surface": 0.0246,
+        "E_empty_or_no_fix_note": -0.0026,
+        "F_other_unclassified": 0.00106
+      },
+      "control_minus_myth_slot_rate_gap": {
+        "A_pattern_structure_plot": 0.07124,
+        "B_disguise_jargon_naming": 0.00451,
+        "C_distinctness_setting": 0.0032,
+        "D_length_format_surface": 0.00906,
+        "E_empty_or_no_fix_note": -0.00141,
+        "F_other_unclassified": -0.00024
+      }
+    },
+    "round1_reverified_474": {
+      "stage_label": "round1_reverified_474",
+      "ver_jsonl_name": "b1_r1_verified_g4.jsonl",
+      "ver_jsonl_sha256": "592e3d6aff27ef59235b49ab8d8d32f5829eea01018078539bcc7572af9d2394",
+      "n_judged_families": 474,
+      "llm_verifier_criteria_named": [
+        {
+          "id": "A_pattern_structure_plot",
+          "prompt_criterion": "(a) faithfully enacts the core causal pattern"
+        },
+        {
+          "id": "B_disguise_jargon_naming",
+          "prompt_criterion": "(b) stays fully disguised in modern everyday prose without naming myth/concept/jargon"
+        },
+        {
+          "id": "C_distinctness_setting",
+          "prompt_criterion": "(c) feels distinct in setting and plot details from sibling vignettes"
+        },
+        {
+          "id": "D_length_format_surface",
+          "prompt_criterion": "surface/length/format issue cited in fix note"
+        }
+      ],
+      "by_group": {
+        "myth": {
+          "judged_families": 251,
+          "failed_families": 171,
+          "family_fail_rate": 0.68127,
+          "judged_slots": 1255,
+          "failed_slots": 286,
+          "slot_fail_rate": 0.22789,
+          "slot_category_rates": {
+            "A_pattern_structure_plot": 0.20398,
+            "B_disguise_jargon_naming": 0.04143,
+            "C_distinctness_setting": 0.00717,
+            "D_length_format_surface": 0.01355,
+            "E_empty_or_no_fix_note": 0.00398,
+            "F_other_unclassified": 0.01753
+          },
+          "slot_first_category_rates": {
+            "A_pattern_structure_plot": 0.20398,
+            "B_disguise_jargon_naming": 0.00159,
+            "C_distinctness_setting": 0.0,
+            "D_length_format_surface": 0.0008,
+            "E_empty_or_no_fix_note": 0.00398,
+            "F_other_unclassified": 0.01753
+          },
+          "family_category_rates": {
+            "A_pattern_structure_plot": 0.6494,
+            "B_disguise_jargon_naming": 0.1753,
+            "C_distinctness_setting": 0.03586,
+            "D_length_format_surface": 0.06375,
+            "E_empty_or_no_fix_note": 0.00398,
+            "F_other_unclassified": 0.06375
+          },
+          "family_first_category_rates": {
+            "A_pattern_structure_plot": 0.64143,
+            "B_disguise_jargon_naming": 0.0,
+            "C_distinctness_setting": 0.0,
+            "D_length_format_surface": 0.00398,
+            "E_empty_or_no_fix_note": 0.00398,
+            "F_other_unclassified": 0.03187
+          }
+        },
+        "control_all": {
+          "judged_families": 223,
+          "failed_families": 178,
+          "family_fail_rate": 0.79821,
+          "judged_slots": 1115,
+          "failed_slots": 317,
+          "slot_fail_rate": 0.2843,
+          "slot_category_rates": {
+            "A_pattern_structure_plot": 0.24395,
+            "B_disguise_jargon_naming": 0.05022,
+            "C_distinctness_setting": 0.01345,
+            "D_length_format_surface": 0.02691,
+            "E_empty_or_no_fix_note": 0.00448,
+            "F_other_unclassified": 0.02511
+          },
+          "slot_first_category_rates": {
+            "A_pattern_structure_plot": 0.24395,
+            "B_disguise_jargon_naming": 0.00897,
+            "C_distinctness_setting": 0.0,
+            "D_length_format_surface": 0.00179,
+            "E_empty_or_no_fix_note": 0.00448,
+            "F_other_unclassified": 0.02511
+          },
+          "family_category_rates": {
+            "A_pattern_structure_plot": 0.76682,
+            "B_disguise_jargon_naming": 0.22422,
+            "C_distinctness_setting": 0.06726,
+            "D_length_format_surface": 0.12556,
+            "E_empty_or_no_fix_note": 0.00448,
+            "F_other_unclassified": 0.09865
+          },
+          "family_first_category_rates": {
+            "A_pattern_structure_plot": 0.74888,
+            "B_disguise_jargon_naming": 0.02242,
+            "C_distinctness_setting": 0.0,
+            "D_length_format_surface": 0.0,
+            "E_empty_or_no_fix_note": 0.00448,
+            "F_other_unclassified": 0.02242
+          }
+        },
+        "technical_mechanisms": {
+          "judged_families": 49,
+          "failed_families": 31,
+          "family_fail_rate": 0.63265,
+          "judged_slots": 245,
+          "failed_slots": 53,
+          "slot_fail_rate": 0.21633,
+          "slot_category_rates": {
+            "A_pattern_structure_plot": 0.16735,
+            "B_disguise_jargon_naming": 0.04898,
+            "C_distinctness_setting": 0.01633,
+            "D_length_format_surface": 0.02449,
+            "E_empty_or_no_fix_note": 0.02041,
+            "F_other_unclassified": 0.02449
+          },
+          "slot_first_category_rates": {
+            "A_pattern_structure_plot": 0.16735,
+            "B_disguise_jargon_naming": 0.00408,
+            "C_distinctness_setting": 0.0,
+            "D_length_format_surface": 0.0,
+            "E_empty_or_no_fix_note": 0.02041,
+            "F_other_unclassified": 0.02449
+          },
+          "family_category_rates": {
+            "A_pattern_structure_plot": 0.57143,
+            "B_disguise_jargon_naming": 0.22449,
+            "C_distinctness_setting": 0.08163,
+            "D_length_format_surface": 0.12245,
+            "E_empty_or_no_fix_note": 0.02041,
+            "F_other_unclassified": 0.10204
+          },
+          "family_first_category_rates": {
+            "A_pattern_structure_plot": 0.57143,
+            "B_disguise_jargon_naming": 0.02041,
+            "C_distinctness_setting": 0.0,
+            "D_length_format_surface": 0.0,
+            "E_empty_or_no_fix_note": 0.02041,
+            "F_other_unclassified": 0.02041
+          }
+        },
+        "institutional_business": {
+          "judged_families": 32,
+          "failed_families": 23,
+          "family_fail_rate": 0.71875,
+          "judged_slots": 160,
+          "failed_slots": 40,
+          "slot_fail_rate": 0.25,
+          "slot_category_rates": {
+            "A_pattern_structure_plot": 0.225,
+            "B_disguise_jargon_naming": 0.04375,
+            "C_distinctness_setting": 0.0125,
+            "D_length_format_surface": 0.01875,
+            "E_empty_or_no_fix_note": 0.0,
+            "F_other_unclassified": 0.025
+          },
+          "slot_first_category_rates": {
+            "A_pattern_structure_plot": 0.225,
+            "B_disguise_jargon_naming": 0.0,
+            "C_distinctness_setting": 0.0,
+            "D_length_format_surface": 0.0,
+            "E_empty_or_no_fix_note": 0.0,
+            "F_other_unclassified": 0.025
+          },
+          "family_category_rates": {
+            "A_pattern_structure_plot": 0.71875,
+            "B_disguise_jargon_naming": 0.21875,
+            "C_distinctness_setting": 0.0625,
+            "D_length_format_surface": 0.09375,
+            "E_empty_or_no_fix_note": 0.0,
+            "F_other_unclassified": 0.09375
+          },
+          "family_first_category_rates": {
+            "A_pattern_structure_plot": 0.71875,
+            "B_disguise_jargon_naming": 0.0,
+            "C_distinctness_setting": 0.0,
+            "D_length_format_surface": 0.0,
+            "E_empty_or_no_fix_note": 0.0,
+            "F_other_unclassified": 0.0
+          }
+        },
+        "everyday_procedures": {
+          "judged_families": 40,
+          "failed_families": 34,
+          "family_fail_rate": 0.85,
+          "judged_slots": 200,
+          "failed_slots": 66,
+          "slot_fail_rate": 0.33,
+          "slot_category_rates": {
+            "A_pattern_structure_plot": 0.285,
+            "B_disguise_jargon_naming": 0.035,
+            "C_distinctness_setting": 0.0,
+            "D_length_format_surface": 0.01,
+            "E_empty_or_no_fix_note": 0.0,
+            "F_other_unclassified": 0.035
+          },
+          "slot_first_category_rates": {
+            "A_pattern_structure_plot": 0.285,
+            "B_disguise_jargon_naming": 0.005,
+            "C_distinctness_setting": 0.0,
+            "D_length_format_surface": 0.005,
+            "E_empty_or_no_fix_note": 0.0,
+            "F_other_unclassified": 0.035
+          },
+          "family_category_rates": {
+            "A_pattern_structure_plot": 0.825,
+            "B_disguise_jargon_naming": 0.175,
+            "C_distinctness_setting": 0.0,
+            "D_length_format_surface": 0.05,
+            "E_empty_or_no_fix_note": 0.0,
+            "F_other_unclassified": 0.1
+          },
+          "family_first_category_rates": {
+            "A_pattern_structure_plot": 0.825,
+            "B_disguise_jargon_naming": 0.0,
+            "C_distinctness_setting": 0.0,
+            "D_length_format_surface": 0.0,
+            "E_empty_or_no_fix_note": 0.0,
+            "F_other_unclassified": 0.025
+          }
+        },
+        "sports_game_narratives": {
+          "judged_families": 102,
+          "failed_families": 90,
+          "family_fail_rate": 0.88235,
+          "judged_slots": 510,
+          "failed_slots": 158,
+          "slot_fail_rate": 0.3098,
+          "slot_category_rates": {
+            "A_pattern_structure_plot": 0.27059,
+            "B_disguise_jargon_naming": 0.05882,
+            "C_distinctness_setting": 0.01765,
+            "D_length_format_surface": 0.03725,
+            "E_empty_or_no_fix_note": 0.0,
+            "F_other_unclassified": 0.02157
+          },
+          "slot_first_category_rates": {
+            "A_pattern_structure_plot": 0.27059,
+            "B_disguise_jargon_naming": 0.01569,
+            "C_distinctness_setting": 0.0,
+            "D_length_format_surface": 0.00196,
+            "E_empty_or_no_fix_note": 0.0,
+            "F_other_unclassified": 0.02157
+          },
+          "family_category_rates": {
+            "A_pattern_structure_plot": 0.85294,
+            "B_disguise_jargon_naming": 0.2451,
+            "C_distinctness_setting": 0.08824,
+            "D_length_format_surface": 0.16667,
+            "E_empty_or_no_fix_note": 0.0,
+            "F_other_unclassified": 0.09804
+          },
+          "family_first_category_rates": {
+            "A_pattern_structure_plot": 0.81373,
+            "B_disguise_jargon_naming": 0.03922,
+            "C_distinctness_setting": 0.0,
+            "D_length_format_surface": 0.0,
+            "E_empty_or_no_fix_note": 0.0,
+            "F_other_unclassified": 0.02941
+          }
+        }
+      },
+      "control_minus_myth_family_rate_gap": {
+        "A_pattern_structure_plot": 0.11742,
+        "B_disguise_jargon_naming": 0.04892,
+        "C_distinctness_setting": 0.0314,
+        "D_length_format_surface": 0.06181,
+        "E_empty_or_no_fix_note": 0.0005,
+        "F_other_unclassified": 0.0349
+      },
+      "control_minus_myth_slot_rate_gap": {
+        "A_pattern_structure_plot": 0.03997,
+        "B_disguise_jargon_naming": 0.00879,
+        "C_distinctness_setting": 0.00628,
+        "D_length_format_surface": 0.01336,
+        "E_empty_or_no_fix_note": 0.0005,
+        "F_other_unclassified": 0.00758
+      }
+    },
+    "post_round1_merged_815": {
+      "stage_label": "post_round1_merged_815",
+      "ver_jsonl_name": "b1_r1_merged_verified_g4.jsonl",
+      "ver_jsonl_sha256": "cc3c070a0f2b199360aa9070910290a30f3517be87f1540462253bf3d5bc60ae",
+      "n_judged_families": 815,
+      "llm_verifier_criteria_named": [
+        {
+          "id": "A_pattern_structure_plot",
+          "prompt_criterion": "(a) faithfully enacts the core causal pattern"
+        },
+        {
+          "id": "B_disguise_jargon_naming",
+          "prompt_criterion": "(b) stays fully disguised in modern everyday prose without naming myth/concept/jargon"
+        },
+        {
+          "id": "C_distinctness_setting",
+          "prompt_criterion": "(c) feels distinct in setting and plot details from sibling vignettes"
+        },
+        {
+          "id": "D_length_format_surface",
+          "prompt_criterion": "surface/length/format issue cited in fix note"
+        }
+      ],
+      "by_group": {
+        "myth": {
+          "judged_families": 456,
+          "failed_families": 193,
+          "family_fail_rate": 0.42325,
+          "judged_slots": 2280,
+          "failed_slots": 308,
+          "slot_fail_rate": 0.13509,
+          "slot_category_rates": {
+            "A_pattern_structure_plot": 0.12193,
+            "B_disguise_jargon_naming": 0.02456,
+            "C_distinctness_setting": 0.00439,
+            "D_length_format_surface": 0.00746,
+            "E_empty_or_no_fix_note": 0.00219,
+            "F_other_unclassified": 0.00965
+          },
+          "slot_first_category_rates": {
+            "A_pattern_structure_plot": 0.12193,
+            "B_disguise_jargon_naming": 0.00088,
+            "C_distinctness_setting": 0.0,
+            "D_length_format_surface": 0.00044,
+            "E_empty_or_no_fix_note": 0.00219,
+            "F_other_unclassified": 0.00965
+          },
+          "family_category_rates": {
+            "A_pattern_structure_plot": 0.4057,
+            "B_disguise_jargon_naming": 0.10526,
+            "C_distinctness_setting": 0.02193,
+            "D_length_format_surface": 0.03509,
+            "E_empty_or_no_fix_note": 0.00219,
+            "F_other_unclassified": 0.03509
+          },
+          "family_first_category_rates": {
+            "A_pattern_structure_plot": 0.40132,
+            "B_disguise_jargon_naming": 0.0,
+            "C_distinctness_setting": 0.0,
+            "D_length_format_surface": 0.00219,
+            "E_empty_or_no_fix_note": 0.00219,
+            "F_other_unclassified": 0.01754
+          }
+        },
+        "control_all": {
+          "judged_families": 359,
+          "failed_families": 214,
+          "family_fail_rate": 0.5961,
+          "judged_slots": 1795,
+          "failed_slots": 364,
+          "slot_fail_rate": 0.20279,
+          "slot_category_rates": {
+            "A_pattern_structure_plot": 0.17772,
+            "B_disguise_jargon_naming": 0.03565,
+            "C_distinctness_setting": 0.01003,
+            "D_length_format_surface": 0.01783,
+            "E_empty_or_no_fix_note": 0.00279,
+            "F_other_unclassified": 0.0156
+          },
+          "slot_first_category_rates": {
+            "A_pattern_structure_plot": 0.17772,
+            "B_disguise_jargon_naming": 0.00557,
+            "C_distinctness_setting": 0.0,
+            "D_length_format_surface": 0.00111,
+            "E_empty_or_no_fix_note": 0.00279,
+            "F_other_unclassified": 0.0156
+          },
+          "family_category_rates": {
+            "A_pattern_structure_plot": 0.5766,
+            "B_disguise_jargon_naming": 0.15877,
+            "C_distinctness_setting": 0.05014,
+            "D_length_format_surface": 0.08357,
+            "E_empty_or_no_fix_note": 0.00279,
+            "F_other_unclassified": 0.06128
+          },
+          "family_first_category_rates": {
+            "A_pattern_structure_plot": 0.56546,
+            "B_disguise_jargon_naming": 0.01393,
+            "C_distinctness_setting": 0.0,
+            "D_length_format_surface": 0.0,
+            "E_empty_or_no_fix_note": 0.00279,
+            "F_other_unclassified": 0.01393
+          }
+        },
+        "technical_mechanisms": {
+          "judged_families": 88,
+          "failed_families": 35,
+          "family_fail_rate": 0.39773,
+          "judged_slots": 440,
+          "failed_slots": 57,
+          "slot_fail_rate": 0.12955,
+          "slot_category_rates": {
+            "A_pattern_structure_plot": 0.10227,
+            "B_disguise_jargon_naming": 0.02955,
+            "C_distinctness_setting": 0.00909,
+            "D_length_format_surface": 0.01364,
+            "E_empty_or_no_fix_note": 0.01136,
+            "F_other_unclassified": 0.01364
+          },
+          "slot_first_category_rates": {
+            "A_pattern_structure_plot": 0.10227,
+            "B_disguise_jargon_naming": 0.00227,
+            "C_distinctness_setting": 0.0,
+            "D_length_format_surface": 0.0,
+            "E_empty_or_no_fix_note": 0.01136,
+            "F_other_unclassified": 0.01364
+          },
+          "family_category_rates": {
+            "A_pattern_structure_plot": 0.36364,
+            "B_disguise_jargon_naming": 0.13636,
+            "C_distinctness_setting": 0.04545,
+            "D_length_format_surface": 0.06818,
+            "E_empty_or_no_fix_note": 0.01136,
+            "F_other_unclassified": 0.05682
+          },
+          "family_first_category_rates": {
+            "A_pattern_structure_plot": 0.36364,
+            "B_disguise_jargon_naming": 0.01136,
+            "C_distinctness_setting": 0.0,
+            "D_length_format_surface": 0.0,
+            "E_empty_or_no_fix_note": 0.01136,
+            "F_other_unclassified": 0.01136
+          }
+        },
+        "institutional_business": {
+          "judged_families": 75,
+          "failed_families": 37,
+          "family_fail_rate": 0.49333,
+          "judged_slots": 375,
+          "failed_slots": 56,
+          "slot_fail_rate": 0.14933,
+          "slot_category_rates": {
+            "A_pattern_structure_plot": 0.13867,
+            "B_disguise_jargon_naming": 0.02933,
+            "C_distinctness_setting": 0.01067,
+            "D_length_format_surface": 0.01067,
+            "E_empty_or_no_fix_note": 0.0,
+            "F_other_unclassified": 0.01067
+          },
+          "slot_first_category_rates": {
+            "A_pattern_structure_plot": 0.13867,
+            "B_disguise_jargon_naming": 0.0,
+            "C_distinctness_setting": 0.0,
+            "D_length_format_surface": 0.0,
+            "E_empty_or_no_fix_note": 0.0,
+            "F_other_unclassified": 0.01067
+          },
+          "family_category_rates": {
+            "A_pattern_structure_plot": 0.49333,
+            "B_disguise_jargon_naming": 0.14667,
+            "C_distinctness_setting": 0.05333,
+            "D_length_format_surface": 0.05333,
+            "E_empty_or_no_fix_note": 0.0,
+            "F_other_unclassified": 0.04
+          },
+          "family_first_category_rates": {
+            "A_pattern_structure_plot": 0.49333,
+            "B_disguise_jargon_naming": 0.0,
+            "C_distinctness_setting": 0.0,
+            "D_length_format_surface": 0.0,
+            "E_empty_or_no_fix_note": 0.0,
+            "F_other_unclassified": 0.0
+          }
+        },
+        "everyday_procedures": {
+          "judged_families": 67,
+          "failed_families": 43,
+          "family_fail_rate": 0.64179,
+          "judged_slots": 335,
+          "failed_slots": 79,
+          "slot_fail_rate": 0.23582,
+          "slot_category_rates": {
+            "A_pattern_structure_plot": 0.20896,
+            "B_disguise_jargon_naming": 0.0209,
+            "C_distinctness_setting": 0.0,
+            "D_length_format_surface": 0.00597,
+            "E_empty_or_no_fix_note": 0.0,
+            "F_other_unclassified": 0.0209
+          },
+          "slot_first_category_rates": {
+            "A_pattern_structure_plot": 0.20896,
+            "B_disguise_jargon_naming": 0.00299,
+            "C_distinctness_setting": 0.0,
+            "D_length_format_surface": 0.00299,
+            "E_empty_or_no_fix_note": 0.0,
+            "F_other_unclassified": 0.0209
+          },
+          "family_category_rates": {
+            "A_pattern_structure_plot": 0.62687,
+            "B_disguise_jargon_naming": 0.10448,
+            "C_distinctness_setting": 0.0,
+            "D_length_format_surface": 0.02985,
+            "E_empty_or_no_fix_note": 0.0,
+            "F_other_unclassified": 0.0597
+          },
+          "family_first_category_rates": {
+            "A_pattern_structure_plot": 0.62687,
+            "B_disguise_jargon_naming": 0.0,
+            "C_distinctness_setting": 0.0,
+            "D_length_format_surface": 0.0,
+            "E_empty_or_no_fix_note": 0.0,
+            "F_other_unclassified": 0.01493
+          }
+        },
+        "sports_game_narratives": {
+          "judged_families": 129,
+          "failed_families": 99,
+          "family_fail_rate": 0.76744,
+          "judged_slots": 645,
+          "failed_slots": 172,
+          "slot_fail_rate": 0.26667,
+          "slot_category_rates": {
+            "A_pattern_structure_plot": 0.23566,
+            "B_disguise_jargon_naming": 0.05116,
+            "C_distinctness_setting": 0.0155,
+            "D_length_format_surface": 0.03101,
+            "E_empty_or_no_fix_note": 0.0,
+            "F_other_unclassified": 0.01705
+          },
+          "slot_first_category_rates": {
+            "A_pattern_structure_plot": 0.23566,
+            "B_disguise_jargon_naming": 0.0124,
+            "C_distinctness_setting": 0.0,
+            "D_length_format_surface": 0.00155,
+            "E_empty_or_no_fix_note": 0.0,
+            "F_other_unclassified": 0.01705
+          },
+          "family_category_rates": {
+            "A_pattern_structure_plot": 0.74419,
+            "B_disguise_jargon_naming": 0.2093,
+            "C_distinctness_setting": 0.07752,
+            "D_length_format_surface": 0.13953,
+            "E_empty_or_no_fix_note": 0.0,
+            "F_other_unclassified": 0.07752
+          },
+          "family_first_category_rates": {
+            "A_pattern_structure_plot": 0.71318,
+            "B_disguise_jargon_naming": 0.03101,
+            "C_distinctness_setting": 0.0,
+            "D_length_format_surface": 0.0,
+            "E_empty_or_no_fix_note": 0.0,
+            "F_other_unclassified": 0.02326
+          }
+        }
+      },
+      "control_minus_myth_family_rate_gap": {
+        "A_pattern_structure_plot": 0.1709,
+        "B_disguise_jargon_naming": 0.05351,
+        "C_distinctness_setting": 0.02821,
+        "D_length_format_surface": 0.04848,
+        "E_empty_or_no_fix_note": 0.0006,
+        "F_other_unclassified": 0.02619
+      },
+      "control_minus_myth_slot_rate_gap": {
+        "A_pattern_structure_plot": 0.05579,
+        "B_disguise_jargon_naming": 0.01109,
+        "C_distinctness_setting": 0.00564,
+        "D_length_format_surface": 0.01037,
+        "E_empty_or_no_fix_note": 0.0006,
+        "F_other_unclassified": 0.00595
+      }
+    },
+    "round2_reverified_subset": {
+      "stage_label": "round2_reverified_subset",
+      "ver_jsonl_name": "b1_r2_verified_g4.jsonl",
+      "ver_jsonl_sha256": "1504e5b8fc8315bb04521f47c799a6a860e5a81bda8e651db7b6520e8a7f9027",
+      "n_judged_families": 320,
+      "llm_verifier_criteria_named": [
+        {
+          "id": "A_pattern_structure_plot",
+          "prompt_criterion": "(a) faithfully enacts the core causal pattern"
+        },
+        {
+          "id": "B_disguise_jargon_naming",
+          "prompt_criterion": "(b) stays fully disguised in modern everyday prose without naming myth/concept/jargon"
+        },
+        {
+          "id": "C_distinctness_setting",
+          "prompt_criterion": "(c) feels distinct in setting and plot details from sibling vignettes"
+        },
+        {
+          "id": "D_length_format_surface",
+          "prompt_criterion": "surface/length/format issue cited in fix note"
+        }
+      ],
+      "by_group": {
+        "myth": {
+          "judged_families": 150,
+          "failed_families": 118,
+          "family_fail_rate": 0.78667,
+          "judged_slots": 750,
+          "failed_slots": 203,
+          "slot_fail_rate": 0.27067,
+          "slot_category_rates": {
+            "A_pattern_structure_plot": 0.24133,
+            "B_disguise_jargon_naming": 0.05067,
+            "C_distinctness_setting": 0.00667,
+            "D_length_format_surface": 0.02,
+            "E_empty_or_no_fix_note": 0.01333,
+            "F_other_unclassified": 0.00933
+          },
+          "slot_first_category_rates": {
+            "A_pattern_structure_plot": 0.24133,
+            "B_disguise_jargon_naming": 0.00533,
+            "C_distinctness_setting": 0.0,
+            "D_length_format_surface": 0.00133,
+            "E_empty_or_no_fix_note": 0.01333,
+            "F_other_unclassified": 0.00933
+          },
+          "family_category_rates": {
+            "A_pattern_structure_plot": 0.75333,
+            "B_disguise_jargon_naming": 0.20667,
+            "C_distinctness_setting": 0.03333,
+            "D_length_format_surface": 0.07333,
+            "E_empty_or_no_fix_note": 0.01333,
+            "F_other_unclassified": 0.02
+          },
+          "family_first_category_rates": {
+            "A_pattern_structure_plot": 0.74,
+            "B_disguise_jargon_naming": 0.01333,
+            "C_distinctness_setting": 0.0,
+            "D_length_format_surface": 0.0,
+            "E_empty_or_no_fix_note": 0.01333,
+            "F_other_unclassified": 0.02
+          }
+        },
+        "control_all": {
+          "judged_families": 170,
+          "failed_families": 138,
+          "family_fail_rate": 0.81176,
+          "judged_slots": 850,
+          "failed_slots": 255,
+          "slot_fail_rate": 0.3,
+          "slot_category_rates": {
+            "A_pattern_structure_plot": 0.26824,
+            "B_disguise_jargon_naming": 0.04824,
+            "C_distinctness_setting": 0.02,
+            "D_length_format_surface": 0.02706,
+            "E_empty_or_no_fix_note": 0.0,
+            "F_other_unclassified": 0.02471
+          },
+          "slot_first_category_rates": {
+            "A_pattern_structure_plot": 0.26824,
+            "B_disguise_jargon_naming": 0.00588,
+            "C_distinctness_setting": 0.0,
+            "D_length_format_surface": 0.00118,
+            "E_empty_or_no_fix_note": 0.0,
+            "F_other_unclassified": 0.02471
+          },
+          "family_category_rates": {
+            "A_pattern_structure_plot": 0.78824,
+            "B_disguise_jargon_naming": 0.21176,
+            "C_distinctness_setting": 0.1,
+            "D_length_format_surface": 0.11176,
+            "E_empty_or_no_fix_note": 0.0,
+            "F_other_unclassified": 0.08235
+          },
+          "family_first_category_rates": {
+            "A_pattern_structure_plot": 0.77647,
+            "B_disguise_jargon_naming": 0.01176,
+            "C_distinctness_setting": 0.0,
+            "D_length_format_surface": 0.0,
+            "E_empty_or_no_fix_note": 0.0,
+            "F_other_unclassified": 0.02353
+          }
+        },
+        "technical_mechanisms": {
+          "judged_families": 28,
+          "failed_families": 19,
+          "family_fail_rate": 0.67857,
+          "judged_slots": 140,
+          "failed_slots": 34,
+          "slot_fail_rate": 0.24286,
+          "slot_category_rates": {
+            "A_pattern_structure_plot": 0.20714,
+            "B_disguise_jargon_naming": 0.05714,
+            "C_distinctness_setting": 0.02143,
+            "D_length_format_surface": 0.02143,
+            "E_empty_or_no_fix_note": 0.0,
+            "F_other_unclassified": 0.01429
+          },
+          "slot_first_category_rates": {
+            "A_pattern_structure_plot": 0.20714,
+            "B_disguise_jargon_naming": 0.01429,
+            "C_distinctness_setting": 0.0,
+            "D_length_format_surface": 0.00714,
+            "E_empty_or_no_fix_note": 0.0,
+            "F_other_unclassified": 0.01429
+          },
+          "family_category_rates": {
+            "A_pattern_structure_plot": 0.60714,
+            "B_disguise_jargon_naming": 0.25,
+            "C_distinctness_setting": 0.10714,
+            "D_length_format_surface": 0.10714,
+            "E_empty_or_no_fix_note": 0.0,
+            "F_other_unclassified": 0.07143
+          },
+          "family_first_category_rates": {
+            "A_pattern_structure_plot": 0.60714,
+            "B_disguise_jargon_naming": 0.03571,
+            "C_distinctness_setting": 0.0,
+            "D_length_format_surface": 0.0,
+            "E_empty_or_no_fix_note": 0.0,
+            "F_other_unclassified": 0.03571
+          }
+        },
+        "institutional_business": {
+          "judged_families": 20,
+          "failed_families": 19,
+          "family_fail_rate": 0.95,
+          "judged_slots": 100,
+          "failed_slots": 29,
+          "slot_fail_rate": 0.29,
+          "slot_category_rates": {
+            "A_pattern_structure_plot": 0.26,
+            "B_disguise_jargon_naming": 0.04,
+            "C_distinctness_setting": 0.04,
+            "D_length_format_surface": 0.03,
+            "E_empty_or_no_fix_note": 0.0,
+            "F_other_unclassified": 0.02
+          },
+          "slot_first_category_rates": {
+            "A_pattern_structure_plot": 0.26,
+            "B_disguise_jargon_naming": 0.01,
+            "C_distinctness_setting": 0.0,
+            "D_length_format_surface": 0.0,
+            "E_empty_or_no_fix_note": 0.0,
+            "F_other_unclassified": 0.02
+          },
+          "family_category_rates": {
+            "A_pattern_structure_plot": 0.95,
+            "B_disguise_jargon_naming": 0.2,
+            "C_distinctness_setting": 0.2,
+            "D_length_format_surface": 0.15,
+            "E_empty_or_no_fix_note": 0.0,
+            "F_other_unclassified": 0.05
+          },
+          "family_first_category_rates": {
+            "A_pattern_structure_plot": 0.9,
+            "B_disguise_jargon_naming": 0.0,
+            "C_distinctness_setting": 0.0,
+            "D_length_format_surface": 0.0,
+            "E_empty_or_no_fix_note": 0.0,
+            "F_other_unclassified": 0.05
+          }
+        },
+        "everyday_procedures": {
+          "judged_families": 28,
+          "failed_families": 26,
+          "family_fail_rate": 0.92857,
+          "judged_slots": 140,
+          "failed_slots": 55,
+          "slot_fail_rate": 0.39286,
+          "slot_category_rates": {
+            "A_pattern_structure_plot": 0.33571,
+            "B_disguise_jargon_naming": 0.05,
+            "C_distinctness_setting": 0.0,
+            "D_length_format_surface": 0.01429,
+            "E_empty_or_no_fix_note": 0.0,
+            "F_other_unclassified": 0.05714
+          },
+          "slot_first_category_rates": {
+            "A_pattern_structure_plot": 0.33571,
+            "B_disguise_jargon_naming": 0.0,
+            "C_distinctness_setting": 0.0,
+            "D_length_format_surface": 0.0,
+            "E_empty_or_no_fix_note": 0.0,
+            "F_other_unclassified": 0.05714
+          },
+          "family_category_rates": {
+            "A_pattern_structure_plot": 0.89286,
+            "B_disguise_jargon_naming": 0.25,
+            "C_distinctness_setting": 0.0,
+            "D_length_format_surface": 0.07143,
+            "E_empty_or_no_fix_note": 0.0,
+            "F_other_unclassified": 0.17857
+          },
+          "family_first_category_rates": {
+            "A_pattern_structure_plot": 0.89286,
+            "B_disguise_jargon_naming": 0.0,
+            "C_distinctness_setting": 0.0,
+            "D_length_format_surface": 0.0,
+            "E_empty_or_no_fix_note": 0.0,
+            "F_other_unclassified": 0.03571
+          }
+        },
+        "sports_game_narratives": {
+          "judged_families": 94,
+          "failed_families": 74,
+          "family_fail_rate": 0.78723,
+          "judged_slots": 470,
+          "failed_slots": 137,
+          "slot_fail_rate": 0.29149,
+          "slot_category_rates": {
+            "A_pattern_structure_plot": 0.26809,
+            "B_disguise_jargon_naming": 0.04681,
+            "C_distinctness_setting": 0.02128,
+            "D_length_format_surface": 0.03191,
+            "E_empty_or_no_fix_note": 0.0,
+            "F_other_unclassified": 0.01915
+          },
+          "slot_first_category_rates": {
+            "A_pattern_structure_plot": 0.26809,
+            "B_disguise_jargon_naming": 0.00426,
+            "C_distinctness_setting": 0.0,
+            "D_length_format_surface": 0.0,
+            "E_empty_or_no_fix_note": 0.0,
+            "F_other_unclassified": 0.01915
+          },
+          "family_category_rates": {
+            "A_pattern_structure_plot": 0.7766,
+            "B_disguise_jargon_naming": 0.19149,
+            "C_distinctness_setting": 0.10638,
+            "D_length_format_surface": 0.11702,
+            "E_empty_or_no_fix_note": 0.0,
+            "F_other_unclassified": 0.06383
+          },
+          "family_first_category_rates": {
+            "A_pattern_structure_plot": 0.76596,
+            "B_disguise_jargon_naming": 0.01064,
+            "C_distinctness_setting": 0.0,
+            "D_length_format_surface": 0.0,
+            "E_empty_or_no_fix_note": 0.0,
+            "F_other_unclassified": 0.01064
+          }
+        }
+      },
+      "control_minus_myth_family_rate_gap": {
+        "A_pattern_structure_plot": 0.03491,
+        "B_disguise_jargon_naming": 0.00509,
+        "C_distinctness_setting": 0.06667,
+        "D_length_format_surface": 0.03843,
+        "E_empty_or_no_fix_note": -0.01333,
+        "F_other_unclassified": 0.06235
+      },
+      "control_minus_myth_slot_rate_gap": {
+        "A_pattern_structure_plot": 0.02691,
+        "B_disguise_jargon_naming": -0.00243,
+        "C_distinctness_setting": 0.01333,
+        "D_length_format_surface": 0.00706,
+        "E_empty_or_no_fix_note": -0.01333,
+        "F_other_unclassified": 0.01538
+      }
+    },
+    "post_round2_merged_815": {
+      "stage_label": "post_round2_merged_815",
+      "ver_jsonl_name": "b1_r2_merged_verified_g4.jsonl",
+      "ver_jsonl_sha256": "14bda247ab7f861b7bca4c7e34ad5ba1f2dbfaca724efb19a8c775b88a55444a",
+      "n_judged_families": 815,
+      "llm_verifier_criteria_named": [
+        {
+          "id": "A_pattern_structure_plot",
+          "prompt_criterion": "(a) faithfully enacts the core causal pattern"
+        },
+        {
+          "id": "B_disguise_jargon_naming",
+          "prompt_criterion": "(b) stays fully disguised in modern everyday prose without naming myth/concept/jargon"
+        },
+        {
+          "id": "C_distinctness_setting",
+          "prompt_criterion": "(c) feels distinct in setting and plot details from sibling vignettes"
+        },
+        {
+          "id": "D_length_format_surface",
+          "prompt_criterion": "surface/length/format issue cited in fix note"
+        }
+      ],
+      "by_group": {
+        "myth": {
+          "judged_families": 456,
+          "failed_families": 161,
+          "family_fail_rate": 0.35307,
+          "judged_slots": 2280,
+          "failed_slots": 248,
+          "slot_fail_rate": 0.10877,
+          "slot_category_rates": {
+            "A_pattern_structure_plot": 0.09912,
+            "B_disguise_jargon_naming": 0.02105,
+            "C_distinctness_setting": 0.00263,
+            "D_length_format_surface": 0.00789,
+            "E_empty_or_no_fix_note": 0.00439,
+            "F_other_unclassified": 0.00307
+          },
+          "slot_first_category_rates": {
+            "A_pattern_structure_plot": 0.09912,
+            "B_disguise_jargon_naming": 0.00175,
+            "C_distinctness_setting": 0.0,
+            "D_length_format_surface": 0.00044,
+            "E_empty_or_no_fix_note": 0.00439,
+            "F_other_unclassified": 0.00307
+          },
+          "family_category_rates": {
+            "A_pattern_structure_plot": 0.34211,
+            "B_disguise_jargon_naming": 0.08991,
+            "C_distinctness_setting": 0.01316,
+            "D_length_format_surface": 0.0307,
+            "E_empty_or_no_fix_note": 0.00439,
+            "F_other_unclassified": 0.00658
+          },
+          "family_first_category_rates": {
+            "A_pattern_structure_plot": 0.33772,
+            "B_disguise_jargon_naming": 0.00439,
+            "C_distinctness_setting": 0.0,
+            "D_length_format_surface": 0.0,
+            "E_empty_or_no_fix_note": 0.00439,
+            "F_other_unclassified": 0.00658
+          }
+        },
+        "control_all": {
+          "judged_families": 359,
+          "failed_families": 182,
+          "family_fail_rate": 0.50696,
+          "judged_slots": 1795,
+          "failed_slots": 310,
+          "slot_fail_rate": 0.1727,
+          "slot_category_rates": {
+            "A_pattern_structure_plot": 0.1571,
+            "B_disguise_jargon_naming": 0.02897,
+            "C_distinctness_setting": 0.0117,
+            "D_length_format_surface": 0.01616,
+            "E_empty_or_no_fix_note": 0.0,
+            "F_other_unclassified": 0.01226
+          },
+          "slot_first_category_rates": {
+            "A_pattern_structure_plot": 0.1571,
+            "B_disguise_jargon_naming": 0.00279,
+            "C_distinctness_setting": 0.0,
+            "D_length_format_surface": 0.00056,
+            "E_empty_or_no_fix_note": 0.0,
+            "F_other_unclassified": 0.01226
+          },
+          "family_category_rates": {
+            "A_pattern_structure_plot": 0.49582,
+            "B_disguise_jargon_naming": 0.13092,
+            "C_distinctness_setting": 0.0585,
+            "D_length_format_surface": 0.06964,
+            "E_empty_or_no_fix_note": 0.0,
+            "F_other_unclassified": 0.04178
+          },
+          "family_first_category_rates": {
+            "A_pattern_structure_plot": 0.49025,
+            "B_disguise_jargon_naming": 0.00557,
+            "C_distinctness_setting": 0.0,
+            "D_length_format_surface": 0.0,
+            "E_empty_or_no_fix_note": 0.0,
+            "F_other_unclassified": 0.01114
+          }
+        },
+        "technical_mechanisms": {
+          "judged_families": 88,
+          "failed_families": 26,
+          "family_fail_rate": 0.29545,
+          "judged_slots": 440,
+          "failed_slots": 43,
+          "slot_fail_rate": 0.09773,
+          "slot_category_rates": {
+            "A_pattern_structure_plot": 0.08409,
+            "B_disguise_jargon_naming": 0.02273,
+            "C_distinctness_setting": 0.00682,
+            "D_length_format_surface": 0.00909,
+            "E_empty_or_no_fix_note": 0.0,
+            "F_other_unclassified": 0.00682
+          },
+          "slot_first_category_rates": {
+            "A_pattern_structure_plot": 0.08409,
+            "B_disguise_jargon_naming": 0.00455,
+            "C_distinctness_setting": 0.0,
+            "D_length_format_surface": 0.00227,
+            "E_empty_or_no_fix_note": 0.0,
+            "F_other_unclassified": 0.00682
+          },
+          "family_category_rates": {
+            "A_pattern_structure_plot": 0.27273,
+            "B_disguise_jargon_naming": 0.10227,
+            "C_distinctness_setting": 0.03409,
+            "D_length_format_surface": 0.04545,
+            "E_empty_or_no_fix_note": 0.0,
+            "F_other_unclassified": 0.03409
+          },
+          "family_first_category_rates": {
+            "A_pattern_structure_plot": 0.27273,
+            "B_disguise_jargon_naming": 0.01136,
+            "C_distinctness_setting": 0.0,
+            "D_length_format_surface": 0.0,
+            "E_empty_or_no_fix_note": 0.0,
+            "F_other_unclassified": 0.01136
+          }
+        },
+        "institutional_business": {
+          "judged_families": 75,
+          "failed_families": 36,
+          "family_fail_rate": 0.48,
+          "judged_slots": 375,
+          "failed_slots": 48,
+          "slot_fail_rate": 0.128,
+          "slot_category_rates": {
+            "A_pattern_structure_plot": 0.12,
+            "B_disguise_jargon_naming": 0.02933,
+            "C_distinctness_setting": 0.02133,
+            "D_length_format_surface": 0.01333,
+            "E_empty_or_no_fix_note": 0.0,
+            "F_other_unclassified": 0.00533
+          },
+          "slot_first_category_rates": {
+            "A_pattern_structure_plot": 0.12,
+            "B_disguise_jargon_naming": 0.00267,
+            "C_distinctness_setting": 0.0,
+            "D_length_format_surface": 0.0,
+            "E_empty_or_no_fix_note": 0.0,
+            "F_other_unclassified": 0.00533
+          },
+          "family_category_rates": {
+            "A_pattern_structure_plot": 0.48,
+            "B_disguise_jargon_naming": 0.14667,
+            "C_distinctness_setting": 0.10667,
+            "D_length_format_surface": 0.06667,
+            "E_empty_or_no_fix_note": 0.0,
+            "F_other_unclassified": 0.01333
+          },
+          "family_first_category_rates": {
+            "A_pattern_structure_plot": 0.46667,
+            "B_disguise_jargon_naming": 0.0,
+            "C_distinctness_setting": 0.0,
+            "D_length_format_surface": 0.0,
+            "E_empty_or_no_fix_note": 0.0,
+            "F_other_unclassified": 0.01333
+          }
+        },
+        "everyday_procedures": {
+          "judged_families": 67,
+          "failed_families": 41,
+          "family_fail_rate": 0.61194,
+          "judged_slots": 335,
+          "failed_slots": 74,
+          "slot_fail_rate": 0.2209,
+          "slot_category_rates": {
+            "A_pattern_structure_plot": 0.19701,
+            "B_disguise_jargon_naming": 0.02687,
+            "C_distinctness_setting": 0.0,
+            "D_length_format_surface": 0.00597,
+            "E_empty_or_no_fix_note": 0.0,
+            "F_other_unclassified": 0.02388
+          },
+          "slot_first_category_rates": {
+            "A_pattern_structure_plot": 0.19701,
+            "B_disguise_jargon_naming": 0.0,
+            "C_distinctness_setting": 0.0,
+            "D_length_format_surface": 0.0,
+            "E_empty_or_no_fix_note": 0.0,
+            "F_other_unclassified": 0.02388
+          },
+          "family_category_rates": {
+            "A_pattern_structure_plot": 0.59701,
+            "B_disguise_jargon_naming": 0.13433,
+            "C_distinctness_setting": 0.0,
+            "D_length_format_surface": 0.02985,
+            "E_empty_or_no_fix_note": 0.0,
+            "F_other_unclassified": 0.07463
+          },
+          "family_first_category_rates": {
+            "A_pattern_structure_plot": 0.59701,
+            "B_disguise_jargon_naming": 0.0,
+            "C_distinctness_setting": 0.0,
+            "D_length_format_surface": 0.0,
+            "E_empty_or_no_fix_note": 0.0,
+            "F_other_unclassified": 0.01493
+          }
+        },
+        "sports_game_narratives": {
+          "judged_families": 129,
+          "failed_families": 79,
+          "family_fail_rate": 0.6124,
+          "judged_slots": 645,
+          "failed_slots": 145,
+          "slot_fail_rate": 0.22481,
+          "slot_category_rates": {
+            "A_pattern_structure_plot": 0.20775,
+            "B_disguise_jargon_naming": 0.03411,
+            "C_distinctness_setting": 0.0155,
+            "D_length_format_surface": 0.02791,
+            "E_empty_or_no_fix_note": 0.0,
+            "F_other_unclassified": 0.01395
+          },
+          "slot_first_category_rates": {
+            "A_pattern_structure_plot": 0.20775,
+            "B_disguise_jargon_naming": 0.0031,
+            "C_distinctness_setting": 0.0,
+            "D_length_format_surface": 0.0,
+            "E_empty_or_no_fix_note": 0.0,
+            "F_other_unclassified": 0.01395
+          },
+          "family_category_rates": {
+            "A_pattern_structure_plot": 0.60465,
+            "B_disguise_jargon_naming": 0.13953,
+            "C_distinctness_setting": 0.07752,
+            "D_length_format_surface": 0.10853,
+            "E_empty_or_no_fix_note": 0.0,
+            "F_other_unclassified": 0.04651
+          },
+          "family_first_category_rates": {
+            "A_pattern_structure_plot": 0.5969,
+            "B_disguise_jargon_naming": 0.00775,
+            "C_distinctness_setting": 0.0,
+            "D_length_format_surface": 0.0,
+            "E_empty_or_no_fix_note": 0.0,
+            "F_other_unclassified": 0.00775
+          }
+        }
+      },
+      "control_minus_myth_family_rate_gap": {
+        "A_pattern_structure_plot": 0.15371,
+        "B_disguise_jargon_naming": 0.04101,
+        "C_distinctness_setting": 0.04534,
+        "D_length_format_surface": 0.03894,
+        "E_empty_or_no_fix_note": -0.00439,
+        "F_other_unclassified": 0.0352
+      },
+      "control_minus_myth_slot_rate_gap": {
+        "A_pattern_structure_plot": 0.05798,
+        "B_disguise_jargon_naming": 0.00792,
+        "C_distinctness_setting": 0.00907,
+        "D_length_format_surface": 0.00827,
+        "E_empty_or_no_fix_note": -0.00439,
+        "F_other_unclassified": 0.00919
+      }
+    }
+  }
+}

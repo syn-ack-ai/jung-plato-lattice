@@ -63,9 +63,28 @@ def _det_seed(tag: str) -> int:
     return I165A._det_seed(tag)
 
 
+def _resolve_local_hf_snapshot(hf_id: str) -> Path:
+    """Resolve local HF snapshot directory directly from HF cache (works even when README/LICENSE files aren't cached)."""
+    hf_home = Path(os.environ.get("HF_HOME", str(Path.home() / ".cache" / "huggingface")))
+    hub_dir = Path(os.environ.get("HF_HUB_CACHE", str(hf_home / "hub")))
+    repo_dir = hub_dir / f"models--{hf_id.replace('/', '--')}"
+    snaps_dir = repo_dir / "snapshots"
+    if snaps_dir.is_dir():
+        ref_main = repo_dir / "refs" / "main"
+        if ref_main.is_file():
+            rev = ref_main.read_text(encoding="utf-8").strip()
+            cand = snaps_dir / rev
+            if cand.is_dir() and ((cand / "model.safetensors.index.json").exists() or (cand / "model.safetensors").exists()):
+                return cand
+        for cand in sorted(snaps_dir.iterdir()):
+            if cand.is_dir() and ((cand / "model.safetensors.index.json").exists() or (cand / "model.safetensors").exists()):
+                return cand
+    return Path(snapshot_download(hf_id, local_files_only=True))
+
+
 def _load_lm_head_cpu_from_hf_cache(hf_id: str) -> np.ndarray:
     """Load ONLY `lm_head.weight` directly from local HF safetensors snapshot on CPU (zero full-model load)."""
-    snap = Path(snapshot_download(hf_id, local_files_only=True))
+    snap = _resolve_local_hf_snapshot(hf_id)
     idx_p = snap / "model.safetensors.index.json"
     if idx_p.exists():
         idx = json.loads(idx_p.read_text(encoding="utf-8"))
