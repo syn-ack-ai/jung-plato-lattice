@@ -329,7 +329,7 @@ def main() -> None:
         orig_scales = [float(w.scale) for _, _, _, w in wrappers_old]
         tg_old = SBC._verify_toggle_guard(r_model, wrappers_old, orig_scales, guard_seqs, ref_guard_logits, r_dev, label="157_parity:old_50cecb64_shuf_s101")
         ord_old = I157._eval_ab_with_orders_bf16(r_model, test_ab_pairs, r_A, r_B, pad_id, r_dev, eff_bs_ab)
-        dg_old = {"fro": fro_old, "kl_on": float(tg_old["kl_on"]), "off_max_diff": float(tg_old["max_off"])}
+        dg_old = {"fro": fro_old, "kl_on": float(tg_old["kl_on"]), "off_max_diff": float(tg_old["off_max_diff"])}
     finally:
         SBC._detach_lora_layers(wrappers_old)
         del wrappers_old
@@ -345,7 +345,7 @@ def main() -> None:
         orig_scales = [float(w.scale) for _, _, _, w in wrappers_new]
         tg_new = SBC._verify_toggle_guard(r_model, wrappers_new, orig_scales, guard_seqs, ref_guard_logits, r_dev, label="157_parity:new_01e04cfa_shuf_s101")
         dg_new["kl_on"] = round(float(tg_new["kl_on"]), 6)
-        dg_new["off_max_diff"] = float(tg_new["max_off"])
+        dg_new["off_max_diff"] = float(tg_new["off_max_diff"])
         ord_new = I157._eval_ab_with_orders_bf16(r_model, test_ab_pairs, r_A, r_B, pad_id, r_dev, eff_bs_ab)
         torch.save(st_new, new_shuf_path)
     finally:
