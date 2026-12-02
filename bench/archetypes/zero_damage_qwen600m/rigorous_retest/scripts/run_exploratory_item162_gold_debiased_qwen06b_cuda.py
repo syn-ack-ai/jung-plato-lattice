@@ -67,6 +67,7 @@ import run_exploratory_item159_fewshot_base_models_cuda as I159
 import run_exploratory_item162_copy_base_teacher_answers_cuda as I162
 import run_exploratory_item162c_gold_shortcut_and_armf_b7_qwen06b_cuda as I162C
 import run_exploratory_item162_query_swap_all_arms_cuda as I162SW
+import score_exploratory_item162_tfidf_cue_split_cpu as CUESPLIT
 
 PARTITIONS = I162.PARTITIONS
 SEEDS = (101, 102, 103, 104, 105)
@@ -122,10 +123,15 @@ def _train_gold_debiased_one_seed(
     pad_id: int,
     dev,
     seed: int,
+    normal_weight: float = 0.5,
 ):
-    """Exact unified Item 162 fp32 LoRA recipe with 50/50 per-step mixing:
+    """Exact unified Item 162 fp32 LoRA recipe with `normal_weight` / `(1 - normal_weight)` per-step mixing:
        4 normal gold instances (p=1/0) + 4 wrong-query instances (p=0.5/0.5) + 4 replay KL (beta=1.0),
-       402 optimizer steps."""
+       402 optimizer steps. Default `normal_weight=0.5` is bit-for-bit `gold_debiased` (`90f8155b`);
+       `normal_weight=0.25` is `gold_debiased_w3` (`20:15 PT Point 3`: 0.25 normal + 0.75 wrong-query)."""
+    w_norm = float(normal_weight)
+    w_swap = 1.0 - w_norm
+    assert 0.0 < w_norm < 1.0, f"Invalid normal_weight: {w_norm}"
     t0 = time.time()
     torch.manual_seed(seed)
     np.random.seed(seed)
@@ -196,25 +202,25 @@ def _train_gold_debiased_one_seed(
             _set_lora(True)
             step_ce_n = 0.0
             step_ce_s = 0.0
-            # 1a) 4 normal gold instances (weight 0.5 / 4 = 1/8 each)
+            # 1a) 4 normal gold instances (weight w_norm / 4 each)
             for bi in range(4):
                 ids, pA, pB = norm_instances[sched_n[step * 4 + bi]]
                 inp = torch.tensor([ids], dtype=torch.long, device=dev)
                 lg_last = model(input_ids=inp, use_cache=False).logits[0, -1, :].float()
                 lp2 = F.log_softmax(torch.stack([lg_last[tok_A], lg_last[tok_B]], dim=0), dim=0)
                 ce_v = -(pA * lp2[0] + pB * lp2[1])
-                (0.5 * ce_v / 4.0).backward()
+                (w_norm * ce_v / 4.0).backward()
                 step_ce_n += float(ce_v.item()) / 4.0
                 del inp, lg_last, lp2, ce_v
 
-            # 1b) 4 wrong-query 0.5/0.5 instances (weight 0.5 / 4 = 1/8 each)
+            # 1b) 4 wrong-query 0.5/0.5 instances (weight w_swap / 4 each)
             for bi in range(4):
                 ids, pA, pB = swap_instances[sched_s[step * 4 + bi]]
                 inp = torch.tensor([ids], dtype=torch.long, device=dev)
                 lg_last = model(input_ids=inp, use_cache=False).logits[0, -1, :].float()
                 lp2 = F.log_softmax(torch.stack([lg_last[tok_A], lg_last[tok_B]], dim=0), dim=0)
                 ce_v = -(pA * lp2[0] + pB * lp2[1])
-                (0.5 * ce_v / 4.0).backward()
+                (w_swap * ce_v / 4.0).backward()
                 step_ce_s += float(ce_v.item()) / 4.0
                 del inp, lg_last, lp2, ce_v
 
@@ -308,6 +314,10 @@ def main() -> None:
     ap.add_argument("--replay-buffer-npz", type=Path, default=None)
     ap.add_argument("--npz-162", type=Path, default=None)
     ap.add_argument("--npz-162c", type=Path, default=None)
+    ap.add_argument("--npz-swap", type=Path, default=None)
+    ap.add_argument("--npz-gold-debiased", type=Path, default=None)
+    ap.add_argument("--normal-weight", type=float, default=0.5)
+    ap.add_argument("--arm-tag", type=str, default="gold_debiased")
     ap.add_argument("--out-dir", type=Path, default=None)
     ap.add_argument("--out-json", type=Path, default=None)
     args = ap.parse_args()
@@ -438,18 +448,22 @@ def main() -> None:
     nll_deltas = {k: [] for k in base_nll}
     seed_diags, toggle_guards = [], []
 
+    arm_tag = str(args.arm_tag).strip()
+    w_norm = float(args.normal_weight)
+    w_swap = round(1.0 - w_norm, 6)
+
     for sd in SEEDS:
-        apath = args.out_dir / "adapters" / f"162_qwen06b_gold_debiased_s{sd}.pt"
+        apath = args.out_dir / "adapters" / f"162_qwen06b_{arm_tag}_s{sd}.pt"
         if apath.exists():
-            print(f"[GOLD_DEBIASED] Resuming existing adapter {apath.name}", flush=True)
+            print(f"[{arm_tag.upper()}] Resuming existing adapter {apath.name}", flush=True)
             ck = torch.load(apath, map_location="cpu", weights_only=False)
             st = ck["adapter_state"] if (isinstance(ck, dict) and "adapter_state" in ck) else ck
             dg = dict(ck["diag"]) if (isinstance(ck, dict) and "diag" in ck) else {"seed": sd, "resumed": True}
         else:
-            print(f"[GOLD_DEBIASED] Training seed {sd} (402 steps, 4 normal + 4 wrong-query 0.5/0.5 + 4 replay KL)...", flush=True)
+            print(f"[{arm_tag.upper()}] Training seed {sd} (402 steps, w_norm={w_norm:.2f} / w_swap={w_swap:.2f}, 4 normal + 4 wrong-query 0.5/0.5 + 4 replay KL)...", flush=True)
             st, dg = _train_gold_debiased_one_seed(
                 model, fit_normal_pairs, fit_swapped_pairs, tok_A, tok_B,
-                replay_seqs, prompt_lens, pad_id, dev, sd,
+                replay_seqs, prompt_lens, pad_id, dev, sd, normal_weight=w_norm,
             )
             torch.save({"adapter_state": st, "diag": dg}, apath)
         dg["adapter_sha256"] = _sha256_file(apath)
@@ -464,10 +478,10 @@ def main() -> None:
                 "h108": I162._score_pairs_exact_b1_with_orders(model, p108d_pairs, tok_A, tok_B, dev, use_bf16=False),
                 "nll": _nll_fn(),
             }
-        ev, tg = _with_loaded_adapter(st, f"162_gd:s{sd}", _eval_all)
+        ev, tg = _with_loaded_adapter(st, f"162_{arm_tag}:s{sd}", _eval_all)
         off_diff = float(tg.get("off_max_diff", tg.get("all_off_max_abs_diff_vs_unwrapped_fp32", 0.0)))
         tg_pass = bool(tg.get("passed", off_diff <= 1e-6))
-        assert tg_pass, f"Toggle guard failed on gold_debiased s{sd}: {tg}"
+        assert tg_pass, f"Toggle guard failed on {arm_tag} s{sd}: {tg}"
         toggle_guards.append({"seed": sd, "off_max_diff": off_diff, "passed": True})
 
         norm_arn_ab.append(ev["arn"]["diff_ab"]); norm_arn_ba.append(ev["arn"]["diff_ba"])
@@ -478,7 +492,7 @@ def main() -> None:
         for k in base_nll:
             nll_deltas[k].append(float(ev["nll"][k] - base_nll[k]))
         print(
-            f"  [GOLD_DEBIASED s{sd}] ARN right={ev['arn']['hit'].mean():.4f} wrong={ev['arn_swap']['hit'].mean():.4f} "
+            f"  [{arm_tag.upper()} s{sd}] ARN right={ev['arn']['hit'].mean():.4f} wrong={ev['arn_swap']['hit'].mean():.4f} "
             f"| SA right={ev['sa']['hit'].mean():.4f} wrong={ev['sa_swap']['hit'].mean():.4f} "
             f"| 108d={ev['h108']['hit'].mean():.4f}/{ev['h108']['hit'][is_adv_108d].mean():.4f}",
             flush=True,
@@ -490,15 +504,15 @@ def main() -> None:
     sa_sab, sa_sba = np.stack(swap_sa_ab), np.stack(swap_sa_ba)
     h_ab, h_ba = np.stack(h108_ab), np.stack(h108_ba)
 
-    gd_arn = I162SW.summarize_right_vs_wrong_arn(nab, nba, sab, sba, test_cats, "gold_debiased", is_trained=True)
+    gd_arn = I162SW.summarize_right_vs_wrong_arn(nab, nba, sab, sba, test_cats, arm_tag, is_trained=True)
     gold_arn = I162SW.summarize_right_vs_wrong_arn(
         d162["gold__arn_diff_ab"], d162["gold__arn_diff_ba"],
         d162c["anchor_swap__gold_diff_ab"], d162c["anchor_swap__gold_diff_ba"],
         test_cats, "gold_ref", is_trained=True,
     )
-    gd_sa = I162SW.summarize_right_vs_wrong_sa(sa_nab, sa_nba, sa_sab, sa_sba, "gold_debiased")
+    gd_sa = I162SW.summarize_right_vs_wrong_sa(sa_nab, sa_nba, sa_sab, sa_sba, arm_tag)
 
-    # Contrasts: gold_debiased vs untouched & vs gold on SA, 108d, and ARN right-minus-wrong
+    # Contrasts: arm vs untouched & vs gold (and vs gold_debiased if provided)
     gd_sa_hit = (0.5 * (sa_nab - sa_nba) > 0.0).mean(axis=0)
     unt_sa_hit = (0.5 * (d162["untouched__sa_diff_ab"] - d162["untouched__sa_diff_ba"]) > 0.0).astype(np.float64)
     gold_sa_hit = (0.5 * (d162["gold__sa_diff_ab"] - d162["gold__sa_diff_ba"]) > 0.0).mean(axis=0)
@@ -512,33 +526,82 @@ def main() -> None:
 
     verdict = classify_gold_debiased_reading(gd_arn)
 
-    out_npz = args.out_dir / "item162_gold_debiased_qwen06b_per_item_orders_local.npz"
-    np.savez_compressed(
-        out_npz,
-        seeds=np.array(SEEDS, dtype=np.int32),
-        test_idx=test_idx.astype(np.int32),
-        test_cats=test_cats,
-        fit_debias_perm=fit_debias_perm,
-        test_swap_perm=test_swap_perm,
-        sa_swap_perm=sa_swap_perm,
-        gold_debiased__arn_diff_ab=nab.astype(np.float32),
-        gold_debiased__arn_diff_ba=nba.astype(np.float32),
-        gold_debiased__arn_swap_diff_ab=sab.astype(np.float32),
-        gold_debiased__arn_swap_diff_ba=sba.astype(np.float32),
-        gold_debiased__sa_diff_ab=sa_nab.astype(np.float32),
-        gold_debiased__sa_diff_ba=sa_nba.astype(np.float32),
-        gold_debiased__sa_swap_diff_ab=sa_sab.astype(np.float32),
-        gold_debiased__sa_swap_diff_ba=sa_sba.astype(np.float32),
-        gold_debiased__h108_diff_ab=h_ab.astype(np.float32),
-        gold_debiased__h108_diff_ba=h_ba.astype(np.float32),
-    )
+    out_npz = args.out_dir / f"item162_{arm_tag}_qwen06b_per_item_orders_local.npz"
+    npz_payload = {
+        "seeds": np.array(SEEDS, dtype=np.int32),
+        "test_idx": test_idx.astype(np.int32),
+        "test_cats": test_cats,
+        "fit_debias_perm": fit_debias_perm,
+        "test_swap_perm": test_swap_perm,
+        "sa_swap_perm": sa_swap_perm,
+        f"{arm_tag}__arn_diff_ab": nab.astype(np.float32),
+        f"{arm_tag}__arn_diff_ba": nba.astype(np.float32),
+        f"{arm_tag}__arn_swap_diff_ab": sab.astype(np.float32),
+        f"{arm_tag}__arn_swap_diff_ba": sba.astype(np.float32),
+        f"{arm_tag}__sa_diff_ab": sa_nab.astype(np.float32),
+        f"{arm_tag}__sa_diff_ba": sa_nba.astype(np.float32),
+        f"{arm_tag}__sa_swap_diff_ab": sa_sab.astype(np.float32),
+        f"{arm_tag}__sa_swap_diff_ba": sa_sba.astype(np.float32),
+        f"{arm_tag}__h108_diff_ab": h_ab.astype(np.float32),
+        f"{arm_tag}__h108_diff_ba": h_ba.astype(np.float32),
+    }
+    np.savez_compressed(out_npz, **npz_payload)
     out_npz_sha = _sha256_file(out_npz)
+
+    # Optional comparison vs gold_debiased (w=0.5/0.5) & Section 2 TF-IDF cue split
+    vs_gd_block = None
+    cue_split_block = None
+    if args.npz_gold_debiased is not None and args.npz_gold_debiased.exists():
+        dgd = np.load(args.npz_gold_debiased, allow_pickle=True)
+        gd_ref_arn = I162SW.summarize_right_vs_wrong_arn(
+            dgd["gold_debiased__arn_diff_ab"], dgd["gold_debiased__arn_diff_ba"],
+            dgd["gold_debiased__arn_swap_diff_ab"], dgd["gold_debiased__arn_swap_diff_ba"],
+            test_cats, "gold_debiased_ref", is_trained=True,
+        )
+        gd_ref_rmw = (0.5 * (dgd["gold_debiased__arn_diff_ab"] - dgd["gold_debiased__arn_diff_ba"]) > 0.0).mean(axis=0) - (0.5 * (dgd["gold_debiased__arn_swap_diff_ab"] - dgd["gold_debiased__arn_swap_diff_ba"]) > 0.0).mean(axis=0)
+        gd_ref_sa = (0.5 * (dgd["gold_debiased__sa_diff_ab"] - dgd["gold_debiased__sa_diff_ba"]) > 0.0).mean(axis=0)
+        gd_ref_h108 = (0.5 * (dgd["gold_debiased__h108_diff_ab"] - dgd["gold_debiased__h108_diff_ba"]) > 0.0).mean(axis=0)
+        vs_gd_block = {
+            "gold_debiased_npz_sha256": _sha256_file(args.npz_gold_debiased),
+            "arn_gold_debiased_reference": gd_ref_arn,
+            "vs_gold_debiased_rmw_far_vs_near": S0._paired_boot_diff_ci(
+                gd_rmw_item[test_cats == "far_vs_near"], gd_ref_rmw[test_cats == "far_vs_near"], _det_seed(f"{arm_tag}|vgd|rmw|fvn")
+            ),
+            "vs_gold_debiased_rmw_far_vs_far": S0._paired_boot_diff_ci(
+                gd_rmw_item[test_cats == "far_vs_far"], gd_ref_rmw[test_cats == "far_vs_far"], _det_seed(f"{arm_tag}|vgd|rmw|fvf")
+            ),
+            "vs_gold_debiased_sa_right": S0._paired_boot_diff_ci(gd_sa_hit, gd_ref_sa, _det_seed(f"{arm_tag}|vgd|sa")),
+            "vs_gold_debiased_108d_all": S0._paired_boot_diff_ci(gd_h108_hit, gd_ref_h108, _det_seed(f"{arm_tag}|vgd|108all")),
+            "vs_gold_debiased_108d_adv": S0._paired_boot_diff_ci(gd_h108_hit[is_adv_108d], gd_ref_h108[is_adv_108d], _det_seed(f"{arm_tag}|vgd|108adv")),
+            "gold_debiased_ref_sa_right": round(float(gd_ref_sa.mean()), 5),
+            "gold_debiased_ref_108d_all_adv": [round(float(gd_ref_h108.mean()), 5), round(float(gd_ref_h108[is_adv_108d].mean()), 5)],
+        }
+        if args.npz_swap is not None and args.npz_swap.exists():
+            cs_rep = CUESPLIT.compute_cue_split_report(
+                arn_csv=args.arn_csv,
+                npz_162=args.npz_162,
+                npz_swap=args.npz_swap,
+                npz_gd=args.npz_gold_debiased,
+                extra_arm_name=arm_tag,
+                extra_arm_npz=out_npz,
+                n_boot=10000,
+            )
+            cue_split_block = {
+                "locked_reading_section2_cue_split": cs_rep["locked_readings_point2"][arm_tag],
+                "cue_split_tables": cs_rep["cue_split_tables"],
+                "wrong_query_mean_pA_per_partition": cs_rep["wrong_query_mean_pA_per_partition"][arm_tag],
+            }
 
     rep = {
         "status": "COMPLETE",
         "exploratory_only": True,
-        "author_approved_training": "Referee Note 2026-12-01 19:10 PT Point 1 (pasted by user)",
-        "item": "Item 162 New Arm gold_debiased on Qwen3-0.6B-Base (5 seeds, fp32, \\n prefix)",
+        "author_approved_training": (
+            "Referee Note 2026-12-01 20:15 PT Point 3 (pasted by user)"
+            if arm_tag == "gold_debiased_w3"
+            else "Referee Note 2026-12-01 19:10 PT Point 1 (pasted by user)"
+        ),
+        "item": f"Item 162 New Arm {arm_tag} on Qwen3-0.6B-Base (5 seeds, fp32, \\n prefix, normal_weight={w_norm:.2f} / wrong_weight={w_swap:.2f})",
+        "arm_tag": arm_tag,
         "model_hf_id": model_id,
         "precision": "float32",
         "newline_prefix": True,
@@ -547,42 +610,50 @@ def main() -> None:
         "step_mixing_and_departures_disclosure": {
             "n_steps": 402,
             "n_epochs_each_half": N_EPOCHS,
-            "per_step_task_mix": "4 normal gold instances (p=1/0) + 4 wrong-query instances (p=0.5/0.5), weighted 0.5 / 0.5",
+            "normal_weight": w_norm,
+            "wrong_query_weight": w_swap,
+            "per_step_task_mix": f"4 normal gold instances (p=1/0) + 4 wrong-query instances (p=0.5/0.5), weighted {w_norm:.2f} / {w_swap:.2f}",
             "per_step_replay_kl": "4 unpadded replay sequences at BETA_KL=1.0",
             "fit_debias_derangement_seed": FIT_DEBIAS_SEED,
             "fit_debias_derangement_sha256": fit_debias_perm_sha,
             "fit_debias_verified": "268/268 different proverb & different query strictly inside 268 fit items (zero test text)",
-            "departure_from_item162_gold": "8 task instances/step (4 normal + 4 wrong-query 0.5/0.5) vs 4 normal-only; same 402 steps, LR=1.5e-4, warmup=32, LoRA r=16 blocks 2..27, BETA_KL=1.0, standalone script leaving I162 untouched.",
+            "departure_from_gold_debiased": (
+                "NONE except normal_weight=0.25 and wrong_query_weight=0.75 (vs 0.50/0.50 in gold_debiased); exact same 4+4 instances/step, 402 steps, RNG seeds, LR=1.5e-4, warmup=32, LoRA r=16 blocks 2..27, BETA_KL=1.0, fp32, newline prefix."
+                if arm_tag == "gold_debiased_w3"
+                else "8 task instances/step (4 normal + 4 wrong-query 0.5/0.5) vs 4 normal-only in I162 gold."
+            ),
         },
         "test_swap_perm_sha256": test_swap_perm_sha,
         "sa_swap_perm_sha256": sa_swap_perm_sha,
         "locked_reading_point1": verdict,
-        "headline_arn_gold_debiased": {
+        "headline_arn": {
             "far_vs_near_right_minus_wrong": gd_arn["headline_right_minus_wrong_far_vs_near"],
             "far_vs_far_right_minus_wrong": gd_arn["headline_right_minus_wrong_far_vs_far"],
             "vs_gold_rmw_far_vs_near": S0._paired_boot_diff_ci(
-                gd_rmw_item[test_cats == "far_vs_near"], gold_rmw_item[test_cats == "far_vs_near"], _det_seed("gd|vgold|rmw|fvn")
+                gd_rmw_item[test_cats == "far_vs_near"], gold_rmw_item[test_cats == "far_vs_near"], _det_seed(f"{arm_tag}|vgold|rmw|fvn")
             ),
             "vs_gold_rmw_far_vs_far": S0._paired_boot_diff_ci(
-                gd_rmw_item[test_cats == "far_vs_far"], gold_rmw_item[test_cats == "far_vs_far"], _det_seed("gd|vgold|rmw|fvf")
+                gd_rmw_item[test_cats == "far_vs_far"], gold_rmw_item[test_cats == "far_vs_far"], _det_seed(f"{arm_tag}|vgold|rmw|fvf")
             ),
         },
-        "arn_gold_debiased": gd_arn,
+        f"arn_{arm_tag}": gd_arn,
         "arn_gold_reference": gold_arn,
+        "comparison_vs_gold_debiased": vs_gd_block,
+        "section2_tfidf_cue_split": cue_split_block,
         "storyanalogy_360": {
-            "gold_debiased_right_vs_wrong": gd_sa,
-            "gold_debiased_vs_untouched_right": S0._paired_boot_diff_ci(gd_sa_hit, unt_sa_hit, _det_seed("gd|sa|base")),
-            "gold_debiased_vs_gold_right": S0._paired_boot_diff_ci(gd_sa_hit, gold_sa_hit, _det_seed("gd|sa|gold")),
+            f"{arm_tag}_right_vs_wrong": gd_sa,
+            f"{arm_tag}_vs_untouched_right": S0._paired_boot_diff_ci(gd_sa_hit, unt_sa_hit, _det_seed(f"{arm_tag}|sa|base")),
+            f"{arm_tag}_vs_gold_right": S0._paired_boot_diff_ci(gd_sa_hit, gold_sa_hit, _det_seed(f"{arm_tag}|sa|gold")),
             "gold_ref_right_acc": round(float(gold_sa_hit.mean()), 5),
             "untouched_ref_right_acc": round(float(unt_sa_hit.mean()), 5),
         },
         "item108d_600": {
             "all_acc": round(float(gd_h108_hit.mean()), 5),
-            "all_vs_untouched": S0._paired_boot_diff_ci(gd_h108_hit, unt_h108_hit, _det_seed("gd|108all|base")),
-            "all_vs_gold": S0._paired_boot_diff_ci(gd_h108_hit, gold_h108_hit, _det_seed("gd|108all|gold")),
+            "all_vs_untouched": S0._paired_boot_diff_ci(gd_h108_hit, unt_h108_hit, _det_seed(f"{arm_tag}|108all|base")),
+            "all_vs_gold": S0._paired_boot_diff_ci(gd_h108_hit, gold_h108_hit, _det_seed(f"{arm_tag}|108all|gold")),
             "adv_acc": round(float(gd_h108_hit[is_adv_108d].mean()), 5),
-            "adv_vs_untouched": S0._paired_boot_diff_ci(gd_h108_hit[is_adv_108d], unt_h108_hit[is_adv_108d], _det_seed("gd|108adv|base")),
-            "adv_vs_gold": S0._paired_boot_diff_ci(gd_h108_hit[is_adv_108d], gold_h108_hit[is_adv_108d], _det_seed("gd|108adv|gold")),
+            "adv_vs_untouched": S0._paired_boot_diff_ci(gd_h108_hit[is_adv_108d], unt_h108_hit[is_adv_108d], _det_seed(f"{arm_tag}|108adv|base")),
+            "adv_vs_gold": S0._paired_boot_diff_ci(gd_h108_hit[is_adv_108d], gold_h108_hit[is_adv_108d], _det_seed(f"{arm_tag}|108adv|gold")),
             "gold_ref_all_adv": [round(float(gold_h108_hit.mean()), 5), round(float(gold_h108_hit[is_adv_108d].mean()), 5)],
             "untouched_ref_all_adv": [round(float(unt_h108_hit.mean()), 5), round(float(unt_h108_hit[is_adv_108d].mean()), 5)],
         },
@@ -606,8 +677,8 @@ def main() -> None:
     if args.out_json is not None:
         args.out_json.parent.mkdir(parents=True, exist_ok=True)
         args.out_json.write_text(json.dumps(rep, indent=2) + "\n", encoding="utf-8")
-        print(f"[GOLD_DEBIASED] WROTE {args.out_json} sha256={_sha256_file(args.out_json)[:12]}", flush=True)
-    print(f"[GOLD_DEBIASED] ALL_DONE reading='{verdict['locked_reading']}' elapsed_s={rep['elapsed_sec']}", flush=True)
+        print(f"[{arm_tag.upper()}] WROTE {args.out_json} sha256={_sha256_file(args.out_json)[:12]}", flush=True)
+    print(f"[{arm_tag.upper()}] ALL_DONE reading='{verdict['locked_reading']}' elapsed_s={rep['elapsed_sec']}", flush=True)
 
 
 if __name__ == "__main__":
