@@ -767,6 +767,7 @@ def main() -> None:
             acc = acc + (my + (_get_capped(ti, idx_c) - mx) @ W_m)
         r3d_fit_nt_fp16[a:b] = (acc / float(len(TEACHERS))).astype(np.float16)
     rows_4_and_5 = {}
+    row5_per_row_by_k = {}
     for k in K_GRID:
         V_k = V_c[:, :k]
         r4_held = mu_c + ((r3d_held - mu_c) @ V_k) @ V_k.T
@@ -780,6 +781,7 @@ def main() -> None:
             mu_c, V_k, W_t, b_t, dev, softcap=GEMMA_SOFTCAP,
             steps=args.codec_steps, batch_size=256, lr=1e-3, seed=165200 + k,
         )
+        row5_per_row_by_k[k] = r5_per_row
         r5_vs_r1 = I165C._passage_wins_vs_row1(r5_per_row, row1_per_row, held_pass_row_off, f"2nd_fix_r5_k{k}")
         codec_info = {"saved": False}
         if k == 384:
@@ -877,7 +879,7 @@ def main() -> None:
         }
 
     # All-positions Point 3c probability ensemble (equal active AND Entry-30b-weighted active!)
-    def _eval_allpos_prob_mix(weights_vec: np.ndarray, tag: str) -> dict:
+    def _eval_allpos_prob_mix_with_vec(weights_vec: np.ndarray, tag: str) -> tuple[dict, np.ndarray]:
         num = np.zeros(len(held_y), dtype=np.float64)
         den = np.zeros(len(held_y), dtype=np.float64)
         for ti, (tkey, _) in enumerate(TEACHERS):
@@ -887,14 +889,116 @@ def main() -> None:
             den[act] += float(weights_vec[ti])
         p_mix = np.clip(num / np.maximum(den, 1e-12), 1e-15, 1.0)
         nll_mix = (-np.log(p_mix)).astype(np.float32)
-        return {
+        res = {
             "all_heldout_vs_row1": I165R._passage_paired_stats(nll_mix, row1_per_row, held_pids, np.ones(len(held_y), dtype=bool), f"{tag}_all"),
             "row7_shared_vs_row1": I165R._passage_paired_stats(nll_mix, row1_per_row, held_pids, r7_mask_in_held, f"{tag}_r7"),
             "remaining_vs_row1": I165R._passage_paired_stats(nll_mix, row1_per_row, held_pids, ~r7_mask_in_held, f"{tag}_rem"),
         }
+        return res, nll_mix
 
-    allpos_eq = _eval_allpos_prob_mix(w_eq, "2nd_allpos_eq")
-    allpos_30b = _eval_allpos_prob_mix(w30b_full, "2nd_allpos_30b")
+    allpos_eq, allpos_eq_nll = _eval_allpos_prob_mix_with_vec(w_eq, "2nd_allpos_eq")
+    allpos_30b, allpos_30b_nll = _eval_allpos_prob_mix_with_vec(w30b_full, "2nd_allpos_30b")
+
+    # 9b) 09:35 PT / 10:55 PT REFEREE DIRECTIVE: Compare EVERY combination against the BEST single teacher
+    #     AND against Llama-3.1-8B explicitly (paired per-passage 95% CIs & win counts).
+    row_to_held_pos = {int(r): i for i, r in enumerate(held_rows.tolist())}
+    r7_pos_in_held = np.array([row_to_held_pos[int(r)] for r in r7_held_rows.tolist()], dtype=np.int64)
+    r7_all_true = np.ones(len(r7_held_rows), dtype=bool)
+    r7_teacher_nlls_full = {
+        tkey: (-np.log(np.clip(P_held_full[ti].astype(np.float64), 1e-15, 1.0))).astype(np.float32)
+        for ti, (tkey, _) in enumerate(TEACHERS)
+    }
+    r7_teacher_nlls_sh = {
+        tkey: (-np.log(np.clip(P_held_sh[ti].astype(np.float64), 1e-15, 1.0))).astype(np.float32)
+        for ti, (tkey, _) in enumerate(TEACHERS)
+    }
+    best_single_full_key = min(r7_teacher_nlls_full.keys(), key=lambda k: float(r7_teacher_nlls_full[k].mean()))
+    best_single_sh_key = min(r7_teacher_nlls_sh.keys(), key=lambda k: float(r7_teacher_nlls_sh[k].mean()))
+    r7_plain_eq_full_nll = (-np.log(np.clip(np.tensordot(w_eq, P_held_full, axes=(0, 0)), 1e-15, 1.0))).astype(np.float32)
+    r7_30b_full_nll = (-np.log(np.clip(np.tensordot(w30b_full, P_held_full, axes=(0, 0)), 1e-15, 1.0))).astype(np.float32)
+    r7_plain_eq_sh_nll = (-np.log(np.clip(np.tensordot(w_eq, P_held_sh, axes=(0, 0)), 1e-15, 1.0))).astype(np.float32)
+    r7_30b_sh_nll = (-np.log(np.clip(np.tensordot(w30b_sh, P_held_sh, axes=(0, 0)), 1e-15, 1.0))).astype(np.float32)
+
+    r7_combos_full = {
+        "row1_gemma_whole": row1_per_row[r7_pos_in_held],
+        "row3a_rot": row3a_per_row[r7_pos_in_held],
+        "row3b_rot_covnorm": row3b_per_row[r7_pos_in_held],
+        "row3d_ridge": row3d_per_row[r7_pos_in_held],
+        "row3e_ridge": row3e_per_row[r7_pos_in_held],
+        "plain_1of4_forecast_full_vocab": r7_plain_eq_full_nll,
+        "entry30b_fitted_forecast_full_vocab": r7_30b_full_nll,
+    }
+    for k in K_GRID:
+        r7_combos_full[f"row5_codec_k{k}"] = row5_per_row_by_k[k][r7_pos_in_held]
+
+    vs_best_single_and_llama_0935pt = {
+        "referee_note_ref": "REFEREE NOTE 2026-12-02 09:35 PT & 10:55 PT (compare every combination against the best single teacher and Llama-3.1-8B)",
+        "best_single_teacher_canonical_row7_full_vocab": best_single_full_key,
+        "best_single_teacher_canonical_row7_full_vocab_nll": round(float(r7_teacher_nlls_full[best_single_full_key].mean()), 5),
+        "best_single_teacher_canonical_row7_restricted_shared": best_single_sh_key,
+        "best_single_teacher_canonical_row7_restricted_shared_nll": round(float(r7_teacher_nlls_sh[best_single_sh_key].mean()), 5),
+        "canonical_row7_full_vocab_vs_best_single_teacher": {
+            cname: I165R._passage_paired_stats(
+                cvec, r7_teacher_nlls_full[best_single_full_key], r7_held_pids, r7_all_true, f"0935_best_{cname}"
+            )
+            for cname, cvec in r7_combos_full.items()
+        },
+        "canonical_row7_full_vocab_vs_llama31_8b_base": {
+            cname: I165R._passage_paired_stats(
+                cvec, r7_teacher_nlls_full["llama31_8b_base"], r7_held_pids, r7_all_true, f"0935_llama_{cname}"
+            )
+            for cname, cvec in r7_combos_full.items()
+        },
+        "canonical_row7_restricted_shared_vs_best_single_teacher": {
+            "plain_1of4_restricted_shared": I165R._passage_paired_stats(
+                r7_plain_eq_sh_nll, r7_teacher_nlls_sh[best_single_sh_key], r7_held_pids, r7_all_true, "0935_sh_best_eq"
+            ),
+            "entry30b_fitted_restricted_shared": I165R._passage_paired_stats(
+                r7_30b_sh_nll, r7_teacher_nlls_sh[best_single_sh_key], r7_held_pids, r7_all_true, "0935_sh_best_30b"
+            ),
+        },
+        "canonical_row7_restricted_shared_vs_llama31_8b_base": {
+            "plain_1of4_restricted_shared": I165R._passage_paired_stats(
+                r7_plain_eq_sh_nll, r7_teacher_nlls_sh["llama31_8b_base"], r7_held_pids, r7_all_true, "0935_sh_llama_eq"
+            ),
+            "entry30b_fitted_restricted_shared": I165R._passage_paired_stats(
+                r7_30b_sh_nll, r7_teacher_nlls_sh["llama31_8b_base"], r7_held_pids, r7_all_true, "0935_sh_llama_30b"
+            ),
+        },
+    }
+    # All exact-boundary positions where llama31_8b_base maps (~95% of held-out!)
+    llama_act_mask = all_held_mapped["llama31_8b_base"] & all_held_exact["llama31_8b_base"]
+    llama_all_nll = (-np.log(np.clip(all_held_p["llama31_8b_base"].astype(np.float64), 1e-15, 1.0))).astype(np.float32)
+    allpos_combos = {
+        "row1_gemma_whole": row1_per_row,
+        "row3a_rot": row3a_per_row,
+        "row3b_rot_covnorm": row3b_per_row,
+        "row3d_ridge": row3d_per_row,
+        "row3e_ridge": row3e_per_row,
+        "allpos_equal_prob_ensemble": allpos_eq_nll,
+        "allpos_entry30b_prob_ensemble": allpos_30b_nll,
+    }
+    for k in K_GRID:
+        allpos_combos[f"row5_codec_k{k}"] = row5_per_row_by_k[k]
+    vs_best_single_and_llama_0935pt["all_llama_mapped_exact_positions_vs_llama31_8b_base"] = {
+        "n_positions": int(llama_act_mask.sum()),
+        "share_of_held": round(float(llama_act_mask.mean()), 5),
+        "comparisons": {
+            cname: I165R._passage_paired_stats(
+                cvec, llama_all_nll, held_pids, llama_act_mask, f"0935_allllama_{cname}"
+            )
+            for cname, cvec in allpos_combos.items()
+        },
+    }
+    print(
+        f"  [09:35 PT BEST SINGLE TEACHER (Canon R7 full-vocab)] best={best_single_full_key} "
+        f"({vs_best_single_and_llama_0935pt['best_single_teacher_canonical_row7_full_vocab_nll']:.5f}) | "
+        f"Entry30b-best={vs_best_single_and_llama_0935pt['canonical_row7_full_vocab_vs_best_single_teacher']['entry30b_fitted_forecast_full_vocab']['passage_mean_diff_a_minus_b']:+.5f} "
+        f"{vs_best_single_and_llama_0935pt['canonical_row7_full_vocab_vs_best_single_teacher']['entry30b_fitted_forecast_full_vocab']['passage_diff_ci95']} | "
+        f"3e-best={vs_best_single_and_llama_0935pt['canonical_row7_full_vocab_vs_best_single_teacher']['row3e_ridge']['passage_mean_diff_a_minus_b']:+.5f} "
+        f"{vs_best_single_and_llama_0935pt['canonical_row7_full_vocab_vs_best_single_teacher']['row3e_ridge']['passage_diff_ci95']}",
+        flush=True,
+    )
 
     print(
         f"  [ENTRY 30b CANON FULL-VOCAB] mix={eval_30b_full['mixture_heldout_nll']:.5f} vs Gemma={eval_30b_full['gemma_alone_same_pos_heldout_nll']:.5f} | "
@@ -1008,6 +1112,7 @@ def main() -> None:
             "equal_active_avg_vs_row1": allpos_eq,
             "entry30b_weighted_active_avg_vs_row1": allpos_30b,
         },
+        "vs_best_single_teacher_and_llama31_8b_0935pt": vs_best_single_and_llama_0935pt,
         "locked_readings": {
             "state_combination_vs_gemma": comb_reading,
             "entry30b_full_vocab_reading": eval_30b_full["locked_reading_30b"],
