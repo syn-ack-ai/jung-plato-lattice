@@ -376,6 +376,46 @@ def _score_teacher_probs_gpu(
     return p_full, p_sh
 
 
+def _fit_procrustes_map_gpu_fast(
+    get_A,
+    get_B,
+    n_rows: int,
+    d_a: int,
+    d_b: int,
+    dev: torch.device,
+    chunk: int = 32768,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, float]:
+    """Exact centered orthogonal Procrustes on GPU (`torch.linalg.svd` fp32 on Blackwell: ~1.2s vs ~95s CPU).
+    Since R^T R = I_{d_a}, ||A_c R^T||_F^2 == ||A_c||_F^2 identically (eliminating 3rd scan)."""
+    sum_a = np.zeros(d_a, dtype=np.float64)
+    sum_b = np.zeros(d_b, dtype=np.float64)
+    for a in range(0, n_rows, chunk):
+        b = min(n_rows, a + chunk)
+        sum_a += get_A(a, b).astype(np.float64).sum(axis=0)
+        sum_b += get_B(a, b).astype(np.float64).sum(axis=0)
+    mu_a = (sum_a / float(n_rows)).astype(np.float32).reshape(1, d_a)
+    mu_b = (sum_b / float(n_rows)).astype(np.float32).reshape(1, d_b)
+
+    mu_a_t = torch.from_numpy(mu_a).to(dev)
+    mu_b_t = torch.from_numpy(mu_b).to(dev)
+    M_acc = torch.zeros((d_b, d_a), dtype=torch.float64, device=dev)
+    norm_a_sq = 0.0
+    norm_b_sq = 0.0
+    for a in range(0, n_rows, chunk):
+        b = min(n_rows, a + chunk)
+        At = torch.from_numpy(get_A(a, b).astype(np.float32)).to(dev) - mu_a_t
+        Bt = torch.from_numpy(get_B(a, b).astype(np.float32)).to(dev) - mu_b_t
+        M_acc += (Bt.T @ At).double()
+        norm_a_sq += float((At.double() ** 2).sum().item())
+        norm_b_sq += float((Bt.double() ** 2).sum().item())
+        del At, Bt
+    U, _S, Vt = torch.linalg.svd(M_acc.float(), full_matrices=False)
+    R = (U @ Vt).cpu().numpy().astype(np.float32)
+    del M_acc, mu_a_t, mu_b_t, U, _S, Vt
+    s = float(np.sqrt(norm_b_sq) / max(1e-12, np.sqrt(norm_a_sq)))
+    return mu_a, mu_b, R, s
+
+
 def _run_gpa_fit_gpu(
     get_views_fn,
     n_rows: int,
@@ -386,8 +426,8 @@ def _run_gpa_fit_gpu(
     n_rounds: int = I165A.GPA_ROUNDS,
     chunk: int = 32768,
 ) -> tuple[list[tuple], np.ndarray | None, np.ndarray]:
-    """Mathematically identical to `I165A.run_gpa_fit`, executing `At @ Rt.T` on `dev` for both
-    `coverage_normalized=False` and `True` (avoids 100+ min CPU matmul bottleneck on 5376-dim Gemma)."""
+    """Mathematically identical to `I165A.run_gpa_fit`, executing BOTH `At @ Rt.T` AND SVD on `dev`
+    (reduces 20 rounds of 5376-d GPA from ~120 min CPU-SVD to ~2 min GPU-SVD)."""
     K = len(dims)
     C = np.empty((n_rows, d_ref), dtype=np.float16)
     for a in range(0, n_rows, chunk):
@@ -397,7 +437,7 @@ def _run_gpa_fit_gpu(
     inv_P = None
     for rnd in range(n_rounds):
         maps = [
-            I165A._fit_procrustes_map_chunked(
+            _fit_procrustes_map_gpu_fast(
                 lambda a, b, k_=k: get_views_fn(k_, a, b),
                 lambda a, b: C[a:b].astype(np.float32),
                 n_rows, dims[k], d_ref, dev, chunk=chunk,
@@ -406,8 +446,19 @@ def _run_gpa_fit_gpu(
         ]
         inv_P_t = None
         if coverage_normalized:
-            inv_P = I165A._compute_cov_inv_sum_projectors(maps, d_ref)
-            inv_P_t = torch.from_numpy(inv_P).to(dev)
+            P_sum_t = torch.zeros((d_ref, d_ref), dtype=torch.float32, device=dev)
+            eye_t = torch.eye(d_ref, dtype=torch.float32, device=dev)
+            for (_ma, _mb, R_np, _s) in maps:
+                if R_np.shape[0] == R_np.shape[1]:
+                    P_sum_t += eye_t
+                else:
+                    Rt = torch.from_numpy(R_np).to(dev)
+                    P_sum_t += Rt @ Rt.T
+                    del Rt
+            ev_p, V_p = torch.linalg.eigh(P_sum_t)
+            inv_P_t = (V_p * (1.0 / torch.clamp(ev_p, min=1e-6)).unsqueeze(0)) @ V_p.T
+            inv_P = inv_P_t.cpu().numpy().astype(np.float32)
+            del P_sum_t, eye_t, ev_p, V_p
 
         C_next = np.empty((n_rows, d_ref), dtype=np.float16)
         mean_acc = np.zeros(d_ref, dtype=np.float64)
@@ -690,7 +741,7 @@ def main() -> None:
         return out
 
     maps_3a, invP_3a, avg_fit_3a = _run_gpa_fit_gpu(_get_norm_clean_view, len(clean_fit_rows), dims, d_read, dev, coverage_normalized=False)
-    m_to_read_3a = I165A._fit_procrustes_map_chunked(
+    m_to_read_3a = _fit_procrustes_map_gpu_fast(
         lambda a, b: avg_fit_3a[a:b].astype(np.float32),
         lambda a, b: read_clean_fp16[a:b].astype(np.float32),
         len(clean_fit_rows), d_read, d_read, dev,
@@ -715,7 +766,7 @@ def main() -> None:
     print(f"  [ROW 1p softcap=30.0] held={row1p_loss:.5f} (vs R1: {row1p_loss - row1_loss:+.5f})", flush=True)
 
     maps_3b, invP_3b, avg_fit_3b = _run_gpa_fit_gpu(_get_norm_clean_view, len(clean_fit_rows), dims, d_read, dev, coverage_normalized=True)
-    m_to_read_3b = I165A._fit_procrustes_map_chunked(
+    m_to_read_3b = _fit_procrustes_map_gpu_fast(
         lambda a, b: avg_fit_3b[a:b].astype(np.float32),
         lambda a, b: read_clean_fp16[a:b].astype(np.float32),
         len(clean_fit_rows), d_read, d_read, dev,
