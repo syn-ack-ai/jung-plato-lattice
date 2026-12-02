@@ -1,0 +1,937 @@
+#!/usr/bin/env python3
+"""
+Exploratory Item 165 Stage A — Second Pass (Gemma-31B Read Teacher) Companion Re-Scorer:
+EXACT Gemma-4 `final_logit_softcapping = 30.0` + Canonical Surface-String Piece Matching (Row 7 & Entry 30b).
+
+STATUS: EXPLORATORY_UNREGISTERED (Companion fix to pre-committed `27f64905`; leaves `27f64905` report untouched;
+ZERO model re-extraction — reads saved `states_second_*.npy` & `head_second_gemma4_31b_base.npz` directly from
+`--work-dir`, plus `lm_head.weight` directly from local HF safetensors cache for Llama/Mistral/Qwen3;
+ZERO passage text stored in git or JSON; `stageB_auto_opened: false`).
+
+TWO BUGS FIXED FROM `27f64905` (diagnosed cleanly during execution):
+  1. Gemma-4 `final_logit_softcapping = 30.0`: `google/gemma-4-31B` applies `30.0 * tanh(logits / 30.0)` before
+     softmax (`Gemma4ForConditionalGeneration.forward`); raw pre-softcap logits hit median max `45.07` (max `83.99`),
+     making raw uncapped softmax wildly overconfident (mean top-1 prob `0.9255`, H=`0.225` vs softcap `0.6539`, H=`1.428`)
+     and inflating Gemma Row 1 NLL from ~`1.8-2.2` to `4.60241`. Every Gemma readout row (`1, 1p, 2, 3a, 3b, 3d,
+     3e_ridge, 4, 5`, and Gemma Row 7/30b probabilities) now applies exact `30.0 * tanh(lg / 30.0)`.
+  2. SentencePiece leading-space decoding (`decode([tid])` stripping `▁` in Gemma-4 & Mistral-7B-v0.3):
+     Replaced with universal canonical anchor-decode (`decode(encode('a') + [tid])[1:]`, excluding `<0x..>` byte-fallback
+     tokens), matching `28,138` exact canonical surface pieces across all 4 tokenizers (including `' the'`, `'the'`,
+     `','`, `'.'`, `'ing'`, `' and'`, `'and'`) instead of only `6.9%` non-space tokens. Asserts every individual
+     teacher's Row 7 NLL < 4.0 so no tokenizer-mapping bug can slip through silently.
+"""
+from __future__ import annotations
+
+import argparse
+import gc
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import sys
+import time
+
+import numpy as np
+from safetensors import safe_open
+import torch
+import torch.nn.functional as F
+from transformers import AutoTokenizer
+
+SCRIPT_DIR = Path(__file__).resolve().parent
+if str(SCRIPT_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPT_DIR))
+
+import run_exploratory_item165_shape_capture_v2_stageA_cuda as I165A
+import run_exploratory_item165_stageA_companions_3cde_cuda as I165C
+import run_exploratory_item165_stageA_second_pass_cuda as I165S2
+import score_exploratory_item165_3e_vs_row7_reconcile_cpu as I165R
+
+TEACHERS = I165S2.TEACHERS
+READ_KEY = I165S2.READ_KEY
+GEMMA_SOFTCAP = 30.0
+RIDGE_REL_GRID = I165S2.RIDGE_REL_GRID
+K_GRID = (384, 1024, 2560)
+FIT_VAL_SEED = I165S2.FIT_VAL_SEED
+FIT_VAL_FRAC = I165S2.FIT_VAL_FRAC
+BYTE_FALLBACK_RE = re.compile(r"^<0x[0-9A-Fa-f]{2}>$")
+
+
+def _sha256_file(p: Path) -> str:
+    return I165A._sha256_file(p)
+
+
+def _det_seed(tag: str) -> int:
+    return I165A._det_seed(tag)
+
+
+def _resolve_local_hf_snapshot(hf_id: str) -> Path:
+    return I165R._resolve_local_hf_snapshot(hf_id)
+
+
+def _load_lm_head_from_cache(hf_id: str) -> np.ndarray:
+    return I165R._load_lm_head_cpu_from_hf_cache(hf_id)
+
+
+def build_canonical_surface_vocab_maps(
+    toks: dict[str, AutoTokenizer],
+) -> tuple[dict[str, dict[str, int]], dict[str, np.ndarray]]:
+    """Build exact canonical surface-string -> token_id map per tokenizer via anchor-decode,
+    preserving leading spaces on SentencePiece (`▁`) and byte-BPE (`Ġ`) while skipping `<0x..>` byte fallbacks."""
+    surf_maps: dict[str, dict[str, int]] = {}
+    for tkey, tok in toks.items():
+        a_ids = tok.encode("a", add_special_tokens=False)
+        a_str = tok.decode(a_ids, clean_up_tokenization_spaces=False)
+        assert a_str == "a", f"Anchor 'a' decode failed for {tkey}: {a_ids} -> {a_str!r}"
+        spec = set(getattr(tok, "all_special_ids", []) or [])
+        v = len(tok)
+        raw_toks = tok.convert_ids_to_tokens(list(range(v)))
+        decs = tok.batch_decode([a_ids + [tid] for tid in range(v)], clean_up_tokenization_spaces=False)
+        mp: dict[str, int] = {}
+        for tid, (rt, ds) in enumerate(zip(raw_toks, decs)):
+            if tid in spec or rt is None or BYTE_FALLBACK_RE.match(rt) or not ds.startswith("a"):
+                continue
+            surf = ds[1:]
+            if not surf or "\ufffd" in surf:
+                continue
+            if surf not in mp:
+                mp[surf] = int(tid)
+        surf_maps[tkey] = mp
+
+    # Exact intersection across all teachers in deterministic sorted surface-string order
+    tkeys = list(toks.keys())
+    common_surfs = sorted(set.intersection(*(set(surf_maps[k].keys()) for k in tkeys)))
+    shared_vocab: dict[str, np.ndarray] = {}
+    for k in tkeys:
+        shared_vocab[k] = np.array([surf_maps[k][s] for s in common_surfs], dtype=np.int32)
+    return surf_maps, shared_vocab
+
+
+def build_id_to_canonical_surface(tok: AutoTokenizer) -> dict[int, str]:
+    a_ids = tok.encode("a", add_special_tokens=False)
+    spec = set(getattr(tok, "all_special_ids", []) or [])
+    v = len(tok)
+    raw_toks = tok.convert_ids_to_tokens(list(range(v)))
+    decs = tok.batch_decode([a_ids + [tid] for tid in range(v)], clean_up_tokenization_spaces=False)
+    out: dict[int, str] = {}
+    for tid, (rt, ds) in enumerate(zip(raw_toks, decs)):
+        if tid in spec or rt is None or BYTE_FALLBACK_RE.match(rt) or not ds.startswith("a"):
+            continue
+        surf = ds[1:]
+        if surf and "\ufffd" not in surf:
+            out[int(tid)] = surf
+    return out
+
+
+@torch.no_grad()
+def eval_nll_through_head_softcap(
+    H: np.ndarray,
+    y: np.ndarray,
+    W_t: torch.Tensor,
+    b_t: torch.Tensor | None,
+    dev: torch.device,
+    softcap: float | None = GEMMA_SOFTCAP,
+    chunk: int = 256,
+    return_per_row: bool = False,
+) -> tuple[float, np.ndarray | None]:
+    """Exact full-vocabulary NLL through `W_t` with optional Gemma-4 `softcap * tanh(lg / softcap)`."""
+    n = int(len(y))
+    tot = 0.0
+    per_row = np.empty(n, dtype=np.float32) if return_per_row else None
+    for a in range(0, n, chunk):
+        b = min(n, a + chunk)
+        h_t = torch.from_numpy(np.asarray(H[a:b], dtype=np.float32)).to(dev, non_blocking=True)
+        y_t = torch.from_numpy(np.asarray(y[a:b], dtype=np.int64)).to(dev, non_blocking=True)
+        lg = h_t @ W_t
+        if b_t is not None:
+            lg = lg + b_t
+        if softcap is not None:
+            lg = float(softcap) * torch.tanh(lg / float(softcap))
+        loss_vec = F.cross_entropy(lg, y_t, reduction="none")
+        tot += float(loss_vec.sum().item())
+        if per_row is not None:
+            per_row[a:b] = loss_vec.detach().cpu().numpy()
+        del h_t, y_t, lg, loss_vec
+    return float(tot / max(1, n)), per_row
+
+
+@torch.no_grad()
+def _optimize_4teacher_simplex_on_fit_val_softcap(
+    views_val: list[np.ndarray],
+    mu_g: np.ndarray,
+    y_v: np.ndarray,
+    W_t: torch.Tensor,
+    b_t: torch.Tensor | None,
+    dev: torch.device,
+    softcap: float | None = GEMMA_SOFTCAP,
+) -> tuple[tuple[float, float, float, float], float]:
+    """Coarse-to-fine simplex optimization strictly on 20% fit_val using exact softcap-30 Gemma head."""
+    devs = [v - mu_g for v in views_val]
+    best_w = (1.0, 0.0, 0.0, 0.0)
+    best_l, _ = eval_nll_through_head_softcap(views_val[0], y_v, W_t, b_t, dev, softcap=softcap)
+
+    cands = []
+    for w0_i in range(0, 11):
+        for w1_i in range(0, 11 - w0_i):
+            for w2_i in range(0, 11 - w0_i - w1_i):
+                w3_i = 10 - w0_i - w1_i - w2_i
+                cands.append((w0_i / 10.0, w1_i / 10.0, w2_i / 10.0, w3_i / 10.0))
+    for w in cands:
+        comb = (mu_g + w[0] * devs[0] + w[1] * devs[1] + w[2] * devs[2] + w[3] * devs[3]).astype(np.float32)
+        l, _ = eval_nll_through_head_softcap(comb, y_v, W_t, b_t, dev, softcap=softcap)
+        if l < best_l:
+            best_l = float(l)
+            best_w = w
+
+    # Fine 0.02 grid around coarse optimum
+    w0c, w1c, w2c, _ = best_w
+    fine = set()
+    for d0 in (-0.06, -0.04, -0.02, 0.0, 0.02, 0.04, 0.06):
+        for d1 in (-0.06, -0.04, -0.02, 0.0, 0.02, 0.04, 0.06):
+            for d2 in (-0.06, -0.04, -0.02, 0.0, 0.02, 0.04, 0.06):
+                w0 = round(w0c + d0, 4)
+                w1 = round(w1c + d1, 4)
+                w2 = round(w2c + d2, 4)
+                w3 = round(1.0 - w0 - w1 - w2, 4)
+                if w0 >= 0.0 and w1 >= 0.0 and w2 >= 0.0 and w3 >= 0.0:
+                    fine.add((w0, w1, w2, w3))
+    for w in sorted(fine):
+        comb = (mu_g + w[0] * devs[0] + w[1] * devs[1] + w[2] * devs[2] + w[3] * devs[3]).astype(np.float32)
+        l, _ = eval_nll_through_head_softcap(comb, y_v, W_t, b_t, dev, softcap=softcap)
+        if l < best_l:
+            best_l = float(l)
+            best_w = w
+    return best_w, best_l
+
+
+def fit_and_eval_linear_codec_softcap(
+    X_fit: np.ndarray,
+    y_fit: np.ndarray,
+    X_held: np.ndarray,
+    y_held: np.ndarray,
+    X_sm: np.ndarray,
+    y_sm: np.ndarray,
+    mu_r: np.ndarray,
+    V_k: np.ndarray,
+    W_t: torch.Tensor,
+    b_t: torch.Tensor | None,
+    dev: torch.device,
+    softcap: float | None = GEMMA_SOFTCAP,
+    steps: int = 1200,
+    batch_size: int = 256,
+    lr: float = 1e-3,
+    seed: int = 165,
+) -> tuple[float, float, np.ndarray, np.ndarray, np.ndarray]:
+    """Train rank-k linear codec (E, D) through FROZEN Gemma head WITH exact softcap=30.0."""
+    torch.manual_seed(seed)
+    np.random.seed(seed)
+    d_in, k = int(V_k.shape[0]), int(V_k.shape[1])
+    mu_t = torch.from_numpy(mu_r.astype(np.float32)).to(dev)
+    E = torch.nn.Parameter(torch.from_numpy(V_k.astype(np.float32).copy()).to(dev))
+    D = torch.nn.Parameter(torch.from_numpy(V_k.T.astype(np.float32).copy()).to(dev))
+    opt = torch.optim.Adam([E, D], lr=lr)
+    sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=steps, eta_min=lr * 0.05)
+
+    n_fit = int(len(y_fit))
+    rng = np.random.default_rng(seed)
+    for st in range(steps):
+        idx = rng.integers(0, n_fit, size=batch_size)
+        xb = torch.from_numpy(np.asarray(X_fit[idx], dtype=np.float32)).to(dev, non_blocking=True)
+        yb = torch.from_numpy(np.asarray(y_fit[idx], dtype=np.int64)).to(dev, non_blocking=True)
+        opt.zero_grad(set_to_none=True)
+        h_hat = mu_t + ((xb - mu_t) @ E) @ D
+        lg = h_hat @ W_t
+        if b_t is not None:
+            lg = lg + b_t
+        if softcap is not None:
+            lg = float(softcap) * torch.tanh(lg / float(softcap))
+        loss = F.cross_entropy(lg, yb)
+        loss.backward()
+        torch.nn.utils.clip_grad_norm_([E, D], 1.0)
+        opt.step()
+        sched.step()
+        del xb, yb, h_hat, lg, loss
+
+    E_np = E.detach().cpu().numpy().astype(np.float32)
+    D_np = D.detach().cpu().numpy().astype(np.float32)
+    del E, D, opt, sched, mu_t
+    torch.cuda.empty_cache()
+
+    held_hat = mu_r + ((X_held - mu_r) @ E_np) @ D_np
+    sm_hat = mu_r + ((X_sm - mu_r) @ E_np) @ D_np
+    held_l, held_per_row = eval_nll_through_head_softcap(held_hat, y_held, W_t, b_t, dev, softcap=softcap, return_per_row=True)
+    sm_l, _ = eval_nll_through_head_softcap(sm_hat, y_sm, W_t, b_t, dev, softcap=softcap)
+    return float(held_l), float(sm_l), E_np, D_np, held_per_row
+
+
+@torch.no_grad()
+def _score_teacher_probs_gpu(
+    mmap_arr: np.ndarray,
+    rows_idx: np.ndarray,
+    cap: float,
+    tgt_ids: np.ndarray,
+    W_t: torch.Tensor,
+    b_t: torch.Tensor | None,
+    shared_ids_t: torch.Tensor | None,
+    dev: torch.device,
+    softcap: float | None = None,
+    chunk: int = 256,
+) -> tuple[np.ndarray, np.ndarray | None]:
+    """Score exact full-vocab (and optional restricted shared-vocab) probability of `tgt_ids` on GPU."""
+    n = int(len(rows_idx))
+    p_full = np.empty(n, dtype=np.float32)
+    p_sh = np.empty(n, dtype=np.float32) if shared_ids_t is not None else None
+    for a in range(0, n, chunk):
+        b = min(n, a + chunk)
+        X = mmap_arr[rows_idx[a:b]].astype(np.float32)
+        nrm = np.linalg.norm(X, axis=1, keepdims=True)
+        X = X * np.minimum(1.0, cap / np.maximum(nrm, 1e-6))
+        h_t = torch.from_numpy(X).to(dev, non_blocking=True)
+        lg = h_t @ W_t
+        if b_t is not None:
+            lg = lg + b_t
+        if softcap is not None:
+            lg = float(softcap) * torch.tanh(lg / float(softcap))
+        lse_full = torch.logsumexp(lg, dim=-1)
+        yt = torch.from_numpy(np.asarray(tgt_ids[a:b], dtype=np.int64)).to(dev, non_blocking=True)
+        if shared_ids_t is not None:
+            # tgt_ids are indices into shared_ids_t
+            lg_sh = lg[:, shared_ids_t]
+            lse_sh = torch.logsumexp(lg_sh, dim=-1)
+            tgt_lg = lg_sh[torch.arange(b - a, device=dev), yt]
+            p_full[a:b] = torch.exp(tgt_lg - lse_full).cpu().numpy()
+            p_sh[a:b] = torch.exp(tgt_lg - lse_sh).cpu().numpy()
+            del lg_sh, lse_sh, tgt_lg
+        else:
+            tgt_lg = lg[torch.arange(b - a, device=dev), yt]
+            p_full[a:b] = torch.exp(tgt_lg - lse_full).cpu().numpy()
+            del tgt_lg
+        del h_t, lg, lse_full, yt
+    return p_full, p_sh
+
+
+def _self_test_cpu() -> None:
+    # Verify softcap=30.0 exact math & compression of high-magnitude logits
+    rng = np.random.default_rng(16599)
+    H = rng.normal(0.0, 1.0, size=(16, 8)).astype(np.float32)
+    W = rng.normal(0.0, 20.0, size=(8, 32)).astype(np.float32)
+    y = rng.integers(0, 32, size=16).astype(np.int64)
+    W_t = torch.from_numpy(W)
+    l_raw, _ = eval_nll_through_head_softcap(H, y, W_t, None, torch.device("cpu"), softcap=None)
+    l_cap, pr = eval_nll_through_head_softcap(H, y, W_t, None, torch.device("cpu"), softcap=30.0, return_per_row=True)
+    assert np.isfinite(l_raw) and np.isfinite(l_cap) and abs(l_cap - float(pr.mean())) < 1e-5
+    assert l_cap < l_raw  # softcap prevents extreme outlier logit explosions
+    assert BYTE_FALLBACK_RE.match("<0x2C>") and not BYTE_FALLBACK_RE.match(",")
+    # Check EM mixture solver from I165S2
+    P_syn = np.array([[0.3, 0.7, 0.2, 0.8] * 25, [0.7, 0.3, 0.8, 0.2] * 25], dtype=np.float64)
+    w, _ = I165S2.fit_convex_forecast_mixture_em(P_syn)
+    assert abs(w[0] - 0.5) < 1e-3 and abs(w.sum() - 1.0) < 1e-8
+    print("ITEM165_2ND_RESCORE_SOFTCAP_SP_SELF_TEST_OK")
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--self-test", action="store_true")
+    ap.add_argument("--segs-json", type=Path, default=None)
+    ap.add_argument("--work-dir", type=Path, default=None)
+    ap.add_argument("--out-json", type=Path, default=None)
+    ap.add_argument("--codec-steps", type=int, default=1200)
+    args = ap.parse_args()
+
+    if args.self_test:
+        _self_test_cpu()
+        return
+
+    assert args.segs_json and args.work_dir and args.out_json
+    t0_all = time.time()
+    dev = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    gpu_name = torch.cuda.get_device_name(0) if torch.cuda.is_available() else "cpu"
+    print(f"[I165_2ND_FIX] Starting softcap=30.0 + canonical-surface-vocab re-score on {gpu_name}...", flush=True)
+
+    # 1) Load exact corpus & splits (100% bit-identical to 27f64905)
+    raw = json.loads(args.segs_json.read_text(encoding="utf-8"))
+    texts = ["".join(s) for s in raw["segs"]]
+    n_pass = len(texts)
+    assert n_pass == 4907, f"Expected 4907 passages, got {n_pass}"
+    fit_pass_idx, held_pass_idx, split_sha = I165A.build_passage_split(n_pass)
+    rng_fv = np.random.default_rng(FIT_VAL_SEED)
+    perm_f = rng_fv.permutation(len(fit_pass_idx))
+    n_fv = int(round(len(fit_pass_idx) * FIT_VAL_FRAC))
+    fv_pass_idx = np.sort(fit_pass_idx[perm_f[:n_fv]]).astype(np.int32)
+    ft_pass_idx = np.sort(fit_pass_idx[perm_f[n_fv:]]).astype(np.int32)
+
+    # 2) Load all 4 tokenizers directly from local HF cache snapshots (zero network!)
+    toks = {}
+    for tkey, thf in TEACHERS:
+        snap = _resolve_local_hf_snapshot(thf)
+        toks[tkey] = AutoTokenizer.from_pretrained(str(snap), use_fast=True, local_files_only=True)
+        assert toks[tkey].is_fast, f"Tokenizer must be fast: {thf}"
+
+    read_idx = [k for k, _ in TEACHERS].index(READ_KEY)
+    read_tok = toks[READ_KEY]
+    surf_maps, shared_vocab = build_canonical_surface_vocab_maps(toks)
+    n_shared_vocab = int(len(shared_vocab[READ_KEY]))
+    read_id_to_shared_idx = {int(tid): int(i) for i, tid in enumerate(shared_vocab[READ_KEY].tolist())}
+    read_id_to_surf = build_id_to_canonical_surface(read_tok)
+    print(f"[I165_2ND_FIX] Canonical surface-string shared vocab across all 4 teachers: {n_shared_vocab:,} pieces", flush=True)
+
+    # Align all passages 100% identically to 27f64905
+    s_ids_list, s_ends_list = [], []
+    for txt in texts:
+        enc = read_tok(txt, add_special_tokens=False, return_offsets_mapping=True)
+        s_ids_list.append([int(x) for x in enc["input_ids"]])
+        s_ends_list.append([int(b) for _, b in enc["offset_mapping"]])
+    p_off = np.concatenate([[0], np.cumsum([len(x) for x in s_ids_list])]).astype(np.int64)
+    n_tot_rows = int(p_off[-1])
+    s_ids_flat = np.concatenate([np.array(x, dtype=np.int32) for x in s_ids_list])
+
+    align_stats = {}
+    exact_end_flat_by_t = {}
+    all_exact_mask = np.ones(n_tot_rows, dtype=bool)
+    for tkey, _ in TEACHERS:
+        tok_t = toks[tkey]
+        lead = I165A.lead_in_tokens(tok_t)
+        tot_ex, tot_lg = 0, 0
+        ex_flat = np.zeros(n_tot_rows, dtype=bool)
+        for pi in range(n_pass):
+            _t_ids, _pts, nex, nlg, em = I165A.align_teacher_to_student_grid(tok_t, s_ends_list[pi], texts[pi], lead)
+            tot_ex += nex
+            tot_lg += nlg
+            ex_flat[p_off[pi] : p_off[pi + 1]] = em
+        exact_end_flat_by_t[tkey] = ex_flat
+        all_exact_mask &= ex_flat
+        align_stats[tkey] = {"exact_end_share": round(tot_ex / max(1, n_tot_rows), 5), "total_read_tokens": int(n_tot_rows)}
+
+    def _collect_nt_pairs(pass_indices: np.ndarray):
+        rows_l, ys_l, pass_ids_l = [], [], []
+        p_row_off = [0]
+        r7_rows_l, r7_ys_sh_l, r7_pass_ids_l = [], [], []
+        for pi in pass_indices.tolist():
+            a, b = int(p_off[pi]), int(p_off[pi + 1])
+            L = b - a
+            for j in range(L - 1):
+                g_row = a + j
+                y_next = int(s_ids_flat[g_row + 1])
+                rows_l.append(g_row)
+                ys_l.append(y_next)
+                pass_ids_l.append(pi)
+                if all_exact_mask[g_row] and (y_next in read_id_to_shared_idx):
+                    r7_rows_l.append(g_row)
+                    r7_ys_sh_l.append(read_id_to_shared_idx[y_next])
+                    r7_pass_ids_l.append(pi)
+            p_row_off.append(len(rows_l))
+        return (
+            np.array(rows_l, dtype=np.int64),
+            np.array(ys_l, dtype=np.int64),
+            np.array(pass_ids_l, dtype=np.int32),
+            np.array(p_row_off, dtype=np.int64),
+            np.array(r7_rows_l, dtype=np.int64),
+            np.array(r7_ys_sh_l, dtype=np.int64),
+            np.array(r7_pass_ids_l, dtype=np.int32),
+        )
+
+    fit_nt_rows, fit_nt_y, _, _, r7_fit_rows, r7_fit_y_sh, r7_fit_pids = _collect_nt_pairs(fit_pass_idx)
+    held_rows, held_y, held_pids, held_pass_row_off, r7_held_rows, r7_held_y_sh, r7_held_pids = _collect_nt_pairs(held_pass_idx)
+    fv_nt_rows, fv_nt_y, _, _, _, _, _ = _collect_nt_pairs(fv_pass_idx)
+    sm_pass = np.sort(np.random.default_rng(I165A.SPLIT_SEED + 7).choice(fit_pass_idx, size=500, replace=False)).astype(np.int32)
+    sm_rows, sm_y, _, _, _, _, _ = _collect_nt_pairs(sm_pass)
+    fit_rows = np.concatenate([np.arange(int(p_off[pi]), int(p_off[pi + 1]), dtype=np.int64) for pi in fit_pass_idx.tolist()])
+    # Note: clean_fit_rows for PCA/ridge uses ALL fit tokens (identical to 27f64905); codec uses fit_nt_rows!
+    print(
+        f"[I165_2ND_FIX] Held pairs={len(held_rows):,} | CANONICAL Row7/30b exact-boundary shared: "
+        f"held={len(r7_held_rows):,} ({100.0*len(r7_held_rows)/len(held_rows):.1f}%), "
+        f"fit={len(r7_fit_rows):,} ({100.0*len(r7_fit_rows)/len(fit_nt_rows):.1f}%)",
+        flush=True,
+    )
+
+    # 3) Load saved state memmaps & Gemma head + 5x-median caps strictly on fit rows
+    mmaps = [np.load(args.work_dir / f"states_second_{k}.npy", mmap_mode="r") for k, _ in TEACHERS]
+    dims = [int(m.shape[1]) for m in mmaps]
+    head_d = np.load(args.work_dir / f"head_second_{READ_KEY}.npz")
+    W_head = head_d["W"].astype(np.float32)  # [262144, 5376]
+    b_head = head_d["b"].astype(np.float32) if bool(head_d["has_bias"].item()) else None
+    d_read = int(W_head.shape[1])
+    W_t = torch.from_numpy(W_head.T.copy()).to(dev)
+    b_t = torch.from_numpy(b_head.copy()).to(dev) if b_head is not None else None
+
+    caps = []
+    clean_fit_mask = np.ones(len(fit_rows), dtype=bool)
+    for ti in range(len(TEACHERS)):
+        fit_nrms = np.empty(len(fit_rows), dtype=np.float32)
+        for a in range(0, len(fit_rows), 65536):
+            X = mmaps[ti][fit_rows[a : a + 65536]].astype(np.float32)
+            fit_nrms[a : a + 65536] = np.linalg.norm(X, axis=1)
+        cap = I165A.CAP_TIMES_MEDIAN * float(np.median(fit_nrms))
+        clean_fit_mask &= (fit_nrms <= cap)
+        caps.append(cap)
+
+    clean_fit_rows = fit_rows[clean_fit_mask]
+    row_to_pass = np.empty(n_tot_rows, dtype=np.int32)
+    for pi in range(n_pass):
+        row_to_pass[int(p_off[pi]) : int(p_off[pi + 1])] = pi
+    clean_ft_rows = clean_fit_rows[np.isin(row_to_pass[clean_fit_rows], ft_pass_idx)]
+
+    def _get_capped(ti: int, row_idx: np.ndarray) -> np.ndarray:
+        X = mmaps[ti][row_idx].astype(np.float32)
+        nrm = np.linalg.norm(X, axis=1, keepdims=True)
+        return X * np.minimum(1.0, caps[ti] / np.maximum(nrm, 1e-6))
+
+    rms_list = [I165A._chunked_mean_and_rms(mmaps[ti], clean_fit_rows, caps[ti])[1] for ti in range(len(TEACHERS))]
+
+    # 4) ROW 1: Gemma-31B whole (EXACT softcap=30.0 + uncapped parity check!)
+    r1_held_states = _get_capped(read_idx, held_rows)
+    r1_sm_states = _get_capped(read_idx, sm_rows)
+    r1_fv_states = _get_capped(read_idx, fv_nt_rows)
+    row1_loss, row1_per_row = eval_nll_through_head_softcap(r1_held_states, held_y, W_t, b_t, dev, softcap=GEMMA_SOFTCAP, return_per_row=True)
+    row1_fit_loss, _ = eval_nll_through_head_softcap(r1_sm_states, sm_y, W_t, b_t, dev, softcap=GEMMA_SOFTCAP)
+    row1_no_softcap_check, _ = eval_nll_through_head_softcap(r1_held_states, held_y, W_t, b_t, dev, softcap=None)
+    print(f"  [ROW 1 softcap=30.0] held={row1_loss:.5f} fit={row1_fit_loss:.5f} | (uncapped bug check={row1_no_softcap_check:.5f})", flush=True)
+
+    # 5) ROW 2: Gemma-31B PCA-256
+    read_clean_fp16 = np.empty((len(clean_fit_rows), d_read), dtype=np.float16)
+    for a in range(0, len(clean_fit_rows), 32768):
+        b = min(len(clean_fit_rows), a + 32768)
+        read_clean_fp16[a:b] = _get_capped(read_idx, clean_fit_rows[a:b]).astype(np.float16)
+    mu_r, ev_r, V_r = I165A._chunked_pca(read_clean_fp16, dev)
+    V_r256 = V_r[:, :256]
+    r2_held = mu_r + ((r1_held_states - mu_r) @ V_r256) @ V_r256.T
+    r2_sm = mu_r + ((r1_sm_states - mu_r) @ V_r256) @ V_r256.T
+    row2_loss, _ = eval_nll_through_head_softcap(r2_held, held_y, W_t, b_t, dev, softcap=GEMMA_SOFTCAP)
+    row2_fit_loss, _ = eval_nll_through_head_softcap(r2_sm, sm_y, W_t, b_t, dev, softcap=GEMMA_SOFTCAP)
+    del r2_held, r2_sm, V_r
+    print(f"  [ROW 2 PCA-256 softcap=30.0] held={row2_loss:.5f} fit={row2_fit_loss:.5f}", flush=True)
+
+    # 6) REGISTERED ROTATION ROWS (3a, 1p, 3b) under exact softcap=30.0
+    def _get_norm_clean_view(ti: int, a: int, b: int) -> np.ndarray:
+        return _get_capped(ti, clean_fit_rows[a:b]) / float(rms_list[ti])
+
+    def _build_rot_combined(row_idx: np.ndarray, maps_u, invP_u, m_read_u) -> np.ndarray:
+        out = np.empty((len(row_idx), d_read), dtype=np.float32)
+        for a in range(0, len(row_idx), 16384):
+            b = min(len(row_idx), a + 16384)
+            rviews = [_get_capped(ti, row_idx[a:b]) for ti in range(len(TEACHERS))]
+            out[a:b] = I165A._apply_combined_chunk(rviews, rms_list, maps_u, invP_u, m_read_u)
+        return out
+
+    maps_3a, invP_3a, avg_fit_3a = I165A.run_gpa_fit(_get_norm_clean_view, len(clean_fit_rows), dims, d_read, dev, coverage_normalized=False)
+    m_to_read_3a = I165A._fit_procrustes_map_chunked(
+        lambda a, b: avg_fit_3a[a:b].astype(np.float32),
+        lambda a, b: read_clean_fp16[a:b].astype(np.float32),
+        len(clean_fit_rows), d_read, d_read, dev,
+    )
+    del avg_fit_3a
+    r3a_held = _build_rot_combined(held_rows, maps_3a, invP_3a, m_to_read_3a)
+    row3a_loss, row3a_per_row = eval_nll_through_head_softcap(r3a_held, held_y, W_t, b_t, dev, softcap=GEMMA_SOFTCAP, return_per_row=True)
+    r3a_sm = _build_rot_combined(sm_rows, maps_3a, invP_3a, m_to_read_3a)
+    row3a_fit_loss, _ = eval_nll_through_head_softcap(r3a_sm, sm_y, W_t, b_t, dev, softcap=GEMMA_SOFTCAP)
+    r3a_pass = I165C._passage_wins_vs_row1(row3a_per_row, row1_per_row, held_pass_row_off, "2nd_fix_3a")
+    del r3a_held, r3a_sm
+    print(f"  [ROW 3a rot softcap=30.0] held={row3a_loss:.5f} fit={row3a_fit_loss:.5f} wins={r3a_pass['row_wins_lower_loss']}/491", flush=True)
+
+    narrow_k = next(k for k in range(len(TEACHERS)) if dims[k] < d_read)
+    R_n = maps_3a[narrow_k][2].astype(np.float32)
+    P_n = R_n @ R_n.T
+    dev_g = r1_held_states - mu_r
+    dev_in = dev_g @ P_n
+    r1p_held = mu_r + dev_in + 0.25 * (dev_g - dev_in)
+    row1p_loss, _ = eval_nll_through_head_softcap(r1p_held, held_y, W_t, b_t, dev, softcap=GEMMA_SOFTCAP)
+    del dev_g, dev_in, r1p_held, P_n
+    print(f"  [ROW 1p softcap=30.0] held={row1p_loss:.5f} (vs R1: {row1p_loss - row1_loss:+.5f})", flush=True)
+
+    maps_3b, invP_3b, avg_fit_3b = I165A.run_gpa_fit(_get_norm_clean_view, len(clean_fit_rows), dims, d_read, dev, coverage_normalized=True)
+    m_to_read_3b = I165A._fit_procrustes_map_chunked(
+        lambda a, b: avg_fit_3b[a:b].astype(np.float32),
+        lambda a, b: read_clean_fp16[a:b].astype(np.float32),
+        len(clean_fit_rows), d_read, d_read, dev,
+    )
+    del avg_fit_3b, read_clean_fp16
+    gc.collect()
+    r3b_held = _build_rot_combined(held_rows, maps_3b, invP_3b, m_to_read_3b)
+    row3b_loss, row3b_per_row = eval_nll_through_head_softcap(r3b_held, held_y, W_t, b_t, dev, softcap=GEMMA_SOFTCAP, return_per_row=True)
+    r3b_sm = _build_rot_combined(sm_rows, maps_3b, invP_3b, m_to_read_3b)
+    row3b_fit_loss, _ = eval_nll_through_head_softcap(r3b_sm, sm_y, W_t, b_t, dev, softcap=GEMMA_SOFTCAP)
+    r3b_pass = I165C._passage_wins_vs_row1(row3b_per_row, row1_per_row, held_pass_row_off, "2nd_fix_3b")
+    del r3b_held, r3b_sm
+    print(f"  [ROW 3b rot-cov softcap=30.0] held={row3b_loss:.5f} fit={row3b_fit_loss:.5f} wins={r3b_pass['row_wins_lower_loss']}/491", flush=True)
+
+    # 7) SECTION 6 PRIMARY: PER-TEACHER RIDGE MAPS (Row 3d & Row 3e_ridge) under exact softcap=30.0
+    ridge_maps = {}
+    ridge_alone = {}
+    views_held_ridge = [None] * len(TEACHERS)
+    views_sm_ridge = [None] * len(TEACHERS)
+    views_fv_ridge = [None] * len(TEACHERS)
+    views_held_ridge[read_idx] = r1_held_states
+    views_sm_ridge[read_idx] = r1_sm_states
+    views_fv_ridge[read_idx] = r1_fv_states
+
+    for ti, (tkey, _thf) in enumerate(TEACHERS):
+        if ti == read_idx:
+            continue
+        mu_x_ft, mu_y_ft, G_ft, C_ft = I165C._accum_centered_gram_and_cross(
+            lambda a, b, ti_=ti: _get_capped(ti_, clean_ft_rows[a:b]),
+            lambda a, b: _get_capped(read_idx, clean_ft_rows[a:b]),
+            len(clean_ft_rows), dims[ti], d_read, dev,
+        )
+        evals_ft, evecs_ft = np.linalg.eigh(G_ft)
+        QtC_ft = evecs_ft.T @ C_ft
+        mean_eig_ft = float(np.maximum(evals_ft, 0.0).mean())
+        X_fv = _get_capped(ti, fv_nt_rows) - mu_x_ft
+        best_lam_rel, best_fv_loss = None, 1e9
+        lam_curve = {}
+        for rel_l in RIDGE_REL_GRID:
+            W_cand = I165C._solve_ridge_from_eig(evals_ft, evecs_ft, QtC_ft, rel_l * mean_eig_ft).astype(np.float32)
+            pred_fv = mu_y_ft + X_fv @ W_cand
+            fv_l, _ = eval_nll_through_head_softcap(pred_fv, fv_nt_y, W_t, b_t, dev, softcap=GEMMA_SOFTCAP)
+            lam_curve[str(rel_l)] = round(float(fv_l), 5)
+            if fv_l < best_fv_loss:
+                best_fv_loss = float(fv_l)
+                best_lam_rel = float(rel_l)
+            del W_cand, pred_fv
+        W_ft_best = I165C._solve_ridge_from_eig(evals_ft, evecs_ft, QtC_ft, best_lam_rel * mean_eig_ft).astype(np.float32)
+        views_fv_ridge[ti] = (mu_y_ft + X_fv @ W_ft_best).astype(np.float32)
+        del G_ft, C_ft, evals_ft, evecs_ft, QtC_ft, X_fv, W_ft_best
+
+        mu_x_all, mu_y_all, G_all, C_all = I165C._accum_centered_gram_and_cross(
+            lambda a, b, ti_=ti: _get_capped(ti_, clean_fit_rows[a:b]),
+            lambda a, b: _get_capped(read_idx, clean_fit_rows[a:b]),
+            len(clean_fit_rows), dims[ti], d_read, dev,
+        )
+        evals_all, evecs_all = np.linalg.eigh(G_all)
+        QtC_all = evecs_all.T @ C_all
+        mean_eig_all = float(np.maximum(evals_all, 0.0).mean())
+        W_all = I165C._solve_ridge_from_eig(evals_all, evecs_all, QtC_all, best_lam_rel * mean_eig_all).astype(np.float32)
+        del G_all, C_all, evals_all, evecs_all, QtC_all
+        ridge_maps[tkey] = (mu_x_all, mu_y_all, W_all)
+
+        pred_held = mu_y_all + (_get_capped(ti, held_rows) - mu_x_all) @ W_all
+        pred_sm = mu_y_all + (_get_capped(ti, sm_rows) - mu_x_all) @ W_all
+        views_held_ridge[ti] = pred_held
+        views_sm_ridge[ti] = pred_sm
+        hl, _ = eval_nll_through_head_softcap(pred_held, held_y, W_t, b_t, dev, softcap=GEMMA_SOFTCAP)
+        sl, _ = eval_nll_through_head_softcap(pred_sm, sm_y, W_t, b_t, dev, softcap=GEMMA_SOFTCAP)
+        ridge_alone[tkey] = {
+            "chosen_rel_lambda": best_lam_rel,
+            "fit_val_loss_at_chosen": round(best_fv_loss, 5),
+            "fit_val_lambda_curve": lam_curve,
+            "heldout_loss": round(float(hl), 5),
+            "fit_sample_loss": round(float(sl), 5),
+        }
+        print(f"  [3d alone softcap=30:{tkey}] rel_lam={best_lam_rel} fit_val={best_fv_loss:.5f} | held={hl:.5f} fit={sl:.5f}", flush=True)
+
+    r3d_held = sum(views_held_ridge) / float(len(TEACHERS))
+    r3d_sm = sum(views_sm_ridge) / float(len(TEACHERS))
+    row3d_loss, row3d_per_row = eval_nll_through_head_softcap(r3d_held, held_y, W_t, b_t, dev, softcap=GEMMA_SOFTCAP, return_per_row=True)
+    row3d_fit_loss, _ = eval_nll_through_head_softcap(r3d_sm, sm_y, W_t, b_t, dev, softcap=GEMMA_SOFTCAP)
+    r3d_pass = I165C._passage_wins_vs_row1(row3d_per_row, row1_per_row, held_pass_row_off, "2nd_fix_3d")
+    print(f"  [ROW 3d ridge softcap=30] held={row3d_loss:.5f} fit={row3d_fit_loss:.5f} | wins={r3d_pass['row_wins_lower_loss']}/491 diff={r3d_pass['passage_mean_diff_row_minus_row1']:+.5f} {r3d_pass['passage_diff_ci95']}", flush=True)
+
+    w3e, w3e_fv_loss = _optimize_4teacher_simplex_on_fit_val_softcap(views_fv_ridge, mu_r, fv_nt_y, W_t, b_t, dev, softcap=GEMMA_SOFTCAP)
+    r3e_held = (mu_r + sum(w3e[ti] * (views_held_ridge[ti] - mu_r) for ti in range(len(TEACHERS)))).astype(np.float32)
+    r3e_sm = (mu_r + sum(w3e[ti] * (views_sm_ridge[ti] - mu_r) for ti in range(len(TEACHERS)))).astype(np.float32)
+    row3e_loss, row3e_per_row = eval_nll_through_head_softcap(r3e_held, held_y, W_t, b_t, dev, softcap=GEMMA_SOFTCAP, return_per_row=True)
+    row3e_fit_loss, _ = eval_nll_through_head_softcap(r3e_sm, sm_y, W_t, b_t, dev, softcap=GEMMA_SOFTCAP)
+    r3e_pass = I165C._passage_wins_vs_row1(row3e_per_row, row1_per_row, held_pass_row_off, "2nd_fix_3e_ridge")
+
+    # Built-in Point 3a split for 3e_ridge: canonical Row 7 shared vs remaining!
+    r7_held_row_set = set(r7_held_rows.tolist())
+    r7_mask_in_held = np.array([int(r) in r7_held_row_set for r in held_rows.tolist()], dtype=bool)
+    r3e_vs_r1_split = {
+        "all_heldout": I165R._passage_paired_stats(row3e_per_row, row1_per_row, held_pids, np.ones(len(held_rows), dtype=bool), "2nd_3e_all"),
+        "row7_canonical_shared": I165R._passage_paired_stats(row3e_per_row, row1_per_row, held_pids, r7_mask_in_held, "2nd_3e_r7"),
+        "remaining_non_row7": I165R._passage_paired_stats(row3e_per_row, row1_per_row, held_pids, ~r7_mask_in_held, "2nd_3e_rem"),
+    }
+    print(
+        f"  [ROW 3e_ridge softcap=30 w={dict(zip([k for k,_ in TEACHERS], w3e))}] held={row3e_loss:.5f} fit={row3e_fit_loss:.5f} | "
+        f"wins={r3e_pass['row_wins_lower_loss']}/491 diff={r3e_pass['passage_mean_diff_row_minus_row1']:+.5f} {r3e_pass['passage_diff_ci95']} | "
+        f"R7={r3e_vs_r1_split['row7_canonical_shared']['a_token_nll']:.5f} vs R1={r3e_vs_r1_split['row7_canonical_shared']['b_token_nll']:.5f}",
+        flush=True,
+    )
+    del views_fv_ridge, views_held_ridge, views_sm_ridge
+    gc.collect()
+
+    # 8) ROWS 4 & 5 on Row 3d (ridge) under exact softcap=30.0
+    print("[I165_2ND_FIX] Computing Row 3d PCA & Rows 4/5 codecs under exact softcap=30.0...", flush=True)
+    r3d_fit_fp16 = np.empty((len(clean_fit_rows), d_read), dtype=np.float16)
+    for a in range(0, len(clean_fit_rows), 16384):
+        b = min(len(clean_fit_rows), a + 16384)
+        idx_c = clean_fit_rows[a:b]
+        acc = _get_capped(read_idx, idx_c)
+        for ti, (tkey, _thf) in enumerate(TEACHERS):
+            if ti == read_idx:
+                continue
+            mx, my, W_m = ridge_maps[tkey]
+            acc = acc + (my + (_get_capped(ti, idx_c) - mx) @ W_m)
+        r3d_fit_fp16[a:b] = (acc / float(len(TEACHERS))).astype(np.float16)
+
+    mu_c, ev_c, V_c = I165A._chunked_pca(r3d_fit_fp16, dev)
+    del r3d_fit_fp16
+    gc.collect()
+    # Build Row 3d states on fit_nt_rows for codec training (aligned 1-to-1 with fit_nt_y)
+    r3d_fit_nt_fp16 = np.empty((len(fit_nt_rows), d_read), dtype=np.float16)
+    for a in range(0, len(fit_nt_rows), 16384):
+        b = min(len(fit_nt_rows), a + 16384)
+        idx_c = fit_nt_rows[a:b]
+        acc = _get_capped(read_idx, idx_c)
+        for ti, (tkey, _thf) in enumerate(TEACHERS):
+            if ti == read_idx:
+                continue
+            mx, my, W_m = ridge_maps[tkey]
+            acc = acc + (my + (_get_capped(ti, idx_c) - mx) @ W_m)
+        r3d_fit_nt_fp16[a:b] = (acc / float(len(TEACHERS))).astype(np.float16)
+    rows_4_and_5 = {}
+    for k in K_GRID:
+        V_k = V_c[:, :k]
+        r4_held = mu_c + ((r3d_held - mu_c) @ V_k) @ V_k.T
+        r4_sm = mu_c + ((r3d_sm - mu_c) @ V_k) @ V_k.T
+        r4_l, _ = eval_nll_through_head_softcap(r4_held, held_y, W_t, b_t, dev, softcap=GEMMA_SOFTCAP)
+        r4_fl, _ = eval_nll_through_head_softcap(r4_sm, sm_y, W_t, b_t, dev, softcap=GEMMA_SOFTCAP)
+        del r4_held, r4_sm
+
+        r5_l, r5_fl, E_k, D_k, r5_per_row = fit_and_eval_linear_codec_softcap(
+            r3d_fit_nt_fp16, fit_nt_y, r3d_held, held_y, r3d_sm, sm_y,
+            mu_c, V_k, W_t, b_t, dev, softcap=GEMMA_SOFTCAP,
+            steps=args.codec_steps, batch_size=256, lr=1e-3, seed=165200 + k,
+        )
+        r5_vs_r1 = I165C._passage_wins_vs_row1(r5_per_row, row1_per_row, held_pass_row_off, f"2nd_fix_r5_k{k}")
+        codec_info = {"saved": False}
+        if k == 384:
+            cp = args.work_dir / "codec_second_softcap30_ridge_k384.npz"
+            np.savez_compressed(cp, mu=mu_c.astype(np.float32), E=E_k, D=D_k)
+            codec_info = {"saved": True, "filename": cp.name, "sha256": _sha256_file(cp), "bytes": int(cp.stat().st_size)}
+        rows_4_and_5[f"k{k}"] = {
+            "k": int(k),
+            "row4_pca_heldout_loss": round(r4_l, 5),
+            "row4_pca_fit_loss": round(r4_fl, 5),
+            "row5_codec_heldout_loss": round(r5_l, 5),
+            "row5_codec_fit_loss": round(r5_fl, 5),
+            "row5_minus_row4": round(r5_l - r4_l, 5),
+            "row5_minus_row1": round(r5_l - row1_loss, 5),
+            "row5_vs_row1_passage_stats": r5_vs_r1,
+            "codec_artifact": codec_info,
+        }
+        print(f"  [ROWS 4/5 softcap=30 k={k}] R4={r4_l:.5f} | R5={r5_l:.5f} (R5-R4={r5_l-r4_l:+.5f}, R5-R1={r5_l-row1_loss:+.5f})", flush=True)
+    del r3d_fit_nt_fp16, V_c, W_t, b_t
+    gc.collect()
+    torch.cuda.empty_cache()
+
+    # 9) CANONICAL ROW 7 & ENTRY 30b FITTED FORECAST MIXTURE (+ ALL-POSITIONS POINT 3c ENSEMBLE!)
+    print("[I165_2ND_FIX] === Scoring Canonical Row 7, Entry 30b Fitted Forecast Mixture, & All-Pos 3c Ensemble ===", flush=True)
+    P_fit_full = np.empty((len(TEACHERS), len(r7_fit_rows)), dtype=np.float32)
+    P_fit_sh = np.empty((len(TEACHERS), len(r7_fit_rows)), dtype=np.float32)
+    P_held_full = np.empty((len(TEACHERS), len(r7_held_rows)), dtype=np.float32)
+    P_held_sh = np.empty((len(TEACHERS), len(r7_held_rows)), dtype=np.float32)
+
+    # Also score ALL 115,136 held-out positions per teacher where canonical surface string matches a single token!
+    all_held_p = {}
+    all_held_mapped = {}
+    all_held_exact = {}
+    for ti, (tkey, thf) in enumerate(TEACHERS):
+        if tkey == READ_KEY:
+            W_np = W_head
+            b_np = b_head
+            sc = GEMMA_SOFTCAP
+        else:
+            W_np = _load_lm_head_from_cache(thf)
+            b_np = None
+            sc = None
+        W_dev = torch.from_numpy(W_np.T.copy()).to(dev)
+        b_dev = torch.from_numpy(b_np.copy()).to(dev) if b_np is not None else None
+        sh_t = torch.from_numpy(shared_vocab[tkey].astype(np.int64)).to(dev)
+
+        pf_f, pf_s = _score_teacher_probs_gpu(mmaps[ti], r7_fit_rows, caps[ti], r7_fit_y_sh, W_dev, b_dev, sh_t, dev, softcap=sc)
+        ph_f, ph_s = _score_teacher_probs_gpu(mmaps[ti], r7_held_rows, caps[ti], r7_held_y_sh, W_dev, b_dev, sh_t, dev, softcap=sc)
+        P_fit_full[ti] = pf_f
+        P_fit_sh[ti] = pf_s
+        P_held_full[ti] = ph_f
+        P_held_sh[ti] = ph_s
+        nll_t = float(-np.log(np.clip(ph_f, 1e-15, 1.0)).mean())
+        print(f"  [CANON R7:{tkey}] held_full_nll={nll_t:.5f} | held_sh_nll={float(-np.log(np.clip(ph_s, 1e-15, 1.0)).mean()):.5f} | fit_full_nll={float(-np.log(np.clip(pf_f, 1e-15, 1.0)).mean()):.5f}", flush=True)
+        assert nll_t < 4.0, f"SANITY FAIL: {tkey} Row 7 NLL={nll_t:.4f} >= 4.0 (tokenizer mapping bug?)"
+
+        # Map ALL held_y tokens onto teacher tkey via canonical surface string
+        t_surf_map = surf_maps[tkey]
+        mapped_mask = np.zeros(len(held_y), dtype=bool)
+        tgt_tids = np.zeros(len(held_y), dtype=np.int64)
+        for idx_i, r_tid in enumerate(held_y.tolist()):
+            sf = read_id_to_surf.get(int(r_tid))
+            if sf is not None and sf in t_surf_map:
+                mapped_mask[idx_i] = True
+                tgt_tids[idx_i] = int(t_surf_map[sf])
+        exact_mask = exact_end_flat_by_t[tkey][held_rows].copy()
+        p_all = np.zeros(len(held_y), dtype=np.float32)
+        m_idx = np.flatnonzero(mapped_mask)
+        p_sub, _ = _score_teacher_probs_gpu(mmaps[ti], held_rows[m_idx], caps[ti], tgt_tids[m_idx], W_dev, b_dev, None, dev, softcap=sc)
+        p_all[m_idx] = p_sub
+        all_held_p[tkey] = p_all
+        all_held_mapped[tkey] = mapped_mask
+        all_held_exact[tkey] = exact_mask
+        del W_dev, b_dev, sh_t, W_np
+        gc.collect()
+        torch.cuda.empty_cache()
+
+    # Fit Entry 30b convex forecast mixture strictly on ALL fit-passage exact-boundary canonical shared positions!
+    w30b_full, fit_nll_30b_full = I165S2.fit_convex_forecast_mixture_em(P_fit_full)
+    w30b_sh, fit_nll_30b_sh = I165S2.fit_convex_forecast_mixture_em(P_fit_sh)
+    eval_30b_full = I165S2.eval_forecast_mixture_vs_gemma(w30b_full, P_held_full, r7_held_pids, read_idx, "fix_full_30b")
+    eval_30b_sh = I165S2.eval_forecast_mixture_vs_gemma(w30b_sh, P_held_sh, r7_held_pids, read_idx, "fix_sh_30b")
+    w_eq = np.full(len(TEACHERS), 1.0 / len(TEACHERS), dtype=np.float64)
+    eval_eq_full = I165S2.eval_forecast_mixture_vs_gemma(w_eq, P_held_full, r7_held_pids, read_idx, "fix_full_eq")
+    eval_eq_sh = I165S2.eval_forecast_mixture_vs_gemma(w_eq, P_held_sh, r7_held_pids, read_idx, "fix_sh_eq")
+
+    per_t_r7 = {}
+    for ti, (tkey, _) in enumerate(TEACHERS):
+        per_t_r7[tkey] = {
+            "held_full_vocab_nll": round(float(-np.log(np.clip(P_held_full[ti], 1e-15, 1.0)).mean()), 5),
+            "held_restricted_shared_nll": round(float(-np.log(np.clip(P_held_sh[ti], 1e-15, 1.0)).mean()), 5),
+            "fit_full_vocab_nll": round(float(-np.log(np.clip(P_fit_full[ti], 1e-15, 1.0)).mean()), 5),
+            "entry30b_fitted_share_full_vocab": round(float(w30b_full[ti]), 5),
+            "entry30b_fitted_share_restricted_shared": round(float(w30b_sh[ti]), 5),
+        }
+
+    # All-positions Point 3c probability ensemble (equal active AND Entry-30b-weighted active!)
+    def _eval_allpos_prob_mix(weights_vec: np.ndarray, tag: str) -> dict:
+        num = np.zeros(len(held_y), dtype=np.float64)
+        den = np.zeros(len(held_y), dtype=np.float64)
+        for ti, (tkey, _) in enumerate(TEACHERS):
+            act = (all_held_mapped[tkey] & all_held_exact[tkey]) if tkey != READ_KEY else np.ones(len(held_y), dtype=bool)
+            p_k = all_held_p[tkey].astype(np.float64) if tkey != READ_KEY else np.exp(-row1_per_row.astype(np.float64))
+            num[act] += float(weights_vec[ti]) * p_k[act]
+            den[act] += float(weights_vec[ti])
+        p_mix = np.clip(num / np.maximum(den, 1e-12), 1e-15, 1.0)
+        nll_mix = (-np.log(p_mix)).astype(np.float32)
+        return {
+            "all_heldout_vs_row1": I165R._passage_paired_stats(nll_mix, row1_per_row, held_pids, np.ones(len(held_y), dtype=bool), f"{tag}_all"),
+            "row7_shared_vs_row1": I165R._passage_paired_stats(nll_mix, row1_per_row, held_pids, r7_mask_in_held, f"{tag}_r7"),
+            "remaining_vs_row1": I165R._passage_paired_stats(nll_mix, row1_per_row, held_pids, ~r7_mask_in_held, f"{tag}_rem"),
+        }
+
+    allpos_eq = _eval_allpos_prob_mix(w_eq, "2nd_allpos_eq")
+    allpos_30b = _eval_allpos_prob_mix(w30b_full, "2nd_allpos_30b")
+
+    print(
+        f"  [ENTRY 30b CANON FULL-VOCAB] mix={eval_30b_full['mixture_heldout_nll']:.5f} vs Gemma={eval_30b_full['gemma_alone_same_pos_heldout_nll']:.5f} | "
+        f"wins={eval_30b_full['mixture_wins_lower_loss']}/{eval_30b_full['n_held_passages_with_positions']} "
+        f"diff={eval_30b_full['passage_mean_diff_mix_minus_gemma']:+.5f} {eval_30b_full['passage_diff_ci95']} | "
+        f"shares={dict(zip([k for k,_ in TEACHERS], [round(float(x), 4) for x in w30b_full]))} | READING='{eval_30b_full['locked_reading_30b']}'",
+        flush=True,
+    )
+    print(
+        f"  [ALL-POS PROB MIX] eq={allpos_eq['all_heldout_vs_row1']['a_token_nll']:.5f} | "
+        f"w30b={allpos_30b['all_heldout_vs_row1']['a_token_nll']:.5f} vs Gemma R1={row1_loss:.5f} "
+        f"(wins={allpos_30b['all_heldout_vs_row1']['a_wins_lower_loss']}/491 diff={allpos_30b['all_heldout_vs_row1']['passage_mean_diff_a_minus_b']:+.5f} {allpos_30b['all_heldout_vs_row1']['passage_diff_ci95']})",
+        flush=True,
+    )
+
+    # Combined-vs-Gemma locked reading (Section 7 / 22:15 PT)
+    any_comb_beats_r1 = (
+        (row3a_loss < row1_loss and r3a_pass["passage_diff_ci95"][1] < 0.0)
+        or (row3b_loss < row1_loss and r3b_pass["passage_diff_ci95"][1] < 0.0)
+        or (row3d_loss < row1_loss and r3d_pass["passage_diff_ci95"][1] < 0.0)
+        or (row3e_loss < row1_loss and r3e_pass["passage_diff_ci95"][1] < 0.0)
+    )
+    comb_reading = (
+        "a corrected combination beats one teacher (subject to Row-7/shared-vs-remaining audit above)"
+        if any_comb_beats_r1
+        else "the combination is worse than one teacher on this text"
+    )
+
+    rep = {
+        "status": "COMPLETE",
+        "exploratory_only": True,
+        "companion_fix_to_precommitted_27f64905": True,
+        "bugs_fixed": [
+            "Applied exact Gemma-4 final_logit_softcapping=30.0 (30.0 * tanh(logits / 30.0)) matching Gemma4ForConditionalGeneration.forward on all Gemma readout rows and codecs.",
+            "Replaced single-token decode([tid]) (which stripped SentencePiece leading space ▁ on Gemma-4 and Mistral-7B-v0.3) with canonical anchor-decode surface-string matching excluding <0x..> byte fallbacks.",
+        ],
+        "precision_comparison_note": "Extracted in bfloat16 CUDA on NVIDIA RTX PRO 6000 Blackwell (reused saved states_second_*.npy); scored in fp32 with exact Gemma-4 softcap=30.0. Mouse project used 4-bit MLX.",
+        "zero_passage_text_stored": True,
+        "stageB_auto_opened": False,
+        "script_sha256": _sha256_file(Path(__file__).resolve()),
+        "split_sha256": split_sha,
+        "read_teacher": READ_KEY,
+        "gemma_final_logit_softcapping": GEMMA_SOFTCAP,
+        "canonical_shared_vocab_size": n_shared_vocab,
+        "alignment_stats": align_stats,
+        "row1_gemma_whole": {
+            "heldout_loss_softcap30": round(row1_loss, 5),
+            "fit_sample_loss_softcap30": round(row1_fit_loss, 5),
+            "uncapped_bug_parity_check": round(row1_no_softcap_check, 5),
+        },
+        "row1p_narrow_orth_shrink": {
+            "heldout_loss": round(row1p_loss, 5),
+            "minus_row1": round(row1p_loss - row1_loss, 5),
+            "narrow_teacher_ref": TEACHERS[narrow_k][0],
+        },
+        "row2_gemma_pca256": {
+            "heldout_loss": round(row2_loss, 5),
+            "fit_sample_loss": round(row2_fit_loss, 5),
+            "minus_row1": round(row2_loss - row1_loss, 5),
+        },
+        "row3a_registered_rotation": {
+            "heldout_loss": round(row3a_loss, 5),
+            "fit_sample_loss": round(row3a_fit_loss, 5),
+            "minus_row1": round(row3a_loss - row1_loss, 5),
+            "passage_stats_vs_row1": r3a_pass,
+        },
+        "row3b_registered_rotation_cov_norm": {
+            "heldout_loss": round(row3b_loss, 5),
+            "fit_sample_loss": round(row3b_fit_loss, 5),
+            "minus_row1": round(row3b_loss - row1_loss, 5),
+            "passage_stats_vs_row1": r3b_pass,
+        },
+        "row3d_per_teacher_ridge": {
+            "alone_by_teacher": ridge_alone,
+            "equal_weight_heldout_loss": round(row3d_loss, 5),
+            "equal_weight_fit_loss": round(row3d_fit_loss, 5),
+            "minus_row1": round(row3d_loss - row1_loss, 5),
+            "passage_stats_vs_row1": r3d_pass,
+        },
+        "row3e_ridge_weighted_convex": {
+            "weights_fitted_on_fit_val": {k: float(w) for (k, _), w in zip(TEACHERS, w3e)},
+            "fit_val_loss": round(w3e_fv_loss, 5),
+            "heldout_loss": round(row3e_loss, 5),
+            "fit_sample_loss": round(row3e_fit_loss, 5),
+            "minus_row1": round(row3e_loss - row1_loss, 5),
+            "passage_stats_vs_row1": r3e_pass,
+            "shared_vs_remaining_reconciliation": r3e_vs_r1_split,
+        },
+        "rows_4_and_5_on_row3d_ridge": rows_4_and_5,
+        "row7_and_entry30b_canonical_surface_vocab": {
+            "n_fit_exact_boundary_shared": int(len(r7_fit_rows)),
+            "n_held_exact_boundary_shared": int(len(r7_held_rows)),
+            "held_share_of_all_positions": round(len(r7_held_rows) / float(len(held_rows)), 5),
+            "per_teacher_row7_and_shares": per_t_r7,
+            "plain_equal_1of4_full_vocab": eval_eq_full,
+            "plain_equal_1of4_restricted_shared": eval_eq_sh,
+            "entry30b_fitted_mixture_full_vocab": {
+                "fit_nll": round(fit_nll_30b_full, 5),
+                "fitted_shares": {k: round(float(w), 5) for (k, _), w in zip(TEACHERS, w30b_full)},
+                **eval_30b_full,
+            },
+            "entry30b_fitted_mixture_restricted_shared": {
+                "fit_nll": round(fit_nll_30b_sh, 5),
+                "fitted_shares": {k: round(float(w), 5) for (k, _), w in zip(TEACHERS, w30b_sh)},
+                **eval_30b_sh,
+            },
+        },
+        "all_positions_probability_ensemble_point3c": {
+            "mapped_shares_on_held_y": {k: round(float(all_held_mapped[k].mean()), 5) for k, _ in TEACHERS},
+            "exact_and_mapped_shares_on_held_y": {k: round(float((all_held_mapped[k] & all_held_exact[k]).mean()), 5) for k, _ in TEACHERS},
+            "equal_active_avg_vs_row1": allpos_eq,
+            "entry30b_weighted_active_avg_vs_row1": allpos_30b,
+        },
+        "locked_readings": {
+            "state_combination_vs_gemma": comb_reading,
+            "entry30b_full_vocab_reading": eval_30b_full["locked_reading_30b"],
+            "entry30b_restricted_shared_reading": eval_30b_sh["locked_reading_30b"],
+        },
+        "elapsed_sec": round(time.time() - t0_all, 1),
+    }
+
+    args.out_json.parent.mkdir(parents=True, exist_ok=True)
+    args.out_json.write_text(json.dumps(rep, indent=2) + "\n", encoding="utf-8")
+    print(f"[I165_2ND_FIX] WROTE {args.out_json.name} sha={_sha256_file(args.out_json)[:12]} elapsed={rep['elapsed_sec']}s", flush=True)
+
+
+if __name__ == "__main__":
+    main()
