@@ -339,7 +339,7 @@ def main() -> None:
                     w.lora_A.data.copy_(state[name]["lora_A"].to(dev, dtype=w.lora_A.dtype))
                     w.lora_B.data.copy_(state[name]["lora_B"].to(dev, dtype=w.lora_B.dtype))
                     w.scale = float(state[name]["scale"])
-                tg = S4._toggle_guard_bf16(model, wrappers, g_seqs, ref_guard, dev, label=label)
+                tg = S4._toggle_guard_bf16(model, wrappers, g_seqs, ref_guard, pad_id, dev, label)
                 for _, _, _, w in wrappers:
                     w.active_scale = w.scale
                 out = fn()
@@ -454,7 +454,7 @@ def main() -> None:
                     out["sa"] = I162._score_pairs_exact_b1_with_orders(model, sa_swap_pairs, tok_A, tok_B, dev, use_bf16=use_bf16)
                 return out
             ev_s, tg = _with_adapter(st, f"162sw:{arm}_s{sd}", _do_eval)
-            off_diff = float(tg.get("off_max_diff", tg.get("all_off_max_abs_diff_vs_unwrapped_fp32", 0.0)))
+            off_diff = float(tg.get("off_max_diff", tg.get("all_off_max_abs_diff", tg.get("all_off_max_abs_diff_vs_unwrapped_fp32", 0.0))))
             tg_pass = bool(tg.get("passed", off_diff <= 1e-6))
             toggle_guards.append({"arm": arm, "seed": sd, "off_max_diff": off_diff, "passed": tg_pass})
             assert tg_pass, f"Toggle guard failed on {arm} s{sd}: {tg}"
