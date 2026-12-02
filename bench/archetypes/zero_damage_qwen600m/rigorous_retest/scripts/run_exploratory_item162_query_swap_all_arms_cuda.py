@@ -360,17 +360,14 @@ def main() -> None:
             return out, tg
 
     def _find_adapter(arm: str, sd: int) -> Path | None:
-        fname = f"162_{args.student_kind}_{arm}_s{sd}.pt"
-        for d in (args.adapters_dir, args.extra_adapters_dir):
-            if d is None:
-                continue
-            p = d / fname
-            if p.exists():
-                return p
-            # Also handle 162c naming for armf_plus_T1bw25
-            p2 = d / f"162c_{args.student_kind}_{arm}_s{sd}.pt"
-            if p2.exists():
-                return p2
+        for pref in ("162", "162b", "162c", "162d"):
+            fname = f"{pref}_{args.student_kind}_{arm}_s{sd}.pt"
+            for d in (args.adapters_dir, args.extra_adapters_dir):
+                if d is None:
+                    continue
+                p = d / fname
+                if p.exists():
+                    return p
         return None
 
     target_arms = (
