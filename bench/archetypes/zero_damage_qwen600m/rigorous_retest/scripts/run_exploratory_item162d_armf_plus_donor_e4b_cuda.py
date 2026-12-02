@@ -221,8 +221,8 @@ def main() -> None:
         for sq in guard_seqs:
             inp = torch.tensor([sq], dtype=torch.long, device=dev)
             with torch.autocast("cuda", dtype=torch.bfloat16):
-                lg = model(input_ids=inp, use_cache=False).logits[0, :-1, :].float()
-            base_guard_lp.append(F.log_softmax(lg, dim=-1).cpu())
+                lg = model(input_ids=inp, use_cache=False).logits[0, -1].float()
+            base_guard_lp.append(F.log_softmax(lg, dim=-1).detach())
 
     def _nll_fn():
         return {
