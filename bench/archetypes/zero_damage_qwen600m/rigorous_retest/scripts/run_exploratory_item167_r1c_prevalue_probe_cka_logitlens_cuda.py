@@ -155,6 +155,10 @@ def _locate_prevalue_records_for_split(
     step_op_joint_29d: list[np.ndarray] = []
     step_op_add_11d: list[np.ndarray] = []
     step_pos_feats: list[list[float]] = []
+    step_recent3_raw: list[tuple[int | None, int | None, int | None]] = []
+    rec_prev_m1 = rec_prev_m2 = rec_prev_m3 = rec_prev_any3 = 0
+    rec_val_m1 = rec_val_any3 = 0
+    rec_tr_prev_m1 = rec_tr_prev_any3 = 0
     step_pids: list[int] = []
     step_lens: list[int] = []
     step_chain_step_idxs: list[int] = []
@@ -186,6 +190,17 @@ def _locate_prevalue_records_for_split(
 
         asked_cid = int(it["asked_chain"])
         first_intro_cid = int(it["interleave"][0])
+        # Track written variable values in exact text order: the 2 init values in problem interleave order,
+        # followed by each computed step's written value as the trace progresses.
+        c_init_pos = [0, 0]
+        written_vals: list[int] = []
+        for icid in it["interleave"]:
+            if c_init_pos[int(icid)] == 0:
+                written_vals.append(int(it["chains"][int(icid)]["vals"][0]))
+            c_init_pos[int(icid)] += 1
+        assert len(written_vals) == 2
+        trace_written_vals: list[int] = []
+
         p_steps = []
         p_asked_flags: list[int] = []
         p_first_flags: list[int] = []
@@ -207,6 +222,23 @@ def _locate_prevalue_records_for_split(
             signed_delta = op_digit if op_char == "+" else -op_digit
             prev_val = int(it["chains"][cid]["vals"][cstep_idx - 1])
             assert prev_val + signed_delta == val, f"Arithmetic identity failed: {prev_val} + {signed_delta} != {val}"
+            r1_v = written_vals[-1]
+            r2_v = written_vals[-2]
+            r3_v = written_vals[-3] if len(written_vals) >= 3 else None
+            step_recent3_raw.append((r1_v, r2_v, r3_v))
+            rec_prev_m1 += int(prev_val == r1_v)
+            rec_prev_m2 += int(prev_val == r2_v)
+            rec_prev_m3 += int(r3_v is not None and prev_val == r3_v)
+            rec_prev_any3 += int((prev_val == r1_v) or (prev_val == r2_v) or (r3_v is not None and prev_val == r3_v))
+            rec_val_m1 += int(val == r1_v)
+            rec_val_any3 += int((val == r1_v) or (val == r2_v) or (r3_v is not None and val == r3_v))
+            tr1 = trace_written_vals[-1] if len(trace_written_vals) >= 1 else None
+            tr2 = trace_written_vals[-2] if len(trace_written_vals) >= 2 else None
+            tr3 = trace_written_vals[-3] if len(trace_written_vals) >= 3 else None
+            rec_tr_prev_m1 += int(tr1 is not None and prev_val == tr1)
+            rec_tr_prev_any3 += int((tr1 is not None and prev_val == tr1) or (tr2 is not None and prev_val == tr2) or (tr3 is not None and prev_val == tr3))
+            written_vals.append(val)
+            trace_written_vals.append(val)
             op_add = np.zeros(11, dtype=np.float64)
             op_add[0 if op_char == "+" else 1] = 1.0
             op_add[2 + (op_digit - 1)] = 1.0
@@ -299,6 +331,24 @@ def _locate_prevalue_records_for_split(
             "cur_tok_identity_r2_on_running_val": round(float(r2_val), 5),
         }
 
+    n_tot_st = max(1, len(step_vals))
+    all_rec_vals = [v for row in step_recent3_raw for v in row if v is not None]
+    recency_audit = {
+        "n_steps": int(len(step_vals)),
+        "prev_val_matches_last1_rate": round(rec_prev_m1 / float(n_tot_st), 5),
+        "prev_val_matches_last2_rate": round(rec_prev_m2 / float(n_tot_st), 5),
+        "prev_val_matches_last3_rate": round(rec_prev_m3 / float(n_tot_st), 5),
+        "prev_val_in_last3_rate": round(rec_prev_any3 / float(n_tot_st), 5),
+        "running_val_matches_last1_rate": round(rec_val_m1 / float(n_tot_st), 5),
+        "running_val_in_last3_rate": round(rec_val_any3 / float(n_tot_st), 5),
+        "trace_only_prev_val_matches_last1_rate": round(rec_tr_prev_m1 / float(n_tot_st), 5),
+        "trace_only_prev_val_in_last3_rate": round(rec_tr_prev_any3 / float(n_tot_st), 5),
+        "written_val_min": int(min(all_rec_vals)) if all_rec_vals else 0,
+        "written_val_max": int(max(all_rec_vals)) if all_rec_vals else 0,
+        "n_unique_written_vals": int(len(set(all_rec_vals))),
+        "n_steps_missing_last3": int(sum(1 for row in step_recent3_raw if row[2] is None)),
+    }
+
     return {
         "prob_records": prob_records,
         "n_problems": len(prob_records),
@@ -309,6 +359,8 @@ def _locate_prevalue_records_for_split(
         "operand_joint_29d": np.asarray(step_op_joint_29d, dtype=np.float64),
         "operand_add_11d": np.asarray(step_op_add_11d, dtype=np.float64),
         "pos_feats": np.asarray(step_pos_feats, dtype=np.float64),
+        "recent3_raw": step_recent3_raw,
+        "recency_audit": recency_audit,
         "pids": np.array(step_pids, dtype=np.int32),
         "lengths": np.array(step_lens, dtype=np.int32),
         "chain_step_idxs": np.array(step_chain_step_idxs, dtype=np.int32),
@@ -1158,17 +1210,58 @@ def _tune_single_block_primal_with_folds(
     return pred, best_a
 
 
+def _encode_recent3_train_only(
+    r3_tr: list[tuple[int | None, int | None, int | None]],
+    r3_ev: list[tuple[int | None, int | None, int | None]],
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """Encode the last 3 written values (by position in the text) strictly using training rows ONLY:
+      - `X_oh`: one-hot encoding per slot (last-1, last-2, last-3) over the train-observed vocabulary
+                plus 1 explicit missing/OOV bin per slot (`3 * (|V_tr| + 1)` dims).
+      - `X_full`: `[X_oh, std_train(num_last1, num_last2, num_last3), missing_last3_flag]` — exact same
+                3 written values, adding the 3 train-standardized numeric columns so `fit_to_test`
+                generalizes cleanly to out-of-range `L=6..16` values (`[-78..80]`) and eliminates
+                high-DOF one-hot shrinkage leakage on linear numeric recency shortcuts.
+    Returns `(X_full_tr, X_full_ev, X_oh_tr, X_oh_ev)`."""
+    vocab = sorted({int(v) for row in r3_tr for v in row if v is not None})
+    v2i = {v: i for i, v in enumerate(vocab)}
+    n_v = len(vocab)
+    slot_w = n_v + 1
+
+    def _build(rows: list[tuple[int | None, int | None, int | None]]) -> tuple[np.ndarray, np.ndarray]:
+        X_oh = np.zeros((len(rows), 3 * slot_w), dtype=np.float64)
+        N_raw = np.zeros((len(rows), 4), dtype=np.float64)
+        for i, (v1, v2, v3) in enumerate(rows):
+            for s, v in enumerate((v1, v2, v3)):
+                if v is None:
+                    X_oh[i, s * slot_w + n_v] = 1.0
+                    if s == 2:
+                        N_raw[i, 3] = 1.0
+                else:
+                    X_oh[i, s * slot_w + v2i.get(int(v), n_v)] = 1.0
+                    N_raw[i, s] = float(v)
+        return X_oh, N_raw
+
+    Xtr_oh, Ntr = _build(r3_tr)
+    Xev_oh, Nev = _build(r3_ev)
+    Ntr_num_s, Nev_num_s = _standardize_train_only(Ntr[:, :3], Nev[:, :3])
+    Xtr_full = np.hstack([Xtr_oh, Ntr_num_s, Ntr[:, 3:4]])
+    Xev_full = np.hstack([Xev_oh, Nev_num_s, Nev[:, 3:4]])
+    return Xtr_full, Xev_full, Xtr_oh, Xev_oh
+
+
 def _compute_shared_baselines_cv5(
     meta: dict[str, Any], cv_seed: int, boot_seed: int, n_folds: int = 5, n_boot: int = 2000
 ) -> dict[str, Any]:
     """Compute ONE shared 5-fold problem-grouped CV split, ONE shared bootstrap matrix, and all
-    operand-only & position-only baselines reused verbatim across main probes AND all 12 PCA bands."""
+    operand-only, position-only, recency-only, & combined (`operand + pos + recent3`) baselines reused
+    verbatim across main probes, all 12 PCA bands, and 20-random-32D spread checks."""
     pids = meta["pids"]
     y_val = meta["y"]
     y_prev = meta["prev_y"]
     O_joint = meta["operand_joint_29d"]
     O_add = meta["operand_add_11d"]
     pos_raw = meta["pos_feats"]
+    r3_raw = meta["recent3_raw"]
     n = len(y_val)
 
     folds = R1._make_problem_folds(pids, n_folds=n_folds, seed=cv_seed)
@@ -1179,7 +1272,10 @@ def _compute_shared_baselines_cv5(
     oof_op_joint = np.empty(n, dtype=np.float64)
     oof_op_add = np.empty(n, dtype=np.float64)
     oof_op_prev = np.empty(n, dtype=np.float64)
-    oof_op_pos_prev = np.empty(n, dtype=np.float64)
+    oof_rec_prev = np.empty(n, dtype=np.float64)
+    oof_rec_oh_prev = np.empty(n, dtype=np.float64)
+    oof_rec_val = np.empty(n, dtype=np.float64)
+    oof_cov_prev = np.empty(n, dtype=np.float64)
     oof_pos_val = np.empty(n, dtype=np.float64)
     oof_pos_prev = np.empty(n, dtype=np.float64)
     fold_a_op_joint, fold_a_op_add, fold_a_cov_prev, fold_a_pos_val, fold_a_pos_prev = [], [], [], [], []
@@ -1187,13 +1283,21 @@ def _compute_shared_baselines_cv5(
 
     for f in range(n_folds):
         tr, va = folds != f, folds == f
+        tr_idx = np.flatnonzero(tr)
+        va_idx = np.flatnonzero(va)
         inf_f = inner_folds_by_f[f]
         p_oj, a_oj = _tune_single_block_primal_with_folds(O_joint[tr], y_val[tr], inf_f, O_joint[va])
         p_oa, a_oa = _tune_single_block_primal_with_folds(O_add[tr], y_val[tr], inf_f, O_add[va])
         p_op_prev, _ = _tune_single_block_primal_with_folds(O_joint[tr], y_prev[tr], inf_f, O_joint[va])
         pos_tr_s, pos_va_s = _standardize_train_only(pos_raw[tr], pos_raw[va])
-        cov_tr = np.hstack([O_joint[tr], pos_tr_s])
-        cov_va = np.hstack([O_joint[va], pos_va_s])
+        r3_tr_f, r3_va_f, r3_tr_oh, r3_va_oh = _encode_recent3_train_only(
+            [r3_raw[i] for i in tr_idx], [r3_raw[i] for i in va_idx]
+        )
+        p_rec_prev, _ = _tune_single_block_primal_with_folds(r3_tr_f, y_prev[tr], inf_f, r3_va_f)
+        p_rec_oh_prev, _ = _tune_single_block_primal_with_folds(r3_tr_oh, y_prev[tr], inf_f, r3_va_oh)
+        p_rec_val, _ = _tune_single_block_primal_with_folds(r3_tr_f, y_val[tr], inf_f, r3_va_f)
+        cov_tr = np.hstack([O_joint[tr], pos_tr_s, r3_tr_f])
+        cov_va = np.hstack([O_joint[va], pos_va_s, r3_va_f])
         fold_cov_tr_ev.append((cov_tr, cov_va))
         p_cov_prev, a_cov_prev = _tune_single_block_primal_with_folds(cov_tr, y_prev[tr], inf_f, cov_va)
         p_pv, a_pv = _tune_single_block_primal_with_folds(pos_tr_s, y_val[tr], inf_f, pos_va_s)
@@ -1201,7 +1305,10 @@ def _compute_shared_baselines_cv5(
         oof_op_joint[va] = p_oj
         oof_op_add[va] = p_oa
         oof_op_prev[va] = p_op_prev
-        oof_op_pos_prev[va] = p_cov_prev
+        oof_rec_prev[va] = p_rec_prev
+        oof_rec_oh_prev[va] = p_rec_oh_prev
+        oof_rec_val[va] = p_rec_val
+        oof_cov_prev[va] = p_cov_prev
         oof_pos_val[va] = p_pv
         oof_pos_prev[va] = p_pp
         fold_a_op_joint.append(a_oj)
@@ -1216,7 +1323,10 @@ def _compute_shared_baselines_cv5(
     eval_op_joint = _eval_scalar_draws(oof_op_joint, boot_ctx, sst_val)
     eval_op_add = _eval_scalar_draws(oof_op_add, boot_ctx, sst_val)
     eval_op_prev = _eval_scalar_draws(oof_op_prev, boot_ctx, sst_prev)
-    eval_op_pos_prev = _eval_scalar_draws(oof_op_pos_prev, boot_ctx, sst_prev)
+    eval_rec_prev = _eval_scalar_draws(oof_rec_prev, boot_ctx, sst_prev)
+    eval_rec_oh_prev = _eval_scalar_draws(oof_rec_oh_prev, boot_ctx, sst_prev)
+    eval_rec_val = _eval_scalar_draws(oof_rec_val, boot_ctx, sst_val)
+    eval_cov_prev = _eval_scalar_draws(oof_cov_prev, boot_ctx, sst_prev)
     eval_pos_val = _eval_scalar_draws(oof_pos_val, boot_ctx, sst_val)
     eval_pos_prev = _eval_scalar_draws(oof_pos_prev, boot_ctx, sst_prev)
 
@@ -1233,7 +1343,8 @@ def _compute_shared_baselines_cv5(
         "sst_prev": sst_prev,
         "oof_op_joint": oof_op_joint,
         "oof_op_add": oof_op_add,
-        "oof_op_pos_prev": oof_op_pos_prev,
+        "oof_rec_prev": oof_rec_prev,
+        "oof_cov_prev": oof_cov_prev,
         "oof_pos_val": oof_pos_val,
         "oof_pos_prev": oof_pos_prev,
         "fold_a_op_joint": fold_a_op_joint,
@@ -1242,7 +1353,8 @@ def _compute_shared_baselines_cv5(
         "fold_cov_tr_ev": fold_cov_tr_ev,
         "eval_op_joint": eval_op_joint,
         "eval_op_add": eval_op_add,
-        "eval_op_pos_prev": eval_op_pos_prev,
+        "eval_rec_prev": eval_rec_prev,
+        "eval_cov_prev": eval_cov_prev,
         "eval_pos_val": eval_pos_val,
         "eval_pos_prev": eval_pos_prev,
         "summary_json": {
@@ -1251,7 +1363,10 @@ def _compute_shared_baselines_cv5(
             "operand_joint_29d_on_running_val": eval_op_joint["summary"],
             "operand_add_11d_on_running_val": eval_op_add["summary"],
             "operand_joint_29d_on_prev_val_bridge_drift_check": eval_op_prev["summary"],
-            "operand_plus_position_on_prev_val": eval_op_pos_prev["summary"],
+            "recent3_only_on_prev_val": eval_rec_prev["summary"],
+            "recent3_onehot_only_on_prev_val_sensitivity": eval_rec_oh_prev["summary"],
+            "recent3_only_on_running_val": eval_rec_val["summary"],
+            "operand_plus_pos_plus_recent3_on_prev_val": eval_cov_prev["summary"],
             "position_only_on_running_val": eval_pos_val["summary"],
             "position_only_on_prev_val": eval_pos_prev["summary"],
         },
@@ -1262,7 +1377,8 @@ def _compute_shared_baselines_fit_to_test(
     fit_meta: dict[str, Any], test_meta: dict[str, Any], cv_seed: int, boot_seed: int, n_boot: int = 2000
 ) -> dict[str, Any]:
     """Compute ONE shared inner-CV tuning on `fit` and shared test bootstrap contexts (all, L2..4, L6..16)
-    for operand-only, operand+position, and position-only baselines, reused across main probes AND all 12 PCA bands."""
+    for operand-only, position-only, recency-only, and combined (`operand + pos + recent3`) baselines,
+    reused across main probes, all 12 PCA bands, and 20-random-32D spread checks."""
     pids_fit = fit_meta["pids"]
     y_val_fit = fit_meta["y"]
     y_prev_fit = fit_meta["prev_y"]
@@ -1278,9 +1394,15 @@ def _compute_shared_baselines_fit_to_test(
         fit_meta["operand_joint_29d"], y_prev_fit, inner_folds, test_meta["operand_joint_29d"]
     )
     pos_fit_s, pos_test_s = _standardize_train_only(fit_meta["pos_feats"], test_meta["pos_feats"])
-    cov_fit = np.hstack([fit_meta["operand_joint_29d"], pos_fit_s])
-    cov_test = np.hstack([test_meta["operand_joint_29d"], pos_test_s])
-    pred_op_pos_prev, a_cov_prev = _tune_single_block_primal_with_folds(cov_fit, y_prev_fit, inner_folds, cov_test)
+    r3_fit_f, r3_test_f, r3_fit_oh, r3_test_oh = _encode_recent3_train_only(
+        fit_meta["recent3_raw"], test_meta["recent3_raw"]
+    )
+    pred_rec_prev, _ = _tune_single_block_primal_with_folds(r3_fit_f, y_prev_fit, inner_folds, r3_test_f)
+    pred_rec_oh_prev, _ = _tune_single_block_primal_with_folds(r3_fit_oh, y_prev_fit, inner_folds, r3_test_oh)
+    pred_rec_val, _ = _tune_single_block_primal_with_folds(r3_fit_f, y_val_fit, inner_folds, r3_test_f)
+    cov_fit = np.hstack([fit_meta["operand_joint_29d"], pos_fit_s, r3_fit_f])
+    cov_test = np.hstack([test_meta["operand_joint_29d"], pos_test_s, r3_test_f])
+    pred_cov_prev, a_cov_prev = _tune_single_block_primal_with_folds(cov_fit, y_prev_fit, inner_folds, cov_test)
     pred_pos_val, a_pos_val = _tune_single_block_primal_with_folds(pos_fit_s, y_val_fit, inner_folds, pos_test_s)
     pred_pos_prev, a_pos_prev = _tune_single_block_primal_with_folds(pos_fit_s, y_prev_fit, inner_folds, pos_test_s)
 
@@ -1300,7 +1422,10 @@ def _compute_shared_baselines_fit_to_test(
         e_oj = _eval_scalar_draws(pred_op_joint[mask], bctx, sst_v)
         e_oa = _eval_scalar_draws(pred_op_add[mask], bctx, sst_v)
         e_op_prev = _eval_scalar_draws(pred_op_prev[mask], bctx, sst_p)
-        e_cov_prev = _eval_scalar_draws(pred_op_pos_prev[mask], bctx, sst_p)
+        e_rec_prev = _eval_scalar_draws(pred_rec_prev[mask], bctx, sst_p)
+        e_rec_oh_prev = _eval_scalar_draws(pred_rec_oh_prev[mask], bctx, sst_p)
+        e_rec_val = _eval_scalar_draws(pred_rec_val[mask], bctx, sst_v)
+        e_cov_prev = _eval_scalar_draws(pred_cov_prev[mask], bctx, sst_p)
         e_pv = _eval_scalar_draws(pred_pos_val[mask], bctx, sst_v)
         e_pp = _eval_scalar_draws(pred_pos_prev[mask], bctx, sst_p)
         sub_ctx[sname] = {
@@ -1310,7 +1435,8 @@ def _compute_shared_baselines_fit_to_test(
             "sst_prev": sst_p,
             "eval_op_joint": e_oj,
             "eval_op_add": e_oa,
-            "eval_op_pos_prev": e_cov_prev,
+            "eval_rec_prev": e_rec_prev,
+            "eval_cov_prev": e_cov_prev,
             "eval_pos_val": e_pv,
             "eval_pos_prev": e_pp,
         }
@@ -1320,7 +1446,10 @@ def _compute_shared_baselines_fit_to_test(
             "operand_joint_29d_on_running_val": e_oj["summary"],
             "operand_add_11d_on_running_val": e_oa["summary"],
             "operand_joint_29d_on_prev_val_bridge_drift_check": e_op_prev["summary"],
-            "operand_plus_position_on_prev_val": e_cov_prev["summary"],
+            "recent3_only_on_prev_val": e_rec_prev["summary"],
+            "recent3_onehot_only_on_prev_val_sensitivity": e_rec_oh_prev["summary"],
+            "recent3_only_on_running_val": e_rec_val["summary"],
+            "operand_plus_pos_plus_recent3_on_prev_val": e_cov_prev["summary"],
             "position_only_on_running_val": e_pv["summary"],
             "position_only_on_prev_val": e_pp["summary"],
         }
@@ -1337,7 +1466,8 @@ def _compute_shared_baselines_fit_to_test(
         "a_pos_prev": a_pos_prev,
         "pred_op_joint": pred_op_joint,
         "pred_op_add": pred_op_add,
-        "pred_op_pos_prev": pred_op_pos_prev,
+        "pred_rec_prev": pred_rec_prev,
+        "pred_cov_prev": pred_cov_prev,
         "pred_pos_val": pred_pos_val,
         "pred_pos_prev": pred_pos_prev,
         "subsets": sub_ctx,
@@ -1603,7 +1733,8 @@ def _run_main_eq_tok_controls_cv5(
     y_prev_perm = rng.permutation(y_prev)
 
     # Precompute full raw Gram ONCE if dual branch will be used on folds
-    use_gram = (int(np.max([np.sum(folds != f) for f in range(n_folds)])) <= d_S + 32)
+    d_cov_max = max(int(c_tr.shape[1]) for c_tr, _ in base_cv["fold_cov_tr_ev"])
+    use_gram = (int(np.max([np.sum(folds != f) for f in range(n_folds)])) <= d_S + d_cov_max)
     G_full = (X64 @ X64.T) if use_gram else None
 
     oof = {
@@ -2016,12 +2147,12 @@ def _score_pca_12band_predictions(
             "meets_single_model_criterion_exact_round_acc_concat_128d": meets_rev_concat_ex,
         }
 
-    # --- REVISED LOCKED READING (2026-12-03 12:37 PT: shuffled-band + operand + pos recall baseline) ---
+    # --- REVISED LOCKED READING (2026-12-03 12:37 PT + 13:18 PT: shuffled-band + operand + pos + recent3 recall baseline) ---
     revised_reading_1237 = _eval_revised_reading_for_recall_key(
         "referenced_var_prev_val_vs_shuffled_band_primary",
         b_dprev_shuf_r2,
         b_dprev_shuf_ex,
-        "quiet directions carry reasoning state ONLY IF bands 9-12 (a) add to operand for running_val AND (b) predict prev_val above the same model with band rows SHUFFLED (same operand and position columns, 95% CIs > 0), at both models, and at least half as well as band_01 on (b)",
+        "quiet directions carry reasoning state ONLY IF bands 9-12 (a) add to operand for running_val AND (b) predict prev_val above the same model with band rows SHUFFLED (same operand, position, and recent3 last-3-written-values columns, 95% CIs > 0), at both models, and at least half as well as band_01 on (b)",
     )
     # --- SECONDARY ROW (12:20 PT position-only recall baseline) ---
     secondary_reading_pos = _eval_revised_reading_for_recall_key(
@@ -2895,10 +3026,30 @@ def _self_test() -> None:
             out_sd[i] = float(cands[int(rng.integers(0, len(cands)))])
         return out_sd
 
-    def _make_meta(y_a: np.ndarray, prev_a: np.ndarray, sd_a: np.ndarray, pids_a: np.ndarray, n_probs_loc: int, f_a: np.ndarray, a_a: np.ndarray, r_a: np.ndarray) -> dict[str, Any]:
+    def _make_meta(
+        y_a: np.ndarray,
+        prev_a: np.ndarray,
+        sd_a: np.ndarray,
+        pids_a: np.ndarray,
+        n_probs_loc: int,
+        f_a: np.ndarray,
+        a_a: np.ndarray,
+        r_a: np.ndarray,
+        recent3_a: list[tuple[int | None, int | None, int | None]] | None = None,
+    ) -> dict[str, Any]:
         oj, oa, pf = _encode_operands_and_pos(sd_a, n_probs_loc)
+        if recent3_a is None:
+            # Independent synthetic recent-3 written values (every 4th row missing slot 3, mirroring line 0)
+            r1 = rng.integers(0, 10, size=len(y_a))
+            r2 = rng.integers(0, 10, size=len(y_a))
+            r3 = rng.integers(0, 10, size=len(y_a))
+            recent3_a = [
+                (int(r1[i]), int(r2[i]), None if (i % 4 == 0) else int(r3[i]))
+                for i in range(len(y_a))
+            ]
         return {
             "y": y_a, "prev_y": prev_a, "operand_joint_29d": oj, "operand_add_11d": oa, "pos_feats": pf,
+            "recent3_raw": recent3_a,
             "pids": pids_a, "lengths": np.full(len(y_a), 3, dtype=np.int32),
             "is_first_introduced_chain": f_a, "is_asked_chain": a_a, "chain_ids": r_a,
         }
@@ -3086,13 +3237,71 @@ def _self_test() -> None:
         assert r4_rev["meets_single_model_criterion_r2_mean_of_bands_9_12"] is False
         assert r4_rev["meets_single_model_criterion_r2_concat_128d"] is False
 
+    # --- SELF-TEST 5: RECENCY-ONLY QUIET BAND (13:18 PT) -> MUST NOT PASS RECALL CHECK! ---
+    # Realistic recency structure: prev_val == last-1 (56%), last-2 (30%), last-3 (7%), older (7%) -> 93% in last-3.
+    # Plant ONLY the last three written values (v1, v2, v3, plus nonlinear indicator) in quiet band_10, with ZERO
+    # independent prev_val anywhere in X. Secondary position-only recall fires a large false positive (>+0.25),
+    # while primary `[band + operand + position + recent3]` vs `[SHUFFLED(band) + operand + position + recent3]` MUST reject ALL!
+    def _sample_recency_split(n_rows: int) -> tuple[np.ndarray, np.ndarray, list[tuple[int | None, int | None, int | None]], np.ndarray]:
+        v1 = rng.integers(0, 10, size=n_rows)
+        v2 = rng.integers(0, 10, size=n_rows)
+        v3 = rng.integers(0, 10, size=n_rows)
+        older = rng.integers(0, 10, size=n_rows)
+        u_sel = rng.random(size=n_rows)
+        pv = np.where(u_sel < 0.56, v1, np.where(u_sel < 0.86, v2, np.where(u_sel < 0.93, v3, older))).astype(np.float64)
+        # Keep slot 3 missing on line 0 (every 4th row) only when not selected from v3
+        r3_list: list[tuple[int | None, int | None, int | None]] = []
+        r3_num = np.zeros((n_rows, 4), dtype=np.float64)
+        for i in range(n_rows):
+            miss3 = (i % 4 == 0) and (u_sel[i] < 0.86 or u_sel[i] >= 0.93)
+            r3_list.append((int(v1[i]), int(v2[i]), None if miss3 else int(v3[i])))
+            r3_num[i, 0] = (float(v1[i]) - 4.5) / 2.9
+            r3_num[i, 1] = (float(v2[i]) - 4.5) / 2.9
+            r3_num[i, 2] = 0.0 if miss3 else (float(v3[i]) - 4.5) / 2.9
+            r3_num[i, 3] = 1.0 if int(v1[i]) >= 5 else -1.0
+        sd_loc = _sample_bounded_0_9_sd_given_prev(pv)
+        return pv, sd_loc, r3_list, r3_num
+
+    prev5_tr, sd5_tr, r3_5_tr, r3n_5_tr = _sample_recency_split(n_tr_b)
+    prev5_te, sd5_te, r3_5_te, r3n_5_te = _sample_recency_split(n_te_b)
+    m5_tr = _make_meta(prev5_tr + sd5_tr, prev5_tr, sd5_tr, pids_tr_b, n_p_tr, first_tr, asked_tr, raw_tr, recent3_a=r3_5_tr)
+    m5_te = _make_meta(prev5_te + sd5_te, prev5_te, sd5_te, pids_te_b, n_p_te, first_te, asked_te, raw_te, recent3_a=r3_5_te)
+    base5 = _compute_shared_baselines_fit_to_test(m5_tr, m5_te, cv_seed=167915, boot_seed=167925, n_boot=300)
+    assert "recent3_only_on_prev_val" in base5["summary_json"]["test_all"]
+    assert "operand_plus_pos_plus_recent3_on_prev_val" in base5["summary_json"]["test_all"]
+    t5_rec_only_r2 = base5["summary_json"]["test_all"]["recent3_only_on_prev_val"]["r2"]
+    assert t5_rec_only_r2 > 0.25, f"Expected recency-only baseline R^2 > 0.25, got {t5_rec_only_r2}"
+    U5_tr = rng.normal(size=(n_tr_b, d_syn))
+    U5_te = rng.normal(size=(n_te_b, d_syn))
+    U5_tr[:, 290:294] = r3n_5_tr + rng.normal(scale=0.05, size=r3n_5_tr.shape)
+    U5_te[:, 290:294] = r3n_5_te + rng.normal(scale=0.05, size=r3n_5_te.shape)
+    X5_tr = (U5_tr * sigmas[None, :]) @ Q_rot.T
+    X5_te = (U5_te * sigmas[None, :]) @ Q_rot.T
+    main5 = _run_main_eq_tok_controls_fit_to_test(X5_tr, m5_tr, X5_te, m5_te, base5, perm_seed=167935)["test_all"]
+    res5 = _run_pca_12band_fit_to_test(X5_tr, m5_tr, X5_te, m5_te, base5, seed_base=167947)
+    m5_chk = main5["single_model_reading_check"]["revised_locked_reading_2026_12_03_1237pt"]
+    t5_b10_pos = res5["raw"]["test_all"]["bands"]["band_10"]["referenced_var_prev_val_vs_position_only_secondary"]["delta_r2"]
+    t5_b10_shuf = res5["raw"]["test_all"]["bands"]["band_10"]["referenced_var_prev_val_vs_shuffled_band_primary"]["delta_r2"]
+    assert m5_chk["prev_val_beats_position_only_r2_ci95_secondary"] is True and t5_b10_pos > 0.25, (
+        f"Expected Test 5 position-only recency shortcut false positive >0.25, got {t5_b10_pos}"
+    )
+    assert m5_chk["prev_val_beats_shuffled_states_r2_ci95"] is False, (
+        f"Test 5 main recall passed on recency-only state: {main5['prev_val_states_plus_op_pos_vs_shuffled_states_primary']}"
+    )
+    for sm in ("raw", "whitened"):
+        r5_rev = res5[sm]["test_all"]["referee_reading_check"]["revised_locked_reading_2026_12_03_1237pt"]
+        assert r5_rev["cond_b_prev_beats_baseline_r2_ci95"] is False, f"Test 5 bands {sm} recall cond_b passed: {r5_rev}"
+        assert r5_rev["meets_single_model_criterion_r2_mean_of_bands_9_12"] is False
+        assert r5_rev["meets_single_model_criterion_r2_concat_128d"] is False
+
     print(
-        f"[ITEM167_R1C_SELF_TEST] PASS (4/4 REQUIRED + GT_BASIS + SPREAD_CHECK + FIRST_DEPTH) | e4b_ll={len(e4b_ll)} t31b_ll={len(t31b_ll)} | "
+        f"[ITEM167_R1C_SELF_TEST] PASS (5/5 REQUIRED + GT_BASIS + SPREAD_CHECK + FIRST_DEPTH) | e4b_ll={len(e4b_ll)} t31b_ll={len(t31b_ll)} | "
         f"band_cka={ck['band_e4b_L14_19_vs_t31b_L29_33']['concat_band_cka']:.4f} "
         f"| T1_pure_noise(main_val=False, main_rec=False, bands_rev=False) "
         f"| T2_planted_prev_only(main_rec=True, main_val=False, b10_dprev={t2_b10_dprev:+.3f}, bands_cond_b=True, bands_cond_a=False) "
         f"| T3_planted_val_and_prev(b10_dval={b10_dval:+.3f}, b10_dprev={b10_dprev:+.3f}, b11_chain={b11_facc:.3f}, raw=True, white=True, cv5=True, gt_basis=True) "
         f"| T4_strong_operand_only_0_9(pos_only_false_pos={t4_b10_pos:+.3f}, shuf_b10={t4_b10_shuf:+.4f}, main_rev=False, bands_rev=False) "
+        f"| T5_recency_only_56_93(rec_only_r2={t5_rec_only_r2:.3f}, pos_only_false_pos={t5_b10_pos:+.3f}, shuf_b10={t5_b10_shuf:+.4f}, main_rec=False, bands_rec=False) "
         f"| spread_check(quiet_special='{sc_qspec['overall_label']}', uniform='{sc_spr['overall_label']}') | first_depth(d85, pending_flag=True)"
     )
 
@@ -3400,9 +3609,12 @@ def main() -> None:
         f"op_add_11d_r2={base_fit_cv['summary_json']['operand_add_11d_on_running_val']['r2']:.5f} "
         f"pos_val_r2={base_fit_cv['summary_json']['position_only_on_running_val']['r2']:.5f} "
         f"pos_prev_r2={base_fit_cv['summary_json']['position_only_on_prev_val']['r2']:.5f} "
-        f"op_pos_prev_r2={base_fit_cv['summary_json']['operand_plus_pos_on_prev_val']['r2']:.5f}",
+        f"rec3_prev_r2={base_fit_cv['summary_json']['recent3_only_on_prev_val']['r2']:.5f} "
+        f"rec3_val_r2={base_fit_cv['summary_json']['recent3_only_on_running_val']['r2']:.5f} "
+        f"op_pos_rec3_prev_r2={base_fit_cv['summary_json']['operand_plus_pos_plus_recent3_on_prev_val']['r2']:.5f}",
         flush=True,
     )
+    print(f"  [RECENCY_AUDIT] fit={fit_meta['recency_audit']} | test={test_meta['recency_audit']}", flush=True)
 
     e4b_eq_fit = e4b_acts["fit"]["eq_tok"]
     e4b_eq_test = e4b_acts["test"]["eq_tok"]
@@ -3613,11 +3825,16 @@ def main() -> None:
     )
 
     probes_report["eq_tok_operand_and_prev_val_controls"] = {
-        "source_directive": "AUTHOR'S REPLIES 2026-12-03 12:20 PT, 12:37 PT, 12:41 PT, & 13:08 PT (operand-only, position-only, & shuffled-state baselines; [states + operand] - operand on running_val; prev_val recall vs shuffled-state primary & position-only secondary; depth of first passing main reading including final layer)",
+        "source_directive": "AUTHOR'S REPLIES 2026-12-03 12:20 PT, 12:37 PT, 12:41 PT, 13:08 PT, & 13:18 PT (operand-only, position-only, recent3-only, & shuffled-state+operand+position+recent3 baselines; [states + operand] - operand on running_val stays unchanged with recency overlap reported; prev_val recall vs shuffled-state+op+pos+recent3 primary & position-only secondary; depth of first passing main reading including final layer)",
         "position": "eq_tok",
-        "operand_feature_note": "Primary operand baseline (`operand_joint_29d`) encodes [sign_onehot(2), digit_onehot(9), sign_x_digit_onehot(18)] (rank 18, spanning ALL functions of (sign, digit) including signed +-digit so nonlinear sign*digit composition on the current line cannot falsely beat operand alone); literal additive [sign_onehot(2), digit_onehot(9)] (`operand_add_11d`) is reported alongside as sensitivity.",
+        "operand_feature_note": "Primary operand baseline (`operand_joint_29d`) encodes [sign_onehot(2), digit_onehot(9), sign_x_digit_onehot(18)] (rank 18, spanning ALL functions of (sign, digit) including signed +-digit so nonlinear sign*digit composition on the current line cannot falsely beat operand alone); literal additive [sign_onehot(2), digit_onehot(9)] (`operand_add_11d`) is reported alongside as sensitivity. The running_val `[states + operand] - operand` check stays unchanged per 13:18 PT Pt 3, with its recency overlap and recency-only baseline score reported.",
         "position_feature_note": "Position-only baseline encodes [chain_step_idx, trace_line_idx, chain_length], standardized strictly on training rows only.",
-        "shuffled_state_recall_note": "Primary referenced-variable recall (`prev_val`) compares `[states + operand_joint_29d + pos_3d]` against the exact same model with the state rows SHUFFLED (`[SHUFFLED(states) + operand_joint_29d + pos_3d]`, same unshuffled operand & position columns), removing bounded-value operand-to-prev_val leakage. Position-only comparison (`states_alone - position_only`) is kept beside it as a secondary row.",
+        "recent3_feature_note": "Last-3-written-values recency covariate (`recent3`, 13:18 PT Pt 1) encodes one-hot indicators per slot (last-1, last-2, last-3 written values by text order: problem init values + prior trace values; train-only vocab + explicit missing/OOV bin) PLUS train-standardized numeric `(last1, last2, last3, missing3)` built from those exact 3 written values so fit_to_test covers out-of-range L=6..16 values (`[-78..80]`) without high-DOF one-hot shrinkage leak.",
+        "shuffled_state_recall_note": "Primary referenced-variable recall (`prev_val`) compares `[states + operand_joint_29d + pos_3d + recent3]` against the exact same model with the state rows SHUFFLED (`[SHUFFLED(states) + operand_joint_29d + pos_3d + recent3]`, same unshuffled operand, position, & recent3 columns), removing both bounded-value operand leak and recent-digit recency shortcut. Position-only comparison (`states_alone - position_only`) is kept beside it as a secondary row.",
+        "t1c_recency_audit": {
+            "fit": fit_meta["recency_audit"],
+            "test": test_meta["recency_audit"],
+        },
         "shared_baselines": {
             "fit_5fold_cv": base_fit_cv["summary_json"],
             "test_5fold_cv": base_test_cv["summary_json"],
@@ -3986,16 +4203,16 @@ def main() -> None:
         "pre_run_prediction_2026_12_03_1241pt": "On T1c-variance bands, the running value will sit mainly in band_01 (replicating the other setup where Llama reached 0.997 in its loudest 32 task-variance directions and quiet bands were at chance). The informative readings are the general-text-basis bands and whether E4B's state is readable at all.",
         "spread_check_rule_locked_2026_12_03_1308pt": "In the general-text basis, run both checks on 20 random 32-direction subsets of the top-384 using the same draws; report median and range beside band_01 and bands 9-12. Locked interpretation: 'quiet directions are special' ONLY IF bands 9-12 exceed the random range; 'spread' if they sit inside it.",
         "targets": {
-            "fast_state_step_value_plus_operand_vs_operand_joint_29d": "PRIMARY operand-controlled fast-state contrast: probe([band + operand_joint_29d]) minus probe(operand_joint_29d) on running_val (paired over identical draws; R^2 & exact_round_acc; additive 11D sensitivity alongside)",
-            "referenced_var_prev_val_vs_shuffled_band_primary": "PRIMARY recall target (12:37 PT): probe([band + operand_joint_29d + pos_3d]) minus probe([SHUFFLED(band) + operand_joint_29d + pos_3d]) on prev_val (same unshuffled operand & position columns; eliminates bounded-value operand-to-prev_val leak)",
-            "referenced_var_prev_val_vs_position_only_secondary": "SECONDARY recall row (12:20 PT): probe(band alone) minus probe(position_only) on prev_val (kept beside primary shuffled-band row for reference)",
+            "fast_state_step_value_plus_operand_vs_operand_joint_29d": "PRIMARY operand-controlled fast-state contrast (unchanged per 13:18 PT Pt 3): probe([band + operand_joint_29d]) minus probe(operand_joint_29d) on running_val (paired over identical draws; R^2 & exact_round_acc; additive 11D sensitivity alongside; recency overlap & recency-only score reported)",
+            "referenced_var_prev_val_vs_shuffled_band_primary": "PRIMARY recall target (12:37 PT + 13:18 PT): probe([band + operand_joint_29d + pos_3d + recent3]) minus probe([SHUFFLED(band) + operand_joint_29d + pos_3d + recent3]) on prev_val (same unshuffled operand, position, & last-3-written-values columns; eliminates both bounded-value operand leak and recency shortcut)",
+            "referenced_var_prev_val_vs_position_only_secondary": "SECONDARY recall row (12:20 PT): probe(band alone) minus probe(position_only) on prev_val (kept beside primary shuffled-band+recent3 row for reference)",
             "fast_state_step_value": "unadjusted current step running integer value (kept for continuity & superseded 11:56 PT reading)",
             "slow_context_chain_first_introduced": "text-identifiable chain membership: 1 if step belongs to chain introduced first in problem (interleave[0]), else 0 (exact 50/50 per problem, chance=0.50)",
             "slow_context_chain_is_asked": "text-identifiable goal-relevant chain membership: 1 if step belongs to asked chain, else 0 (exact 50/50 per problem, chance=0.50)",
             "slow_context_same_chain_within_problem_cos": "label-convention-free diagnostic (L>=3): per step, whether mean band cosine to same-chain steps exceeds other-chain steps within the same problem (chance=0.50)",
             "sanity_raw_generator_chain_id_unidentifiable": "raw generator coin-flip chain_id in {0,1} (expected ~0.50; confirms zero generator leakage)",
         },
-        "referee_reading_rule_revised_2026_12_03_1237pt": "quiet directions carry reasoning state ONLY IF bands 9-12 (a) add to the operand for running_val AND (b) predict the referenced variable's value (prev_val) above the same model with the band's rows SHUFFLED (same operand and position columns, 95% CIs excluding 0), at both models, and at least half as well as band_01 on (b)",
+        "referee_reading_rule_revised_2026_12_03_1237pt_and_1318pt": "quiet directions carry reasoning state ONLY IF bands 9-12 (a) add to the operand for running_val AND (b) predict the referenced variable's value (prev_val) above the same model with the band's rows SHUFFLED (same operand, position, and recent3 last-3-written-values columns, 95% CIs excluding 0), at both models, and at least half as well as band_01 on (b)",
         "referee_reading_rule_secondary_position_only_1220pt": "SECONDARY (position-only recall baseline): bands 9-12 (a) add to operand for running_val AND (b) predict prev_val above position-only (95% CIs > 0), at both models, and >= 0.5*band_01 on (b)",
         "referee_reading_rule_superseded_2026_12_03_1156pt": f"[{SUPERSEDED_TAG}] quiet directions carry reasoning state ONLY IF quietest third of bands (9-12) predicts unadjusted step value above chance with 95% CI excluding chance, at both models, and at least half as well as band_01",
         "elapsed_s": round(time.time() - t_pca0, 1),
@@ -4043,18 +4260,20 @@ def main() -> None:
         "status": "EXPLORATORY_UNREGISTERED",
         "item": "item167_t1c_r1c_prevalue_probe_cka_logitlens",
         "mode": args.mode,
-        "source_directive": "REFEREE NOTE 2026-12-02 20:25 PT Points 2 & 3 + AUTHOR'S REPLIES 2026-12-03 11:56 PT (12-band PCA), 12:20 PT (operand/position baselines & prev_val recall), 12:37 PT (shuffled-band recall, 4 self-tests, general-text basis), 12:41 PT (pre-run prediction & model-own next-token accuracy), & 13:08 PT (20-random-32D spread check & first-passing depth including final layer)",
+        "source_directive": "REFEREE NOTE 2026-12-02 20:25 PT Points 2 & 3 + AUTHOR'S REPLIES 2026-12-03 11:56 PT (12-band PCA), 12:20 PT (operand/position baselines & prev_val recall), 12:37 PT (shuffled-band recall, 4 self-tests, general-text basis), 12:41 PT (pre-run prediction & model-own next-token accuracy), 13:08 PT (20-random-32D spread check & first-passing depth including final layer), & 13:18 PT (recent3 last-3-written-values control on both sides of recall, recency audit, & Self-Test 5)",
         "student_training_performed": False,
         "prior_r1_step_end_label": PRIOR_R1_STEP_END_LABEL,
         "prior_r1_report_sha256": "9e67c9c43bb6",
         "position_definitions_and_tokenizer_audit": {
-            "eq_tok": "PRIMARY STRICTLY LEAK-FREE PRE-VALUE TOKEN: always 100% identically ' =' (zero current-token value/sign leakage; cur_tok_identity_r2 == 0.0; current-line operand confound controlled explicitly via [states + operand] - operand and prev_val recall vs shuffled-band primary & position-only secondary).",
+            "eq_tok": "PRIMARY STRICTLY LEAK-FREE PRE-VALUE TOKEN: always 100% identically ' =' (zero current-token value/sign leakage; cur_tok_identity_r2 == 0.0; current-line operand confound controlled via [states + operand] - operand and prev_val recall controlled via [states + operand + pos + recent3] - [SHUFFLED(states) + operand + pos + recent3]).",
             "pv_char_tok": "LITERAL LAST TOKEN BEFORE VALUE'S FIRST TOKEN (digit_toks[0] - 1): next token is value's first char (' -' for neg, '0'..'9' for non-neg). NOTE: Gemma-4 SentencePiece merges ' -' for negatives vs standalone ' ' for non-negatives, so cur_tok (' =' vs ' ') leaks sign(val) with 1-bit R^2 ~ 0.674 — use eq_tok or within-sign subsets for leak-free probes/CKA!",
             "pv_digit_tok": "TOKEN STRICTLY BEFORE FIRST NUMERAL '0'..'9' (' ' for non-neg, ' -' for neg): exact 10-way first-digit logit lens; within-sign subsets ('val >= 0' at ' ', 'val < 0' at ' -') are 100% constant input token (zero sign leakage).",
             "fit_audit": fit_meta["token_leakage_audit"],
             "test_audit": test_meta["token_leakage_audit"],
             "fit_operand_and_prev_val_audit": fit_meta["operand_and_prev_val_audit"],
             "test_operand_and_prev_val_audit": test_meta["operand_and_prev_val_audit"],
+            "fit_recency_audit": fit_meta["recency_audit"],
+            "test_recency_audit": test_meta["recency_audit"],
         },
         "script_sha256": _sha256_file(Path(__file__).resolve()),
         "r0_pack_npz_name": args.r0_pack_npz.name,
