@@ -197,7 +197,7 @@ def eval_nll_through_head_softcap(
     b_t: torch.Tensor | None,
     dev: torch.device,
     softcap: float | None = GEMMA_SOFTCAP,
-    chunk: int = 256,
+    chunk: int = 1024,
     return_per_row: bool = False,
 ) -> tuple[float, np.ndarray | None]:
     """Exact full-vocabulary NLL through `W_t` with optional Gemma-4 `softcap * tanh(lg / softcap)`."""
@@ -221,7 +221,6 @@ def eval_nll_through_head_softcap(
     return float(tot / max(1, n)), per_row
 
 
-@torch.no_grad()
 def _optimize_4teacher_simplex_on_fit_val_softcap(
     views_val: list[np.ndarray],
     mu_g: np.ndarray,
@@ -231,42 +230,112 @@ def _optimize_4teacher_simplex_on_fit_val_softcap(
     dev: torch.device,
     softcap: float | None = GEMMA_SOFTCAP,
 ) -> tuple[tuple[float, float, float, float], float]:
-    """Coarse-to-fine simplex optimization strictly on 20% fit_val using exact softcap-30 Gemma head."""
-    devs = [v - mu_g for v in views_val]
-    best_w = (1.0, 0.0, 0.0, 0.0)
-    best_l, _ = eval_nll_through_head_softcap(views_val[0], y_v, W_t, b_t, dev, softcap=softcap)
+    """GPU-resident 2-start Adam + exact full-fit_val simplex refinement under exact softcap-30 Gemma head."""
+    n = int(len(y_v))
+    store_dtype = torch.float16 if dev.type == "cuda" else torch.float32
+    devs_g = [torch.from_numpy((v - mu_g).astype(np.float32)).to(dev, dtype=store_dtype) for v in views_val]
+    mu_t = torch.from_numpy(np.asarray(mu_g, dtype=np.float32)).to(dev)
+    y_t = torch.from_numpy(np.asarray(y_v, dtype=np.int64)).to(dev)
 
-    cands = []
-    for w0_i in range(0, 11):
-        for w1_i in range(0, 11 - w0_i):
-            for w2_i in range(0, 11 - w0_i - w1_i):
-                w3_i = 10 - w0_i - w1_i - w2_i
-                cands.append((w0_i / 10.0, w1_i / 10.0, w2_i / 10.0, w3_i / 10.0))
-    for w in cands:
-        comb = (mu_g + w[0] * devs[0] + w[1] * devs[1] + w[2] * devs[2] + w[3] * devs[3]).astype(np.float32)
-        l, _ = eval_nll_through_head_softcap(comb, y_v, W_t, b_t, dev, softcap=softcap)
+    @torch.no_grad()
+    def _eval_w_gpu(w: tuple[float, float, float, float], chunk: int = 1024) -> float:
+        tot = 0.0
+        for a in range(0, n, chunk):
+            b = min(n, a + chunk)
+            h = mu_t.unsqueeze(0) + (
+                w[0] * devs_g[0][a:b].float()
+                + w[1] * devs_g[1][a:b].float()
+                + w[2] * devs_g[2][a:b].float()
+                + w[3] * devs_g[3][a:b].float()
+            )
+            lg = h @ W_t
+            if b_t is not None:
+                lg = lg + b_t
+            if softcap is not None:
+                lg = float(softcap) * torch.tanh(lg / float(softcap))
+            tot += float(F.cross_entropy(lg, y_t[a:b], reduction="sum").item())
+            del h, lg
+        return float(tot / max(1, n))
+
+    # 1) Fast GPU-resident 2-start minibatch Adam on softmax simplex weights (exact smooth optimum!)
+    adam_cands: list[tuple[float, float, float, float]] = []
+    bsz = min(1024, n)
+    n_steps = 250 if n >= 2048 else 120
+    for s_idx, init_logits in enumerate(([0.0, 0.0, 0.0, 0.0], [2.5, 0.0, 0.0, 0.0])):
+        rng = np.random.default_rng(165350 + s_idx)
+        z = torch.nn.Parameter(torch.tensor(init_logits, dtype=torch.float32, device=dev))
+        opt = torch.optim.Adam([z], lr=0.15)
+        sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=n_steps, eta_min=0.005)
+        for _ in range(n_steps):
+            idx_t = torch.from_numpy(rng.integers(0, n, size=bsz).astype(np.int64)).to(dev)
+            opt.zero_grad(set_to_none=True)
+            w_s = torch.softmax(z, dim=0)
+            h = mu_t.unsqueeze(0) + (
+                w_s[0] * devs_g[0][idx_t].float()
+                + w_s[1] * devs_g[1][idx_t].float()
+                + w_s[2] * devs_g[2][idx_t].float()
+                + w_s[3] * devs_g[3][idx_t].float()
+            )
+            lg = h @ W_t
+            if b_t is not None:
+                lg = lg + b_t
+            if softcap is not None:
+                lg = float(softcap) * torch.tanh(lg / float(softcap))
+            loss = F.cross_entropy(lg, y_t[idx_t])
+            loss.backward()
+            opt.step()
+            sched.step()
+            del idx_t, h, lg, loss
+        w_fin = torch.softmax(z.detach(), dim=0).cpu().numpy().tolist()
+        w_fin_r = tuple(round(float(x), 4) for x in w_fin[:3])
+        w_fin_t = (w_fin_r[0], w_fin_r[1], w_fin_r[2], round(max(0.0, 1.0 - sum(w_fin_r)), 4))
+        adam_cands.append(w_fin_t)
+        del z, opt, sched
+
+    # 2) Exact full-fit_val evaluation on corners, equal, Adam optima, and 0.02 fine neighborhood
+    base_cands = [
+        (1.0, 0.0, 0.0, 0.0),
+        (0.0, 1.0, 0.0, 0.0),
+        (0.0, 0.0, 1.0, 0.0),
+        (0.0, 0.0, 0.0, 1.0),
+        (0.25, 0.25, 0.25, 0.25),
+    ] + adam_cands
+    best_w = (1.0, 0.0, 0.0, 0.0)
+    best_l = float("inf")
+    seen: set[tuple[float, float, float, float]] = set()
+    for w in base_cands:
+        if w in seen:
+            continue
+        seen.add(w)
+        l = _eval_w_gpu(w)
         if l < best_l:
-            best_l = float(l)
+            best_l = l
             best_w = w
 
-    # Fine 0.02 grid around coarse optimum
-    w0c, w1c, w2c, _ = best_w
-    fine = set()
-    for d0 in (-0.06, -0.04, -0.02, 0.0, 0.02, 0.04, 0.06):
-        for d1 in (-0.06, -0.04, -0.02, 0.0, 0.02, 0.04, 0.06):
-            for d2 in (-0.06, -0.04, -0.02, 0.0, 0.02, 0.04, 0.06):
+    w0c = round(round(best_w[0] / 0.02) * 0.02, 4)
+    w1c = round(round(best_w[1] / 0.02) * 0.02, 4)
+    w2c = round(round(best_w[2] / 0.02) * 0.02, 4)
+    fine = []
+    for d0 in (-0.02, 0.0, 0.02):
+        for d1 in (-0.02, 0.0, 0.02):
+            for d2 in (-0.02, 0.0, 0.02):
                 w0 = round(w0c + d0, 4)
                 w1 = round(w1c + d1, 4)
                 w2 = round(w2c + d2, 4)
                 w3 = round(1.0 - w0 - w1 - w2, 4)
-                if w0 >= 0.0 and w1 >= 0.0 and w2 >= 0.0 and w3 >= 0.0:
-                    fine.add((w0, w1, w2, w3))
+                cand = (w0, w1, w2, w3)
+                if w0 >= 0.0 and w1 >= 0.0 and w2 >= 0.0 and w3 >= 0.0 and cand not in seen:
+                    seen.add(cand)
+                    fine.append(cand)
     for w in sorted(fine):
-        comb = (mu_g + w[0] * devs[0] + w[1] * devs[1] + w[2] * devs[2] + w[3] * devs[3]).astype(np.float32)
-        l, _ = eval_nll_through_head_softcap(comb, y_v, W_t, b_t, dev, softcap=softcap)
+        l = _eval_w_gpu(w)
         if l < best_l:
-            best_l = float(l)
+            best_l = l
             best_w = w
+
+    del devs_g, mu_t, y_t
+    if dev.type == "cuda":
+        torch.cuda.empty_cache()
     return best_w, best_l
 
 
@@ -341,7 +410,7 @@ def _score_teacher_probs_gpu(
     shared_ids_t: torch.Tensor | None,
     dev: torch.device,
     softcap: float | None = None,
-    chunk: int = 256,
+    chunk: int = 1024,
 ) -> tuple[np.ndarray, np.ndarray | None]:
     """Score exact full-vocab (and optional restricted shared-vocab) probability of `tgt_ids` on GPU."""
     n = int(len(rows_idx))
@@ -657,6 +726,20 @@ def _self_test_cpu() -> None:
     )
     assert float(np.max(np.abs(c_cpu.astype(np.float32) - c_res.numpy().astype(np.float32)))) < 5e-3
     assert float(np.max(np.abs(p_cpu - p_res))) < 5e-4
+    # Verify fast simplex optimizer recovers dominant informative teacher view
+    H_true = rng.normal(0.0, 1.0, size=(64, 8)).astype(np.float32)
+    W_s = rng.normal(0.0, 2.0, size=(8, 16)).astype(np.float32)
+    y_s = np.argmax(H_true @ W_s, axis=1).astype(np.int64)
+    vs_syn = [
+        H_true,
+        rng.normal(0.0, 2.0, size=(64, 8)).astype(np.float32),
+        rng.normal(0.0, 2.0, size=(64, 8)).astype(np.float32),
+        rng.normal(0.0, 2.0, size=(64, 8)).astype(np.float32),
+    ]
+    w_opt, l_opt = _optimize_4teacher_simplex_on_fit_val_softcap(
+        vs_syn, np.zeros(8, dtype=np.float32), y_s, torch.from_numpy(W_s), None, torch.device("cpu"), softcap=30.0
+    )
+    assert w_opt[0] >= 0.85 and np.isfinite(l_opt), (w_opt, l_opt)
     print("ITEM165_2ND_RESCORE_SOFTCAP_SP_SELF_TEST_OK")
 
 
