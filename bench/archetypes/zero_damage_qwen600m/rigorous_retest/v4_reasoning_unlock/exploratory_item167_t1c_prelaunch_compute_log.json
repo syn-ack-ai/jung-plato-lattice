@@ -1,0 +1,102 @@
+{
+  "status": "EXPLORATORY_UNREGISTERED",
+  "item": "item166_and_item167_t1c_prelaunch_compute_log",
+  "logged_at_pt": "2026-12-02T16:28:00-08:00",
+  "author_and_referee_directives_logged": {
+    "author_reply_1600pt": {
+      "B1_primary_1": "RELEASED for scoring exactly as registered (D2-a myth fusion gain over 25-member word-only family).",
+      "B1_primary_2": "STOPPED at the registered 133p-2 rule (+0.22283 candidate, +0.15123 det-complete, all repair caps exhausted). Any myth-vs-control contrast (e.g. matched F=124 / equal-4x31) may be reported ONLY as exploratory and labelled so, beside per-kind word-only baselines.",
+      "partb1_public_cache_cleanup": "APPROVED for public, re-downloadable HF cache files only (models--Qwen--Qwen3.8-27B cleared: 52 GiB freed -> 65 GiB free; finished B3 Stage 1 caches as needed for Stage 2).",
+      "dreamer_stress_test_10min": "STRUCK — do NOT run.",
+      "pillar3_spectral_start_arm": "KEEP — run after kd_plus_llama (pre-commit first).",
+      "partb1_execution_order": "B3 Stage 1 -> Item 166 extract -> Item 165 second-pass rescore -> Item 167 R0 + R1 (+ R1b if time allows before 18:40 PT sync; start B3 Stage 2 downloads in parallel) -> B3 Stage 2 extraction. Every Item 167 file needed later 3-way SHA-256 synced to Mac and dreamer by 18:40 PT.",
+      "item167_r2_schedule": "Approved for arms (a)-(d) ONLY at the NEXT G4 session (not run today)."
+    },
+    "referee_correction_1615pt": {
+      "numbering_corrected": "Item 166 = ARN Predictor Test (13:50 PT Pt 3); Item 167 = Reasoning-Trajectory Shape Transfer (Benjamin's idea).",
+      "task_replacement": "Single-chain T1 aborted and replaced BEFORE completion with T1c (two disjoint chains of length L randomly interleaved, rejecting strict alternation) because tinyarch PREREG 44a/46 showed single-chain T1 is solvable by summing every written number.",
+      "shortcut_usage_rule": "A model 'uses a shortcut' iff its rate of giving shortcut_sum_all or shortcut_parity is >= 3x the rate at which that shortcut equals the true answer."
+    },
+    "referee_addon_1610pt": "Item 167 R1b (no training): logit lens, asked-chain stmt2 activation patching (+ self-patch control == 0), and R1 probe per every second layer on Gemma-4-31B base and Gemma-4-E4B base; identify joint rising window and state R2 window before R2 runs."
+  },
+  "precommitted_scripts": {
+    "item166_arn_predictor_test": {
+      "path": "bench/archetypes/zero_damage_qwen600m/rigorous_retest/scripts/run_exploratory_item166_arn_predictor_test_cuda_cpu.py",
+      "sha256": "b5136fc7c5c0e6507b06bebcbc0e025e5b33c7a78c1db2bb853a19e263f4949b",
+      "training_performed": false
+    },
+    "item165_2nd_pass_gpu_resident_rescore": {
+      "path": "bench/archetypes/zero_damage_qwen600m/rigorous_retest/scripts/rescore_exploratory_item165_second_pass_softcap_and_sp_fix_cuda.py",
+      "sha256": "77f5f3ce6ab05af0dcb7803f10aa0b8aa1ab7fd2c47035e6e37fc18d5aaad978",
+      "training_performed": false
+    },
+    "item167_t1c_generator": {
+      "path": "bench/archetypes/zero_damage_qwen600m/rigorous_retest/scripts/item167_t1c_interleaved_chains.py",
+      "sha256": "a0f58cda7c6f874b61b2082c6b466b1d5747c86d85c5f58f638cf220a1757eb6",
+      "seeds": {
+        "fewshot": 167000,
+        "fit": 167100,
+        "test_base": 167200,
+        "audit_1k_base": 167500,
+        "swap_base": 167900
+      },
+      "dataset_sha256_zero_text": {
+        "fit_1000": "8e5c115035e9",
+        "test_700": "421089211ebf"
+      }
+    },
+    "item167_t1c_R0": {
+      "path": "bench/archetypes/zero_damage_qwen600m/rigorous_retest/scripts/run_exploratory_item167_r0_teacher_traces_cuda.py",
+      "sha256": "7941808e176340784471f744ec12c1c067f02559e7f18355514f1ca0a3b52b79",
+      "training_performed": false
+    },
+    "item167_t1c_R1": {
+      "path": "bench/archetypes/zero_damage_qwen600m/rigorous_retest/scripts/run_exploratory_item167_r1_student_probe_cka_cuda.py",
+      "sha256": "cc1a6a5b43954f413b339f135f8ac3fa9603d9cf84553ae93c55bae4b516ec18",
+      "training_performed": false
+    },
+    "item167_t1c_R1b": {
+      "path": "bench/archetypes/zero_damage_qwen600m/rigorous_retest/scripts/run_exploratory_item167_r1b_locate_step_layers_cuda.py",
+      "sha256": "b5a2d1fabc4d1454891402a929c947283f85f4b9538590eef2d28c4f9812fb73",
+      "training_performed": false
+    },
+    "item167_t1c_R2_staged_next_g4": {
+      "path": "bench/archetypes/zero_damage_qwen600m/rigorous_retest/scripts/run_exploratory_item167_r2_trajectory_transfer_cuda.py",
+      "sha256": "102bd282cbf2d88d102f0d42efd97d13a7b4f7e212f5260fc3aeb03e6b1a3945",
+      "training_performed": false,
+      "scheduled_for": "NEXT_G4_SESSION_ONLY"
+    }
+  },
+  "pre_run_t1c_shortcut_audit_1000_per_length": {
+    "L2": {"max_ans_freq": 0.0480, "shortcut_sum_all_correct_rate": 0.0470, "shortcut_parity_correct_rate": 0.0520},
+    "L3": {"max_ans_freq": 0.0330, "shortcut_sum_all_correct_rate": 0.0320, "shortcut_parity_correct_rate": 0.0460},
+    "L4": {"max_ans_freq": 0.0250, "shortcut_sum_all_correct_rate": 0.0240, "shortcut_parity_correct_rate": 0.0400},
+    "L6": {"max_ans_freq": 0.0170, "shortcut_sum_all_correct_rate": 0.0170, "shortcut_parity_correct_rate": 0.0240},
+    "L8": {"max_ans_freq": 0.0130, "shortcut_sum_all_correct_rate": 0.0120, "shortcut_parity_correct_rate": 0.0290},
+    "L12": {"max_ans_freq": 0.0090, "shortcut_sum_all_correct_rate": 0.0080, "shortcut_parity_correct_rate": 0.0120},
+    "L16": {"max_ans_freq": 0.0070, "shortcut_sum_all_correct_rate": 0.0060, "shortcut_parity_correct_rate": 0.0100}
+  },
+  "locked_readings_before_launch": {
+    "item166_arn_predictor": "Reading: 'teacher-state transfer cannot work here' if test unpredicted share >= 0.95.",
+    "item167_r0_difficulty_gate": "Usable if google/gemma-4-31B base worked accuracy >= 0.80 AND google/gemma-4-E4B base direct accuracy <= 0.40 at L=8 (else read L=12 and L=16; if no length qualifies, stop after R1 and report).",
+    "item167_r2_locked_reading": {
+      "The reasoning shape transfers": "ONLY IF (b) beats BOTH (a) and (c) at longest qualifying length or next one down, 95% CIs > 0, swap gap >= 0.15, no NLL damage.",
+      "An extra state loss helps, content does not matter": "if (b) = (c) > (a)",
+      "Traces alone do the work": "if (b) = (a)",
+      "arm_d": "Report (d) on its own, without a label."
+    }
+  },
+  "partb1_compute_budget": {
+    "session_expires_pt": "2026-12-02T18:57:02-08:00",
+    "item167_sync_deadline_pt": "2026-12-02T18:40:00-08:00",
+    "estimated_minutes": {
+      "B3_Stage1_remainder_3models": 14,
+      "Item166_ARN_extract": 3,
+      "Item165_2nd_pass_rescore_gpu_resident": 6,
+      "Item167_T1c_R0_plus_R1": 15,
+      "Item167_T1c_R1b": 12,
+      "Item167_3way_SHA256_sync": 15,
+      "B3_Stage2_extraction_remaining_time": 65
+    }
+  }
+}
