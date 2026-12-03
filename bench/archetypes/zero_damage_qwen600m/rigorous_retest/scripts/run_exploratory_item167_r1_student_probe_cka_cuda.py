@@ -295,6 +295,7 @@ def main() -> None:
     ap = argparse.ArgumentParser(description="Item 167 R1 (T1c): E4B vs 31B step-end CKA & computed-value linear probe")
     ap.add_argument("--self-test", action="store_true")
     ap.add_argument("--r0-pack-npz", type=Path, default=repo_root.parent / "item167_t1c_out" / "item167_t1c_r0_teacher_pack_local.npz")
+    ap.add_argument("--e4b-step-acts-npz", type=Path, default=None, help="Optional pre-captured bf16 CUDA E4B step-end NPZ for strictly CPU scoring.")
     ap.add_argument("--out-json", type=Path, default=SCRIPT_DIR.parent / "v4_reasoning_unlock" / "exploratory_item167_t1c_r1_student_probe_cka_report.json")
     args = ap.parse_args()
 
@@ -302,8 +303,6 @@ def main() -> None:
         _self_test()
         return
 
-    assert torch.cuda.is_available(), "CUDA GPU required for Item 167 R1"
-    dev = torch.device("cuda")
     t0 = time.time()
     hf_token = os.environ.get("HF_TOKEN") or None
 
@@ -313,11 +312,22 @@ def main() -> None:
     # Assert strictly computed values only (2nd statement onward of each chain, 16:15 PT rule!)
     assert np.all(pack["fit_step_chain_step_idxs"] >= 1) and np.all(pack["test_step_chain_step_idxs"] >= 1)
 
-    model_e4b, _tok_e4b, rev_e4b = PB._load_model_bf16(STUDENT_HF_ID, hf_token)
-    e4b_fit, e4b_test = _extract_e4b_step_end_activations(model_e4b, pack, dev)
-    del model_e4b
-    gc.collect()
-    torch.cuda.empty_cache()
+    e4b_acts_sha = None
+    if args.e4b_step_acts_npz is not None:
+        e4b_acts_sha = _sha256_file(args.e4b_step_acts_npz)
+        with np.load(args.e4b_step_acts_npz, allow_pickle=False) as ze:
+            assert str(ze["r0_pack_sha"].item()) == r0_pack_sha, "R0 pack SHA mismatch with pre-captured E4B step-end NPZ!"
+            rev_e4b = str(ze["student_rev_sha"].item())
+            e4b_fit = {li: ze[f"fit_step_L{li}"] for li in STUDENT_ALL_LAYERS}
+            e4b_test = {li: ze[f"test_step_L{li}"] for li in STUDENT_ALL_LAYERS}
+    else:
+        assert torch.cuda.is_available(), "CUDA GPU required for Item 167 R1 unless --e4b-step-acts-npz is supplied"
+        dev = torch.device("cuda")
+        model_e4b, _tok_e4b, rev_e4b = PB._load_model_bf16(STUDENT_HF_ID, hf_token)
+        e4b_fit, e4b_test = _extract_e4b_step_end_activations(model_e4b, pack, dev)
+        del model_e4b
+        gc.collect()
+        torch.cuda.empty_cache()
 
     t31b_fit = {li: pack[f"fit_step_L{li}"] for li in R0.TEACHER_ALL_LAYERS}
     t31b_test = {li: pack[f"test_step_L{li}"] for li in R0.TEACHER_ALL_LAYERS}
@@ -407,6 +417,8 @@ def main() -> None:
         "script_sha256": _sha256_file(Path(__file__).resolve()),
         "r0_pack_npz_name": args.r0_pack_npz.name,
         "r0_pack_npz_sha256": r0_pack_sha,
+        "e4b_step_acts_npz_name": args.e4b_step_acts_npz.name if args.e4b_step_acts_npz is not None else None,
+        "e4b_step_acts_npz_sha256": e4b_acts_sha,
         "models": {
             "teacher": {"hf_id": R0.TEACHER_HF_ID, "rev_sha": str(pack["teacher_rev_sha"]), "band_157": list(R0.TEACHER_BAND_157), "depth_grid_layers": list(R0.TEACHER_DEPTH_GRID_LAYERS)},
             "student": {"hf_id": STUDENT_HF_ID, "rev_sha": rev_e4b, "band_157": list(STUDENT_BAND_157), "depth_grid_layers": list(STUDENT_DEPTH_GRID_LAYERS)},
