@@ -16,13 +16,17 @@ Context (Referee Note 2026-12-02 20:25 PT Points 2 & 3):
     chain, asserted `chain_step_idx >= 1`), reporting:
       (a) Linear CKA: band (`E4B L14..L19` vs `31B L29..L33`) and depth grid (`30/50/70/85%`),
       (b) Running-value linear probes (5-fold problem-grouped CV, float64 Ridge) + permuted control,
+          amended (Author's Reply 2026-12-03 12:20 PT) with paired operand-only and position-only
+          baselines on identical CV folds & bootstrap draws, `[states + operand] - operand` on
+          `running_val`, and referenced-variable recall (`prev_val` from states alone vs position-only),
       (c) Logit lens: share of steps where the correct value's first token is the top-1 prediction,
           per layer, both models,
-      (d) 12-band (12 x 32 = 384 PCs) quiet-vs-loud PCA readout at `eq_tok` (Author's Reply
-          2026-12-03 11:56 PT; zero additional forward passes; PCA & whitening fit strictly on
-          train rows only): per-band fast-state (current step value) & slow-context (chain
-          membership) ridge probes on raw and whitened states, variance shares, chance levels,
-          and pre-committed referee reading evaluation.
+      (d) 12-band (12 x 32 = 384 PCs) quiet-vs-loud PCA readout at `eq_tok` (Author's Replies
+          2026-12-03 11:56 PT & 12:20 PT; zero additional forward passes; PCA & whitening fit
+          strictly on train rows only): per-band `[band + operand] - operand` on `running_val`,
+          `prev_val` recall vs position-only, slow-context chain membership on raw and whitened
+          states, variance shares, chance levels, revised 12:20 PT locked readings, and old
+          superseded readings reported side by side.
 
 CRITICAL GEMMA-4 TOKENIZER AUDIT (verified on all 3,952 fit + 8,636 test computed steps before running):
   Gemma-4 SentencePiece tokenizes `" = -10."` as `[' =', ' -', '1', '0', '.']`, whereas `" = 10."`
@@ -91,6 +95,15 @@ PCA_QUIET_THIRD_BANDS = (9, 10, 11, 12)  # 1-indexed bands 9..12 (PCs 257..384)
 # Extend R1's alpha_mult grid upward by 1e4..1e5 so low-d (32D) bands at n_tr~3,162-3,952
 # share the same effective regularization ceiling (lam / avg_eig ~ 1000) as full-width R1.
 PCA_BAND_RIDGE_ALPHA_MULT_GRID = (1e-4, 1e-3, 1e-2, 1e-1, 1.0, 1e1, 1e2, 1e3, 1e4, 1e5)
+# For joint `[states + operand]` two-penalty Ridge, include `inf` (exact w_S = 0 -> exact operand baseline)
+# so a pure-noise state block never degrades or introduces 1e-8 floating-point dust over the operand baseline.
+JOINT_STATE_ALPHA_MULT_GRID = (1e-4, 1e-3, 1e-2, 1e-1, 1.0, 1e1, 1e2, 1e3, 1e4, 1e5, float("inf"))
+CI_POSITIVE_EPS = 1e-6  # strictly excludes 1e-9 float dust when CI prints [0.0, 0.0]
+SHARED_FIT_CV_SEED = 167950
+SHARED_TEST_CV_SEED = 167960
+SHARED_BOOT_SEED_FIT = 167970
+SHARED_BOOT_SEED_TEST = 167980
+SUPERSEDED_TAG = "SUPERSEDED_BY_2026_12_03_1220PT_OPERAND_AND_PREV_VAL_AMENDMENT"
 
 
 def _sha256_file(p: Path) -> str:
@@ -129,6 +142,11 @@ def _locate_prevalue_records_for_split(
     pv_digit_band_flat_idxs: list[int] = []
 
     step_vals: list[int] = []
+    step_prev_vals: list[int] = []
+    step_signed_operands: list[int] = []
+    step_op_joint_29d: list[np.ndarray] = []
+    step_op_add_11d: list[np.ndarray] = []
+    step_pos_feats: list[list[float]] = []
     step_pids: list[int] = []
     step_lens: list[int] = []
     step_chain_step_idxs: list[int] = []
@@ -164,9 +182,29 @@ def _locate_prevalue_records_for_split(
         p_asked_flags: list[int] = []
         p_first_flags: list[int] = []
         for sp in spans:
-            assert int(sp["chain_step_idx"]) >= 1, "Strictly computed steps (2nd statement onward) only!"
+            cstep_idx = int(sp["chain_step_idx"])
+            assert cstep_idx >= 1, "Strictly computed steps (2nd statement onward) only!"
             val = int(sp["running_val"])
             cid = int(sp["chain_id"])
+            tline_idx = int(sp["trace_line_idx"])
+            st_ref = it["computed_steps"][tline_idx]
+            assert (
+                int(st_ref["chain_id"]) == cid
+                and int(st_ref["chain_step_idx"]) == cstep_idx
+                and int(st_ref["val"]) == val
+            ), f"Step metadata mismatch at pi={pi} line={tline_idx}"
+            op_char = str(st_ref["op"])
+            op_digit = int(st_ref["const"])
+            assert op_char in ("+", "-") and 1 <= op_digit <= 9
+            signed_delta = op_digit if op_char == "+" else -op_digit
+            prev_val = int(it["chains"][cid]["vals"][cstep_idx - 1])
+            assert prev_val + signed_delta == val, f"Arithmetic identity failed: {prev_val} + {signed_delta} != {val}"
+            op_add = np.zeros(11, dtype=np.float64)
+            op_add[0 if op_char == "+" else 1] = 1.0
+            op_add[2 + (op_digit - 1)] = 1.0
+            op_joint = np.zeros(29, dtype=np.float64)
+            op_joint[:11] = op_add
+            op_joint[11 + (0 if op_char == "+" else 9) + (op_digit - 1)] = 1.0
             is_asked = 1 if cid == asked_cid else 0
             is_first = 1 if cid == first_intro_cid else 0
             eq_tok = int(sp["eq_tok"])
@@ -193,9 +231,14 @@ def _locate_prevalue_records_for_split(
             pv_char_cur_tok_ids.append(int(fids_pack[pv_char_tok]))
             pv_digit_cur_tok_ids.append(int(fids_pack[pv_digit_tok]))
             step_vals.append(val)
+            step_prev_vals.append(prev_val)
+            step_signed_operands.append(signed_delta)
+            step_op_joint_29d.append(op_joint)
+            step_op_add_11d.append(op_add)
+            step_pos_feats.append([float(cstep_idx), float(tline_idx), float(it["length"])])
             step_pids.append(int(pi))
             step_lens.append(int(it["length"]))
-            step_chain_step_idxs.append(int(sp["chain_step_idx"]))
+            step_chain_step_idxs.append(cstep_idx)
             step_chain_ids.append(cid)
             step_is_asked_chain.append(is_asked)
             step_is_first_intro_chain.append(is_first)
@@ -212,6 +255,8 @@ def _locate_prevalue_records_for_split(
                     "val_toks": [int(p) for p in sp["val_toks"]],
                     "val_next_ids": [int(fids_pack[p]) for p in sp["val_toks"]],
                     "running_val": val,
+                    "prev_val": prev_val,
+                    "signed_operand": signed_delta,
                     "chain_id": cid,
                     "is_asked_chain": is_asked,
                     "is_first_introduced_chain": is_first,
@@ -227,6 +272,10 @@ def _locate_prevalue_records_for_split(
     assert len(eq_uniq) == 1, f"Expected 100% constant eq_tok token id, got {eq_uniq}"
 
     y_arr = np.array(step_vals, dtype=np.float64)
+    prev_y_arr = np.array(step_prev_vals, dtype=np.float64)
+    sd_arr = np.array(step_signed_operands, dtype=np.float64)
+    corr_val_op = float(np.corrcoef(y_arr, sd_arr)[0, 1]) if (np.std(y_arr) > 1e-12 and np.std(sd_arr) > 1e-12) else 0.0
+    corr_prev_op = float(np.corrcoef(prev_y_arr, sd_arr)[0, 1]) if (np.std(prev_y_arr) > 1e-12 and np.std(sd_arr) > 1e-12) else 0.0
     # Quantify exact 1-bit sign/token-identity leakage R^2 for every position
     def _tok_id_r2(cur_ids: list[int]) -> dict[str, Any]:
         u = sorted(set(cur_ids))
@@ -247,6 +296,11 @@ def _locate_prevalue_records_for_split(
         "n_problems": len(prob_records),
         "n_steps": len(step_vals),
         "y": y_arr,
+        "prev_y": prev_y_arr,
+        "signed_operands": sd_arr,
+        "operand_joint_29d": np.asarray(step_op_joint_29d, dtype=np.float64),
+        "operand_add_11d": np.asarray(step_op_add_11d, dtype=np.float64),
+        "pos_feats": np.asarray(step_pos_feats, dtype=np.float64),
         "pids": np.array(step_pids, dtype=np.int32),
         "lengths": np.array(step_lens, dtype=np.int32),
         "chain_step_idxs": np.array(step_chain_step_idxs, dtype=np.int32),
@@ -262,6 +316,15 @@ def _locate_prevalue_records_for_split(
             "eq_tok": _tok_id_r2(eq_cur_tok_ids),
             "pv_char_tok": _tok_id_r2(pv_char_cur_tok_ids),
             "pv_digit_tok": _tok_id_r2(pv_digit_cur_tok_ids),
+        },
+        "operand_and_prev_val_audit": {
+            "running_val_std": round(float(np.std(y_arr)), 5),
+            "prev_val_std": round(float(np.std(prev_y_arr)), 5),
+            "signed_operand_std": round(float(np.std(sd_arr)), 5),
+            "corr_running_val_vs_signed_operand": round(corr_val_op, 5),
+            "r2_linear_running_val_from_signed_operand": round(corr_val_op * corr_val_op, 5),
+            "corr_prev_val_vs_signed_operand": round(corr_prev_op, 5),
+            "r2_linear_prev_val_from_signed_operand": round(corr_prev_op * corr_prev_op, 5),
         },
     }
 
@@ -610,6 +673,7 @@ def _tune_and_predict_ridge_band_multi(
     pids_tr: np.ndarray,
     Z_ev: np.ndarray,
     seed: int,
+    inner_folds: np.ndarray | None = None,
 ) -> tuple[list[np.ndarray], list[float]]:
     """Tune Ridge alpha_mult independently per target via inner 4-fold problem-grouped CV on `Z_tr`,
     sharing precomputed `(Xc.T @ Xc, Xc.T @ Yc)` across targets & alphas for exact equivalence to
@@ -621,7 +685,8 @@ def _tune_and_predict_ridge_band_multi(
     n_t = Ytr.shape[1]
     assert n_tr > d, f"Expected n_tr > d for band primal ridge, got ({n_tr}, {d})"
 
-    inner_folds = R1._make_problem_folds(pids_tr, n_folds=4, seed=seed)
+    if inner_folds is None:
+        inner_folds = R1._make_problem_folds(pids_tr, n_folds=4, seed=seed)
     fold_cache = []
     for inf in range(4):
         itr = inner_folds != inf
@@ -669,6 +734,758 @@ def _tune_and_predict_ridge_band_multi(
         for col_i, t in enumerate(t_idxs):
             preds_out[t] = sub_pred[:, col_i]
     return preds_out, best_a
+
+
+def _standardize_train_only(X_tr: np.ndarray, X_ev: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Center and unit-std scale continuous features strictly using training rows only."""
+    Xtr = np.asarray(X_tr, dtype=np.float64)
+    Xev = np.asarray(X_ev, dtype=np.float64)
+    mu = Xtr.mean(axis=0, keepdims=True)
+    sd = np.maximum(Xtr.std(axis=0, keepdims=True), 1e-12)
+    return (Xtr - mu) / sd, (Xev - mu) / sd
+
+
+def _center_gram_tr_ev(G_tr_tr: np.ndarray, G_ev_tr: np.ndarray) -> tuple[np.ndarray, np.ndarray, float]:
+    """Exact Gram centering matching `(X_tr - mu)(X_tr - mu)^T` and `(X_ev - mu)(X_tr - mu)^T`."""
+    row_tr = G_tr_tr.mean(axis=1, keepdims=True)
+    col_tr = G_tr_tr.mean(axis=0, keepdims=True)
+    tot_tr = float(G_tr_tr.mean())
+    K_tr = G_tr_tr - row_tr - col_tr + tot_tr
+    row_ev = G_ev_tr.mean(axis=1, keepdims=True)
+    K_ev = G_ev_tr - row_ev - col_tr + tot_tr
+    sq_m = max(1e-12, float(np.trace(K_tr) / max(1, K_tr.shape[0])))
+    return K_tr, K_ev, sq_m
+
+
+def _joint_ridge_primal_fit_predict_exact(
+    S_tr: np.ndarray, O_tr: np.ndarray, y_tr: np.ndarray, S_ev: np.ndarray, O_ev: np.ndarray, a_S: float, a_O: float
+) -> np.ndarray:
+    """Exact two-penalty block-scaled primal Ridge minimizing
+    `||y - b - S w_S - O w_O||^2 + lam_S ||w_S||^2 + lam_O ||w_O||^2`."""
+    Str = np.asarray(S_tr, dtype=np.float64)
+    Otr = np.asarray(O_tr, dtype=np.float64)
+    Sev = np.asarray(S_ev, dtype=np.float64)
+    Oev = np.asarray(O_ev, dtype=np.float64)
+    ytr = np.asarray(y_tr, dtype=np.float64)
+    if not np.isfinite(a_S):
+        return R1._ridge_scalar_fit_predict(Otr, ytr, Oev, a_O)
+    n_tr, d_S = Str.shape
+    d_O = Otr.shape[1]
+    mu_S, mu_O, mu_y = Str.mean(axis=0, keepdims=True), Otr.mean(axis=0, keepdims=True), float(ytr.mean())
+    Sc_tr, Sc_ev = Str - mu_S, Sev - mu_S
+    Oc_tr, Oc_ev = Otr - mu_O, Oev - mu_O
+    yc_tr = ytr - mu_y
+    sq_S = max(1e-12, float(np.sum(Sc_tr * Sc_tr) / max(1, n_tr)))
+    sq_O = max(1e-12, float(np.sum(Oc_tr * Oc_tr) / max(1, n_tr)))
+    lam_S = max(1e-12, float(a_S) * sq_S)
+    lam_O = max(1e-12, float(a_O) * sq_O)
+    B_tr = np.hstack([Sc_tr, Oc_tr])
+    B_ev = np.hstack([Sc_ev, Oc_ev])
+    G = B_tr.T @ B_tr
+    G[np.arange(d_S), np.arange(d_S)] += lam_S
+    G[np.arange(d_S, d_S + d_O), np.arange(d_S, d_S + d_O)] += lam_O
+    w = np.linalg.solve(G, B_tr.T @ yc_tr)
+    return (B_ev @ w) + mu_y
+
+
+def _joint_ridge_dual_fit_predict_from_centered_grams(
+    K_S_tr: np.ndarray,
+    K_S_ev: np.ndarray,
+    sq_S: float,
+    K_O_tr: np.ndarray,
+    K_O_ev: np.ndarray,
+    sq_O: float,
+    y_tr: np.ndarray,
+    a_S: float,
+    a_O: float,
+) -> np.ndarray:
+    """Exact two-penalty block-scaled dual Ridge (identical solution to primal for ALL `(n, d_S, d_O)`)."""
+    ytr = np.asarray(y_tr, dtype=np.float64)
+    mu_y = float(ytr.mean())
+    yc_tr = ytr - mu_y
+    n_tr = len(ytr)
+    lam_O = max(1e-12, float(a_O) * max(1e-12, sq_O))
+    if not np.isfinite(a_S):
+        M = K_O_tr / lam_O
+        M[np.arange(n_tr), np.arange(n_tr)] += 1.0
+        dual_w = np.linalg.solve(M, yc_tr)
+        return (K_O_ev @ dual_w) / lam_O + mu_y
+    lam_S = max(1e-12, float(a_S) * max(1e-12, sq_S))
+    M = (K_S_tr / lam_S) + (K_O_tr / lam_O)
+    M[np.arange(n_tr), np.arange(n_tr)] += 1.0
+    dual_w = np.linalg.solve(M, yc_tr)
+    return (K_S_ev @ dual_w) / lam_S + (K_O_ev @ dual_w) / lam_O + mu_y
+
+
+def _tune_and_predict_joint_ridge_primal(
+    S_tr: np.ndarray,
+    O_tr: np.ndarray,
+    y_tr: np.ndarray,
+    inner_folds: np.ndarray,
+    S_ev: np.ndarray,
+    O_ev: np.ndarray,
+    a_O: float,
+) -> tuple[np.ndarray, float]:
+    """Tune `a_S` in block-scaled joint Ridge `[S + O]` using precomputed `(B.T @ B)` per inner fold
+    with `a_O` fixed to the fold's operand-only baseline penalty."""
+    Str = np.asarray(S_tr, dtype=np.float64)
+    Otr = np.asarray(O_tr, dtype=np.float64)
+    Sev = np.asarray(S_ev, dtype=np.float64)
+    Oev = np.asarray(O_ev, dtype=np.float64)
+    ytr = np.asarray(y_tr, dtype=np.float64)
+    n_tr, d_S = Str.shape
+    d_O = Otr.shape[1]
+    n_in = int(inner_folds.max()) + 1
+
+    fcache = []
+    for inf in range(n_in):
+        itr = inner_folds != inf
+        iva = inner_folds == inf
+        Si, Oi, yi = Str[itr], Otr[itr], ytr[itr]
+        mu_S, mu_O, mu_y = Si.mean(axis=0, keepdims=True), Oi.mean(axis=0, keepdims=True), float(yi.mean())
+        Sc_i, Sc_v = Si - mu_S, Str[iva] - mu_S
+        Oc_i, Oc_v = Oi - mu_O, Otr[iva] - mu_O
+        yc_i = yi - mu_y
+        sq_S = max(1e-12, float(np.sum(Sc_i * Sc_i) / max(1, Sc_i.shape[0])))
+        sq_O = max(1e-12, float(np.sum(Oc_i * Oc_i) / max(1, Oc_i.shape[0])))
+        Bi = np.hstack([Sc_i, Oc_i])
+        Bv = np.hstack([Sc_v, Oc_v])
+        Gi = Bi.T @ Bi
+        Bty_i = Bi.T @ yc_i
+        # Exact operand-only (`a_S = inf`) fold prediction
+        Go_reg = Gi[d_S:, d_S:].copy()
+        Go_reg[np.arange(d_O), np.arange(d_O)] += max(1e-12, float(a_O) * sq_O)
+        wo = np.linalg.solve(Go_reg, Bty_i[d_S:])
+        pred_o_v = (Oc_v @ wo) + mu_y
+        fcache.append((iva, mu_y, Bv, Gi, Bty_i, sq_S, sq_O, pred_o_v))
+
+    idx_S = np.arange(d_S)
+    idx_O = np.arange(d_S, d_S + d_O)
+    # Start from exact operand-only (`a_S = inf`) so finite `a_S` must strictly improve inner-CV MSE
+    in_oof_inf = np.empty(n_tr, dtype=np.float64)
+    for iva, _mu_y, _Bv, _Gi, _Bty_i, _sq_S, _sq_O, pred_o_v in fcache:
+        in_oof_inf[iva] = pred_o_v
+    best_a = float("inf")
+    best_mse = float(np.mean((ytr - in_oof_inf) ** 2))
+    for a_S in JOINT_STATE_ALPHA_MULT_GRID:
+        if not np.isfinite(a_S):
+            continue
+        in_oof = np.empty(n_tr, dtype=np.float64)
+        for iva, mu_y, Bv, Gi, Bty_i, sq_S, sq_O, _pred_o_v in fcache:
+            Greg = Gi.copy()
+            Greg[idx_S, idx_S] += max(1e-12, float(a_S) * sq_S)
+            Greg[idx_O, idx_O] += max(1e-12, float(a_O) * sq_O)
+            w = np.linalg.solve(Greg, Bty_i)
+            in_oof[iva] = (Bv @ w) + mu_y
+        mse = float(np.mean((ytr - in_oof) ** 2))
+        if mse < best_mse * (1.0 - 1e-9):
+            best_mse, best_a = mse, float(a_S)
+
+    pred = _joint_ridge_primal_fit_predict_exact(Str, Otr, ytr, Sev, Oev, best_a, a_O)
+    return pred, best_a
+
+
+def _make_shared_boot_ctx(pids: np.ndarray, n_boot: int, seed: int) -> dict[str, Any]:
+    """Precompute ONE problem-grouped bootstrap matrix shared across all baselines, main probes, and bands."""
+    uniq_p, inv = np.unique(pids, return_inverse=True)
+    n_p = len(uniq_p)
+    boot_idx = np.random.default_rng(seed).integers(0, n_p, size=(n_boot, n_p))
+    p_cnt = np.bincount(inv, minlength=n_p).astype(np.float64)
+    b_cnt = p_cnt[boot_idx].sum(axis=1)
+    return {
+        "n_steps": int(len(pids)),
+        "n_problems": int(n_p),
+        "inv": inv,
+        "boot_idx": boot_idx,
+        "b_cnt": np.maximum(1.0, b_cnt),
+    }
+
+
+def _make_target_sst_ctx(y_true: np.ndarray, boot_ctx: dict[str, Any]) -> dict[str, Any]:
+    yt = np.asarray(y_true, dtype=np.float64)
+    yt_int = np.rint(yt).astype(np.int64)
+    inv, n_p, boot_idx, b_cnt = boot_ctx["inv"], boot_ctx["n_problems"], boot_ctx["boot_idx"], boot_ctx["b_cnt"]
+    p_ysum = np.bincount(inv, weights=yt, minlength=n_p)
+    p_y2sum = np.bincount(inv, weights=yt ** 2, minlength=n_p)
+    b_ysum = p_ysum[boot_idx].sum(axis=1)
+    b_y2sum = p_y2sum[boot_idx].sum(axis=1)
+    b_sst = np.maximum(1e-18, b_y2sum - (b_ysum ** 2) / b_cnt)
+    sst_all = max(1e-18, float(np.sum((yt - yt.mean()) ** 2)))
+    return {"yt": yt, "yt_int": yt_int, "b_sst": b_sst, "sst_all": sst_all}
+
+
+def _eval_scalar_draws(
+    yp: np.ndarray,
+    boot_ctx: dict[str, Any],
+    sst_ctx: dict[str, Any],
+    train_mode_val: int | None = None,
+    train_mean_round_val: int | None = None,
+) -> dict[str, Any]:
+    yt, yt_int = sst_ctx["yt"], sst_ctx["yt_int"]
+    inv, n_p, boot_idx, b_cnt = boot_ctx["inv"], boot_ctx["n_problems"], boot_ctx["boot_idx"], boot_ctx["b_cnt"]
+    err = yt - yp
+    sse = float(np.sum(err ** 2))
+    r2 = 1.0 - sse / sst_ctx["sst_all"]
+    mae = float(np.mean(np.abs(err)))
+    pr = float(np.corrcoef(yt, yp)[0, 1]) if (np.std(yt) > 1e-12 and np.std(yp) > 1e-12) else 0.0
+    exact_hit = (np.rint(yp).astype(np.int64) == yt_int).astype(np.float64)
+    sign_hit = ((yp >= 0.0) == (yt >= 0.0)).astype(np.float64)
+    exact_acc = float(np.mean(exact_hit))
+    sign_acc = float(np.mean(sign_hit))
+
+    p_sse = np.bincount(inv, weights=err ** 2, minlength=n_p)
+    p_ex = np.bincount(inv, weights=exact_hit, minlength=n_p)
+    p_sg = np.bincount(inv, weights=sign_hit, minlength=n_p)
+    b_r2 = 1.0 - p_sse[boot_idx].sum(axis=1) / sst_ctx["b_sst"]
+    b_ex = p_ex[boot_idx].sum(axis=1) / b_cnt
+    b_sg = p_sg[boot_idx].sum(axis=1) / b_cnt
+    r2_lo, r2_hi = np.quantile(b_r2, [0.025, 0.975])
+    ex_lo, ex_hi = np.quantile(b_ex, [0.025, 0.975])
+    sg_lo, sg_hi = np.quantile(b_sg, [0.025, 0.975])
+    summary: dict[str, Any] = {
+        "r2": round(float(r2), 5),
+        "r2_ci95": [round(float(r2_lo), 5), round(float(r2_hi), 5)],
+        "chance_r2": 0.0,
+        "exact_round_acc": round(float(exact_acc), 5),
+        "exact_round_acc_ci95": [round(float(ex_lo), 5), round(float(ex_hi), 5)],
+        "sign_acc": round(float(sign_acc), 5),
+        "sign_acc_ci95": [round(float(sg_lo), 5), round(float(sg_hi), 5)],
+        "chance_sign_acc": round(max(float(np.mean(yt >= 0.0)), float(np.mean(yt < 0.0))), 5),
+        "mae": round(float(mae), 5),
+        "pearson_r": round(float(pr), 5),
+    }
+    if train_mode_val is not None:
+        summary["chance_train_mode_acc"] = round(float(np.mean(yt_int == int(train_mode_val))), 5)
+    if train_mean_round_val is not None:
+        summary["chance_train_mean_round_acc"] = round(float(np.mean(yt_int == int(train_mean_round_val))), 5)
+    return {"summary": summary, "r2_raw": float(r2), "ex_raw": float(exact_acc), "b_r2": b_r2, "b_ex": b_ex}
+
+
+def _score_paired_contrast_from_draws(
+    m_eval: dict[str, Any], b_eval: dict[str, Any]
+) -> tuple[dict[str, Any], np.ndarray, np.ndarray]:
+    """Paired contrast `model - baseline` over identical problem-grouped bootstrap draws."""
+    d_r2 = m_eval["r2_raw"] - b_eval["r2_raw"]
+    b_d_r2 = m_eval["b_r2"] - b_eval["b_r2"]
+    d_r2_lo, d_r2_hi = np.quantile(b_d_r2, [0.025, 0.975])
+    d_ex = m_eval["ex_raw"] - b_eval["ex_raw"]
+    b_d_ex = m_eval["b_ex"] - b_eval["b_ex"]
+    d_ex_lo, d_ex_hi = np.quantile(b_d_ex, [0.025, 0.975])
+    out = {
+        "model_r2": m_eval["summary"]["r2"],
+        "model_r2_ci95": m_eval["summary"]["r2_ci95"],
+        "baseline_r2": b_eval["summary"]["r2"],
+        "baseline_r2_ci95": b_eval["summary"]["r2_ci95"],
+        "delta_r2": round(float(d_r2), 5),
+        "delta_r2_ci95": [round(float(d_r2_lo), 5), round(float(d_r2_hi), 5)],
+        "beats_baseline_r2_ci95": bool(d_r2_lo > CI_POSITIVE_EPS),
+        "model_exact_round_acc": m_eval["summary"]["exact_round_acc"],
+        "model_exact_round_acc_ci95": m_eval["summary"]["exact_round_acc_ci95"],
+        "baseline_exact_round_acc": b_eval["summary"]["exact_round_acc"],
+        "baseline_exact_round_acc_ci95": b_eval["summary"]["exact_round_acc_ci95"],
+        "delta_exact_round_acc": round(float(d_ex), 5),
+        "delta_exact_round_acc_ci95": [round(float(d_ex_lo), 5), round(float(d_ex_hi), 5)],
+        "beats_baseline_exact_round_acc_ci95": bool(d_ex_lo > CI_POSITIVE_EPS),
+    }
+    return out, b_d_r2, b_d_ex
+
+
+def _tune_single_block_primal_with_folds(
+    X_tr: np.ndarray, y_tr: np.ndarray, inner_folds: np.ndarray, X_ev: np.ndarray
+) -> tuple[np.ndarray, float]:
+    Xtr = np.asarray(X_tr, dtype=np.float64)
+    Xev = np.asarray(X_ev, dtype=np.float64)
+    ytr = np.asarray(y_tr, dtype=np.float64)
+    n_in = int(inner_folds.max()) + 1
+    best_a = float(PCA_BAND_RIDGE_ALPHA_MULT_GRID[0])
+    best_mse = float("inf")
+    for a_m in PCA_BAND_RIDGE_ALPHA_MULT_GRID:
+        in_oof = np.empty(len(ytr), dtype=np.float64)
+        for inf in range(n_in):
+            itr, iva = inner_folds != inf, inner_folds == inf
+            in_oof[iva] = R1._ridge_scalar_fit_predict(Xtr[itr], ytr[itr], Xtr[iva], a_m)
+        mse = float(np.mean((ytr - in_oof) ** 2))
+        if mse < best_mse:
+            best_mse, best_a = mse, float(a_m)
+    pred = R1._ridge_scalar_fit_predict(Xtr, ytr, Xev, best_a)
+    return pred, best_a
+
+
+def _compute_shared_baselines_cv5(
+    meta: dict[str, Any], cv_seed: int, boot_seed: int, n_folds: int = 5, n_boot: int = 2000
+) -> dict[str, Any]:
+    """Compute ONE shared 5-fold problem-grouped CV split, ONE shared bootstrap matrix, and all
+    operand-only & position-only baselines reused verbatim across main probes AND all 12 PCA bands."""
+    pids = meta["pids"]
+    y_val = meta["y"]
+    y_prev = meta["prev_y"]
+    O_joint = meta["operand_joint_29d"]
+    O_add = meta["operand_add_11d"]
+    pos_raw = meta["pos_feats"]
+    n = len(y_val)
+
+    folds = R1._make_problem_folds(pids, n_folds=n_folds, seed=cv_seed)
+    inner_folds_by_f = [
+        R1._make_problem_folds(pids[folds != f], n_folds=4, seed=cv_seed + 100 + f) for f in range(n_folds)
+    ]
+
+    oof_op_joint = np.empty(n, dtype=np.float64)
+    oof_op_add = np.empty(n, dtype=np.float64)
+    oof_op_prev = np.empty(n, dtype=np.float64)
+    oof_pos_val = np.empty(n, dtype=np.float64)
+    oof_pos_prev = np.empty(n, dtype=np.float64)
+    fold_a_op_joint, fold_a_op_add, fold_a_pos_val, fold_a_pos_prev = [], [], [], []
+
+    for f in range(n_folds):
+        tr, va = folds != f, folds == f
+        inf_f = inner_folds_by_f[f]
+        p_oj, a_oj = _tune_single_block_primal_with_folds(O_joint[tr], y_val[tr], inf_f, O_joint[va])
+        p_oa, a_oa = _tune_single_block_primal_with_folds(O_add[tr], y_val[tr], inf_f, O_add[va])
+        p_op_prev, _ = _tune_single_block_primal_with_folds(O_joint[tr], y_prev[tr], inf_f, O_joint[va])
+        pos_tr_s, pos_va_s = _standardize_train_only(pos_raw[tr], pos_raw[va])
+        p_pv, a_pv = _tune_single_block_primal_with_folds(pos_tr_s, y_val[tr], inf_f, pos_va_s)
+        p_pp, a_pp = _tune_single_block_primal_with_folds(pos_tr_s, y_prev[tr], inf_f, pos_va_s)
+        oof_op_joint[va] = p_oj
+        oof_op_add[va] = p_oa
+        oof_op_prev[va] = p_op_prev
+        oof_pos_val[va] = p_pv
+        oof_pos_prev[va] = p_pp
+        fold_a_op_joint.append(a_oj)
+        fold_a_op_add.append(a_oa)
+        fold_a_pos_val.append(a_pv)
+        fold_a_pos_prev.append(a_pp)
+
+    boot_ctx = _make_shared_boot_ctx(pids, n_boot=n_boot, seed=boot_seed)
+    sst_val = _make_target_sst_ctx(y_val, boot_ctx)
+    sst_prev = _make_target_sst_ctx(y_prev, boot_ctx)
+    eval_op_joint = _eval_scalar_draws(oof_op_joint, boot_ctx, sst_val)
+    eval_op_add = _eval_scalar_draws(oof_op_add, boot_ctx, sst_val)
+    eval_op_prev = _eval_scalar_draws(oof_op_prev, boot_ctx, sst_prev)
+    eval_pos_val = _eval_scalar_draws(oof_pos_val, boot_ctx, sst_val)
+    eval_pos_prev = _eval_scalar_draws(oof_pos_prev, boot_ctx, sst_prev)
+
+    return {
+        "protocol": "5fold_problem_grouped_cv_shared",
+        "cv_seed": int(cv_seed),
+        "boot_seed": int(boot_seed),
+        "n_folds": int(n_folds),
+        "n_boot": int(n_boot),
+        "folds": folds,
+        "inner_folds_by_f": inner_folds_by_f,
+        "boot_ctx": boot_ctx,
+        "sst_val": sst_val,
+        "sst_prev": sst_prev,
+        "oof_op_joint": oof_op_joint,
+        "oof_op_add": oof_op_add,
+        "oof_pos_val": oof_pos_val,
+        "oof_pos_prev": oof_pos_prev,
+        "fold_a_op_joint": fold_a_op_joint,
+        "fold_a_op_add": fold_a_op_add,
+        "eval_op_joint": eval_op_joint,
+        "eval_op_add": eval_op_add,
+        "eval_pos_val": eval_pos_val,
+        "eval_pos_prev": eval_pos_prev,
+        "summary_json": {
+            "n_steps": int(n),
+            "n_problems": int(boot_ctx["n_problems"]),
+            "operand_joint_29d_on_running_val": eval_op_joint["summary"],
+            "operand_add_11d_on_running_val": eval_op_add["summary"],
+            "operand_joint_29d_on_prev_val_bridge_drift_check": eval_op_prev["summary"],
+            "position_only_on_running_val": eval_pos_val["summary"],
+            "position_only_on_prev_val": eval_pos_prev["summary"],
+        },
+    }
+
+
+def _compute_shared_baselines_fit_to_test(
+    fit_meta: dict[str, Any], test_meta: dict[str, Any], cv_seed: int, boot_seed: int, n_boot: int = 2000
+) -> dict[str, Any]:
+    """Compute ONE shared inner-CV tuning on `fit` and shared test bootstrap contexts (all, L2..4, L6..16)
+    for operand-only and position-only baselines, reused across main probes AND all 12 PCA bands."""
+    pids_fit = fit_meta["pids"]
+    y_val_fit = fit_meta["y"]
+    y_prev_fit = fit_meta["prev_y"]
+    inner_folds = R1._make_problem_folds(pids_fit, n_folds=4, seed=cv_seed + 300)
+
+    pred_op_joint, a_op_joint = _tune_single_block_primal_with_folds(
+        fit_meta["operand_joint_29d"], y_val_fit, inner_folds, test_meta["operand_joint_29d"]
+    )
+    pred_op_add, a_op_add = _tune_single_block_primal_with_folds(
+        fit_meta["operand_add_11d"], y_val_fit, inner_folds, test_meta["operand_add_11d"]
+    )
+    pred_op_prev, _ = _tune_single_block_primal_with_folds(
+        fit_meta["operand_joint_29d"], y_prev_fit, inner_folds, test_meta["operand_joint_29d"]
+    )
+    pos_fit_s, pos_test_s = _standardize_train_only(fit_meta["pos_feats"], test_meta["pos_feats"])
+    pred_pos_val, a_pos_val = _tune_single_block_primal_with_folds(pos_fit_s, y_val_fit, inner_folds, pos_test_s)
+    pred_pos_prev, a_pos_prev = _tune_single_block_primal_with_folds(pos_fit_s, y_prev_fit, inner_folds, pos_test_s)
+
+    test_lens = test_meta["lengths"]
+    subsets: dict[str, np.ndarray] = {"test_all": np.ones(len(test_lens), dtype=bool)}
+    if int((test_lens <= 4).sum()) >= 20:
+        subsets["test_in_dist_L2_4"] = test_lens <= 4
+    if int((test_lens >= 6).sum()) >= 20:
+        subsets["test_long_L6_16"] = test_lens >= 6
+
+    sub_ctx: dict[str, Any] = {}
+    summary_json: dict[str, Any] = {}
+    for s_idx, (sname, mask) in enumerate(subsets.items()):
+        bctx = _make_shared_boot_ctx(test_meta["pids"][mask], n_boot=n_boot, seed=boot_seed + 10 * s_idx)
+        sst_v = _make_target_sst_ctx(test_meta["y"][mask], bctx)
+        sst_p = _make_target_sst_ctx(test_meta["prev_y"][mask], bctx)
+        e_oj = _eval_scalar_draws(pred_op_joint[mask], bctx, sst_v)
+        e_oa = _eval_scalar_draws(pred_op_add[mask], bctx, sst_v)
+        e_op_prev = _eval_scalar_draws(pred_op_prev[mask], bctx, sst_p)
+        e_pv = _eval_scalar_draws(pred_pos_val[mask], bctx, sst_v)
+        e_pp = _eval_scalar_draws(pred_pos_prev[mask], bctx, sst_p)
+        sub_ctx[sname] = {
+            "mask": mask,
+            "boot_ctx": bctx,
+            "sst_val": sst_v,
+            "sst_prev": sst_p,
+            "eval_op_joint": e_oj,
+            "eval_op_add": e_oa,
+            "eval_pos_val": e_pv,
+            "eval_pos_prev": e_pp,
+        }
+        summary_json[sname] = {
+            "n_steps": int(mask.sum()),
+            "n_problems": int(bctx["n_problems"]),
+            "operand_joint_29d_on_running_val": e_oj["summary"],
+            "operand_add_11d_on_running_val": e_oa["summary"],
+            "operand_joint_29d_on_prev_val_bridge_drift_check": e_op_prev["summary"],
+            "position_only_on_running_val": e_pv["summary"],
+            "position_only_on_prev_val": e_pp["summary"],
+        }
+
+    return {
+        "protocol": "fit_to_test_shared",
+        "inner_folds": inner_folds,
+        "a_op_joint": a_op_joint,
+        "a_op_add": a_op_add,
+        "a_pos_val": a_pos_val,
+        "a_pos_prev": a_pos_prev,
+        "pred_op_joint": pred_op_joint,
+        "pred_op_add": pred_op_add,
+        "pred_pos_val": pred_pos_val,
+        "pred_pos_prev": pred_pos_prev,
+        "subsets": sub_ctx,
+        "summary_json": summary_json,
+    }
+
+
+def _fit_predict_full_state_single_and_joint_fold(
+    X_tr: np.ndarray,
+    X_ev: np.ndarray,
+    G_tr_tr: np.ndarray | None,
+    G_ev_tr: np.ndarray | None,
+    O_joint_tr: np.ndarray,
+    O_joint_ev: np.ndarray,
+    O_add_tr: np.ndarray,
+    O_add_ev: np.ndarray,
+    y_val_tr: np.ndarray,
+    y_prev_tr: np.ndarray,
+    y_val_perm_tr: np.ndarray,
+    y_prev_perm_tr: np.ndarray,
+    inner_folds: np.ndarray,
+    a_O_joint: float,
+    a_O_add: float,
+) -> dict[str, np.ndarray]:
+    """Tune & predict full-state single-block `(running_val, prev_val, perm_val, perm_prev)` AND
+    exact two-penalty joint `[states + operand_joint_29d]` / `[states + operand_add_11d]` on `running_val`.
+    Uses Gram-centered dual when `n_tr <= d_S + 29`, else primal."""
+    n_tr, d_S = X_tr.shape
+    n_in = int(inner_folds.max()) + 1
+    Y_single = np.column_stack([y_val_tr, y_prev_tr, y_val_perm_tr, y_prev_perm_tr])
+
+    if n_tr <= d_S + O_joint_tr.shape[1]:
+        assert G_tr_tr is not None and G_ev_tr is not None
+        # Precompute operand raw Grams ONCE
+        Goj_tr = O_joint_tr @ O_joint_tr.T
+        Goj_ev = O_joint_ev @ O_joint_tr.T
+        Goa_tr = O_add_tr @ O_add_tr.T
+        Goa_ev = O_add_ev @ O_add_tr.T
+
+        in_cache = []
+        for inf in range(n_in):
+            itr = inner_folds != inf
+            iva = inner_folds == inf
+            KS_i, KS_v, sqS_i = _center_gram_tr_ev(G_tr_tr[np.ix_(itr, itr)], G_tr_tr[np.ix_(iva, itr)])
+            KOj_i, KOj_v, sqOj_i = _center_gram_tr_ev(Goj_tr[np.ix_(itr, itr)], Goj_tr[np.ix_(iva, itr)])
+            KOa_i, KOa_v, sqOa_i = _center_gram_tr_ev(Goa_tr[np.ix_(itr, itr)], Goa_tr[np.ix_(iva, itr)])
+            in_cache.append((iva, itr, KS_i, KS_v, sqS_i, KOj_i, KOj_v, sqOj_i, KOa_i, KOa_v, sqOa_i))
+
+        # 1) Single-block 4 targets (running_val, prev_val, perm_val, perm_prev)
+        best_a_s = [float(PCA_BAND_RIDGE_ALPHA_MULT_GRID[0])] * 4
+        best_mse_s = [float("inf")] * 4
+        for a_m in PCA_BAND_RIDGE_ALPHA_MULT_GRID:
+            in_oof = np.empty_like(Y_single)
+            for iva, itr, KS_i, KS_v, sqS_i, *_ in in_cache:
+                Yi = Y_single[itr]
+                mu_y = Yi.mean(axis=0)
+                lam = max(1e-12, float(a_m) * sqS_i)
+                M = KS_i.copy()
+                M[np.arange(len(Yi)), np.arange(len(Yi))] += lam
+                W_d = np.linalg.solve(M, Yi - mu_y[None, :])
+                in_oof[iva] = (KS_v @ W_d) + mu_y[None, :]
+            mses = np.mean((Y_single - in_oof) ** 2, axis=0)
+            for t in range(4):
+                if float(mses[t]) < best_mse_s[t]:
+                    best_mse_s[t], best_a_s[t] = float(mses[t]), float(a_m)
+
+        # 2) Joint `[states + operand_joint_29d]` & `[states + operand_add_11d]` on `running_val`
+        # Start from exact operand-only (`a_S = inf`) so finite `a_S` must strictly improve inner-CV MSE
+        oof_j_inf = np.empty(n_tr, dtype=np.float64)
+        oof_a_inf = np.empty(n_tr, dtype=np.float64)
+        for iva, itr, KS_i, KS_v, sqS_i, KOj_i, KOj_v, sqOj_i, KOa_i, KOa_v, sqOa_i in in_cache:
+            oof_j_inf[iva] = _joint_ridge_dual_fit_predict_from_centered_grams(
+                KS_i, KS_v, sqS_i, KOj_i, KOj_v, sqOj_i, y_val_tr[itr], float("inf"), a_O_joint
+            )
+            oof_a_inf[iva] = _joint_ridge_dual_fit_predict_from_centered_grams(
+                KS_i, KS_v, sqS_i, KOa_i, KOa_v, sqOa_i, y_val_tr[itr], float("inf"), a_O_add
+            )
+        best_a_j, best_mse_j = float("inf"), float(np.mean((y_val_tr - oof_j_inf) ** 2))
+        best_a_a, best_mse_a = float("inf"), float(np.mean((y_val_tr - oof_a_inf) ** 2))
+        for a_S in JOINT_STATE_ALPHA_MULT_GRID:
+            if not np.isfinite(a_S):
+                continue
+            oof_j = np.empty(n_tr, dtype=np.float64)
+            oof_a = np.empty(n_tr, dtype=np.float64)
+            for iva, itr, KS_i, KS_v, sqS_i, KOj_i, KOj_v, sqOj_i, KOa_i, KOa_v, sqOa_i in in_cache:
+                oof_j[iva] = _joint_ridge_dual_fit_predict_from_centered_grams(
+                    KS_i, KS_v, sqS_i, KOj_i, KOj_v, sqOj_i, y_val_tr[itr], a_S, a_O_joint
+                )
+                oof_a[iva] = _joint_ridge_dual_fit_predict_from_centered_grams(
+                    KS_i, KS_v, sqS_i, KOa_i, KOa_v, sqOa_i, y_val_tr[itr], a_S, a_O_add
+                )
+            mj = float(np.mean((y_val_tr - oof_j) ** 2))
+            ma = float(np.mean((y_val_tr - oof_a) ** 2))
+            if mj < best_mse_j * (1.0 - 1e-9):
+                best_mse_j, best_a_j = mj, float(a_S)
+            if ma < best_mse_a * (1.0 - 1e-9):
+                best_mse_a, best_a_a = ma, float(a_S)
+
+        # Full-fold refit & predict on eval
+        KS_f, KS_e, sqS_f = _center_gram_tr_ev(G_tr_tr, G_ev_tr)
+        KOj_f, KOj_e, sqOj_f = _center_gram_tr_ev(Goj_tr, Goj_ev)
+        KOa_f, KOa_e, sqOa_f = _center_gram_tr_ev(Goa_tr, Goa_ev)
+        mu_y_f = Y_single.mean(axis=0)
+        Yc_f = Y_single - mu_y_f[None, :]
+        preds_s = [np.empty(G_ev_tr.shape[0], dtype=np.float64) for _ in range(4)]
+        for a_val in sorted(set(best_a_s)):
+            t_idxs = [t for t, a in enumerate(best_a_s) if a == a_val]
+            M = KS_f.copy()
+            M[np.arange(n_tr), np.arange(n_tr)] += max(1e-12, float(a_val) * sqS_f)
+            Wd = np.linalg.solve(M, Yc_f[:, t_idxs])
+            sub_p = (KS_e @ Wd) + mu_y_f[t_idxs][None, :]
+            for ci, t in enumerate(t_idxs):
+                preds_s[t] = sub_p[:, ci]
+        pred_j = _joint_ridge_dual_fit_predict_from_centered_grams(
+            KS_f, KS_e, sqS_f, KOj_f, KOj_e, sqOj_f, y_val_tr, best_a_j, a_O_joint
+        )
+        pred_a = _joint_ridge_dual_fit_predict_from_centered_grams(
+            KS_f, KS_e, sqS_f, KOa_f, KOa_e, sqOa_f, y_val_tr, best_a_a, a_O_add
+        )
+        return {
+            "val_alone": preds_s[0],
+            "prev_alone": preds_s[1],
+            "val_perm": preds_s[2],
+            "prev_perm": preds_s[3],
+            "val_plus_op_joint": pred_j,
+            "val_plus_op_add": pred_a,
+        }
+
+    # Primal path (`n_tr > d_S + d_O`, e.g. E4B on test_5fold_cv)
+    Xtr = np.asarray(X_tr, dtype=np.float64)
+    Xev = np.asarray(X_ev, dtype=np.float64)
+    in_cache_p = []
+    for inf in range(n_in):
+        itr = inner_folds != inf
+        iva = inner_folds == inf
+        Xi = Xtr[itr]
+        Yi = Y_single[itr]
+        mu_x, mu_y = Xi.mean(axis=0, keepdims=True), Yi.mean(axis=0)
+        Xc_i, Xc_v = Xi - mu_x, Xtr[iva] - mu_x
+        sq_i = max(1e-12, float(np.sum(Xc_i * Xc_i) / max(1, Xc_i.shape[0])))
+        in_cache_p.append((iva, Xc_i, Yi - mu_y[None, :], mu_y, Xc_v, Xc_i.T @ Xc_i, Xc_i.T @ (Yi - mu_y[None, :]), sq_i))
+    best_a_s = [float(PCA_BAND_RIDGE_ALPHA_MULT_GRID[0])] * 4
+    best_mse_s = [float("inf")] * 4
+    for a_m in PCA_BAND_RIDGE_ALPHA_MULT_GRID:
+        in_oof = np.empty_like(Y_single)
+        for iva, Xc_i, Yc_i, mu_y, Xc_v, Gi, XtYi, sq_i in in_cache_p:
+            in_oof[iva] = _ridge_multi_fit_predict_from_gram(Xc_i, Yc_i, mu_y, Xc_v, Gi, XtYi, sq_i, a_m)
+        mses = np.mean((Y_single - in_oof) ** 2, axis=0)
+        for t in range(4):
+            if float(mses[t]) < best_mse_s[t]:
+                best_mse_s[t], best_a_s[t] = float(mses[t]), float(a_m)
+    mu_xf, mu_yf = Xtr.mean(axis=0, keepdims=True), Y_single.mean(axis=0)
+    Xc_f, Xc_e = Xtr - mu_xf, Xev - mu_xf
+    Yc_f = Y_single - mu_yf[None, :]
+    sq_f = max(1e-12, float(np.sum(Xc_f * Xc_f) / max(1, n_tr)))
+    G_f, XtY_f = Xc_f.T @ Xc_f, Xc_f.T @ Yc_f
+    preds_s = [np.empty(Xev.shape[0], dtype=np.float64) for _ in range(4)]
+    for a_val in sorted(set(best_a_s)):
+        t_idxs = [t for t, a in enumerate(best_a_s) if a == a_val]
+        sub_p = _ridge_multi_fit_predict_from_gram(Xc_f, Yc_f[:, t_idxs], mu_yf[t_idxs], Xc_e, G_f, XtY_f[:, t_idxs], sq_f, a_val)
+        for ci, t in enumerate(t_idxs):
+            preds_s[t] = sub_p[:, ci]
+    pred_j, _ = _tune_and_predict_joint_ridge_primal(Xtr, O_joint_tr, y_val_tr, inner_folds, Xev, O_joint_ev, a_O_joint)
+    pred_a, _ = _tune_and_predict_joint_ridge_primal(Xtr, O_add_tr, y_val_tr, inner_folds, Xev, O_add_ev, a_O_add)
+    return {
+        "val_alone": preds_s[0],
+        "prev_alone": preds_s[1],
+        "val_perm": preds_s[2],
+        "prev_perm": preds_s[3],
+        "val_plus_op_joint": pred_j,
+        "val_plus_op_add": pred_a,
+    }
+
+
+def _score_main_eq_tok_predictions(
+    preds: dict[str, np.ndarray],
+    boot_ctx: dict[str, Any],
+    sst_val: dict[str, Any],
+    sst_prev: dict[str, Any],
+    eval_op_joint: dict[str, Any],
+    eval_op_add: dict[str, Any],
+    eval_pos_prev: dict[str, Any],
+    train_mode_val: int,
+    train_mode_prev: int,
+) -> dict[str, Any]:
+    e_val_alone = _eval_scalar_draws(preds["val_alone"], boot_ctx, sst_val, train_mode_val=train_mode_val)
+    e_val_perm = _eval_scalar_draws(preds["val_perm"], boot_ctx, sst_val)
+    e_val_j = _eval_scalar_draws(preds["val_plus_op_joint"], boot_ctx, sst_val, train_mode_val=train_mode_val)
+    e_val_a = _eval_scalar_draws(preds["val_plus_op_add"], boot_ctx, sst_val, train_mode_val=train_mode_val)
+    e_prev = _eval_scalar_draws(preds["prev_alone"], boot_ctx, sst_prev, train_mode_val=train_mode_prev)
+    e_prev_perm = _eval_scalar_draws(preds["prev_perm"], boot_ctx, sst_prev)
+
+    c_val_j, _, _ = _score_paired_contrast_from_draws(e_val_j, eval_op_joint)
+    c_val_a, _, _ = _score_paired_contrast_from_draws(e_val_a, eval_op_add)
+    c_prev, _, _ = _score_paired_contrast_from_draws(e_prev, eval_pos_prev)
+    c_prev["permuted_model_r2"] = e_prev_perm["summary"]["r2"]
+
+    val_alone_d = dict(e_val_alone["summary"])
+    val_alone_d["permuted_r2"] = e_val_perm["summary"]["r2"]
+    return {
+        "n_eval_steps": int(boot_ctx["n_steps"]),
+        "n_eval_problems": int(boot_ctx["n_problems"]),
+        "running_val_states_alone": val_alone_d,
+        "running_val_states_plus_operand_vs_operand_joint_29d": c_val_j,
+        "running_val_states_plus_operand_vs_operand_add_11d_sensitivity": c_val_a,
+        "prev_val_states_alone_vs_position_only": c_prev,
+        "single_model_reading_check": {
+            "revised_locked_reading_2026_12_03_1220pt": {
+                "beats_operand_joint_29d_r2_ci95": c_val_j["beats_baseline_r2_ci95"],
+                "beats_operand_joint_29d_exact_round_acc_ci95": c_val_j["beats_baseline_exact_round_acc_ci95"],
+                "beats_operand_add_11d_r2_ci95_sensitivity": c_val_a["beats_baseline_r2_ci95"],
+                "prev_val_beats_position_only_r2_ci95": c_prev["beats_baseline_r2_ci95"],
+                "prev_val_beats_position_only_exact_round_acc_ci95": c_prev["beats_baseline_exact_round_acc_ci95"],
+                "meets_single_model_carries_running_value_r2": c_val_j["beats_baseline_r2_ci95"],
+            },
+            "superseded_old_reading_pre_1220pt": {
+                "status": SUPERSEDED_TAG,
+                "unadjusted_running_val_r2_ci95_gt_0": bool(val_alone_d["r2_ci95"][0] > 0.0),
+                "unadjusted_running_val_r2": val_alone_d["r2"],
+            },
+        },
+    }
+
+
+def _run_main_eq_tok_controls_cv5(
+    X: np.ndarray, meta: dict[str, Any], base_cv: dict[str, Any], perm_seed: int
+) -> dict[str, Any]:
+    """Run main full-state `eq_tok` operand-controlled (`[states + operand] - operand`) and
+    referenced-variable recall (`prev_val` vs `position_only`) on the EXACT shared 5-fold CV & bootstrap."""
+    X64 = np.asarray(X, dtype=np.float64)
+    n, d_S = X64.shape
+    folds = base_cv["folds"]
+    n_folds = int(base_cv["n_folds"])
+    y_val, y_prev = meta["y"], meta["prev_y"]
+    O_joint, O_add = meta["operand_joint_29d"], meta["operand_add_11d"]
+    rng = np.random.default_rng(perm_seed)
+    y_val_perm = rng.permutation(y_val)
+    y_prev_perm = rng.permutation(y_prev)
+
+    # Precompute full raw Gram ONCE if dual branch will be used on folds
+    use_gram = (int(np.max([np.sum(folds != f) for f in range(n_folds)])) <= d_S + O_joint.shape[1])
+    G_full = (X64 @ X64.T) if use_gram else None
+
+    oof = {k: np.empty(n, dtype=np.float64) for k in ("val_alone", "prev_alone", "val_perm", "prev_perm", "val_plus_op_joint", "val_plus_op_add")}
+    for f in range(n_folds):
+        tr, va = folds != f, folds == f
+        G_tr_tr = G_full[np.ix_(tr, tr)] if G_full is not None else None
+        G_va_tr = G_full[np.ix_(va, tr)] if G_full is not None else None
+        p_f = _fit_predict_full_state_single_and_joint_fold(
+            X64[tr], X64[va], G_tr_tr, G_va_tr,
+            O_joint[tr], O_joint[va], O_add[tr], O_add[va],
+            y_val[tr], y_prev[tr], y_val_perm[tr], y_prev_perm[tr],
+            base_cv["inner_folds_by_f"][f],
+            base_cv["fold_a_op_joint"][f],
+            base_cv["fold_a_op_add"][f],
+        )
+        for k, arr in p_f.items():
+            oof[k][va] = arr
+
+    vals_u, vals_c = np.unique(np.rint(y_val).astype(np.int64), return_counts=True)
+    prev_u, prev_c = np.unique(np.rint(y_prev).astype(np.int64), return_counts=True)
+    return _score_main_eq_tok_predictions(
+        oof,
+        base_cv["boot_ctx"],
+        base_cv["sst_val"],
+        base_cv["sst_prev"],
+        base_cv["eval_op_joint"],
+        base_cv["eval_op_add"],
+        base_cv["eval_pos_prev"],
+        int(vals_u[int(np.argmax(vals_c))]),
+        int(prev_u[int(np.argmax(prev_c))]),
+    )
+
+
+def _run_main_eq_tok_controls_fit_to_test(
+    X_fit: np.ndarray, fit_meta: dict[str, Any], X_test: np.ndarray, test_meta: dict[str, Any], base_f2t: dict[str, Any], perm_seed: int
+) -> dict[str, Any]:
+    """Fit full-state `eq_tok` probes on `fit`, predict on `test`, and score paired contrasts against the
+    EXACT shared operand-only & position-only baselines on identical bootstrap draws."""
+    Xf64 = np.asarray(X_fit, dtype=np.float64)
+    Xt64 = np.asarray(X_test, dtype=np.float64)
+    n_tr, d_S = Xf64.shape
+    y_val_f, y_prev_f = fit_meta["y"], fit_meta["prev_y"]
+    rng = np.random.default_rng(perm_seed)
+    y_val_perm = rng.permutation(y_val_f)
+    y_prev_perm = rng.permutation(y_prev_f)
+    use_gram = (n_tr <= d_S + fit_meta["operand_joint_29d"].shape[1])
+    G_tr_tr = (Xf64 @ Xf64.T) if use_gram else None
+    G_te_tr = (Xt64 @ Xf64.T) if use_gram else None
+
+    preds = _fit_predict_full_state_single_and_joint_fold(
+        Xf64, Xt64, G_tr_tr, G_te_tr,
+        fit_meta["operand_joint_29d"], test_meta["operand_joint_29d"],
+        fit_meta["operand_add_11d"], test_meta["operand_add_11d"],
+        y_val_f, y_prev_f, y_val_perm, y_prev_perm,
+        base_f2t["inner_folds"],
+        base_f2t["a_op_joint"],
+        base_f2t["a_op_add"],
+    )
+    vals_u, vals_c = np.unique(np.rint(y_val_f).astype(np.int64), return_counts=True)
+    prev_u, prev_c = np.unique(np.rint(y_prev_f).astype(np.int64), return_counts=True)
+    mode_val = int(vals_u[int(np.argmax(vals_c))])
+    mode_prev = int(prev_u[int(np.argmax(prev_c))])
+
+    out: dict[str, Any] = {}
+    for sname, sctx in base_f2t["subsets"].items():
+        m = sctx["mask"]
+        out[sname] = _score_main_eq_tok_predictions(
+            {k: v[m] for k, v in preds.items()},
+            sctx["boot_ctx"],
+            sctx["sst_val"],
+            sctx["sst_prev"],
+            sctx["eval_op_joint"],
+            sctx["eval_op_add"],
+            sctx["eval_pos_prev"],
+            mode_val,
+            mode_prev,
+        )
+    return out
 
 
 def _auroc_binary(y_bin: np.ndarray, scores: np.ndarray) -> float:
@@ -740,92 +1557,52 @@ def _within_problem_same_chain_cos_acc(
 
 def _score_pca_12band_predictions(
     preds_val_by_band: dict[str, np.ndarray],
+    preds_val_plus_op_joint_by_band: dict[str, np.ndarray],
+    preds_val_plus_op_add_by_band: dict[str, np.ndarray],
+    preds_prev_by_band: dict[str, np.ndarray],
     preds_first_by_band: dict[str, np.ndarray],
     preds_asked_by_band: dict[str, np.ndarray],
     preds_rawcid_by_band: dict[str, np.ndarray],
     perm_val_by_band: dict[str, np.ndarray],
+    perm_prev_by_band: dict[str, np.ndarray],
     perm_first_by_band: dict[str, np.ndarray],
     perm_asked_by_band: dict[str, np.ndarray],
     Z_ev_by_band: dict[str, np.ndarray],
-    y_val_ev: np.ndarray,
     y_first_ev: np.ndarray,
     y_asked_ev: np.ndarray,
     y_rawcid_ev: np.ndarray,
     pids_ev: np.ndarray,
+    boot_ctx: dict[str, Any],
+    sst_val: dict[str, Any],
+    sst_prev: dict[str, Any],
+    eval_op_joint: dict[str, Any],
+    eval_op_add: dict[str, Any],
+    eval_pos_prev: dict[str, Any],
     train_mode_val: int,
     train_mean_round_val: int,
+    train_mode_prev: int,
     band_var_total: list[float],
     band_var_top384: list[float],
-    seed: int,
-    n_boot: int = 2000,
 ) -> dict[str, Any]:
-    """Score all 12 bands + pooled bands 9-12 concat with ONE shared problem-grouped bootstrap matrix."""
-    yt = np.asarray(y_val_ev, dtype=np.float64)
-    yt_int = np.rint(yt).astype(np.int64)
+    """Score all 12 bands + pooled bands 9-12 concat + top-384 concat using the EXACT shared
+    problem-grouped bootstrap matrix & baselines (`operand_joint_29d`, `operand_add_11d`, `position_only`).
+    Reports BOTH the revised 2026-12-03 12:20 PT locked reading AND the superseded 11:56 PT reading."""
+    yt = sst_val["yt"]
+    yt_int = sst_val["yt_int"]
     yf = np.asarray(y_first_ev, dtype=np.int32)
     ya = np.asarray(y_asked_ev, dtype=np.int32)
     yr = np.asarray(y_rawcid_ev, dtype=np.int32)
-
-    uniq_p, inv = np.unique(pids_ev, return_inverse=True)
-    n_p = len(uniq_p)
-    rng = np.random.default_rng(seed)
-    boot_idx = rng.integers(0, n_p, size=(n_boot, n_p))
-    p_cnt = np.bincount(inv, minlength=n_p).astype(np.float64)
-    p_ysum = np.bincount(inv, weights=yt, minlength=n_p)
-    p_y2sum = np.bincount(inv, weights=yt ** 2, minlength=n_p)
-    b_cnt = p_cnt[boot_idx].sum(axis=1)
-    b_ysum = p_ysum[boot_idx].sum(axis=1)
-    b_y2sum = p_y2sum[boot_idx].sum(axis=1)
-    b_sst = np.maximum(1e-18, b_y2sum - (b_ysum ** 2) / np.maximum(1.0, b_cnt))
-    sst_all = max(1e-18, float(np.sum((yt - yt.mean()) ** 2)))
+    inv, n_p, boot_idx, b_cnt = boot_ctx["inv"], boot_ctx["n_problems"], boot_ctx["boot_idx"], boot_ctx["b_cnt"]
 
     chance_exact_mode = float(np.mean(yt_int == int(train_mode_val)))
-    chance_exact_mean_round = float(np.mean(yt_int == int(train_mean_round_val)))
-    chance_sign = max(float(np.mean(yt >= 0.0)), float(np.mean(yt < 0.0)))
     chance_first = max(float(np.mean(yf == 1)), float(np.mean(yf == 0)))
     chance_asked = max(float(np.mean(ya == 1)), float(np.mean(ya == 0)))
-
-    def _boot_scalar(yp: np.ndarray) -> tuple[dict[str, Any], np.ndarray, np.ndarray]:
-        err = yt - yp
-        sse = float(np.sum(err ** 2))
-        r2 = 1.0 - sse / sst_all
-        mae = float(np.mean(np.abs(err)))
-        pr = float(np.corrcoef(yt, yp)[0, 1]) if (np.std(yt) > 1e-12 and np.std(yp) > 1e-12) else 0.0
-        exact_hit = (np.rint(yp).astype(np.int64) == yt_int).astype(np.float64)
-        sign_hit = ((yp >= 0.0) == (yt >= 0.0)).astype(np.float64)
-        exact_acc = float(np.mean(exact_hit))
-        sign_acc = float(np.mean(sign_hit))
-
-        p_sse = np.bincount(inv, weights=err ** 2, minlength=n_p)
-        p_ex = np.bincount(inv, weights=exact_hit, minlength=n_p)
-        p_sg = np.bincount(inv, weights=sign_hit, minlength=n_p)
-        b_r2 = 1.0 - p_sse[boot_idx].sum(axis=1) / b_sst
-        b_ex = p_ex[boot_idx].sum(axis=1) / np.maximum(1.0, b_cnt)
-        b_sg = p_sg[boot_idx].sum(axis=1) / np.maximum(1.0, b_cnt)
-        r2_lo, r2_hi = np.quantile(b_r2, [0.025, 0.975])
-        ex_lo, ex_hi = np.quantile(b_ex, [0.025, 0.975])
-        sg_lo, sg_hi = np.quantile(b_sg, [0.025, 0.975])
-        d = {
-            "r2": round(float(r2), 5),
-            "r2_ci95": [round(float(r2_lo), 5), round(float(r2_hi), 5)],
-            "chance_r2": 0.0,
-            "exact_round_acc": round(float(exact_acc), 5),
-            "exact_round_acc_ci95": [round(float(ex_lo), 5), round(float(ex_hi), 5)],
-            "chance_train_mode_acc": round(chance_exact_mode, 5),
-            "chance_train_mean_round_acc": round(chance_exact_mean_round, 5),
-            "sign_acc": round(float(sign_acc), 5),
-            "sign_acc_ci95": [round(float(sg_lo), 5), round(float(sg_hi), 5)],
-            "chance_sign_acc": round(chance_sign, 5),
-            "mae": round(float(mae), 5),
-            "pearson_r": round(float(pr), 5),
-        }
-        return d, b_r2, b_ex
 
     def _boot_binary(yb: np.ndarray, yp: np.ndarray, chance_val: float) -> dict[str, Any]:
         hit = ((yp >= 0.5).astype(np.int32) == yb).astype(np.float64)
         acc = float(np.mean(hit))
         p_hit = np.bincount(inv, weights=hit, minlength=n_p)
-        b_acc = p_hit[boot_idx].sum(axis=1) / np.maximum(1.0, b_cnt)
+        b_acc = p_hit[boot_idx].sum(axis=1) / b_cnt
         lo, hi = np.quantile(b_acc, [0.025, 0.975])
         auroc = _auroc_binary(yb, yp)
         yb_f = yb.astype(np.float64)
@@ -842,6 +1619,11 @@ def _score_pca_12band_predictions(
     bands_out: dict[str, Any] = {}
     b_r2_draws: dict[str, np.ndarray] = {}
     b_ex_draws: dict[str, np.ndarray] = {}
+    b_dval_j_r2: dict[str, np.ndarray] = {}
+    b_dval_j_ex: dict[str, np.ndarray] = {}
+    b_dval_a_r2: dict[str, np.ndarray] = {}
+    b_dprev_r2: dict[str, np.ndarray] = {}
+    b_dprev_ex: dict[str, np.ndarray] = {}
     band_keys = (
         [f"band_{b:02d}" for b in range(1, PCA_BAND_N_BANDS + 1)]
         + ["bands_09_12_concat_128d", "top384_all_12bands_concat_384d"]
@@ -863,10 +1645,24 @@ def _score_pca_12band_predictions(
             v_tot = float(sum(band_var_total))
             v_top = float(sum(band_var_top384))
 
-        val_d, b_r2, b_ex = _boot_scalar(preds_val_by_band[bk])
-        val_perm_d, _, _ = _boot_scalar(perm_val_by_band[bk])
-        val_d["permuted_r2"] = val_perm_d["r2"]
-        val_d["permuted_exact_round_acc"] = val_perm_d["exact_round_acc"]
+        ev_val = _eval_scalar_draws(
+            preds_val_by_band[bk], boot_ctx, sst_val, train_mode_val=train_mode_val, train_mean_round_val=train_mean_round_val
+        )
+        ev_val_perm = _eval_scalar_draws(perm_val_by_band[bk], boot_ctx, sst_val)
+        val_d = dict(ev_val["summary"])
+        val_d["permuted_r2"] = ev_val_perm["summary"]["r2"]
+        val_d["permuted_exact_round_acc"] = ev_val_perm["summary"]["exact_round_acc"]
+
+        ev_vj = _eval_scalar_draws(preds_val_plus_op_joint_by_band[bk], boot_ctx, sst_val, train_mode_val=train_mode_val)
+        ev_va = _eval_scalar_draws(preds_val_plus_op_add_by_band[bk], boot_ctx, sst_val, train_mode_val=train_mode_val)
+        c_vj, bd_vj_r2, bd_vj_ex = _score_paired_contrast_from_draws(ev_vj, eval_op_joint)
+        c_va, bd_va_r2, _ = _score_paired_contrast_from_draws(ev_va, eval_op_add)
+
+        ev_prev = _eval_scalar_draws(preds_prev_by_band[bk], boot_ctx, sst_prev, train_mode_val=train_mode_prev)
+        ev_prev_perm = _eval_scalar_draws(perm_prev_by_band[bk], boot_ctx, sst_prev)
+        c_prev, bd_prev_r2, bd_prev_ex = _score_paired_contrast_from_draws(ev_prev, eval_pos_prev)
+        c_prev["permuted_model_r2"] = ev_prev_perm["summary"]["r2"]
+        c_prev["permuted_model_exact_round_acc"] = ev_prev_perm["summary"]["exact_round_acc"]
 
         first_d = _boot_binary(yf, preds_first_by_band[bk], chance_first)
         first_d["permuted_acc"] = _boot_binary(yf, perm_first_by_band[bk], chance_first)["acc"]
@@ -875,64 +1671,159 @@ def _score_pca_12band_predictions(
         rawcid_d = _boot_binary(yr, preds_rawcid_by_band[bk], 0.5)
         cos_chain_d = _within_problem_same_chain_cos_acc(Z_ev_by_band[bk], yr, pids_ev, boot_idx)
 
-        b_r2_draws[bk] = b_r2
-        b_ex_draws[bk] = b_ex
+        b_r2_draws[bk] = ev_val["b_r2"]
+        b_ex_draws[bk] = ev_val["b_ex"]
+        b_dval_j_r2[bk] = bd_vj_r2
+        b_dval_j_ex[bk] = bd_vj_ex
+        b_dval_a_r2[bk] = bd_va_r2
+        b_dprev_r2[bk] = bd_prev_r2
+        b_dprev_ex[bk] = bd_prev_ex
         bands_out[bk] = {
             "pc_range_1indexed": [pc_start, pc_end],
             "n_pcs": pc_end - pc_start + 1,
             "var_share_of_total": round(float(v_tot), 6),
             "var_share_of_top384": round(float(v_top), 6),
             "fast_state_step_value": val_d,
+            "fast_state_step_value_plus_operand_vs_operand_joint_29d": c_vj,
+            "fast_state_step_value_plus_operand_vs_operand_add_11d_sensitivity": c_va,
+            "referenced_var_prev_val_vs_position_only": c_prev,
             "slow_context_chain_first_introduced": first_d,
             "slow_context_chain_is_asked": asked_d,
             "slow_context_same_chain_within_problem_cos": cos_chain_d,
             "sanity_raw_generator_chain_id_unidentifiable": rawcid_d,
         }
 
-    # Evaluate referee's 11:56 PT reading on quietest third (bands 9-12) vs loudest band (band 1)
     q_keys = [f"band_{b:02d}" for b in PCA_QUIET_THIRD_BANDS]
+
+    # --- REVISED LOCKED READING (Author's Reply 2026-12-03 12:20 PT) ---
+    # (a) bands 9-12 add to operand for running_val (`[band + operand] - operand`, 95% CI > 0)
+    # (b) bands 9-12 predict prev_val above position-only (`band_prev - pos_prev`, 95% CI > 0)
+    # (c) bands 9-12 at least half as well as band_01 on (b)
+    q_dval_j_r2_mean = float(np.mean([bands_out[k]["fast_state_step_value_plus_operand_vs_operand_joint_29d"]["delta_r2"] for k in q_keys]))
+    q_dval_j_r2_boot = np.mean(np.stack([b_dval_j_r2[k] for k in q_keys], axis=0), axis=0)
+    q_dval_j_r2_lo, q_dval_j_r2_hi = np.quantile(q_dval_j_r2_boot, [0.025, 0.975])
+
+    q_dval_j_ex_mean = float(np.mean([bands_out[k]["fast_state_step_value_plus_operand_vs_operand_joint_29d"]["delta_exact_round_acc"] for k in q_keys]))
+    q_dval_j_ex_boot = np.mean(np.stack([b_dval_j_ex[k] for k in q_keys], axis=0), axis=0)
+    q_dval_j_ex_lo, q_dval_j_ex_hi = np.quantile(q_dval_j_ex_boot, [0.025, 0.975])
+
+    q_dval_a_r2_mean = float(np.mean([bands_out[k]["fast_state_step_value_plus_operand_vs_operand_add_11d_sensitivity"]["delta_r2"] for k in q_keys]))
+    q_dval_a_r2_boot = np.mean(np.stack([b_dval_a_r2[k] for k in q_keys], axis=0), axis=0)
+    q_dval_a_r2_lo, q_dval_a_r2_hi = np.quantile(q_dval_a_r2_boot, [0.025, 0.975])
+
+    b1_dprev_r2 = float(bands_out["band_01"]["referenced_var_prev_val_vs_position_only"]["delta_r2"])
+    b1_dprev_ex = float(bands_out["band_01"]["referenced_var_prev_val_vs_position_only"]["delta_exact_round_acc"])
+    q_dprev_r2_mean = float(np.mean([bands_out[k]["referenced_var_prev_val_vs_position_only"]["delta_r2"] for k in q_keys]))
+    q_dprev_r2_boot = np.mean(np.stack([b_dprev_r2[k] for k in q_keys], axis=0), axis=0)
+    q_dprev_r2_lo, q_dprev_r2_hi = np.quantile(q_dprev_r2_boot, [0.025, 0.975])
+    diff_half_dprev_lo, diff_half_dprev_hi = np.quantile(q_dprev_r2_boot - 0.5 * b_dprev_r2["band_01"], [0.025, 0.975])
+
+    q_dprev_ex_mean = float(np.mean([bands_out[k]["referenced_var_prev_val_vs_position_only"]["delta_exact_round_acc"] for k in q_keys]))
+    q_dprev_ex_boot = np.mean(np.stack([b_dprev_ex[k] for k in q_keys], axis=0), axis=0)
+    q_dprev_ex_lo, q_dprev_ex_hi = np.quantile(q_dprev_ex_boot, [0.025, 0.975])
+
+    cond_a_r2 = bool(q_dval_j_r2_lo > CI_POSITIVE_EPS)
+    cond_a_add11_r2 = bool(q_dval_a_r2_lo > CI_POSITIVE_EPS)
+    cond_b_r2 = bool(q_dprev_r2_lo > CI_POSITIVE_EPS)
+    cond_c_r2 = bool(q_dprev_r2_mean >= 0.5 * max(0.0, b1_dprev_r2))
+    meets_rev_mean_r2 = bool(cond_a_r2 and cond_b_r2 and cond_c_r2)
+    meets_rev_mean_r2_add11 = bool(cond_a_add11_r2 and cond_b_r2 and cond_c_r2)
+
+    cond_a_ex = bool(q_dval_j_ex_lo > CI_POSITIVE_EPS)
+    cond_b_ex = bool(q_dprev_ex_lo > CI_POSITIVE_EPS)
+    cond_c_ex = bool(q_dprev_ex_mean >= 0.5 * max(0.0, b1_dprev_ex))
+    meets_rev_mean_ex = bool(cond_a_ex and cond_b_ex and cond_c_ex)
+
+    qc_vj = bands_out["bands_09_12_concat_128d"]["fast_state_step_value_plus_operand_vs_operand_joint_29d"]
+    qc_va = bands_out["bands_09_12_concat_128d"]["fast_state_step_value_plus_operand_vs_operand_add_11d_sensitivity"]
+    qc_pv = bands_out["bands_09_12_concat_128d"]["referenced_var_prev_val_vs_position_only"]
+    meets_rev_concat_r2 = bool(
+        qc_vj["beats_baseline_r2_ci95"]
+        and qc_pv["beats_baseline_r2_ci95"]
+        and float(qc_pv["delta_r2"]) >= 0.5 * max(0.0, b1_dprev_r2)
+    )
+    meets_rev_concat_r2_add11 = bool(
+        qc_va["beats_baseline_r2_ci95"]
+        and qc_pv["beats_baseline_r2_ci95"]
+        and float(qc_pv["delta_r2"]) >= 0.5 * max(0.0, b1_dprev_r2)
+    )
+    meets_rev_concat_ex = bool(
+        qc_vj["beats_baseline_exact_round_acc_ci95"]
+        and qc_pv["beats_baseline_exact_round_acc_ci95"]
+        and float(qc_pv["delta_exact_round_acc"]) >= 0.5 * max(0.0, b1_dprev_ex)
+    )
+
+    ratio_dprev_r2 = (q_dprev_r2_mean / b1_dprev_r2) if b1_dprev_r2 > 1e-9 else None
+    ratio_concat_dprev_r2 = (float(qc_pv["delta_r2"]) / b1_dprev_r2) if b1_dprev_r2 > 1e-9 else None
+
+    revised_reading = {
+        "rule": "quiet directions carry reasoning state ONLY IF bands 9-12 (a) add to operand for running_val AND (b) predict prev_val above position-only (95% CIs > 0), at both models, and at least half as well as band_01 on (b)",
+        "quiet_bands_09_12_mean_delta_val_vs_op_joint_29d_r2": round(q_dval_j_r2_mean, 5),
+        "quiet_bands_09_12_mean_delta_val_vs_op_joint_29d_r2_ci95": [round(float(q_dval_j_r2_lo), 5), round(float(q_dval_j_r2_hi), 5)],
+        "quiet_bands_09_12_mean_delta_val_vs_op_add_11d_r2": round(q_dval_a_r2_mean, 5),
+        "quiet_bands_09_12_mean_delta_val_vs_op_add_11d_r2_ci95": [round(float(q_dval_a_r2_lo), 5), round(float(q_dval_a_r2_hi), 5)],
+        "cond_a_adds_to_operand_joint_29d_r2_ci95": cond_a_r2,
+        "cond_a_adds_to_operand_add_11d_r2_ci95_sensitivity": cond_a_add11_r2,
+        "loudest_band_01_delta_prev_vs_pos_r2": round(b1_dprev_r2, 5),
+        "quiet_bands_09_12_mean_delta_prev_vs_pos_r2": round(q_dprev_r2_mean, 5),
+        "quiet_bands_09_12_mean_delta_prev_vs_pos_r2_ci95": [round(float(q_dprev_r2_lo), 5), round(float(q_dprev_r2_hi), 5)],
+        "quiet_mean_to_loudest_delta_prev_r2_ratio": round(float(ratio_dprev_r2), 5) if ratio_dprev_r2 is not None else None,
+        "quiet_mean_minus_half_loudest_delta_prev_r2_ci95": [round(float(diff_half_dprev_lo), 5), round(float(diff_half_dprev_hi), 5)],
+        "cond_b_prev_beats_pos_r2_ci95": cond_b_r2,
+        "all_4_quiet_bands_prev_beat_pos_r2_ci95": bool(all(bands_out[k]["referenced_var_prev_val_vs_position_only"]["beats_baseline_r2_ci95"] for k in q_keys)),
+        "cond_c_quiet_ge_half_band01_on_prev_r2": cond_c_r2,
+        "meets_single_model_criterion_r2_mean_of_bands_9_12": meets_rev_mean_r2,
+        "meets_single_model_criterion_r2_mean_add11_sensitivity": meets_rev_mean_r2_add11,
+        "quiet_concat_128d_delta_val_vs_op_joint_29d_r2": qc_vj["delta_r2"],
+        "quiet_concat_128d_delta_val_vs_op_joint_29d_r2_ci95": qc_vj["delta_r2_ci95"],
+        "quiet_concat_128d_delta_prev_vs_pos_r2": qc_pv["delta_r2"],
+        "quiet_concat_128d_delta_prev_vs_pos_r2_ci95": qc_pv["delta_r2_ci95"],
+        "quiet_concat_to_loudest_delta_prev_r2_ratio": round(float(ratio_concat_dprev_r2), 5) if ratio_concat_dprev_r2 is not None else None,
+        "meets_single_model_criterion_r2_concat_128d": meets_rev_concat_r2,
+        "meets_single_model_criterion_r2_concat_128d_add11_sensitivity": meets_rev_concat_r2_add11,
+        "quiet_bands_09_12_mean_delta_val_vs_op_joint_29d_exact_acc": round(q_dval_j_ex_mean, 5),
+        "quiet_bands_09_12_mean_delta_val_vs_op_joint_29d_exact_acc_ci95": [round(float(q_dval_j_ex_lo), 5), round(float(q_dval_j_ex_hi), 5)],
+        "loudest_band_01_delta_prev_vs_pos_exact_acc": round(b1_dprev_ex, 5),
+        "quiet_bands_09_12_mean_delta_prev_vs_pos_exact_acc": round(q_dprev_ex_mean, 5),
+        "quiet_bands_09_12_mean_delta_prev_vs_pos_exact_acc_ci95": [round(float(q_dprev_ex_lo), 5), round(float(q_dprev_ex_hi), 5)],
+        "meets_single_model_criterion_exact_round_acc_mean_of_bands_9_12": meets_rev_mean_ex,
+        "meets_single_model_criterion_exact_round_acc_concat_128d": meets_rev_concat_ex,
+    }
+
+    # --- SUPERSEDED OLD READING (2026-12-03 11:56 PT, kept beside new reading and explicitly labelled superseded) ---
     b1_r2 = float(bands_out["band_01"]["fast_state_step_value"]["r2"])
     b1_ex = float(bands_out["band_01"]["fast_state_step_value"]["exact_round_acc"])
-    q_r2_vals = [float(bands_out[k]["fast_state_step_value"]["r2"]) for k in q_keys]
-    q_ex_vals = [float(bands_out[k]["fast_state_step_value"]["exact_round_acc"]) for k in q_keys]
-    q_mean_r2 = float(np.mean(q_r2_vals))
-    q_mean_ex = float(np.mean(q_ex_vals))
-
+    q_mean_r2 = float(np.mean([bands_out[k]["fast_state_step_value"]["r2"] for k in q_keys]))
+    q_mean_ex = float(np.mean([bands_out[k]["fast_state_step_value"]["exact_round_acc"] for k in q_keys]))
     q_r2_boot = np.mean(np.stack([b_r2_draws[k] for k in q_keys], axis=0), axis=0)
     q_ex_boot = np.mean(np.stack([b_ex_draws[k] for k in q_keys], axis=0), axis=0)
     q_r2_lo, q_r2_hi = np.quantile(q_r2_boot, [0.025, 0.975])
     q_ex_lo, q_ex_hi = np.quantile(q_ex_boot, [0.025, 0.975])
     diff_half_r2_lo, diff_half_r2_hi = np.quantile(q_r2_boot - 0.5 * b_r2_draws["band_01"], [0.025, 0.975])
-
     q_concat_r2 = float(bands_out["bands_09_12_concat_128d"]["fast_state_step_value"]["r2"])
     q_concat_r2_ci = bands_out["bands_09_12_concat_128d"]["fast_state_step_value"]["r2_ci95"]
     q_concat_ex = float(bands_out["bands_09_12_concat_128d"]["fast_state_step_value"]["exact_round_acc"])
     q_concat_ex_ci = bands_out["bands_09_12_concat_128d"]["fast_state_step_value"]["exact_round_acc_ci95"]
-
     ratio_r2 = (q_mean_r2 / b1_r2) if b1_r2 > 1e-9 else None
     ratio_concat_r2 = (q_concat_r2 / b1_r2) if b1_r2 > 1e-9 else None
     b1_ex_excess = b1_ex - chance_exact_mode
     q_ex_excess = q_mean_ex - chance_exact_mode
     ratio_ex_excess = (q_ex_excess / b1_ex_excess) if b1_ex_excess > 1e-9 else None
-
     quiet_mean_beats_chance_r2 = bool(q_r2_lo > 0.0)
-    all_4_quiet_beat_chance_r2 = bool(all(bands_out[k]["fast_state_step_value"]["r2_ci95"][0] > 0.0 for k in q_keys))
     quiet_ge_half_loudest_r2 = bool(q_mean_r2 >= 0.5 * max(0.0, b1_r2))
     quiet_concat_meets_r2 = bool(q_concat_r2_ci[0] > 0.0 and q_concat_r2 >= 0.5 * max(0.0, b1_r2))
-
     quiet_mean_beats_chance_ex = bool(q_ex_lo > chance_exact_mode)
     quiet_ge_half_loudest_ex = bool(q_ex_excess >= 0.5 * max(0.0, b1_ex_excess))
-    q_concat_ex_excess = q_concat_ex - chance_exact_mode
-    quiet_concat_meets_ex = bool(q_concat_ex_ci[0] > chance_exact_mode and q_concat_ex_excess >= 0.5 * max(0.0, b1_ex_excess))
+    quiet_concat_meets_ex = bool(q_concat_ex_ci[0] > chance_exact_mode and (q_concat_ex - chance_exact_mode) >= 0.5 * max(0.0, b1_ex_excess))
 
-    reading_summary = {
+    superseded_old_reading = {
+        "status": SUPERSEDED_TAG,
         "loudest_band_01_r2": round(b1_r2, 5),
         "quiet_bands_09_12_mean_r2": round(q_mean_r2, 5),
         "quiet_bands_09_12_mean_r2_ci95": [round(float(q_r2_lo), 5), round(float(q_r2_hi), 5)],
         "quiet_mean_to_loudest_r2_ratio": round(float(ratio_r2), 5) if ratio_r2 is not None else None,
         "quiet_mean_minus_half_loudest_r2_ci95": [round(float(diff_half_r2_lo), 5), round(float(diff_half_r2_hi), 5)],
         "quiet_mean_beats_chance_r2_ci95": quiet_mean_beats_chance_r2,
-        "all_4_quiet_bands_beat_chance_r2_ci95": all_4_quiet_beat_chance_r2,
         "quiet_mean_ge_half_loudest_r2": quiet_ge_half_loudest_r2,
         "meets_single_model_criterion_r2_mean_of_bands_9_12": bool(quiet_mean_beats_chance_r2 and quiet_ge_half_loudest_r2),
         "quiet_bands_09_12_concat_128d_r2": round(q_concat_r2, 5),
@@ -953,7 +1844,10 @@ def _score_pca_12band_predictions(
         "n_eval_steps": int(len(yt)),
         "n_eval_problems": int(n_p),
         "bands": bands_out,
-        "referee_reading_check": reading_summary,
+        "referee_reading_check": {
+            "revised_locked_reading_2026_12_03_1220pt": revised_reading,
+            "superseded_old_reading_2026_12_03_1156pt": superseded_old_reading,
+        },
     }
 
 
@@ -970,82 +1864,99 @@ def _run_pca_12band_fit_to_test(
     fit_meta: dict[str, Any],
     X_test: np.ndarray,
     test_meta: dict[str, Any],
+    base_f2t: dict[str, Any],
     seed_base: int,
-    n_boot: int = 2000,
 ) -> dict[str, Any]:
-    """Fit 12x32 PCA strictly on `fit` rows, ridge-probe fast state + slow context per band on raw and whitened states,
-    evaluate on held-out `test` (all, L2..4 in-dist, and L6..16 long)."""
+    """Fit 12x32 PCA strictly on `fit` rows, ridge-probe fast state (+ operand control), prev_val recall
+    (vs position-only), and slow chain context per band on raw and whitened states, evaluated on held-out `test`
+    using the EXACT shared inner CV & bootstrap draws."""
     pca = _fit_pca_top_k_train_only(X_fit, X_test, n_pcs=PCA_BAND_TOTAL_PCS)
     y_fit = fit_meta["y"]
+    prev_fit = fit_meta["prev_y"]
     pids_fit = fit_meta["pids"]
     f_fit = fit_meta["is_first_introduced_chain"].astype(np.float64)
     a_fit = fit_meta["is_asked_chain"].astype(np.float64)
     r_fit = fit_meta["chain_ids"].astype(np.float64)
+    O_j_fit, O_j_test = fit_meta["operand_joint_29d"], test_meta["operand_joint_29d"]
+    O_a_fit, O_a_test = fit_meta["operand_add_11d"], test_meta["operand_add_11d"]
 
     y_fit_perm = np.random.default_rng(seed_base + 701).permutation(y_fit)
+    prev_fit_perm = np.random.default_rng(seed_base + 704).permutation(prev_fit)
     f_fit_perm = _per_problem_flip_binary(fit_meta["is_first_introduced_chain"], pids_fit, seed_base + 702).astype(np.float64)
     a_fit_perm = _per_problem_flip_binary(fit_meta["is_asked_chain"], pids_fit, seed_base + 703).astype(np.float64)
 
     vals_u, vals_c = np.unique(np.rint(y_fit).astype(np.int64), return_counts=True)
     train_mode_val = int(vals_u[int(np.argmax(vals_c))])
     train_mean_round_val = int(np.rint(float(np.mean(y_fit))))
+    prev_u, prev_c = np.unique(np.rint(prev_fit).astype(np.int64), return_counts=True)
+    train_mode_prev = int(prev_u[int(np.argmax(prev_c))])
 
     band_slices = {f"band_{b:02d}": slice((b - 1) * PCA_BAND_WIDTH, b * PCA_BAND_WIDTH) for b in range(1, PCA_BAND_N_BANDS + 1)}
     band_slices["bands_09_12_concat_128d"] = slice(8 * PCA_BAND_WIDTH, PCA_BAND_TOTAL_PCS)
     band_slices["top384_all_12bands_concat_384d"] = slice(0, PCA_BAND_TOTAL_PCS)
 
-    targets_fit = [y_fit, f_fit, a_fit, r_fit, y_fit_perm, f_fit_perm, a_fit_perm]
+    targets_fit = [y_fit, prev_fit, f_fit, a_fit, r_fit, y_fit_perm, prev_fit_perm, f_fit_perm, a_fit_perm]
+    inner_folds = base_f2t["inner_folds"]
+    a_op_j = float(base_f2t["a_op_joint"])
+    a_op_a = float(base_f2t["a_op_add"])
+
     out_modes: dict[str, Any] = {}
     for m_idx, (mode_name, Z_tr_all, Z_ev_all) in enumerate(
         [("raw", pca["Z_tr_raw"], pca["Z_ev_raw"]), ("whitened", pca["Z_tr_white"], pca["Z_ev_white"])]
     ):
-        preds_val, preds_first, preds_asked, preds_rawcid = {}, {}, {}, {}
-        perm_val, perm_first, perm_asked = {}, {}, {}
+        preds_val, preds_vj, preds_va, preds_prev = {}, {}, {}, {}
+        preds_first, preds_asked, preds_rawcid = {}, {}, {}
+        perm_val, perm_prev, perm_first, perm_asked = {}, {}, {}, {}
         Z_ev_by_band = {}
         for b_idx, (bk, sl) in enumerate(band_slices.items()):
             Ztr_b = Z_tr_all[:, sl]
             Zev_b = Z_ev_all[:, sl]
             Z_ev_by_band[bk] = Zev_b
             sb = seed_base + 1000 * m_idx + 20 * b_idx
-            p_list, _ = _tune_and_predict_ridge_band_multi(Ztr_b, targets_fit, pids_fit, Zev_b, sb + 1)
-            preds_val[bk], preds_first[bk], preds_asked[bk], preds_rawcid[bk], perm_val[bk], perm_first[bk], perm_asked[bk] = p_list
-
-        test_lens = test_meta["lengths"]
-        m_id = test_lens <= 4
-        m_long = test_lens >= 6
-        subsets = {"test_all": np.ones(len(test_lens), dtype=bool)}
-        if int(m_id.sum()) >= 20:
-            subsets["test_in_dist_L2_4"] = m_id
-        if int(m_long.sum()) >= 20:
-            subsets["test_long_L6_16"] = m_long
+            p_list, _ = _tune_and_predict_ridge_band_multi(Ztr_b, targets_fit, pids_fit, Zev_b, sb + 1, inner_folds=inner_folds)
+            (
+                preds_val[bk], preds_prev[bk], preds_first[bk], preds_asked[bk], preds_rawcid[bk],
+                perm_val[bk], perm_prev[bk], perm_first[bk], perm_asked[bk],
+            ) = p_list
+            preds_vj[bk], _ = _tune_and_predict_joint_ridge_primal(Ztr_b, O_j_fit, y_fit, inner_folds, Zev_b, O_j_test, a_op_j)
+            preds_va[bk], _ = _tune_and_predict_joint_ridge_primal(Ztr_b, O_a_fit, y_fit, inner_folds, Zev_b, O_a_test, a_op_a)
 
         sub_out: dict[str, Any] = {}
-        for sub_idx, (sub_name, mask) in enumerate(subsets.items()):
+        for sub_name, sctx in base_f2t["subsets"].items():
+            mask = sctx["mask"]
             sub_out[sub_name] = _score_pca_12band_predictions(
                 {k: v[mask] for k, v in preds_val.items()},
+                {k: v[mask] for k, v in preds_vj.items()},
+                {k: v[mask] for k, v in preds_va.items()},
+                {k: v[mask] for k, v in preds_prev.items()},
                 {k: v[mask] for k, v in preds_first.items()},
                 {k: v[mask] for k, v in preds_asked.items()},
                 {k: v[mask] for k, v in preds_rawcid.items()},
                 {k: v[mask] for k, v in perm_val.items()},
+                {k: v[mask] for k, v in perm_prev.items()},
                 {k: v[mask] for k, v in perm_first.items()},
                 {k: v[mask] for k, v in perm_asked.items()},
                 {k: v[mask] for k, v in Z_ev_by_band.items()},
-                test_meta["y"][mask],
                 test_meta["is_first_introduced_chain"][mask],
                 test_meta["is_asked_chain"][mask],
                 test_meta["chain_ids"][mask],
                 test_meta["pids"][mask],
+                sctx["boot_ctx"],
+                sctx["sst_val"],
+                sctx["sst_prev"],
+                sctx["eval_op_joint"],
+                sctx["eval_op_add"],
+                sctx["eval_pos_prev"],
                 train_mode_val,
                 train_mean_round_val,
+                train_mode_prev,
                 pca["band_var_share_of_total"],
                 pca["band_var_share_of_top384"],
-                seed=seed_base + 5000 + 100 * m_idx + 10 * sub_idx,
-                n_boot=n_boot,
             )
         out_modes[mode_name] = sub_out
 
     return {
-        "protocol": "fit_to_test_pca_on_fit_only",
+        "protocol": "fit_to_test_pca_on_fit_only_shared_baselines",
         "n_train_steps": int(len(y_fit)),
         "n_test_steps": int(len(test_meta["y"])),
         "top384_var_share_of_total": round(float(pca["top384_var_share_of_total"]), 6),
@@ -1062,21 +1973,25 @@ def _run_pca_12band_fit_to_test(
 def _run_pca_12band_cv5(
     X: np.ndarray,
     meta: dict[str, Any],
+    base_cv: dict[str, Any],
     seed_base: int,
-    n_folds: int = 5,
-    n_boot: int = 2000,
 ) -> dict[str, Any]:
     """Problem-grouped 5-fold CV where 12x32 PCA & whitening are fitted strictly on each outer fold's
-    training rows ONLY (zero eval leakage into PCA or whitening!)."""
+    training rows ONLY, using the EXACT shared CV folds, baselines, and bootstrap draws."""
     y_val = meta["y"]
+    y_prev = meta["prev_y"]
     pids = meta["pids"]
     y_first = meta["is_first_introduced_chain"].astype(np.float64)
     y_asked = meta["is_asked_chain"].astype(np.float64)
     y_rawcid = meta["chain_ids"].astype(np.float64)
+    O_j = meta["operand_joint_29d"]
+    O_a = meta["operand_add_11d"]
     n = len(y_val)
-    folds = R1._make_problem_folds(pids, n_folds=n_folds, seed=seed_base)
+    folds = base_cv["folds"]
+    n_folds = int(base_cv["n_folds"])
 
     y_val_perm = np.random.default_rng(seed_base + 701).permutation(y_val)
+    y_prev_perm = np.random.default_rng(seed_base + 704).permutation(y_prev)
     y_first_perm = _per_problem_flip_binary(meta["is_first_introduced_chain"], pids, seed_base + 702).astype(np.float64)
     y_asked_perm = _per_problem_flip_binary(meta["is_asked_chain"], pids, seed_base + 703).astype(np.float64)
 
@@ -1084,29 +1999,25 @@ def _run_pca_12band_cv5(
     band_slices["bands_09_12_concat_128d"] = slice(8 * PCA_BAND_WIDTH, PCA_BAND_TOTAL_PCS)
     band_slices["top384_all_12bands_concat_384d"] = slice(0, PCA_BAND_TOTAL_PCS)
 
-    target_names = ("val", "first", "asked", "rawcid", "perm_val", "perm_first", "perm_asked")
-    target_arrays = [y_val, y_first, y_asked, y_rawcid, y_val_perm, y_first_perm, y_asked_perm]
+    single_names = ("val", "prev", "first", "asked", "rawcid", "perm_val", "perm_prev", "perm_first", "perm_asked")
+    single_arrays = [y_val, y_prev, y_first, y_asked, y_rawcid, y_val_perm, y_prev_perm, y_first_perm, y_asked_perm]
+    all_t_names = single_names + ("val_plus_op_joint", "val_plus_op_add")
     oof: dict[str, dict[str, dict[str, np.ndarray]]] = {
-        m: {
-            t: {bk: np.empty(n, dtype=np.float64) for bk in band_slices}
-            for t in target_names
-        }
+        m: {t: {bk: np.empty(n, dtype=np.float64) for bk in band_slices} for t in all_t_names}
         for m in ("raw", "whitened")
     }
     Z_oof: dict[str, dict[str, np.ndarray]] = {
         m: {bk: np.empty((n, sl.stop - sl.start), dtype=np.float64) for bk, sl in band_slices.items()}
         for m in ("raw", "whitened")
     }
-    fold_var_tot = []
-    fold_var_top = []
-    fold_top384_share = []
-    fold_tail_share = []
-    fold_max_std = []
-    fold_min_std = []
+    fold_var_tot, fold_var_top, fold_top384_share, fold_tail_share, fold_max_std, fold_min_std = [], [], [], [], [], []
 
     for f in range(n_folds):
         tr = folds != f
         va = folds == f
+        inf_f = base_cv["inner_folds_by_f"][f]
+        a_op_j = float(base_cv["fold_a_op_joint"][f])
+        a_op_a = float(base_cv["fold_a_op_add"][f])
         pca = _fit_pca_top_k_train_only(X[tr], X[va], n_pcs=PCA_BAND_TOTAL_PCS)
         fold_var_tot.append(pca["band_var_share_of_total"])
         fold_var_top.append(pca["band_var_share_of_top384"])
@@ -1114,7 +2025,7 @@ def _run_pca_12band_cv5(
         fold_tail_share.append(pca["tail_residual_var_share"])
         fold_max_std.append(pca["max_pc_std_top384"])
         fold_min_std.append(pca["min_pc_std_top384"])
-        t_tr_list = [arr[tr] for arr in target_arrays]
+        t_tr_list = [arr[tr] for arr in single_arrays]
         for m_idx, (mode_name, Z_tr_all, Z_va_all) in enumerate(
             [("raw", pca["Z_tr_raw"], pca["Z_ev_raw"]), ("whitened", pca["Z_tr_white"], pca["Z_ev_white"])]
         ):
@@ -1123,42 +2034,58 @@ def _run_pca_12band_cv5(
                 Zva_b = Z_va_all[:, sl]
                 Z_oof[mode_name][bk][va] = Zva_b
                 sb = seed_base + 10000 * m_idx + 1000 * f + 20 * b_idx
-                p_list, _ = _tune_and_predict_ridge_band_multi(Ztr_b, t_tr_list, pids[tr], Zva_b, sb + 1)
-                for t_name, p_arr in zip(target_names, p_list):
+                p_list, _ = _tune_and_predict_ridge_band_multi(Ztr_b, t_tr_list, pids[tr], Zva_b, sb + 1, inner_folds=inf_f)
+                for t_name, p_arr in zip(single_names, p_list):
                     oof[mode_name][t_name][bk][va] = p_arr
+                oof[mode_name]["val_plus_op_joint"][bk][va], _ = _tune_and_predict_joint_ridge_primal(
+                    Ztr_b, O_j[tr], y_val[tr], inf_f, Zva_b, O_j[va], a_op_j
+                )
+                oof[mode_name]["val_plus_op_add"][bk][va], _ = _tune_and_predict_joint_ridge_primal(
+                    Ztr_b, O_a[tr], y_val[tr], inf_f, Zva_b, O_a[va], a_op_a
+                )
 
     mean_var_tot = np.mean(np.array(fold_var_tot, dtype=np.float64), axis=0).tolist()
     mean_var_top = np.mean(np.array(fold_var_top, dtype=np.float64), axis=0).tolist()
     vals_u, vals_c = np.unique(np.rint(y_val).astype(np.int64), return_counts=True)
     mode_val = int(vals_u[int(np.argmax(vals_c))])
     mean_round_val = int(np.rint(float(np.mean(y_val))))
+    prev_u, prev_c = np.unique(np.rint(y_prev).astype(np.int64), return_counts=True)
+    mode_prev = int(prev_u[int(np.argmax(prev_c))])
 
     out_modes = {}
-    for m_idx, mode_name in enumerate(("raw", "whitened")):
+    for mode_name in ("raw", "whitened"):
         out_modes[mode_name] = _score_pca_12band_predictions(
             oof[mode_name]["val"],
+            oof[mode_name]["val_plus_op_joint"],
+            oof[mode_name]["val_plus_op_add"],
+            oof[mode_name]["prev"],
             oof[mode_name]["first"],
             oof[mode_name]["asked"],
             oof[mode_name]["rawcid"],
             oof[mode_name]["perm_val"],
+            oof[mode_name]["perm_prev"],
             oof[mode_name]["perm_first"],
             oof[mode_name]["perm_asked"],
             Z_oof[mode_name],
-            y_val,
             meta["is_first_introduced_chain"],
             meta["is_asked_chain"],
             meta["chain_ids"],
             pids,
+            base_cv["boot_ctx"],
+            base_cv["sst_val"],
+            base_cv["sst_prev"],
+            base_cv["eval_op_joint"],
+            base_cv["eval_op_add"],
+            base_cv["eval_pos_prev"],
             mode_val,
             mean_round_val,
+            mode_prev,
             mean_var_tot,
             mean_var_top,
-            seed=seed_base + 50000 + 100 * m_idx,
-            n_boot=n_boot,
         )
 
     return {
-        "protocol": "5fold_problem_grouped_cv_pca_per_fold_train_only",
+        "protocol": "5fold_problem_grouped_cv_pca_per_fold_train_only_shared_baselines",
         "n_steps": int(n),
         "n_problems": int(len(np.unique(pids))),
         "top384_var_share_of_total_mean_across_folds": round(float(np.mean(fold_top384_share)), 6),
@@ -1268,11 +2195,38 @@ def _self_test() -> None:
     assert pr["within_sign_nonneg_only"]["true_label"]["r2"] > 0.80
     assert pr["within_sign_neg_only"]["true_label"]["r2"] > 0.80
 
-    # 3) Verify 12-band (12x32=384 PCs) quiet-vs-loud PCA readout on synthetic 400D states
+    # 3) Verify Gram-centering & primal==dual exact parity for two-penalty joint Ridge
+    X_pd_tr = rng.normal(size=(120, 180))
+    X_pd_ev = rng.normal(size=(35, 180))
+    O_pd_tr = rng.normal(size=(120, 18))
+    O_pd_ev = rng.normal(size=(35, 18))
+    y_pd_tr = rng.normal(size=120)
+    G_pd_tr = X_pd_tr @ X_pd_tr.T
+    G_pd_ev = X_pd_ev @ X_pd_tr.T
+    KS_c, KS_ev_c, sqS_c = _center_gram_tr_ev(G_pd_tr, G_pd_ev)
+    X_pd_mu = X_pd_tr.mean(axis=0, keepdims=True)
+    assert float(np.max(np.abs(KS_c - (X_pd_tr - X_pd_mu) @ (X_pd_tr - X_pd_mu).T))) < 1e-10
+    KO_c, KO_ev_c, sqO_c = _center_gram_tr_ev(O_pd_tr @ O_pd_tr.T, O_pd_ev @ O_pd_tr.T)
+    for a_test in (1e-4, 1.0, float("inf")):
+        p_primal = _joint_ridge_primal_fit_predict_exact(X_pd_tr, O_pd_tr, y_pd_tr, X_pd_ev, O_pd_ev, a_test, 0.1)
+        p_dual = _joint_ridge_dual_fit_predict_from_centered_grams(KS_c, KS_ev_c, sqS_c, KO_c, KO_ev_c, sqO_c, y_pd_tr, a_test, 0.1)
+        assert float(np.max(np.abs(p_primal - p_dual))) < 1e-9, f"Primal/dual mismatch at a_S={a_test}"
+    # Also verify primal==dual when n_tr > d_S + d_O
+    X_tall_tr, X_tall_ev = rng.normal(size=(180, 40)), rng.normal(size=(30, 40))
+    O_tall_tr, O_tall_ev = rng.normal(size=(180, 18)), rng.normal(size=(30, 18))
+    y_tall_tr = rng.normal(size=180)
+    KSt, KSte, sqSt = _center_gram_tr_ev(X_tall_tr @ X_tall_tr.T, X_tall_ev @ X_tall_tr.T)
+    KOt, KOte, sqOt = _center_gram_tr_ev(O_tall_tr @ O_tall_tr.T, O_tall_ev @ O_tall_tr.T)
+    assert float(np.max(np.abs(
+        _joint_ridge_primal_fit_predict_exact(X_tall_tr, O_tall_tr, y_tall_tr, X_tall_ev, O_tall_ev, 0.5, 0.1)
+        - _joint_ridge_dual_fit_predict_from_centered_grams(KSt, KSte, sqSt, KOt, KOte, sqOt, y_tall_tr, 0.5, 0.1)
+    ))) < 1e-9
+
+    # 4) Verify 12-band (12x32=384 PCs) quiet-vs-loud PCA readout + operand & prev_val controls (12:20 PT)
     #    Use realistic n_tr=2400 (matching fit's n_tr/p ratio so sample PCA preserves quiet bands!),
-    #    verify BOTH Gram (n_tr<=d) and covariance (n_tr>d) PCA paths, multi-target ridge parity
-    #    with R1._ridge_scalar_fit_predict, fit_to_test, AND 5-fold CV!
-    n_p_tr, n_p_te, spp_b = 600, 100, 4  # 2,400 train rows, 400 test rows
+    #    verify Gram/cov PCA parity, multi-target ridge parity, Case A (quiet prev_val), Case B (loud only),
+    #    AND Adversarial Case C (operand-only / zero prev_val -> old reading fires True, revised readings False!)
+    n_p_tr, n_p_te, spp_b = 600, 120, 4  # 2,400 train rows, 480 test rows
     n_tr_b, n_te_b, d_syn = n_p_tr * spp_b, n_p_te * spp_b, 400
     pids_tr_b = np.repeat(np.arange(n_p_tr, dtype=np.int32), spp_b)
     pids_te_b = np.repeat(np.arange(n_p_te, dtype=np.int32), spp_b)
@@ -1282,6 +2236,29 @@ def _self_test() -> None:
     asked_te = np.tile(np.array([0, 1, 0, 1], dtype=np.int32), n_p_te)
     raw_tr = _per_problem_flip_binary(first_tr, pids_tr_b, 167994)
     raw_te = _per_problem_flip_binary(first_te, pids_te_b, 167995)
+
+    def _syn_operands_and_pos(n_rows: int, n_probs_loc: int):
+        signs = rng.choice([-1, 1], size=n_rows)
+        digits = rng.integers(1, 10, size=n_rows)
+        sd = (signs * digits).astype(np.float64)
+        o_add = np.zeros((n_rows, 11), dtype=np.float64)
+        o_j = np.zeros((n_rows, 29), dtype=np.float64)
+        for i in range(n_rows):
+            s_i = 0 if signs[i] > 0 else 1
+            d_i = int(digits[i]) - 1
+            o_add[i, s_i] = 1.0
+            o_add[i, 2 + d_i] = 1.0
+            o_j[i, :11] = o_add[i]
+            o_j[i, 11 + (0 if signs[i] > 0 else 9) + d_i] = 1.0
+        pos_f = np.column_stack([
+            np.tile(np.array([1.0, 1.0, 2.0, 2.0]), n_probs_loc),
+            np.tile(np.array([0.0, 1.0, 2.0, 3.0]), n_probs_loc),
+            np.full(n_rows, 3.0),
+        ])
+        return sd, o_j, o_add, pos_f
+
+    sd_tr, oj_tr, oa_tr, pos_tr = _syn_operands_and_pos(n_tr_b, n_p_tr)
+    sd_te, oj_te, oa_te, pos_te = _syn_operands_and_pos(n_te_b, n_p_te)
 
     # 12 cleanly separated variance bands + 16 tiny tail dims
     band_tiers = np.geomspace(100.0, 0.25, PCA_BAND_N_BANDS)
@@ -1310,9 +2287,12 @@ def _self_test() -> None:
     assert float(np.max(np.abs(p_multi[0] - p_ref1))) < 1e-11
     assert float(np.max(np.abs(p_multi[1] - p_ref2))) < 1e-11
 
-    # Case A: fast state y in Band 10 (PC 290, quiet, ~0.003% var) + slow chain in Band 11 (PC 325, quiet)
-    y_tr_q = np.rint(8.0 * U_tr[:, 290] + 2.0 * U_tr[:, 0]).astype(np.float64)
-    y_te_q = np.rint(8.0 * U_te[:, 290] + 2.0 * U_te[:, 0]).astype(np.float64)
+    # Case A: prev_val in Band 10 (PC 290, quiet) + weak in Band 1 (PC 0), running_val = prev_val + signed_operand,
+    #         slow chain in Band 11 (PC 325, quiet)
+    prev_tr_a = np.rint(6.5 * U_tr[:, 290] + 1.5 * U_tr[:, 0]).astype(np.float64)
+    prev_te_a = np.rint(6.5 * U_te[:, 290] + 1.5 * U_te[:, 0]).astype(np.float64)
+    val_tr_a = prev_tr_a + sd_tr
+    val_te_a = prev_te_a + sd_te
     U_tr_a = U_tr.copy()
     U_te_a = U_te.copy()
     U_tr_a[:, 325] = (2.0 * first_tr - 1.0) * 1.4 + rng.normal(scale=0.2, size=n_tr_b)
@@ -1320,49 +2300,77 @@ def _self_test() -> None:
     X_tr_a = (U_tr_a * sigmas[None, :]) @ Q_rot.T
     X_te_a = (U_te_a * sigmas[None, :]) @ Q_rot.T
     m_tr_a = {
-        "y": y_tr_q, "pids": pids_tr_b, "lengths": np.full(n_tr_b, 3, dtype=np.int32),
+        "y": val_tr_a, "prev_y": prev_tr_a, "operand_joint_29d": oj_tr, "operand_add_11d": oa_tr, "pos_feats": pos_tr,
+        "pids": pids_tr_b, "lengths": np.full(n_tr_b, 3, dtype=np.int32),
         "is_first_introduced_chain": first_tr, "is_asked_chain": asked_tr, "chain_ids": raw_tr,
     }
     m_te_a = {
-        "y": y_te_q, "pids": pids_te_b, "lengths": np.full(n_te_b, 3, dtype=np.int32),
+        "y": val_te_a, "prev_y": prev_te_a, "operand_joint_29d": oj_te, "operand_add_11d": oa_te, "pos_feats": pos_te,
+        "pids": pids_te_b, "lengths": np.full(n_te_b, 3, dtype=np.int32),
         "is_first_introduced_chain": first_te, "is_asked_chain": asked_te, "chain_ids": raw_te,
     }
-    res_a = _run_pca_12band_fit_to_test(X_tr_a, m_tr_a, X_te_a, m_te_a, seed_base=167996, n_boot=300)
-    b10_r2 = res_a["raw"]["test_all"]["bands"]["band_10"]["fast_state_step_value"]["r2"]
+    base_f2t_a = _compute_shared_baselines_fit_to_test(m_tr_a, m_te_a, cv_seed=167950, boot_seed=167980, n_boot=300)
+    base_cv_a = _compute_shared_baselines_cv5(m_tr_a, cv_seed=167950, boot_seed=167970, n_folds=5, n_boot=200)
+    main_a = _run_main_eq_tok_controls_fit_to_test(X_tr_a, m_tr_a, X_te_a, m_te_a, base_f2t_a, perm_seed=167951)["test_all"]
+    assert main_a["single_model_reading_check"]["revised_locked_reading_2026_12_03_1220pt"]["meets_single_model_carries_running_value_r2"] is True
+    assert main_a["single_model_reading_check"]["revised_locked_reading_2026_12_03_1220pt"]["prev_val_beats_position_only_r2_ci95"] is True
+
+    res_a = _run_pca_12band_fit_to_test(X_tr_a, m_tr_a, X_te_a, m_te_a, base_f2t_a, seed_base=167996)
+    b10_dval = res_a["raw"]["test_all"]["bands"]["band_10"]["fast_state_step_value_plus_operand_vs_operand_joint_29d"]["delta_r2"]
+    b10_dprev = res_a["raw"]["test_all"]["bands"]["band_10"]["referenced_var_prev_val_vs_position_only"]["delta_r2"]
     b11_facc = res_a["raw"]["test_all"]["bands"]["band_11"]["slow_context_chain_first_introduced"]["acc"]
     b11_rawcid = res_a["raw"]["test_all"]["bands"]["band_11"]["sanity_raw_generator_chain_id_unidentifiable"]["acc"]
-    assert b10_r2 > 0.70, f"Expected quiet band_10 r2>0.70, got {b10_r2}"
+    assert b10_dval > 0.35, f"Expected quiet band_10 delta_val_vs_op > 0.35, got {b10_dval}"
+    assert b10_dprev > 0.70, f"Expected quiet band_10 delta_prev_vs_pos > 0.70, got {b10_dprev}"
     assert b11_facc > 0.85, f"Expected quiet band_11 chain_first acc>0.85, got {b11_facc}"
     assert 0.35 <= b11_rawcid <= 0.65, f"Expected raw chain_id near chance 0.50, got {b11_rawcid}"
-    assert res_a["raw"]["test_all"]["referee_reading_check"]["meets_single_model_criterion_r2_mean_of_bands_9_12"] is True
-    assert res_a["whitened"]["test_all"]["referee_reading_check"]["meets_single_model_criterion_r2_mean_of_bands_9_12"] is True
-    assert res_a["raw"]["test_all"]["bands"]["top384_all_12bands_concat_384d"]["fast_state_step_value"]["r2"] > 0.70
+    assert res_a["raw"]["test_all"]["referee_reading_check"]["revised_locked_reading_2026_12_03_1220pt"]["meets_single_model_criterion_r2_mean_of_bands_9_12"] is True
+    assert res_a["whitened"]["test_all"]["referee_reading_check"]["revised_locked_reading_2026_12_03_1220pt"]["meets_single_model_criterion_r2_mean_of_bands_9_12"] is True
 
-    # Also verify 5-fold CV path (train-only PCA inside every fold!) on Case A
-    res_cv = _run_pca_12band_cv5(X_tr_a, m_tr_a, seed_base=167998, n_folds=5, n_boot=200)
-    cv_b10_r2 = res_cv["raw"]["bands"]["band_10"]["fast_state_step_value"]["r2"]
-    assert cv_b10_r2 > 0.65, f"Expected cv5 quiet band_10 r2>0.65, got {cv_b10_r2}"
-    assert res_cv["raw"]["referee_reading_check"]["meets_single_model_criterion_r2_mean_of_bands_9_12"] is True
+    res_cv = _run_pca_12band_cv5(X_tr_a, m_tr_a, base_cv_a, seed_base=167998)
+    assert res_cv["raw"]["referee_reading_check"]["revised_locked_reading_2026_12_03_1220pt"]["meets_single_model_criterion_r2_mean_of_bands_9_12"] is True
 
-    # Case B: fast state y ONLY in loud Band 1 (PC 0) -> quiet bands 9-12 must NOT pass reading
-    y_tr_l = np.rint(10.0 * U_tr[:, 0]).astype(np.float64)
-    y_te_l = np.rint(10.0 * U_te[:, 0]).astype(np.float64)
-    m_tr_b = dict(m_tr_a, y=y_tr_l)
-    m_te_b = dict(m_te_a, y=y_te_l)
-    res_b = _run_pca_12band_fit_to_test(X_tr_a, m_tr_b, X_te_a, m_te_b, seed_base=167997, n_boot=300)
-    b1_r2 = res_b["raw"]["test_all"]["bands"]["band_01"]["fast_state_step_value"]["r2"]
-    assert b1_r2 > 0.90, f"Expected loud band_01 r2>0.90, got {b1_r2}"
-    assert res_b["raw"]["test_all"]["referee_reading_check"]["meets_single_model_criterion_r2_mean_of_bands_9_12"] is False
-    assert res_b["raw"]["test_all"]["referee_reading_check"]["meets_single_model_criterion_r2_concat_128d"] is False
+    # Case B: prev_val ONLY in loud Band 1 (PC 0) -> main passes, quiet bands 9-12 FAIL revised reading
+    prev_tr_b = np.rint(7.0 * U_tr[:, 0]).astype(np.float64)
+    prev_te_b = np.rint(7.0 * U_te[:, 0]).astype(np.float64)
+    m_tr_b = dict(m_tr_a, y=prev_tr_b + sd_tr, prev_y=prev_tr_b)
+    m_te_b = dict(m_te_a, y=prev_te_b + sd_te, prev_y=prev_te_b)
+    base_f2t_b = _compute_shared_baselines_fit_to_test(m_tr_b, m_te_b, cv_seed=167952, boot_seed=167982, n_boot=300)
+    res_b = _run_pca_12band_fit_to_test(X_tr_a, m_tr_b, X_te_a, m_te_b, base_f2t_b, seed_base=167997)
+    b1_dprev = res_b["raw"]["test_all"]["bands"]["band_01"]["referenced_var_prev_val_vs_position_only"]["delta_r2"]
+    assert b1_dprev > 0.85, f"Expected loud band_01 delta_prev > 0.85, got {b1_dprev}"
+    assert res_b["raw"]["test_all"]["referee_reading_check"]["revised_locked_reading_2026_12_03_1220pt"]["meets_single_model_criterion_r2_mean_of_bands_9_12"] is False
+    assert res_b["raw"]["test_all"]["referee_reading_check"]["revised_locked_reading_2026_12_03_1220pt"]["meets_single_model_criterion_r2_concat_128d"] is False
+
+    # Case C (ADVERSARIAL OPERAND-CONFOUND TEST): states encode ONLY signed_operand (in quiet Band 10!),
+    #         with ZERO prev_val anywhere in X -> old superseded reading fires True, while BOTH revised
+    #         main reading (`[states + operand] - operand`) AND revised bands reading (`(a)+(b)`) MUST return False!
+    prev_tr_c = np.rint(rng.normal(scale=6.0, size=n_tr_b)).astype(np.float64)
+    prev_te_c = np.rint(rng.normal(scale=6.0, size=n_te_b)).astype(np.float64)
+    U_tr_c = U_tr.copy()
+    U_te_c = U_te.copy()
+    U_tr_c[:, 290] = sd_tr / 5.5 + rng.normal(scale=0.1, size=n_tr_b)
+    U_te_c[:, 290] = sd_te / 5.5 + rng.normal(scale=0.1, size=n_te_b)
+    X_tr_c = (U_tr_c * sigmas[None, :]) @ Q_rot.T
+    X_te_c = (U_te_c * sigmas[None, :]) @ Q_rot.T
+    m_tr_c = dict(m_tr_a, y=prev_tr_c + sd_tr, prev_y=prev_tr_c)
+    m_te_c = dict(m_te_a, y=prev_te_c + sd_te, prev_y=prev_te_c)
+    base_f2t_c = _compute_shared_baselines_fit_to_test(m_tr_c, m_te_c, cv_seed=167954, boot_seed=167984, n_boot=300)
+    main_c = _run_main_eq_tok_controls_fit_to_test(X_tr_c, m_tr_c, X_te_c, m_te_c, base_f2t_c, perm_seed=167955)["test_all"]
+    assert main_c["single_model_reading_check"]["superseded_old_reading_pre_1220pt"]["unadjusted_running_val_r2_ci95_gt_0"] is True
+    assert main_c["single_model_reading_check"]["revised_locked_reading_2026_12_03_1220pt"]["meets_single_model_carries_running_value_r2"] is False
+    assert main_c["single_model_reading_check"]["revised_locked_reading_2026_12_03_1220pt"]["prev_val_beats_position_only_r2_ci95"] is False
+    res_c = _run_pca_12band_fit_to_test(X_tr_c, m_tr_c, X_te_c, m_te_c, base_f2t_c, seed_base=167995)
+    assert res_c["raw"]["test_all"]["referee_reading_check"]["superseded_old_reading_2026_12_03_1156pt"]["meets_single_model_criterion_r2_mean_of_bands_9_12"] is True
+    assert res_c["raw"]["test_all"]["referee_reading_check"]["revised_locked_reading_2026_12_03_1220pt"]["meets_single_model_criterion_r2_mean_of_bands_9_12"] is False
+    assert res_c["raw"]["test_all"]["referee_reading_check"]["revised_locked_reading_2026_12_03_1220pt"]["meets_single_model_criterion_r2_concat_128d"] is False
 
     print(
         f"[ITEM167_R1C_SELF_TEST] PASS | e4b_ll={len(e4b_ll)} t31b_ll={len(t31b_ll)} | "
         f"band_cka={ck['band_e4b_L14_19_vs_t31b_L29_33']['concat_band_cka']:.4f} "
-        f"| probe_all={pr['all_steps']['true_label']['r2']:.4f} "
-        f"pos={pr['within_sign_nonneg_only']['true_label']['r2']:.4f} "
-        f"neg={pr['within_sign_neg_only']['true_label']['r2']:.4f} "
-        f"| pca12_quiet_caseA(b10_r2={b10_r2:.3f}, cv5_b10={cv_b10_r2:.3f}, b11_chain={b11_facc:.3f}, raw_cid={b11_rawcid:.3f}) "
-        f"pca12_loud_caseB(b1_r2={b1_r2:.3f}, quiet_meets=False)"
+        f"| caseA(b10_dval={b10_dval:+.3f}, b10_dprev={b10_dprev:+.3f}, b11_chain={b11_facc:.3f}, rev=True) "
+        f"| caseB(b1_dprev={b1_dprev:+.3f}, rev=False) "
+        f"| adv_caseC_operand_only(old_superseded=True, main_rev=False, bands_rev=False)"
     )
 
 
@@ -1650,14 +2658,191 @@ def main() -> None:
             flush=True,
         )
 
-    # 5) 12-Band (12 x 32 = 384 PCs) Quiet-vs-Loud PCA Readout at `eq_tok` (Author's Reply 2026-12-03 11:56 PT;
-    #    ZERO additional forward passes; PCA & whitening fit strictly on training rows ONLY)
-    print("[ITEM167_R1C] Running 12-band (12x32 PCA) quiet-vs-loud readout at eq_tok (raw & whitened)...", flush=True)
-    t_pca0 = time.time()
+    # 4b) Shared Operand-Only & Position-Only Baselines + Main `eq_tok` Controls & Referenced-Variable Recall
+    #     (Author's Reply 2026-12-03 12:20 PT; EXACT same CV folds & bootstrap draws shared with Step 5!)
+    print("[ITEM167_R1C] Computing shared operand-only & position-only baselines and main eq_tok controls...", flush=True)
+    t_ctrl0 = time.time()
+    base_fit_cv = _compute_shared_baselines_cv5(fit_meta, cv_seed=SHARED_FIT_CV_SEED, boot_seed=SHARED_BOOT_SEED_FIT, n_folds=5, n_boot=2000)
+    base_test_cv = _compute_shared_baselines_cv5(test_meta, cv_seed=SHARED_TEST_CV_SEED, boot_seed=SHARED_BOOT_SEED_TEST, n_folds=5, n_boot=2000)
+    base_f2t = _compute_shared_baselines_fit_to_test(fit_meta, test_meta, cv_seed=SHARED_FIT_CV_SEED, boot_seed=SHARED_BOOT_SEED_TEST + 100, n_boot=2000)
+    print(
+        f"  [BASELINES:fit_cv5] op_joint_29d_r2={base_fit_cv['summary_json']['operand_joint_29d_on_running_val']['r2']:.5f} "
+        f"op_add_11d_r2={base_fit_cv['summary_json']['operand_add_11d_on_running_val']['r2']:.5f} "
+        f"pos_val_r2={base_fit_cv['summary_json']['position_only_on_running_val']['r2']:.5f} "
+        f"pos_prev_r2={base_fit_cv['summary_json']['position_only_on_prev_val']['r2']:.5f}",
+        flush=True,
+    )
+
     e4b_eq_fit = e4b_acts["fit"]["eq_tok"]
     e4b_eq_test = e4b_acts["test"]["eq_tok"]
     t31b_eq_fit = t31b_acts["fit"]["eq_tok"] if t31b_acts is not None else t31b_fit_band_from_pack["eq_tok"]
     t31b_eq_test = t31b_acts["test"]["eq_tok"] if t31b_acts is not None else None
+    e4b_mid_l, t31b_mid_l = 16, 31
+
+    main_ctrl_e4b: dict[str, Any] = {"by_depth_grid": {}, "mid_band_single_layer": {}, "band_concat_L14_19": {}}
+    main_ctrl_31b: dict[str, Any] = {"by_depth_grid": {}, "mid_band_single_layer": {}, "band_concat_L29_33": {}}
+    for dp, sl, tl in zip(R0.DEPTH_GRID_PCTS, R1.STUDENT_DEPTH_GRID_LAYERS, R0.TEACHER_DEPTH_GRID_LAYERS):
+        print(f"  [MAIN_CTRL:eq_tok] E4B d{dp} (L{sl})...", flush=True)
+        main_ctrl_e4b["by_depth_grid"][f"d{dp}"] = {
+            "depth_pct": int(dp),
+            "layer": int(sl),
+            "fit_5fold_cv": _run_main_eq_tok_controls_cv5(e4b_eq_fit[sl], fit_meta, base_fit_cv, perm_seed=169100 + dp),
+            "test_5fold_cv": _run_main_eq_tok_controls_cv5(e4b_eq_test[sl], test_meta, base_test_cv, perm_seed=169200 + dp),
+            "fit_to_test": _run_main_eq_tok_controls_fit_to_test(e4b_eq_fit[sl], fit_meta, e4b_eq_test[sl], test_meta, base_f2t, perm_seed=169300 + dp),
+        }
+        if t31b_eq_test is not None:
+            print(f"  [MAIN_CTRL:eq_tok] 31B d{dp} (L{tl})...", flush=True)
+            main_ctrl_31b["by_depth_grid"][f"d{dp}"] = {
+                "depth_pct": int(dp),
+                "layer": int(tl),
+                "fit_5fold_cv": _run_main_eq_tok_controls_cv5(t31b_eq_fit[tl], fit_meta, base_fit_cv, perm_seed=169400 + dp),
+                "test_5fold_cv": _run_main_eq_tok_controls_cv5(t31b_eq_test[tl], test_meta, base_test_cv, perm_seed=169500 + dp),
+                "fit_to_test": _run_main_eq_tok_controls_fit_to_test(t31b_eq_fit[tl], fit_meta, t31b_eq_test[tl], test_meta, base_f2t, perm_seed=169600 + dp),
+            }
+        else:
+            main_ctrl_31b["by_depth_grid"][f"d{dp}"] = "PENDING_NEXT_G4_SESSION_FULL_G4_MODE"
+
+    print(f"  [MAIN_CTRL:eq_tok] Mid-band single layers E4B L{e4b_mid_l} & 31B L{t31b_mid_l}...", flush=True)
+    main_ctrl_e4b["mid_band_single_layer"] = {
+        "layer": e4b_mid_l,
+        "fit_5fold_cv": _run_main_eq_tok_controls_cv5(e4b_eq_fit[e4b_mid_l], fit_meta, base_fit_cv, perm_seed=169710),
+        "test_5fold_cv": _run_main_eq_tok_controls_cv5(e4b_eq_test[e4b_mid_l], test_meta, base_test_cv, perm_seed=169711),
+        "fit_to_test": _run_main_eq_tok_controls_fit_to_test(e4b_eq_fit[e4b_mid_l], fit_meta, e4b_eq_test[e4b_mid_l], test_meta, base_f2t, perm_seed=169712),
+    }
+    main_ctrl_31b["mid_band_single_layer"] = {
+        "layer": t31b_mid_l,
+        "fit_5fold_cv": _run_main_eq_tok_controls_cv5(t31b_eq_fit[t31b_mid_l], fit_meta, base_fit_cv, perm_seed=169720),
+        "test_5fold_cv": (
+            _run_main_eq_tok_controls_cv5(t31b_eq_test[t31b_mid_l], test_meta, base_test_cv, perm_seed=169721)
+            if t31b_eq_test is not None
+            else "PENDING_NEXT_G4_SESSION_FULL_G4_MODE"
+        ),
+        "fit_to_test": (
+            _run_main_eq_tok_controls_fit_to_test(t31b_eq_fit[t31b_mid_l], fit_meta, t31b_eq_test[t31b_mid_l], test_meta, base_f2t, perm_seed=169722)
+            if t31b_eq_test is not None
+            else "PENDING_NEXT_G4_SESSION_FULL_G4_MODE"
+        ),
+    }
+
+    print("  [MAIN_CTRL:eq_tok] Band concat E4B L14..19 & 31B L29..33...", flush=True)
+    e4b_eq_fit_cat = np.concatenate([e4b_eq_fit[li].astype(np.float32) for li in R1.STUDENT_BAND_157], axis=1)
+    e4b_eq_test_cat = np.concatenate([e4b_eq_test[li].astype(np.float32) for li in R1.STUDENT_BAND_157], axis=1)
+    t31b_eq_fit_cat = np.concatenate([t31b_eq_fit[li].astype(np.float32) for li in R0.TEACHER_BAND_157], axis=1)
+    main_ctrl_e4b["band_concat_L14_19"] = {
+        "layers": list(R1.STUDENT_BAND_157),
+        "fit_5fold_cv": _run_main_eq_tok_controls_cv5(e4b_eq_fit_cat, fit_meta, base_fit_cv, perm_seed=169730),
+        "test_5fold_cv": _run_main_eq_tok_controls_cv5(e4b_eq_test_cat, test_meta, base_test_cv, perm_seed=169731),
+        "fit_to_test": _run_main_eq_tok_controls_fit_to_test(e4b_eq_fit_cat, fit_meta, e4b_eq_test_cat, test_meta, base_f2t, perm_seed=169732),
+    }
+    if t31b_eq_test is not None:
+        t31b_eq_test_cat = np.concatenate([t31b_eq_test[li].astype(np.float32) for li in R0.TEACHER_BAND_157], axis=1)
+        t31b_m_test_cv: Any = _run_main_eq_tok_controls_cv5(t31b_eq_test_cat, test_meta, base_test_cv, perm_seed=169741)
+        t31b_m_f2t: Any = _run_main_eq_tok_controls_fit_to_test(t31b_eq_fit_cat, fit_meta, t31b_eq_test_cat, test_meta, base_f2t, perm_seed=169742)
+    else:
+        t31b_eq_test_cat = None
+        t31b_m_test_cv = "PENDING_NEXT_G4_SESSION_FULL_G4_MODE"
+        t31b_m_f2t = "PENDING_NEXT_G4_SESSION_FULL_G4_MODE"
+    main_ctrl_31b["band_concat_L29_33"] = {
+        "layers": list(R0.TEACHER_BAND_157),
+        "fit_5fold_cv": _run_main_eq_tok_controls_cv5(t31b_eq_fit_cat, fit_meta, base_fit_cv, perm_seed=169740),
+        "test_5fold_cv": t31b_m_test_cv,
+        "fit_to_test": t31b_m_f2t,
+    }
+
+    def _pair_main_reading_verdict(e4b_blk: dict[str, Any], t31b_blk: Any, proto: str, sub: str | None) -> dict[str, Any]:
+        eb = e4b_blk[proto] if sub is None else e4b_blk[proto][sub]
+        er_rev = eb["single_model_reading_check"]["revised_locked_reading_2026_12_03_1220pt"]
+        er_old = eb["single_model_reading_check"]["superseded_old_reading_pre_1220pt"]
+        ec_j = eb["running_val_states_plus_operand_vs_operand_joint_29d"]
+        ec_p = eb["prev_val_states_alone_vs_position_only"]
+        if isinstance(t31b_blk, dict) and isinstance(t31b_blk.get(proto), dict):
+            tb = t31b_blk[proto] if sub is None else t31b_blk[proto][sub]
+            tr_rev = tb["single_model_reading_check"]["revised_locked_reading_2026_12_03_1220pt"]
+            tr_old = tb["single_model_reading_check"]["superseded_old_reading_pre_1220pt"]
+            tc_j = tb["running_val_states_plus_operand_vs_operand_joint_29d"]
+            tc_p = tb["prev_val_states_alone_vs_position_only"]
+            both_rev_r2 = bool(er_rev["meets_single_model_carries_running_value_r2"] and tr_rev["meets_single_model_carries_running_value_r2"])
+            both_rev_ex = bool(er_rev["beats_operand_joint_29d_exact_round_acc_ci95"] and tr_rev["beats_operand_joint_29d_exact_round_acc_ci95"])
+            both_rev_add11 = bool(er_rev["beats_operand_add_11d_r2_ci95_sensitivity"] and tr_rev["beats_operand_add_11d_r2_ci95_sensitivity"])
+            both_prev_r2 = bool(er_rev["prev_val_beats_position_only_r2_ci95"] and tr_rev["prev_val_beats_position_only_r2_ci95"])
+            both_old = bool(er_old["unadjusted_running_val_r2_ci95_gt_0"] and tr_old["unadjusted_running_val_r2_ci95_gt_0"])
+            return {
+                "revised_locked_reading_2026_12_03_1220pt": {
+                    "e4b_delta_val_vs_op_r2": ec_j["delta_r2"],
+                    "e4b_delta_val_vs_op_r2_ci95": ec_j["delta_r2_ci95"],
+                    "e4b_delta_prev_vs_pos_r2": ec_p["delta_r2"],
+                    "e4b_delta_prev_vs_pos_r2_ci95": ec_p["delta_r2_ci95"],
+                    "t31b_delta_val_vs_op_r2": tc_j["delta_r2"],
+                    "t31b_delta_val_vs_op_r2_ci95": tc_j["delta_r2_ci95"],
+                    "t31b_delta_prev_vs_pos_r2": tc_p["delta_r2"],
+                    "t31b_delta_prev_vs_pos_r2_ci95": tc_p["delta_r2_ci95"],
+                    "both_models_beat_operand_joint_29d_r2": both_rev_r2,
+                    "both_models_beat_operand_joint_29d_exact_acc": both_rev_ex,
+                    "both_models_beat_operand_add_11d_r2_sensitivity": both_rev_add11,
+                    "both_models_prev_val_beats_position_only_r2": both_prev_r2,
+                    "verdict_carries_running_value": "PRE_VALUE_STATE_CARRIES_RUNNING_VALUE" if both_rev_r2 else "NOT_MET",
+                },
+                "superseded_old_reading_pre_1220pt": {
+                    "status": SUPERSEDED_TAG,
+                    "e4b_unadjusted_r2": er_old["unadjusted_running_val_r2"],
+                    "t31b_unadjusted_r2": tr_old["unadjusted_running_val_r2"],
+                    "both_models_unadjusted_r2_gt_0": both_old,
+                },
+            }
+        return {
+            "revised_locked_reading_2026_12_03_1220pt": {
+                "e4b_delta_val_vs_op_r2": ec_j["delta_r2"],
+                "e4b_delta_val_vs_op_r2_ci95": ec_j["delta_r2_ci95"],
+                "e4b_delta_prev_vs_pos_r2": ec_p["delta_r2"],
+                "e4b_delta_prev_vs_pos_r2_ci95": ec_p["delta_r2_ci95"],
+                "e4b_meets_carries_running_value_r2": er_rev["meets_single_model_carries_running_value_r2"],
+                "t31b_status": "PENDING_NEXT_G4_SESSION_FULL_G4_MODE",
+                "verdict_carries_running_value": "PARTIAL_E4B_ONLY_PENDING_31B_G4",
+            },
+            "superseded_old_reading_pre_1220pt": {
+                "status": SUPERSEDED_TAG,
+                "e4b_unadjusted_r2": er_old["unadjusted_running_val_r2"],
+                "t31b_status": "PENDING_NEXT_G4_SESSION_FULL_G4_MODE",
+            },
+        }
+
+    main_two_model_summary: dict[str, Any] = {
+        "mid_band_L16_vs_L31_fit_5fold_cv": _pair_main_reading_verdict(main_ctrl_e4b["mid_band_single_layer"], main_ctrl_31b["mid_band_single_layer"], "fit_5fold_cv", None),
+        "band_concat_L14_19_vs_L29_33_fit_5fold_cv": _pair_main_reading_verdict(main_ctrl_e4b["band_concat_L14_19"], main_ctrl_31b["band_concat_L29_33"], "fit_5fold_cv", None),
+        "mid_band_L16_vs_L31_fit_to_test_all": _pair_main_reading_verdict(main_ctrl_e4b["mid_band_single_layer"], main_ctrl_31b["mid_band_single_layer"], "fit_to_test", "test_all"),
+        "band_concat_L14_19_vs_L29_33_fit_to_test_all": _pair_main_reading_verdict(main_ctrl_e4b["band_concat_L14_19"], main_ctrl_31b["band_concat_L29_33"], "fit_to_test", "test_all"),
+    }
+    for dp in R0.DEPTH_GRID_PCTS:
+        main_two_model_summary[f"depth_d{dp}_fit_5fold_cv"] = _pair_main_reading_verdict(main_ctrl_e4b["by_depth_grid"][f"d{dp}"], main_ctrl_31b["by_depth_grid"][f"d{dp}"], "fit_5fold_cv", None)
+        main_two_model_summary[f"depth_d{dp}_fit_to_test_all"] = _pair_main_reading_verdict(main_ctrl_e4b["by_depth_grid"][f"d{dp}"], main_ctrl_31b["by_depth_grid"][f"d{dp}"], "fit_to_test", "test_all")
+
+    probes_report["eq_tok_operand_and_prev_val_controls"] = {
+        "source_directive": "AUTHOR'S REPLY 2026-12-03 12:20 PT (operand-only & position-only baselines, [states + operand] - operand on running_val, and prev_val recall vs position-only on identical CV & bootstrap draws)",
+        "position": "eq_tok",
+        "operand_feature_note": "Primary operand baseline (`operand_joint_29d`) encodes [sign_onehot(2), digit_onehot(9), sign_x_digit_onehot(18)] (rank 18, spanning ALL functions of (sign, digit) including signed ±digit so nonlinear sign*digit composition on the current line cannot falsely beat operand alone); literal additive [sign_onehot(2), digit_onehot(9)] (`operand_add_11d`) is reported alongside as sensitivity.",
+        "position_feature_note": "Position-only baseline encodes [chain_step_idx, trace_line_idx, chain_length], standardized strictly on training rows only.",
+        "shared_baselines": {
+            "fit_5fold_cv": base_fit_cv["summary_json"],
+            "test_5fold_cv": base_test_cv["summary_json"],
+            "fit_to_test": base_f2t["summary_json"],
+        },
+        "elapsed_s": round(time.time() - t_ctrl0, 1),
+        "main_r1c_reading_two_model_summary": main_two_model_summary,
+        "student_e4b": main_ctrl_e4b,
+        "teacher_31b": main_ctrl_31b,
+    }
+    mc_mb = main_two_model_summary["mid_band_L16_vs_L31_fit_5fold_cv"]["revised_locked_reading_2026_12_03_1220pt"]
+    print(
+        f"  [MAIN_CTRL:eq_tok] DONE in {probes_report['eq_tok_operand_and_prev_val_controls']['elapsed_s']}s | "
+        f"mid_band fit_5fold: E4B(dVal={mc_mb['e4b_delta_val_vs_op_r2']:+.4f}, dPrev={mc_mb['e4b_delta_prev_vs_pos_r2']:+.4f}) "
+        f"31B(dVal={mc_mb.get('t31b_delta_val_vs_op_r2')}, dPrev={mc_mb.get('t31b_delta_prev_vs_pos_r2')}) -> {mc_mb['verdict_carries_running_value']}",
+        flush=True,
+    )
+
+    # 5) 12-Band (12 x 32 = 384 PCs) Quiet-vs-Loud PCA Readout at `eq_tok` (Author's Replies 11:56 PT & 12:20 PT;
+    #    ZERO additional forward passes; PCA & whitening fit strictly on training rows ONLY; EXACT shared baselines & draws!)
+    print("[ITEM167_R1C] Running 12-band (12x32 PCA) quiet-vs-loud readout at eq_tok (raw & whitened, operand & prev_val controlled)...", flush=True)
+    t_pca0 = time.time()
 
     pca12_e4b: dict[str, Any] = {"by_depth_grid": {}, "mid_band_single_layer": {}, "band_concat_L14_19": {}}
     pca12_31b: dict[str, Any] = {"by_depth_grid": {}, "mid_band_single_layer": {}, "band_concat_L29_33": {}}
@@ -1667,33 +2852,32 @@ def main() -> None:
         pca12_e4b["by_depth_grid"][f"d{dp}"] = {
             "depth_pct": int(dp),
             "layer": int(sl),
-            "fit_5fold_cv": _run_pca_12band_cv5(e4b_eq_fit[sl], fit_meta, seed_base=168100 + dp),
-            "fit_to_test": _run_pca_12band_fit_to_test(e4b_eq_fit[sl], fit_meta, e4b_eq_test[sl], test_meta, seed_base=168200 + dp),
+            "fit_5fold_cv": _run_pca_12band_cv5(e4b_eq_fit[sl], fit_meta, base_fit_cv, seed_base=168100 + dp),
+            "fit_to_test": _run_pca_12band_fit_to_test(e4b_eq_fit[sl], fit_meta, e4b_eq_test[sl], test_meta, base_f2t, seed_base=168200 + dp),
         }
         if t31b_eq_test is not None:
             print(f"  [PCA12:eq_tok] 31B d{dp} (L{tl})...", flush=True)
             pca12_31b["by_depth_grid"][f"d{dp}"] = {
                 "depth_pct": int(dp),
                 "layer": int(tl),
-                "fit_5fold_cv": _run_pca_12band_cv5(t31b_eq_fit[tl], fit_meta, seed_base=168300 + dp),
-                "fit_to_test": _run_pca_12band_fit_to_test(t31b_eq_fit[tl], fit_meta, t31b_eq_test[tl], test_meta, seed_base=168400 + dp),
+                "fit_5fold_cv": _run_pca_12band_cv5(t31b_eq_fit[tl], fit_meta, base_fit_cv, seed_base=168300 + dp),
+                "fit_to_test": _run_pca_12band_fit_to_test(t31b_eq_fit[tl], fit_meta, t31b_eq_test[tl], test_meta, base_f2t, seed_base=168400 + dp),
             }
         else:
             pca12_31b["by_depth_grid"][f"d{dp}"] = "PENDING_NEXT_G4_SESSION_FULL_G4_MODE"
 
     # Matched single mid-band layers (E4B L16 vs 31B L31 — both available immediately in band_e4b_only!)
-    e4b_mid_l, t31b_mid_l = 16, 31
     print(f"  [PCA12:eq_tok] Mid-band single layers E4B L{e4b_mid_l} & 31B L{t31b_mid_l}...", flush=True)
     pca12_e4b["mid_band_single_layer"] = {
         "layer": e4b_mid_l,
-        "fit_5fold_cv": _run_pca_12band_cv5(e4b_eq_fit[e4b_mid_l], fit_meta, seed_base=168510),
-        "fit_to_test": _run_pca_12band_fit_to_test(e4b_eq_fit[e4b_mid_l], fit_meta, e4b_eq_test[e4b_mid_l], test_meta, seed_base=168520),
+        "fit_5fold_cv": _run_pca_12band_cv5(e4b_eq_fit[e4b_mid_l], fit_meta, base_fit_cv, seed_base=168510),
+        "fit_to_test": _run_pca_12band_fit_to_test(e4b_eq_fit[e4b_mid_l], fit_meta, e4b_eq_test[e4b_mid_l], test_meta, base_f2t, seed_base=168520),
     }
     pca12_31b["mid_band_single_layer"] = {
         "layer": t31b_mid_l,
-        "fit_5fold_cv": _run_pca_12band_cv5(t31b_eq_fit[t31b_mid_l], fit_meta, seed_base=168530),
+        "fit_5fold_cv": _run_pca_12band_cv5(t31b_eq_fit[t31b_mid_l], fit_meta, base_fit_cv, seed_base=168530),
         "fit_to_test": (
-            _run_pca_12band_fit_to_test(t31b_eq_fit[t31b_mid_l], fit_meta, t31b_eq_test[t31b_mid_l], test_meta, seed_base=168540)
+            _run_pca_12band_fit_to_test(t31b_eq_fit[t31b_mid_l], fit_meta, t31b_eq_test[t31b_mid_l], test_meta, base_f2t, seed_base=168540)
             if t31b_eq_test is not None
             else "PENDING_NEXT_G4_SESSION_FULL_G4_MODE"
         ),
@@ -1701,23 +2885,19 @@ def main() -> None:
 
     # Matched band-concat (E4B L14..19 vs 31B L29..33)
     print("  [PCA12:eq_tok] Band concat E4B L14..19 & 31B L29..33...", flush=True)
-    e4b_eq_fit_cat = np.concatenate([e4b_eq_fit[li].astype(np.float32) for li in R1.STUDENT_BAND_157], axis=1)
-    e4b_eq_test_cat = np.concatenate([e4b_eq_test[li].astype(np.float32) for li in R1.STUDENT_BAND_157], axis=1)
-    t31b_eq_fit_cat = np.concatenate([t31b_eq_fit[li].astype(np.float32) for li in R0.TEACHER_BAND_157], axis=1)
     pca12_e4b["band_concat_L14_19"] = {
         "layers": list(R1.STUDENT_BAND_157),
-        "fit_5fold_cv": _run_pca_12band_cv5(e4b_eq_fit_cat, fit_meta, seed_base=168610),
-        "fit_to_test": _run_pca_12band_fit_to_test(e4b_eq_fit_cat, fit_meta, e4b_eq_test_cat, test_meta, seed_base=168620),
+        "fit_5fold_cv": _run_pca_12band_cv5(e4b_eq_fit_cat, fit_meta, base_fit_cv, seed_base=168610),
+        "fit_to_test": _run_pca_12band_fit_to_test(e4b_eq_fit_cat, fit_meta, e4b_eq_test_cat, test_meta, base_f2t, seed_base=168620),
     }
-    if t31b_eq_test is not None:
-        t31b_eq_test_cat = np.concatenate([t31b_eq_test[li].astype(np.float32) for li in R0.TEACHER_BAND_157], axis=1)
-        t31b_cat_f2t: Any = _run_pca_12band_fit_to_test(t31b_eq_fit_cat, fit_meta, t31b_eq_test_cat, test_meta, seed_base=168640)
+    if t31b_eq_test_cat is not None:
+        t31b_cat_f2t: Any = _run_pca_12band_fit_to_test(t31b_eq_fit_cat, fit_meta, t31b_eq_test_cat, test_meta, base_f2t, seed_base=168640)
         del t31b_eq_test_cat
     else:
         t31b_cat_f2t = "PENDING_NEXT_G4_SESSION_FULL_G4_MODE"
     pca12_31b["band_concat_L29_33"] = {
         "layers": list(R0.TEACHER_BAND_157),
-        "fit_5fold_cv": _run_pca_12band_cv5(t31b_eq_fit_cat, fit_meta, seed_base=168630),
+        "fit_5fold_cv": _run_pca_12band_cv5(t31b_eq_fit_cat, fit_meta, base_fit_cv, seed_base=168630),
         "fit_to_test": t31b_cat_f2t,
     }
     del e4b_eq_fit_cat, e4b_eq_test_cat, t31b_eq_fit_cat
@@ -1726,32 +2906,61 @@ def main() -> None:
         out_v: dict[str, Any] = {}
         for smode in ("raw", "whitened"):
             eb = e4b_blk[proto][smode] if sub is None else e4b_blk[proto][smode][sub]
-            er = eb["referee_reading_check"]
+            er_rev = eb["referee_reading_check"]["revised_locked_reading_2026_12_03_1220pt"]
+            er_old = eb["referee_reading_check"]["superseded_old_reading_2026_12_03_1156pt"]
             if isinstance(t31b_blk, dict) and isinstance(t31b_blk.get(proto), dict):
                 tb = t31b_blk[proto][smode] if sub is None else t31b_blk[proto][smode][sub]
-                tr = tb["referee_reading_check"]
-                both_mean_r2 = bool(er["meets_single_model_criterion_r2_mean_of_bands_9_12"] and tr["meets_single_model_criterion_r2_mean_of_bands_9_12"])
-                both_concat_r2 = bool(er["meets_single_model_criterion_r2_concat_128d"] and tr["meets_single_model_criterion_r2_concat_128d"])
-                both_ex = bool(er["meets_single_model_criterion_exact_round_acc"] and tr["meets_single_model_criterion_exact_round_acc"])
+                tr_rev = tb["referee_reading_check"]["revised_locked_reading_2026_12_03_1220pt"]
+                tr_old = tb["referee_reading_check"]["superseded_old_reading_2026_12_03_1156pt"]
+                both_rev_mean = bool(er_rev["meets_single_model_criterion_r2_mean_of_bands_9_12"] and tr_rev["meets_single_model_criterion_r2_mean_of_bands_9_12"])
+                both_rev_concat = bool(er_rev["meets_single_model_criterion_r2_concat_128d"] and tr_rev["meets_single_model_criterion_r2_concat_128d"])
+                both_rev_add11 = bool(er_rev["meets_single_model_criterion_r2_mean_add11_sensitivity"] and tr_rev["meets_single_model_criterion_r2_mean_add11_sensitivity"])
+                both_rev_ex = bool(er_rev["meets_single_model_criterion_exact_round_acc_mean_of_bands_9_12"] and tr_rev["meets_single_model_criterion_exact_round_acc_mean_of_bands_9_12"])
+                both_old_mean = bool(er_old["meets_single_model_criterion_r2_mean_of_bands_9_12"] and tr_old["meets_single_model_criterion_r2_mean_of_bands_9_12"])
+                both_old_concat = bool(er_old["meets_single_model_criterion_r2_concat_128d"] and tr_old["meets_single_model_criterion_r2_concat_128d"])
                 out_v[smode] = {
-                    "e4b_quiet_mean_r2": er["quiet_bands_09_12_mean_r2"],
-                    "e4b_loud_b1_r2": er["loudest_band_01_r2"],
-                    "e4b_meets_r2_mean": er["meets_single_model_criterion_r2_mean_of_bands_9_12"],
-                    "t31b_quiet_mean_r2": tr["quiet_bands_09_12_mean_r2"],
-                    "t31b_loud_b1_r2": tr["loudest_band_01_r2"],
-                    "t31b_meets_r2_mean": tr["meets_single_model_criterion_r2_mean_of_bands_9_12"],
-                    "both_models_meet_reading_r2_mean": both_mean_r2,
-                    "both_models_meet_reading_r2_concat_128d": both_concat_r2,
-                    "both_models_meet_reading_exact_round_acc": both_ex,
-                    "verdict_r2_mean": "QUIET_DIRECTIONS_CARRY_REASONING_STATE" if both_mean_r2 else "NOT_MET",
+                    "revised_locked_reading_2026_12_03_1220pt": {
+                        "e4b_quiet_delta_val_vs_op_r2": er_rev["quiet_bands_09_12_mean_delta_val_vs_op_joint_29d_r2"],
+                        "e4b_quiet_delta_prev_vs_pos_r2": er_rev["quiet_bands_09_12_mean_delta_prev_vs_pos_r2"],
+                        "e4b_loud_b1_delta_prev_vs_pos_r2": er_rev["loudest_band_01_delta_prev_vs_pos_r2"],
+                        "e4b_meets_revised_r2_mean": er_rev["meets_single_model_criterion_r2_mean_of_bands_9_12"],
+                        "t31b_quiet_delta_val_vs_op_r2": tr_rev["quiet_bands_09_12_mean_delta_val_vs_op_joint_29d_r2"],
+                        "t31b_quiet_delta_prev_vs_pos_r2": tr_rev["quiet_bands_09_12_mean_delta_prev_vs_pos_r2"],
+                        "t31b_loud_b1_delta_prev_vs_pos_r2": tr_rev["loudest_band_01_delta_prev_vs_pos_r2"],
+                        "t31b_meets_revised_r2_mean": tr_rev["meets_single_model_criterion_r2_mean_of_bands_9_12"],
+                        "both_models_meet_revised_r2_mean": both_rev_mean,
+                        "both_models_meet_revised_r2_concat_128d": both_rev_concat,
+                        "both_models_meet_revised_r2_mean_add11_sensitivity": both_rev_add11,
+                        "both_models_meet_revised_exact_round_acc_mean": both_rev_ex,
+                        "verdict_r2_mean": "QUIET_DIRECTIONS_CARRY_REASONING_STATE" if both_rev_mean else "NOT_MET",
+                    },
+                    "superseded_old_reading_2026_12_03_1156pt": {
+                        "status": SUPERSEDED_TAG,
+                        "e4b_quiet_mean_r2": er_old["quiet_bands_09_12_mean_r2"],
+                        "e4b_loud_b1_r2": er_old["loudest_band_01_r2"],
+                        "t31b_quiet_mean_r2": tr_old["quiet_bands_09_12_mean_r2"],
+                        "t31b_loud_b1_r2": tr_old["loudest_band_01_r2"],
+                        "both_models_meet_superseded_r2_mean": both_old_mean,
+                        "both_models_meet_superseded_r2_concat_128d": both_old_concat,
+                        "verdict_r2_mean_superseded": "QUIET_DIRECTIONS_CARRY_REASONING_STATE" if both_old_mean else "NOT_MET",
+                    },
                 }
             else:
                 out_v[smode] = {
-                    "e4b_quiet_mean_r2": er["quiet_bands_09_12_mean_r2"],
-                    "e4b_loud_b1_r2": er["loudest_band_01_r2"],
-                    "e4b_meets_r2_mean": er["meets_single_model_criterion_r2_mean_of_bands_9_12"],
-                    "t31b_status": "PENDING_NEXT_G4_SESSION_FULL_G4_MODE",
-                    "verdict_r2_mean": "PARTIAL_E4B_ONLY_PENDING_31B_G4",
+                    "revised_locked_reading_2026_12_03_1220pt": {
+                        "e4b_quiet_delta_val_vs_op_r2": er_rev["quiet_bands_09_12_mean_delta_val_vs_op_joint_29d_r2"],
+                        "e4b_quiet_delta_prev_vs_pos_r2": er_rev["quiet_bands_09_12_mean_delta_prev_vs_pos_r2"],
+                        "e4b_loud_b1_delta_prev_vs_pos_r2": er_rev["loudest_band_01_delta_prev_vs_pos_r2"],
+                        "e4b_meets_revised_r2_mean": er_rev["meets_single_model_criterion_r2_mean_of_bands_9_12"],
+                        "t31b_status": "PENDING_NEXT_G4_SESSION_FULL_G4_MODE",
+                        "verdict_r2_mean": "PARTIAL_E4B_ONLY_PENDING_31B_G4",
+                    },
+                    "superseded_old_reading_2026_12_03_1156pt": {
+                        "status": SUPERSEDED_TAG,
+                        "e4b_quiet_mean_r2": er_old["quiet_bands_09_12_mean_r2"],
+                        "e4b_loud_b1_r2": er_old["loudest_band_01_r2"],
+                        "t31b_status": "PENDING_NEXT_G4_SESSION_FULL_G4_MODE",
+                    },
                 }
         return out_v
 
@@ -1766,31 +2975,35 @@ def main() -> None:
         two_model_summary[f"depth_d{dp}_fit_to_test_all"] = _pair_reading_verdict(pca12_e4b["by_depth_grid"][f"d{dp}"], pca12_31b["by_depth_grid"][f"d{dp}"], "fit_to_test", "test_all")
 
     pca12_report = {
-        "source_directive": "AUTHOR'S REPLY 2026-12-03 11:56 PT (analysis add-on to Item 167 R1c; zero new forward passes; pre-committed before R1c runs)",
+        "source_directive": "AUTHOR'S REPLIES 2026-12-03 11:56 PT & 12:20 PT (12-band PCA readout + operand-control & prev_val recall amendment; zero new forward passes; pre-committed before R1c runs)",
         "position": "eq_tok",
         "n_bands": PCA_BAND_N_BANDS,
         "pcs_per_band": PCA_BAND_WIDTH,
         "total_pcs": PCA_BAND_TOTAL_PCS,
         "quiet_third_bands_1indexed": list(PCA_QUIET_THIRD_BANDS),
         "pca_and_whitening_fit_scope": "strictly train rows only (fit split for fit_to_test; outer fold train split for fit_5fold_cv)",
+        "shared_baselines_note": "Uses the EXACT same CV folds, inner folds, operand-only & position-only baselines, and 2,000 problem-grouped bootstrap draws as `b_running_value_probes_by_position.eq_tok_operand_and_prev_val_controls`.",
         "targets": {
-            "fast_state_step_value": "current step running integer value (exact quantity R1c probes; ridge R^2 chance=0.0, exact_round_acc chance=train-mode accuracy)",
+            "fast_state_step_value_plus_operand_vs_operand_joint_29d": "PRIMARY operand-controlled fast-state contrast: probe([band + operand_joint_29d]) minus probe(operand_joint_29d) on running_val (paired over identical draws; R^2 & exact_round_acc; additive 11D sensitivity alongside)",
+            "referenced_var_prev_val_vs_position_only": "NEW recall target: referenced variable's value (prev_val, NOT on current line) from band states alone minus position-only baseline (paired over identical draws; R^2 & exact_round_acc)",
+            "fast_state_step_value": "unadjusted current step running integer value (kept for continuity & superseded 11:56 PT reading)",
             "slow_context_chain_first_introduced": "text-identifiable chain membership: 1 if step belongs to chain introduced first in problem (interleave[0]), else 0 (exact 50/50 per problem, chance=0.50)",
             "slow_context_chain_is_asked": "text-identifiable goal-relevant chain membership: 1 if step belongs to asked chain, else 0 (exact 50/50 per problem, chance=0.50)",
             "slow_context_same_chain_within_problem_cos": "label-convention-free diagnostic (L>=3): per step, whether mean band cosine to same-chain steps exceeds other-chain steps within the same problem (chance=0.50)",
             "sanity_raw_generator_chain_id_unidentifiable": "raw generator coin-flip chain_id in {0,1} (expected ~0.50; confirms zero generator leakage)",
         },
-        "referee_reading_rule": "quiet directions carry reasoning state ONLY IF quietest third of bands (9-12) predicts step value above chance with 95% CI excluding chance, at both models, and at least half as well as loudest band (band 1)",
+        "referee_reading_rule_revised_2026_12_03_1220pt": "quiet directions carry reasoning state ONLY IF bands 9-12 (a) add to the operand for running_val AND (b) predict the referenced variable's value above the position-only baseline (95% CIs excluding 0), at both models, and at least half as well as band_01 on (b)",
+        "referee_reading_rule_superseded_2026_12_03_1156pt": f"[{SUPERSEDED_TAG}] quiet directions carry reasoning state ONLY IF quietest third of bands (9-12) predicts unadjusted step value above chance with 95% CI excluding chance, at both models, and at least half as well as band_01",
         "elapsed_s": round(time.time() - t_pca0, 1),
         "referee_reading_two_model_summary": two_model_summary,
         "student_e4b": pca12_e4b,
         "teacher_31b": pca12_31b,
     }
-    mb_s = two_model_summary["mid_band_L16_vs_L31_fit_5fold_cv"]["raw"]
+    mb_s = two_model_summary["mid_band_L16_vs_L31_fit_5fold_cv"]["raw"]["revised_locked_reading_2026_12_03_1220pt"]
     print(
-        f"  [PCA12:eq_tok] DONE in {pca12_report['elapsed_s']}s | mid_band fit_5fold raw: "
-        f"E4B(b1={mb_s['e4b_loud_b1_r2']:.4f}, q9-12={mb_s['e4b_quiet_mean_r2']:.4f}) "
-        f"31B(b1={mb_s.get('t31b_loud_b1_r2')}, q9-12={mb_s.get('t31b_quiet_mean_r2')}) -> {mb_s['verdict_r2_mean']}",
+        f"  [PCA12:eq_tok] DONE in {pca12_report['elapsed_s']}s | mid_band fit_5fold raw (REVISED 12:20 PT): "
+        f"E4B(q_dVal={mb_s['e4b_quiet_delta_val_vs_op_r2']:+.4f}, q_dPrev={mb_s['e4b_quiet_delta_prev_vs_pos_r2']:+.4f}, b1_dPrev={mb_s['e4b_loud_b1_delta_prev_vs_pos_r2']:+.4f}) "
+        f"31B(q_dVal={mb_s.get('t31b_quiet_delta_val_vs_op_r2')}, q_dPrev={mb_s.get('t31b_quiet_delta_prev_vs_pos_r2')}, b1_dPrev={mb_s.get('t31b_loud_b1_delta_prev_vs_pos_r2')}) -> {mb_s['verdict_r2_mean']}",
         flush=True,
     )
 
@@ -1798,16 +3011,18 @@ def main() -> None:
         "status": "EXPLORATORY_UNREGISTERED",
         "item": "item167_t1c_r1c_prevalue_probe_cka_logitlens",
         "mode": args.mode,
-        "source_directive": "REFEREE NOTE 2026-12-02 20:25 PT Points 2 & 3 + AUTHOR'S REPLY 2026-12-03 11:56 PT (12-band PCA quiet-vs-loud add-on at eq_tok)",
+        "source_directive": "REFEREE NOTE 2026-12-02 20:25 PT Points 2 & 3 + AUTHOR'S REPLIES 2026-12-03 11:56 PT (12-band PCA) & 12:20 PT (operand/position baselines, [states+operand]-operand, & prev_val recall)",
         "student_training_performed": False,
         "prior_r1_step_end_label": PRIOR_R1_STEP_END_LABEL,
         "prior_r1_report_sha256": "9e67c9c43bb6",
         "position_definitions_and_tokenizer_audit": {
-            "eq_tok": "PRIMARY STRICTLY LEAK-FREE PRE-VALUE TOKEN: always 100% identically ' =' (zero value and zero sign leakage; cur_tok_identity_r2 == 0.0).",
+            "eq_tok": "PRIMARY STRICTLY LEAK-FREE PRE-VALUE TOKEN: always 100% identically ' =' (zero current-token value/sign leakage; cur_tok_identity_r2 == 0.0; current-line operand confound controlled explicitly via [states + operand] - operand and prev_val recall vs position-only).",
             "pv_char_tok": "LITERAL LAST TOKEN BEFORE VALUE'S FIRST TOKEN (digit_toks[0] - 1): next token is value's first char (' -' for neg, '0'..'9' for non-neg). NOTE: Gemma-4 SentencePiece merges ' -' for negatives vs standalone ' ' for non-negatives, so cur_tok (' =' vs ' ') leaks sign(val) with 1-bit R^2 ~ 0.674 — use eq_tok or within-sign subsets for leak-free probes/CKA!",
             "pv_digit_tok": "TOKEN STRICTLY BEFORE FIRST NUMERAL '0'..'9' (' ' for non-neg, ' -' for neg): exact 10-way first-digit logit lens; within-sign subsets ('val >= 0' at ' ', 'val < 0' at ' -') are 100% constant input token (zero sign leakage).",
             "fit_audit": fit_meta["token_leakage_audit"],
             "test_audit": test_meta["token_leakage_audit"],
+            "fit_operand_and_prev_val_audit": fit_meta["operand_and_prev_val_audit"],
+            "test_operand_and_prev_val_audit": test_meta["operand_and_prev_val_audit"],
         },
         "script_sha256": _sha256_file(Path(__file__).resolve()),
         "r0_pack_npz_name": args.r0_pack_npz.name,
