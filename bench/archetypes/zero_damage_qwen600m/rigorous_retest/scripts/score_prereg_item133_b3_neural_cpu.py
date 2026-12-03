@@ -117,7 +117,7 @@ SEED_D7_BASE = 133850
 
 
 def _sha256_int_list(vals: Sequence[int]) -> str:
-    return hashlib.sha256(json.dumps([int(x) for x in vals]).encode("utf-8")).hexdigest()
+    return hashlib.sha256(json.dumps([int(x) for x in vals], separators=(",", ":")).encode("utf-8")).hexdigest()
 
 
 def _exact_tie_share(pair_scores: np.ndarray, tol: float = 1e-12) -> float:
