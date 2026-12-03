@@ -16,17 +16,19 @@ Context (Referee Note 2026-12-02 20:25 PT Points 2 & 3):
     chain, asserted `chain_step_idx >= 1`), reporting:
       (a) Linear CKA: band (`E4B L14..L19` vs `31B L29..L33`) and depth grid (`30/50/70/85%`),
       (b) Running-value linear probes (5-fold problem-grouped CV, float64 Ridge) + permuted control,
-          amended (Author's Reply 2026-12-03 12:20 PT) with paired operand-only and position-only
-          baselines on identical CV folds & bootstrap draws, `[states + operand] - operand` on
-          `running_val`, and referenced-variable recall (`prev_val` from states alone vs position-only),
-      (c) Logit lens: share of steps where the correct value's first token is the top-1 prediction,
-          per layer, both models,
+          amended (Author's Replies 2026-12-03 12:20 PT, 12:37 PT, & 12:41 PT) with paired operand-only,
+          position-only, and shuffled-band (`[SHUFFLED(states) + operand + pos]`) baselines on identical
+          CV folds & bootstrap draws, `[states + operand] - operand` on `running_val`, and referenced-
+          variable recall (`prev_val` vs shuffled-band primary, position-only secondary),
+      (c) Logit lens: share of steps where the correct value's first token is top-1 per layer, plus
+          final-layer model-own next-token accuracy at `eq_tok` (`' '` vs `' -'` and restricted 10-way
+          digit `'0'..'9'`), `pv_char_tok`, `pv_digit_tok`, and `full_value_span_top1`,
       (d) 12-band (12 x 32 = 384 PCs) quiet-vs-loud PCA readout at `eq_tok` (Author's Replies
-          2026-12-03 11:56 PT & 12:20 PT; zero additional forward passes; PCA & whitening fit
-          strictly on train rows only): per-band `[band + operand] - operand` on `running_val`,
-          `prev_val` recall vs position-only, slow-context chain membership on raw and whitened
-          states, variance shares, chance levels, revised 12:20 PT locked readings, and old
-          superseded readings reported side by side.
+          11:56 PT, 12:20 PT, 12:37 PT, & 12:41 PT; zero additional forward passes): reported on BOTH
+          T1c-variance bands (PCA fit on train rows only) AND public-domain general-text-variance bands
+          (PCA fit on 2,399 strictly public-domain Project Gutenberg passages, 13,936 states, at matched
+          layers `d30/50/70/85`), with revised 12:37 PT locked readings, secondary position-only recall
+          rows, and superseded 11:56 PT readings side by side.
 
 CRITICAL GEMMA-4 TOKENIZER AUDIT (verified on all 3,952 fit + 8,636 test computed steps before running):
   Gemma-4 SentencePiece tokenizes `" = -10."` as `[' =', ' -', '1', '0', '.']`, whereas `" = 10."`
@@ -103,7 +105,7 @@ SHARED_FIT_CV_SEED = 167950
 SHARED_TEST_CV_SEED = 167960
 SHARED_BOOT_SEED_FIT = 167970
 SHARED_BOOT_SEED_TEST = 167980
-SUPERSEDED_TAG = "SUPERSEDED_BY_2026_12_03_1220PT_OPERAND_AND_PREV_VAL_AMENDMENT"
+SUPERSEDED_TAG = "SUPERSEDED_BY_2026_12_03_1220PT_AND_1237PT_AMENDMENTS"
 
 
 def _sha256_file(p: Path) -> str:
@@ -361,6 +363,13 @@ def _extract_model_preval_acts_and_logit_lens(
     d_model = int(emb.weight.shape[1])
     ll_layers = _eval_layers_for_model(n_layers, capture_layers)
     cap_layer_set = set(int(x) for x in capture_layers)
+    digit_tok_ids_0_9: list[int] = []
+    for d_ch in "0123456789":
+        d_ids = _tok.encode(d_ch, add_special_tokens=False)
+        assert len(d_ids) == 1, f"Expected single token for digit {d_ch!r}, got {d_ids}"
+        digit_tok_ids_0_9.append(int(d_ids[0]))
+    digit_tok_ids_t = torch.tensor(digit_tok_ids_0_9, dtype=torch.long, device=dev)
+    digit_tok_ids_np = np.array(digit_tok_ids_0_9, dtype=np.int64)
 
     # Parity check: norm_mod + lm_head + softcap vs full model.logits on first trace
     first_split = next(iter(splits_meta.values()))
@@ -424,6 +433,8 @@ def _extract_model_preval_acts_and_logit_lens(
             hits_pv_digit_by_len = {L: _init_hit_dict() for L in uniq_lens}
 
             hits_eq_sign = _init_hit_dict()
+            hits_eq_digit10 = _init_hit_dict()
+            hits_eq_digit10_by_len = {L: _init_hit_dict() for L in uniq_lens}
             hits_full_val = _init_hit_dict()
             hits_full_val_by_len = {L: _init_hit_dict() for L in uniq_lens}
 
@@ -478,13 +489,18 @@ def _extract_model_preval_acts_and_logit_lens(
                         sp_acts["pv_digit_tok"][li][cursor : cursor + n_st] = h_full[pvd_pos_t].to(torch.float16).cpu().numpy()
                     # Top-1 token prediction via norm_mod + lm_head (softcap is strictly monotonic -> identical argmax!)
                     with torch.autocast("cuda", dtype=torch.bfloat16):
-                        top1_u = torch.argmax(lm_head(norm_mod(h_full[uniq_pos_t])), dim=-1).cpu().numpy()
+                        lg_u = lm_head(norm_mod(h_full[uniq_pos_t]))
+                        top1_u = torch.argmax(lg_u, dim=-1).cpu().numpy()
+                        eq_dig10_top1 = digit_tok_ids_np[torch.argmax(lg_u[eq_u][:, digit_tok_ids_t], dim=-1).cpu().numpy()]
 
                     c_eq = top1_u[eq_u] == eq_tgt
+                    c_eq_dig10 = eq_dig10_top1 == pvd_tgt
                     c_pvc = top1_u[pvc_u] == pvc_tgt
                     c_pvd = top1_u[pvd_u] == pvd_tgt
 
                     hits_eq_sign[li] += int(c_eq.sum())
+                    hits_eq_digit10[li] += int(c_eq_dig10.sum())
+                    hits_eq_digit10_by_len[L_prob][li] += int(c_eq_dig10.sum())
                     hits_pv_char[li] += int(c_pvc.sum())
                     hits_pv_char_nonneg[li] += int(c_pvc[is_nonneg].sum())
                     hits_pv_char_neg[li] += int(c_pvc[is_neg].sum())
@@ -521,9 +537,11 @@ def _extract_model_preval_acts_and_logit_lens(
                         "pv_digit_nonneg_top1": round(hits_pv_digit_nonneg[li] / float(max(1, cnt_nonneg)), 5),
                         "pv_digit_neg_top1": round(hits_pv_digit_neg[li] / float(max(1, cnt_neg)), 5),
                         "eq_tok_sign_token_top1": round(hits_eq_sign[li] / float(max(1, cnt_total)), 5),
+                        "eq_tok_restricted_digit_0_9_top1": round(hits_eq_digit10[li] / float(max(1, cnt_total)), 5),
                         "full_value_span_top1": round(hits_full_val[li] / float(max(1, cnt_total)), 5),
                         "by_length": {
                             f"L{L}": {
+                                "eq_tok_restricted_digit_0_9_top1": round(hits_eq_digit10_by_len[L][li] / float(max(1, cnt_by_len[L])), 5),
                                 "pv_char_first_token_top1": round(hits_pv_char_by_len[L][li] / float(max(1, cnt_by_len[L])), 5),
                                 "pv_digit_first_numeral_top1": round(hits_pv_digit_by_len[L][li] / float(max(1, cnt_by_len[L])), 5),
                                 "full_value_span_top1": round(hits_full_val_by_len[L][li] / float(max(1, cnt_by_len[L])), 5),
@@ -646,6 +664,129 @@ def _fit_pca_top_k_train_only(
         "max_pc_std_top384": float(std_k[0]),
         "min_pc_std_top384": float(std_k[-1]),
     }
+
+
+def _fit_general_text_pca_basis(X_gt: np.ndarray, n_pcs: int = PCA_BAND_TOTAL_PCS) -> dict[str, Any]:
+    """Fit exact float64 top-`n_pcs` PCA basis strictly on public-domain general-text states `X_gt`."""
+    X64 = np.asarray(X_gt, dtype=np.float64)
+    n_gt, d = X64.shape
+    assert n_gt > n_pcs and d >= n_pcs, f"Need n_gt>{n_pcs} and d>={n_pcs}, got ({n_gt}, {d})"
+    assert np.all(np.isfinite(X64)), "Non-finite values in general-text states!"
+    Xc = X64 - X64.mean(axis=0, keepdims=True)
+    if n_gt <= d:
+        K = Xc @ Xc.T
+        evals, U = np.linalg.eigh(K)
+        order = np.argsort(evals)[::-1]
+        evals = np.maximum(evals[order], 0.0)
+        U = U[:, order]
+        tot_ss = float(np.sum(evals))
+        ev_k = evals[:n_pcs]
+        V_k = (Xc.T @ U[:, :n_pcs]) / np.sqrt(np.maximum(ev_k, 1e-18))[None, :]
+    else:
+        C = Xc.T @ Xc
+        evals, V = np.linalg.eigh(C)
+        order = np.argsort(evals)[::-1]
+        evals = np.maximum(evals[order], 0.0)
+        tot_ss = float(np.sum(evals))
+        ev_k = evals[:n_pcs]
+        V_k = V[:, order[:n_pcs]]
+    top_ss = float(np.sum(ev_k))
+    gt_band_tot, gt_band_top = [], []
+    for b in range(PCA_BAND_N_BANDS):
+        s0, s1 = b * PCA_BAND_WIDTH, (b + 1) * PCA_BAND_WIDTH
+        bss = float(np.sum(ev_k[s0:s1]))
+        gt_band_tot.append(bss / max(1e-18, tot_ss))
+        gt_band_top.append(bss / max(1e-18, top_ss))
+    gt_std_k = np.sqrt(np.maximum(ev_k / float(max(1, n_gt - 1)), 1e-12))
+    return {
+        "V_k": V_k,
+        "n_gt_states": int(n_gt),
+        "d_model": int(d),
+        "gt_band_var_share_of_total": gt_band_tot,
+        "gt_band_var_share_of_top384": gt_band_top,
+        "gt_top384_var_share_of_total": top_ss / max(1e-18, tot_ss),
+        "gt_tail_residual_var_share": max(0.0, 1.0 - top_ss / max(1e-18, tot_ss)),
+        "gt_max_pc_std_top384": float(gt_std_k[0]),
+        "gt_min_pc_std_top384": float(gt_std_k[-1]),
+    }
+
+
+def _project_onto_external_pca_train_only(
+    X_tr: np.ndarray, X_ev: np.ndarray, ext_basis: dict[str, Any]
+) -> dict[str, Any]:
+    """Project T1c `(X_tr, X_ev)` onto a fixed public-domain general-text PCA basis `V_k`, fitting
+    T1c centering & whitening std strictly on T1c training rows only (zero eval leakage)."""
+    Xtr = np.asarray(X_tr, dtype=np.float64)
+    Xev = np.asarray(X_ev, dtype=np.float64)
+    V_k = ext_basis["V_k"]
+    assert Xtr.shape[1] == V_k.shape[0], f"Dim mismatch: X_tr={Xtr.shape[1]} vs V_k={V_k.shape[0]}"
+    mu = Xtr.mean(axis=0, keepdims=True)
+    Xc_tr = Xtr - mu
+    Xc_ev = Xev - mu
+    Z_tr_raw = Xc_tr @ V_k
+    Z_ev_raw = Xc_ev @ V_k
+    t1c_tot_ss = max(1e-18, float(np.sum(Xc_tr * Xc_tr)))
+    pc_ss = np.sum(Z_tr_raw * Z_tr_raw, axis=0)
+    top_ss = max(1e-18, float(np.sum(pc_ss)))
+    std_k = np.sqrt(np.maximum(pc_ss / float(max(1, Xtr.shape[0] - 1)), 1e-12))
+    Z_tr_white = Z_tr_raw / std_k[None, :]
+    Z_ev_white = Z_ev_raw / std_k[None, :]
+    t1c_band_tot, t1c_band_top = [], []
+    for b in range(PCA_BAND_N_BANDS):
+        s0, s1 = b * PCA_BAND_WIDTH, (b + 1) * PCA_BAND_WIDTH
+        bss = float(np.sum(pc_ss[s0:s1]))
+        t1c_band_tot.append(bss / t1c_tot_ss)
+        t1c_band_top.append(bss / top_ss)
+    return {
+        "Z_tr_raw": Z_tr_raw,
+        "Z_ev_raw": Z_ev_raw,
+        "Z_tr_white": Z_tr_white,
+        "Z_ev_white": Z_ev_white,
+        "band_var_share_of_total": ext_basis["gt_band_var_share_of_total"],
+        "band_var_share_of_top384": ext_basis["gt_band_var_share_of_top384"],
+        "t1c_band_var_share_of_total": t1c_band_tot,
+        "t1c_band_var_share_of_top384": t1c_band_top,
+        "top384_var_share_of_total": ext_basis["gt_top384_var_share_of_total"],
+        "tail_residual_var_share": ext_basis["gt_tail_residual_var_share"],
+        "t1c_top384_var_share_of_total": top_ss / t1c_tot_ss,
+        "max_pc_std_top384": float(std_k.max()),
+        "min_pc_std_top384": float(std_k.min()),
+    }
+
+
+def _load_pd_gutenberg_general_text_bases(npz_path: Path, depths: tuple[int, ...]) -> tuple[str, dict[int, dict[str, Any]]]:
+    """Load strictly PUBLIC-DOMAIN Project Gutenberg clause-end states (`gut` [0:1199] + `myth` [2398:3598],
+    excluding `proc` and OASST2 `chat`) from a cached `sec41_states_*_base.npz` and fit 12x32 PCA per depth."""
+    sha = _sha256_file(npz_path)
+    bases: dict[int, dict[str, Any]] = {}
+    with np.load(npz_path, allow_pickle=False) as z:
+        tr_ok = z["tr_ok"].astype(bool)
+        tr_cnt = z["tr_cnt"].astype(np.int64)
+        assert len(tr_ok) == 3598 and len(tr_cnt) == 3598, f"Unexpected Sec. 4.1 passage count: {len(tr_ok)}"
+        offs = np.concatenate([[0], np.cumsum(tr_cnt)])
+        # Strictly public-domain Gutenberg passages only: [0:1199] (gut) + [2398:3598] (myth)
+        pd_pass = np.zeros(3598, dtype=bool)
+        pd_pass[:1199] = True
+        pd_pass[2398:] = True
+        pd_pass &= tr_ok
+        n_pd_pass = int(pd_pass.sum())
+        assert n_pd_pass >= 2300, f"Too few PD Gutenberg passages: {n_pd_pass}"
+        pt_mask = np.zeros(int(offs[-1]), dtype=bool)
+        for pi in np.flatnonzero(pd_pass):
+            pt_mask[int(offs[pi]) : int(offs[pi + 1])] = True
+        for dp in depths:
+            pts = z[f"tr_pts_{dp}"]
+            assert pts.shape[0] == int(offs[-1]), f"Points length mismatch at d{dp}"
+            basis = _fit_general_text_pca_basis(pts[pt_mask], n_pcs=PCA_BAND_TOTAL_PCS)
+            basis["n_pd_passages"] = n_pd_pass
+            basis["corpus_filter"] = "STRICTLY_PUBLIC_DOMAIN_PROJECT_GUTENBERG_ONLY_gut_0_1198_plus_myth_2398_3597"
+            bases[int(dp)] = basis
+            print(
+                f"  [GT_PCA:{npz_path.name}:d{dp}] pd_passages={n_pd_pass} pd_states={basis['n_gt_states']} "
+                f"d={basis['d_model']} top384_var={basis['gt_top384_var_share_of_total']:.4f}",
+                flush=True,
+            )
+    return sha, bases
 
 
 def _ridge_multi_fit_predict_from_gram(
@@ -1032,9 +1173,11 @@ def _compute_shared_baselines_cv5(
     oof_op_joint = np.empty(n, dtype=np.float64)
     oof_op_add = np.empty(n, dtype=np.float64)
     oof_op_prev = np.empty(n, dtype=np.float64)
+    oof_op_pos_prev = np.empty(n, dtype=np.float64)
     oof_pos_val = np.empty(n, dtype=np.float64)
     oof_pos_prev = np.empty(n, dtype=np.float64)
-    fold_a_op_joint, fold_a_op_add, fold_a_pos_val, fold_a_pos_prev = [], [], [], []
+    fold_a_op_joint, fold_a_op_add, fold_a_cov_prev, fold_a_pos_val, fold_a_pos_prev = [], [], [], [], []
+    fold_cov_tr_ev: list[tuple[np.ndarray, np.ndarray]] = []
 
     for f in range(n_folds):
         tr, va = folds != f, folds == f
@@ -1043,15 +1186,21 @@ def _compute_shared_baselines_cv5(
         p_oa, a_oa = _tune_single_block_primal_with_folds(O_add[tr], y_val[tr], inf_f, O_add[va])
         p_op_prev, _ = _tune_single_block_primal_with_folds(O_joint[tr], y_prev[tr], inf_f, O_joint[va])
         pos_tr_s, pos_va_s = _standardize_train_only(pos_raw[tr], pos_raw[va])
+        cov_tr = np.hstack([O_joint[tr], pos_tr_s])
+        cov_va = np.hstack([O_joint[va], pos_va_s])
+        fold_cov_tr_ev.append((cov_tr, cov_va))
+        p_cov_prev, a_cov_prev = _tune_single_block_primal_with_folds(cov_tr, y_prev[tr], inf_f, cov_va)
         p_pv, a_pv = _tune_single_block_primal_with_folds(pos_tr_s, y_val[tr], inf_f, pos_va_s)
         p_pp, a_pp = _tune_single_block_primal_with_folds(pos_tr_s, y_prev[tr], inf_f, pos_va_s)
         oof_op_joint[va] = p_oj
         oof_op_add[va] = p_oa
         oof_op_prev[va] = p_op_prev
+        oof_op_pos_prev[va] = p_cov_prev
         oof_pos_val[va] = p_pv
         oof_pos_prev[va] = p_pp
         fold_a_op_joint.append(a_oj)
         fold_a_op_add.append(a_oa)
+        fold_a_cov_prev.append(a_cov_prev)
         fold_a_pos_val.append(a_pv)
         fold_a_pos_prev.append(a_pp)
 
@@ -1061,6 +1210,7 @@ def _compute_shared_baselines_cv5(
     eval_op_joint = _eval_scalar_draws(oof_op_joint, boot_ctx, sst_val)
     eval_op_add = _eval_scalar_draws(oof_op_add, boot_ctx, sst_val)
     eval_op_prev = _eval_scalar_draws(oof_op_prev, boot_ctx, sst_prev)
+    eval_op_pos_prev = _eval_scalar_draws(oof_op_pos_prev, boot_ctx, sst_prev)
     eval_pos_val = _eval_scalar_draws(oof_pos_val, boot_ctx, sst_val)
     eval_pos_prev = _eval_scalar_draws(oof_pos_prev, boot_ctx, sst_prev)
 
@@ -1077,12 +1227,16 @@ def _compute_shared_baselines_cv5(
         "sst_prev": sst_prev,
         "oof_op_joint": oof_op_joint,
         "oof_op_add": oof_op_add,
+        "oof_op_pos_prev": oof_op_pos_prev,
         "oof_pos_val": oof_pos_val,
         "oof_pos_prev": oof_pos_prev,
         "fold_a_op_joint": fold_a_op_joint,
         "fold_a_op_add": fold_a_op_add,
+        "fold_a_cov_prev": fold_a_cov_prev,
+        "fold_cov_tr_ev": fold_cov_tr_ev,
         "eval_op_joint": eval_op_joint,
         "eval_op_add": eval_op_add,
+        "eval_op_pos_prev": eval_op_pos_prev,
         "eval_pos_val": eval_pos_val,
         "eval_pos_prev": eval_pos_prev,
         "summary_json": {
@@ -1091,6 +1245,7 @@ def _compute_shared_baselines_cv5(
             "operand_joint_29d_on_running_val": eval_op_joint["summary"],
             "operand_add_11d_on_running_val": eval_op_add["summary"],
             "operand_joint_29d_on_prev_val_bridge_drift_check": eval_op_prev["summary"],
+            "operand_plus_position_on_prev_val": eval_op_pos_prev["summary"],
             "position_only_on_running_val": eval_pos_val["summary"],
             "position_only_on_prev_val": eval_pos_prev["summary"],
         },
@@ -1101,7 +1256,7 @@ def _compute_shared_baselines_fit_to_test(
     fit_meta: dict[str, Any], test_meta: dict[str, Any], cv_seed: int, boot_seed: int, n_boot: int = 2000
 ) -> dict[str, Any]:
     """Compute ONE shared inner-CV tuning on `fit` and shared test bootstrap contexts (all, L2..4, L6..16)
-    for operand-only and position-only baselines, reused across main probes AND all 12 PCA bands."""
+    for operand-only, operand+position, and position-only baselines, reused across main probes AND all 12 PCA bands."""
     pids_fit = fit_meta["pids"]
     y_val_fit = fit_meta["y"]
     y_prev_fit = fit_meta["prev_y"]
@@ -1117,6 +1272,9 @@ def _compute_shared_baselines_fit_to_test(
         fit_meta["operand_joint_29d"], y_prev_fit, inner_folds, test_meta["operand_joint_29d"]
     )
     pos_fit_s, pos_test_s = _standardize_train_only(fit_meta["pos_feats"], test_meta["pos_feats"])
+    cov_fit = np.hstack([fit_meta["operand_joint_29d"], pos_fit_s])
+    cov_test = np.hstack([test_meta["operand_joint_29d"], pos_test_s])
+    pred_op_pos_prev, a_cov_prev = _tune_single_block_primal_with_folds(cov_fit, y_prev_fit, inner_folds, cov_test)
     pred_pos_val, a_pos_val = _tune_single_block_primal_with_folds(pos_fit_s, y_val_fit, inner_folds, pos_test_s)
     pred_pos_prev, a_pos_prev = _tune_single_block_primal_with_folds(pos_fit_s, y_prev_fit, inner_folds, pos_test_s)
 
@@ -1136,6 +1294,7 @@ def _compute_shared_baselines_fit_to_test(
         e_oj = _eval_scalar_draws(pred_op_joint[mask], bctx, sst_v)
         e_oa = _eval_scalar_draws(pred_op_add[mask], bctx, sst_v)
         e_op_prev = _eval_scalar_draws(pred_op_prev[mask], bctx, sst_p)
+        e_cov_prev = _eval_scalar_draws(pred_op_pos_prev[mask], bctx, sst_p)
         e_pv = _eval_scalar_draws(pred_pos_val[mask], bctx, sst_v)
         e_pp = _eval_scalar_draws(pred_pos_prev[mask], bctx, sst_p)
         sub_ctx[sname] = {
@@ -1145,6 +1304,7 @@ def _compute_shared_baselines_fit_to_test(
             "sst_prev": sst_p,
             "eval_op_joint": e_oj,
             "eval_op_add": e_oa,
+            "eval_op_pos_prev": e_cov_prev,
             "eval_pos_val": e_pv,
             "eval_pos_prev": e_pp,
         }
@@ -1154,6 +1314,7 @@ def _compute_shared_baselines_fit_to_test(
             "operand_joint_29d_on_running_val": e_oj["summary"],
             "operand_add_11d_on_running_val": e_oa["summary"],
             "operand_joint_29d_on_prev_val_bridge_drift_check": e_op_prev["summary"],
+            "operand_plus_position_on_prev_val": e_cov_prev["summary"],
             "position_only_on_running_val": e_pv["summary"],
             "position_only_on_prev_val": e_pp["summary"],
         }
@@ -1163,10 +1324,14 @@ def _compute_shared_baselines_fit_to_test(
         "inner_folds": inner_folds,
         "a_op_joint": a_op_joint,
         "a_op_add": a_op_add,
+        "a_cov_prev": a_cov_prev,
+        "cov_fit": cov_fit,
+        "cov_test": cov_test,
         "a_pos_val": a_pos_val,
         "a_pos_prev": a_pos_prev,
         "pred_op_joint": pred_op_joint,
         "pred_op_add": pred_op_add,
+        "pred_op_pos_prev": pred_op_pos_prev,
         "pred_pos_val": pred_pos_val,
         "pred_pos_prev": pred_pos_prev,
         "subsets": sub_ctx,
@@ -1183,6 +1348,8 @@ def _fit_predict_full_state_single_and_joint_fold(
     O_joint_ev: np.ndarray,
     O_add_tr: np.ndarray,
     O_add_ev: np.ndarray,
+    Cov_tr: np.ndarray,
+    Cov_ev: np.ndarray,
     y_val_tr: np.ndarray,
     y_prev_tr: np.ndarray,
     y_val_perm_tr: np.ndarray,
@@ -1190,30 +1357,38 @@ def _fit_predict_full_state_single_and_joint_fold(
     inner_folds: np.ndarray,
     a_O_joint: float,
     a_O_add: float,
+    a_cov_prev: float,
+    shuf_seed: int,
 ) -> dict[str, np.ndarray]:
-    """Tune & predict full-state single-block `(running_val, prev_val, perm_val, perm_prev)` AND
-    exact two-penalty joint `[states + operand_joint_29d]` / `[states + operand_add_11d]` on `running_val`.
-    Uses Gram-centered dual when `n_tr <= d_S + 29`, else primal."""
+    """Tune & predict full-state single-block `(running_val, prev_val, perm_val, perm_prev)`,
+    joint `[states + operand]` on `running_val`, AND recall `[states + operand + pos]` vs
+    `[SHUFFLED(states) + operand + pos]` on `prev_val`."""
     n_tr, d_S = X_tr.shape
+    n_ev = X_ev.shape[0]
     n_in = int(inner_folds.max()) + 1
     Y_single = np.column_stack([y_val_tr, y_prev_tr, y_val_perm_tr, y_prev_perm_tr])
+    rng_sh = np.random.default_rng(shuf_seed)
+    perm_tr = rng_sh.permutation(n_tr)
+    perm_ev = rng_sh.permutation(n_ev)
 
-    if n_tr <= d_S + O_joint_tr.shape[1]:
+    if n_tr <= d_S + Cov_tr.shape[1]:
         assert G_tr_tr is not None and G_ev_tr is not None
-        # Precompute operand raw Grams ONCE
-        Goj_tr = O_joint_tr @ O_joint_tr.T
-        Goj_ev = O_joint_ev @ O_joint_tr.T
-        Goa_tr = O_add_tr @ O_add_tr.T
-        Goa_ev = O_add_ev @ O_add_tr.T
+        G_sh_tr = G_tr_tr[np.ix_(perm_tr, perm_tr)]
+        G_sh_ev = G_ev_tr[np.ix_(perm_ev, perm_tr)]
+        Goj_tr, Goj_ev = O_joint_tr @ O_joint_tr.T, O_joint_ev @ O_joint_tr.T
+        Goa_tr, Goa_ev = O_add_tr @ O_add_tr.T, O_add_ev @ O_add_tr.T
+        Gcov_tr, Gcov_ev = Cov_tr @ Cov_tr.T, Cov_ev @ Cov_tr.T
 
         in_cache = []
         for inf in range(n_in):
             itr = inner_folds != inf
             iva = inner_folds == inf
             KS_i, KS_v, sqS_i = _center_gram_tr_ev(G_tr_tr[np.ix_(itr, itr)], G_tr_tr[np.ix_(iva, itr)])
+            KSh_i, KSh_v, sqSh_i = _center_gram_tr_ev(G_sh_tr[np.ix_(itr, itr)], G_sh_tr[np.ix_(iva, itr)])
             KOj_i, KOj_v, sqOj_i = _center_gram_tr_ev(Goj_tr[np.ix_(itr, itr)], Goj_tr[np.ix_(iva, itr)])
             KOa_i, KOa_v, sqOa_i = _center_gram_tr_ev(Goa_tr[np.ix_(itr, itr)], Goa_tr[np.ix_(iva, itr)])
-            in_cache.append((iva, itr, KS_i, KS_v, sqS_i, KOj_i, KOj_v, sqOj_i, KOa_i, KOa_v, sqOa_i))
+            KC_i, KC_v, sqC_i = _center_gram_tr_ev(Gcov_tr[np.ix_(itr, itr)], Gcov_tr[np.ix_(iva, itr)])
+            in_cache.append((iva, itr, KS_i, KS_v, sqS_i, KSh_i, KSh_v, sqSh_i, KOj_i, KOj_v, sqOj_i, KOa_i, KOa_v, sqOa_i, KC_i, KC_v, sqC_i))
 
         # 1) Single-block 4 targets (running_val, prev_val, perm_val, perm_prev)
         best_a_s = [float(PCA_BAND_RIDGE_ALPHA_MULT_GRID[0])] * 4
@@ -1233,45 +1408,50 @@ def _fit_predict_full_state_single_and_joint_fold(
                 if float(mses[t]) < best_mse_s[t]:
                     best_mse_s[t], best_a_s[t] = float(mses[t]), float(a_m)
 
-        # 2) Joint `[states + operand_joint_29d]` & `[states + operand_add_11d]` on `running_val`
-        # Start from exact operand-only (`a_S = inf`) so finite `a_S` must strictly improve inner-CV MSE
+        # 2) Joint `[states + operand]` on `running_val` AND `[states / SHUFFLED(states) + operand + pos]` on `prev_val`
         oof_j_inf = np.empty(n_tr, dtype=np.float64)
         oof_a_inf = np.empty(n_tr, dtype=np.float64)
-        for iva, itr, KS_i, KS_v, sqS_i, KOj_i, KOj_v, sqOj_i, KOa_i, KOa_v, sqOa_i in in_cache:
-            oof_j_inf[iva] = _joint_ridge_dual_fit_predict_from_centered_grams(
-                KS_i, KS_v, sqS_i, KOj_i, KOj_v, sqOj_i, y_val_tr[itr], float("inf"), a_O_joint
-            )
-            oof_a_inf[iva] = _joint_ridge_dual_fit_predict_from_centered_grams(
-                KS_i, KS_v, sqS_i, KOa_i, KOa_v, sqOa_i, y_val_tr[itr], float("inf"), a_O_add
-            )
+        oof_p_inf = np.empty(n_tr, dtype=np.float64)
+        for iva, itr, KS_i, KS_v, sqS_i, KSh_i, KSh_v, sqSh_i, KOj_i, KOj_v, sqOj_i, KOa_i, KOa_v, sqOa_i, KC_i, KC_v, sqC_i in in_cache:
+            oof_j_inf[iva] = _joint_ridge_dual_fit_predict_from_centered_grams(KS_i, KS_v, sqS_i, KOj_i, KOj_v, sqOj_i, y_val_tr[itr], float("inf"), a_O_joint)
+            oof_a_inf[iva] = _joint_ridge_dual_fit_predict_from_centered_grams(KS_i, KS_v, sqS_i, KOa_i, KOa_v, sqOa_i, y_val_tr[itr], float("inf"), a_O_add)
+            oof_p_inf[iva] = _joint_ridge_dual_fit_predict_from_centered_grams(KS_i, KS_v, sqS_i, KC_i, KC_v, sqC_i, y_prev_tr[itr], float("inf"), a_cov_prev)
         best_a_j, best_mse_j = float("inf"), float(np.mean((y_val_tr - oof_j_inf) ** 2))
         best_a_a, best_mse_a = float("inf"), float(np.mean((y_val_tr - oof_a_inf) ** 2))
+        best_a_p, best_mse_p = float("inf"), float(np.mean((y_prev_tr - oof_p_inf) ** 2))
+        best_a_ps, best_mse_ps = float("inf"), float(np.mean((y_prev_tr - oof_p_inf) ** 2))
         for a_S in JOINT_STATE_ALPHA_MULT_GRID:
             if not np.isfinite(a_S):
                 continue
             oof_j = np.empty(n_tr, dtype=np.float64)
             oof_a = np.empty(n_tr, dtype=np.float64)
-            for iva, itr, KS_i, KS_v, sqS_i, KOj_i, KOj_v, sqOj_i, KOa_i, KOa_v, sqOa_i in in_cache:
-                oof_j[iva] = _joint_ridge_dual_fit_predict_from_centered_grams(
-                    KS_i, KS_v, sqS_i, KOj_i, KOj_v, sqOj_i, y_val_tr[itr], a_S, a_O_joint
-                )
-                oof_a[iva] = _joint_ridge_dual_fit_predict_from_centered_grams(
-                    KS_i, KS_v, sqS_i, KOa_i, KOa_v, sqOa_i, y_val_tr[itr], a_S, a_O_add
-                )
-            mj = float(np.mean((y_val_tr - oof_j) ** 2))
-            ma = float(np.mean((y_val_tr - oof_a) ** 2))
+            oof_p = np.empty(n_tr, dtype=np.float64)
+            oof_ps = np.empty(n_tr, dtype=np.float64)
+            for iva, itr, KS_i, KS_v, sqS_i, KSh_i, KSh_v, sqSh_i, KOj_i, KOj_v, sqOj_i, KOa_i, KOa_v, sqOa_i, KC_i, KC_v, sqC_i in in_cache:
+                oof_j[iva] = _joint_ridge_dual_fit_predict_from_centered_grams(KS_i, KS_v, sqS_i, KOj_i, KOj_v, sqOj_i, y_val_tr[itr], a_S, a_O_joint)
+                oof_a[iva] = _joint_ridge_dual_fit_predict_from_centered_grams(KS_i, KS_v, sqS_i, KOa_i, KOa_v, sqOa_i, y_val_tr[itr], a_S, a_O_add)
+                oof_p[iva] = _joint_ridge_dual_fit_predict_from_centered_grams(KS_i, KS_v, sqS_i, KC_i, KC_v, sqC_i, y_prev_tr[itr], a_S, a_cov_prev)
+                oof_ps[iva] = _joint_ridge_dual_fit_predict_from_centered_grams(KSh_i, KSh_v, sqSh_i, KC_i, KC_v, sqC_i, y_prev_tr[itr], a_S, a_cov_prev)
+            mj, ma = float(np.mean((y_val_tr - oof_j) ** 2)), float(np.mean((y_val_tr - oof_a) ** 2))
+            mp, mps = float(np.mean((y_prev_tr - oof_p) ** 2)), float(np.mean((y_prev_tr - oof_ps) ** 2))
             if mj < best_mse_j * (1.0 - 1e-9):
                 best_mse_j, best_a_j = mj, float(a_S)
             if ma < best_mse_a * (1.0 - 1e-9):
                 best_mse_a, best_a_a = ma, float(a_S)
+            if mp < best_mse_p * (1.0 - 1e-9):
+                best_mse_p, best_a_p = mp, float(a_S)
+            if mps < best_mse_ps * (1.0 - 1e-9):
+                best_mse_ps, best_a_ps = mps, float(a_S)
 
         # Full-fold refit & predict on eval
         KS_f, KS_e, sqS_f = _center_gram_tr_ev(G_tr_tr, G_ev_tr)
+        KSh_f, KSh_e, sqSh_f = _center_gram_tr_ev(G_sh_tr, G_sh_ev)
         KOj_f, KOj_e, sqOj_f = _center_gram_tr_ev(Goj_tr, Goj_ev)
         KOa_f, KOa_e, sqOa_f = _center_gram_tr_ev(Goa_tr, Goa_ev)
+        KC_f, KC_e, sqC_f = _center_gram_tr_ev(Gcov_tr, Gcov_ev)
         mu_y_f = Y_single.mean(axis=0)
         Yc_f = Y_single - mu_y_f[None, :]
-        preds_s = [np.empty(G_ev_tr.shape[0], dtype=np.float64) for _ in range(4)]
+        preds_s = [np.empty(n_ev, dtype=np.float64) for _ in range(4)]
         for a_val in sorted(set(best_a_s)):
             t_idxs = [t for t, a in enumerate(best_a_s) if a == a_val]
             M = KS_f.copy()
@@ -1280,12 +1460,10 @@ def _fit_predict_full_state_single_and_joint_fold(
             sub_p = (KS_e @ Wd) + mu_y_f[t_idxs][None, :]
             for ci, t in enumerate(t_idxs):
                 preds_s[t] = sub_p[:, ci]
-        pred_j = _joint_ridge_dual_fit_predict_from_centered_grams(
-            KS_f, KS_e, sqS_f, KOj_f, KOj_e, sqOj_f, y_val_tr, best_a_j, a_O_joint
-        )
-        pred_a = _joint_ridge_dual_fit_predict_from_centered_grams(
-            KS_f, KS_e, sqS_f, KOa_f, KOa_e, sqOa_f, y_val_tr, best_a_a, a_O_add
-        )
+        pred_j = _joint_ridge_dual_fit_predict_from_centered_grams(KS_f, KS_e, sqS_f, KOj_f, KOj_e, sqOj_f, y_val_tr, best_a_j, a_O_joint)
+        pred_a = _joint_ridge_dual_fit_predict_from_centered_grams(KS_f, KS_e, sqS_f, KOa_f, KOa_e, sqOa_f, y_val_tr, best_a_a, a_O_add)
+        pred_p = _joint_ridge_dual_fit_predict_from_centered_grams(KS_f, KS_e, sqS_f, KC_f, KC_e, sqC_f, y_prev_tr, best_a_p, a_cov_prev)
+        pred_ps = _joint_ridge_dual_fit_predict_from_centered_grams(KSh_f, KSh_e, sqSh_f, KC_f, KC_e, sqC_f, y_prev_tr, best_a_ps, a_cov_prev)
         return {
             "val_alone": preds_s[0],
             "prev_alone": preds_s[1],
@@ -1293,9 +1471,11 @@ def _fit_predict_full_state_single_and_joint_fold(
             "prev_perm": preds_s[3],
             "val_plus_op_joint": pred_j,
             "val_plus_op_add": pred_a,
+            "prev_plus_op_pos": pred_p,
+            "prev_plus_op_pos_shuf": pred_ps,
         }
 
-    # Primal path (`n_tr > d_S + d_O`, e.g. E4B on test_5fold_cv)
+    # Primal path (`n_tr > d_S + d_Cov`, e.g. E4B on test_5fold_cv)
     Xtr = np.asarray(X_tr, dtype=np.float64)
     Xev = np.asarray(X_ev, dtype=np.float64)
     in_cache_p = []
@@ -1323,7 +1503,7 @@ def _fit_predict_full_state_single_and_joint_fold(
     Yc_f = Y_single - mu_yf[None, :]
     sq_f = max(1e-12, float(np.sum(Xc_f * Xc_f) / max(1, n_tr)))
     G_f, XtY_f = Xc_f.T @ Xc_f, Xc_f.T @ Yc_f
-    preds_s = [np.empty(Xev.shape[0], dtype=np.float64) for _ in range(4)]
+    preds_s = [np.empty(n_ev, dtype=np.float64) for _ in range(4)]
     for a_val in sorted(set(best_a_s)):
         t_idxs = [t for t, a in enumerate(best_a_s) if a == a_val]
         sub_p = _ridge_multi_fit_predict_from_gram(Xc_f, Yc_f[:, t_idxs], mu_yf[t_idxs], Xc_e, G_f, XtY_f[:, t_idxs], sq_f, a_val)
@@ -1331,6 +1511,8 @@ def _fit_predict_full_state_single_and_joint_fold(
             preds_s[t] = sub_p[:, ci]
     pred_j, _ = _tune_and_predict_joint_ridge_primal(Xtr, O_joint_tr, y_val_tr, inner_folds, Xev, O_joint_ev, a_O_joint)
     pred_a, _ = _tune_and_predict_joint_ridge_primal(Xtr, O_add_tr, y_val_tr, inner_folds, Xev, O_add_ev, a_O_add)
+    pred_p, _ = _tune_and_predict_joint_ridge_primal(Xtr, Cov_tr, y_prev_tr, inner_folds, Xev, Cov_ev, a_cov_prev)
+    pred_ps, _ = _tune_and_predict_joint_ridge_primal(Xtr[perm_tr], Cov_tr, y_prev_tr, inner_folds, Xev[perm_ev], Cov_ev, a_cov_prev)
     return {
         "val_alone": preds_s[0],
         "prev_alone": preds_s[1],
@@ -1338,6 +1520,8 @@ def _fit_predict_full_state_single_and_joint_fold(
         "prev_perm": preds_s[3],
         "val_plus_op_joint": pred_j,
         "val_plus_op_add": pred_a,
+        "prev_plus_op_pos": pred_p,
+        "prev_plus_op_pos_shuf": pred_ps,
     }
 
 
@@ -1356,13 +1540,16 @@ def _score_main_eq_tok_predictions(
     e_val_perm = _eval_scalar_draws(preds["val_perm"], boot_ctx, sst_val)
     e_val_j = _eval_scalar_draws(preds["val_plus_op_joint"], boot_ctx, sst_val, train_mode_val=train_mode_val)
     e_val_a = _eval_scalar_draws(preds["val_plus_op_add"], boot_ctx, sst_val, train_mode_val=train_mode_val)
-    e_prev = _eval_scalar_draws(preds["prev_alone"], boot_ctx, sst_prev, train_mode_val=train_mode_prev)
+    e_prev_alone = _eval_scalar_draws(preds["prev_alone"], boot_ctx, sst_prev, train_mode_val=train_mode_prev)
     e_prev_perm = _eval_scalar_draws(preds["prev_perm"], boot_ctx, sst_prev)
+    e_prev_j = _eval_scalar_draws(preds["prev_plus_op_pos"], boot_ctx, sst_prev, train_mode_val=train_mode_prev)
+    e_prev_shuf = _eval_scalar_draws(preds["prev_plus_op_pos_shuf"], boot_ctx, sst_prev, train_mode_val=train_mode_prev)
 
     c_val_j, _, _ = _score_paired_contrast_from_draws(e_val_j, eval_op_joint)
     c_val_a, _, _ = _score_paired_contrast_from_draws(e_val_a, eval_op_add)
-    c_prev, _, _ = _score_paired_contrast_from_draws(e_prev, eval_pos_prev)
-    c_prev["permuted_model_r2"] = e_prev_perm["summary"]["r2"]
+    c_prev_shuf, _, _ = _score_paired_contrast_from_draws(e_prev_j, e_prev_shuf)
+    c_prev_pos_sec, _, _ = _score_paired_contrast_from_draws(e_prev_alone, eval_pos_prev)
+    c_prev_pos_sec["permuted_model_r2"] = e_prev_perm["summary"]["r2"]
 
     val_alone_d = dict(e_val_alone["summary"])
     val_alone_d["permuted_r2"] = e_val_perm["summary"]["r2"]
@@ -1372,14 +1559,16 @@ def _score_main_eq_tok_predictions(
         "running_val_states_alone": val_alone_d,
         "running_val_states_plus_operand_vs_operand_joint_29d": c_val_j,
         "running_val_states_plus_operand_vs_operand_add_11d_sensitivity": c_val_a,
-        "prev_val_states_alone_vs_position_only": c_prev,
+        "prev_val_states_plus_op_pos_vs_shuffled_states_primary": c_prev_shuf,
+        "prev_val_states_alone_vs_position_only_secondary": c_prev_pos_sec,
         "single_model_reading_check": {
-            "revised_locked_reading_2026_12_03_1220pt": {
+            "revised_locked_reading_2026_12_03_1237pt": {
                 "beats_operand_joint_29d_r2_ci95": c_val_j["beats_baseline_r2_ci95"],
                 "beats_operand_joint_29d_exact_round_acc_ci95": c_val_j["beats_baseline_exact_round_acc_ci95"],
                 "beats_operand_add_11d_r2_ci95_sensitivity": c_val_a["beats_baseline_r2_ci95"],
-                "prev_val_beats_position_only_r2_ci95": c_prev["beats_baseline_r2_ci95"],
-                "prev_val_beats_position_only_exact_round_acc_ci95": c_prev["beats_baseline_exact_round_acc_ci95"],
+                "prev_val_beats_shuffled_states_r2_ci95": c_prev_shuf["beats_baseline_r2_ci95"],
+                "prev_val_beats_shuffled_states_exact_round_acc_ci95": c_prev_shuf["beats_baseline_exact_round_acc_ci95"],
+                "prev_val_beats_position_only_r2_ci95_secondary": c_prev_pos_sec["beats_baseline_r2_ci95"],
                 "meets_single_model_carries_running_value_r2": c_val_j["beats_baseline_r2_ci95"],
             },
             "superseded_old_reading_pre_1220pt": {
@@ -1395,7 +1584,8 @@ def _run_main_eq_tok_controls_cv5(
     X: np.ndarray, meta: dict[str, Any], base_cv: dict[str, Any], perm_seed: int
 ) -> dict[str, Any]:
     """Run main full-state `eq_tok` operand-controlled (`[states + operand] - operand`) and
-    referenced-variable recall (`prev_val` vs `position_only`) on the EXACT shared 5-fold CV & bootstrap."""
+    referenced-variable recall (`[states + op + pos] - [SHUFFLED(states) + op + pos]` primary;
+    `states - position_only` secondary) on the EXACT shared 5-fold CV & bootstrap."""
     X64 = np.asarray(X, dtype=np.float64)
     n, d_S = X64.shape
     folds = base_cv["folds"]
@@ -1407,21 +1597,28 @@ def _run_main_eq_tok_controls_cv5(
     y_prev_perm = rng.permutation(y_prev)
 
     # Precompute full raw Gram ONCE if dual branch will be used on folds
-    use_gram = (int(np.max([np.sum(folds != f) for f in range(n_folds)])) <= d_S + O_joint.shape[1])
+    use_gram = (int(np.max([np.sum(folds != f) for f in range(n_folds)])) <= d_S + 32)
     G_full = (X64 @ X64.T) if use_gram else None
 
-    oof = {k: np.empty(n, dtype=np.float64) for k in ("val_alone", "prev_alone", "val_perm", "prev_perm", "val_plus_op_joint", "val_plus_op_add")}
+    oof = {
+        k: np.empty(n, dtype=np.float64)
+        for k in ("val_alone", "prev_alone", "val_perm", "prev_perm", "val_plus_op_joint", "val_plus_op_add", "prev_plus_op_pos", "prev_plus_op_pos_shuf")
+    }
     for f in range(n_folds):
         tr, va = folds != f, folds == f
         G_tr_tr = G_full[np.ix_(tr, tr)] if G_full is not None else None
         G_va_tr = G_full[np.ix_(va, tr)] if G_full is not None else None
+        cov_tr, cov_va = base_cv["fold_cov_tr_ev"][f]
         p_f = _fit_predict_full_state_single_and_joint_fold(
             X64[tr], X64[va], G_tr_tr, G_va_tr,
             O_joint[tr], O_joint[va], O_add[tr], O_add[va],
+            cov_tr, cov_va,
             y_val[tr], y_prev[tr], y_val_perm[tr], y_prev_perm[tr],
             base_cv["inner_folds_by_f"][f],
             base_cv["fold_a_op_joint"][f],
             base_cv["fold_a_op_add"][f],
+            base_cv["fold_a_cov_prev"][f],
+            shuf_seed=perm_seed + 500 + f,
         )
         for k, arr in p_f.items():
             oof[k][va] = arr
@@ -1445,7 +1642,7 @@ def _run_main_eq_tok_controls_fit_to_test(
     X_fit: np.ndarray, fit_meta: dict[str, Any], X_test: np.ndarray, test_meta: dict[str, Any], base_f2t: dict[str, Any], perm_seed: int
 ) -> dict[str, Any]:
     """Fit full-state `eq_tok` probes on `fit`, predict on `test`, and score paired contrasts against the
-    EXACT shared operand-only & position-only baselines on identical bootstrap draws."""
+    EXACT shared operand-only, shuffled-state, & position-only baselines on identical bootstrap draws."""
     Xf64 = np.asarray(X_fit, dtype=np.float64)
     Xt64 = np.asarray(X_test, dtype=np.float64)
     n_tr, d_S = Xf64.shape
@@ -1453,7 +1650,7 @@ def _run_main_eq_tok_controls_fit_to_test(
     rng = np.random.default_rng(perm_seed)
     y_val_perm = rng.permutation(y_val_f)
     y_prev_perm = rng.permutation(y_prev_f)
-    use_gram = (n_tr <= d_S + fit_meta["operand_joint_29d"].shape[1])
+    use_gram = (n_tr <= d_S + base_f2t["cov_fit"].shape[1])
     G_tr_tr = (Xf64 @ Xf64.T) if use_gram else None
     G_te_tr = (Xt64 @ Xf64.T) if use_gram else None
 
@@ -1461,10 +1658,13 @@ def _run_main_eq_tok_controls_fit_to_test(
         Xf64, Xt64, G_tr_tr, G_te_tr,
         fit_meta["operand_joint_29d"], test_meta["operand_joint_29d"],
         fit_meta["operand_add_11d"], test_meta["operand_add_11d"],
+        base_f2t["cov_fit"], base_f2t["cov_test"],
         y_val_f, y_prev_f, y_val_perm, y_prev_perm,
         base_f2t["inner_folds"],
         base_f2t["a_op_joint"],
         base_f2t["a_op_add"],
+        base_f2t["a_cov_prev"],
+        shuf_seed=perm_seed + 600,
     )
     vals_u, vals_c = np.unique(np.rint(y_val_f).astype(np.int64), return_counts=True)
     prev_u, prev_c = np.unique(np.rint(y_prev_f).astype(np.int64), return_counts=True)
@@ -1560,6 +1760,8 @@ def _score_pca_12band_predictions(
     preds_val_plus_op_joint_by_band: dict[str, np.ndarray],
     preds_val_plus_op_add_by_band: dict[str, np.ndarray],
     preds_prev_by_band: dict[str, np.ndarray],
+    preds_prev_plus_cov_by_band: dict[str, np.ndarray],
+    preds_prev_plus_cov_shuf_by_band: dict[str, np.ndarray],
     preds_first_by_band: dict[str, np.ndarray],
     preds_asked_by_band: dict[str, np.ndarray],
     preds_rawcid_by_band: dict[str, np.ndarray],
@@ -1583,10 +1785,12 @@ def _score_pca_12band_predictions(
     train_mode_prev: int,
     band_var_total: list[float],
     band_var_top384: list[float],
+    t1c_band_var_total: list[float] | None = None,
 ) -> dict[str, Any]:
     """Score all 12 bands + pooled bands 9-12 concat + top-384 concat using the EXACT shared
-    problem-grouped bootstrap matrix & baselines (`operand_joint_29d`, `operand_add_11d`, `position_only`).
-    Reports BOTH the revised 2026-12-03 12:20 PT locked reading AND the superseded 11:56 PT reading."""
+    problem-grouped bootstrap matrix & baselines (`operand_joint_29d`, `operand_add_11d`,
+    `shuffled-band + operand + pos` [primary recall], and `position_only` [secondary recall]).
+    Reports revised 12:37 PT locked reading, secondary 12:20 PT position-only row, and superseded 11:56 PT reading."""
     yt = sst_val["yt"]
     yt_int = sst_val["yt_int"]
     yf = np.asarray(y_first_ev, dtype=np.int32)
@@ -1622,8 +1826,10 @@ def _score_pca_12band_predictions(
     b_dval_j_r2: dict[str, np.ndarray] = {}
     b_dval_j_ex: dict[str, np.ndarray] = {}
     b_dval_a_r2: dict[str, np.ndarray] = {}
-    b_dprev_r2: dict[str, np.ndarray] = {}
-    b_dprev_ex: dict[str, np.ndarray] = {}
+    b_dprev_shuf_r2: dict[str, np.ndarray] = {}
+    b_dprev_shuf_ex: dict[str, np.ndarray] = {}
+    b_dprev_pos_r2: dict[str, np.ndarray] = {}
+    b_dprev_pos_ex: dict[str, np.ndarray] = {}
     band_keys = (
         [f"band_{b:02d}" for b in range(1, PCA_BAND_N_BANDS + 1)]
         + ["bands_09_12_concat_128d", "top384_all_12bands_concat_384d"]
@@ -1636,14 +1842,17 @@ def _score_pca_12band_predictions(
             pc_end = bi * PCA_BAND_WIDTH
             v_tot = band_var_total[bi - 1]
             v_top = band_var_top384[bi - 1]
+            v_t1c = t1c_band_var_total[bi - 1] if t1c_band_var_total is not None else None
         elif bk == "bands_09_12_concat_128d":
             pc_start, pc_end = 8 * PCA_BAND_WIDTH + 1, PCA_BAND_TOTAL_PCS
             v_tot = float(sum(band_var_total[8:12]))
             v_top = float(sum(band_var_top384[8:12]))
+            v_t1c = float(sum(t1c_band_var_total[8:12])) if t1c_band_var_total is not None else None
         else:
             pc_start, pc_end = 1, PCA_BAND_TOTAL_PCS
             v_tot = float(sum(band_var_total))
             v_top = float(sum(band_var_top384))
+            v_t1c = float(sum(t1c_band_var_total)) if t1c_band_var_total is not None else None
 
         ev_val = _eval_scalar_draws(
             preds_val_by_band[bk], boot_ctx, sst_val, train_mode_val=train_mode_val, train_mean_round_val=train_mean_round_val
@@ -1658,11 +1867,17 @@ def _score_pca_12band_predictions(
         c_vj, bd_vj_r2, bd_vj_ex = _score_paired_contrast_from_draws(ev_vj, eval_op_joint)
         c_va, bd_va_r2, _ = _score_paired_contrast_from_draws(ev_va, eval_op_add)
 
-        ev_prev = _eval_scalar_draws(preds_prev_by_band[bk], boot_ctx, sst_prev, train_mode_val=train_mode_prev)
+        # Primary recall (12:37 PT): [band + operand + pos] vs [SHUFFLED(band) + operand + pos]
+        ev_prev_cov = _eval_scalar_draws(preds_prev_plus_cov_by_band[bk], boot_ctx, sst_prev, train_mode_val=train_mode_prev)
+        ev_prev_shuf = _eval_scalar_draws(preds_prev_plus_cov_shuf_by_band[bk], boot_ctx, sst_prev, train_mode_val=train_mode_prev)
+        c_prev_shuf, bd_prev_shuf_r2, bd_prev_shuf_ex = _score_paired_contrast_from_draws(ev_prev_cov, ev_prev_shuf)
+
+        # Secondary recall row: states-alone vs position-only
+        ev_prev_alone = _eval_scalar_draws(preds_prev_by_band[bk], boot_ctx, sst_prev, train_mode_val=train_mode_prev)
         ev_prev_perm = _eval_scalar_draws(perm_prev_by_band[bk], boot_ctx, sst_prev)
-        c_prev, bd_prev_r2, bd_prev_ex = _score_paired_contrast_from_draws(ev_prev, eval_pos_prev)
-        c_prev["permuted_model_r2"] = ev_prev_perm["summary"]["r2"]
-        c_prev["permuted_model_exact_round_acc"] = ev_prev_perm["summary"]["exact_round_acc"]
+        c_prev_pos_sec, bd_prev_pos_r2, bd_prev_pos_ex = _score_paired_contrast_from_draws(ev_prev_alone, eval_pos_prev)
+        c_prev_pos_sec["permuted_model_r2"] = ev_prev_perm["summary"]["r2"]
+        c_prev_pos_sec["permuted_model_exact_round_acc"] = ev_prev_perm["summary"]["exact_round_acc"]
 
         first_d = _boot_binary(yf, preds_first_by_band[bk], chance_first)
         first_d["permuted_acc"] = _boot_binary(yf, perm_first_by_band[bk], chance_first)["acc"]
@@ -1676,9 +1891,11 @@ def _score_pca_12band_predictions(
         b_dval_j_r2[bk] = bd_vj_r2
         b_dval_j_ex[bk] = bd_vj_ex
         b_dval_a_r2[bk] = bd_va_r2
-        b_dprev_r2[bk] = bd_prev_r2
-        b_dprev_ex[bk] = bd_prev_ex
-        bands_out[bk] = {
+        b_dprev_shuf_r2[bk] = bd_prev_shuf_r2
+        b_dprev_shuf_ex[bk] = bd_prev_shuf_ex
+        b_dprev_pos_r2[bk] = bd_prev_pos_r2
+        b_dprev_pos_ex[bk] = bd_prev_pos_ex
+        b_entry: dict[str, Any] = {
             "pc_range_1indexed": [pc_start, pc_end],
             "n_pcs": pc_end - pc_start + 1,
             "var_share_of_total": round(float(v_tot), 6),
@@ -1686,109 +1903,127 @@ def _score_pca_12band_predictions(
             "fast_state_step_value": val_d,
             "fast_state_step_value_plus_operand_vs_operand_joint_29d": c_vj,
             "fast_state_step_value_plus_operand_vs_operand_add_11d_sensitivity": c_va,
-            "referenced_var_prev_val_vs_position_only": c_prev,
+            "referenced_var_prev_val_vs_shuffled_band_primary": c_prev_shuf,
+            "referenced_var_prev_val_vs_position_only_secondary": c_prev_pos_sec,
             "slow_context_chain_first_introduced": first_d,
             "slow_context_chain_is_asked": asked_d,
             "slow_context_same_chain_within_problem_cos": cos_chain_d,
             "sanity_raw_generator_chain_id_unidentifiable": rawcid_d,
         }
+        if v_t1c is not None:
+            b_entry["t1c_var_share_of_total"] = round(float(v_t1c), 6)
+        bands_out[bk] = b_entry
 
     q_keys = [f"band_{b:02d}" for b in PCA_QUIET_THIRD_BANDS]
 
-    # --- REVISED LOCKED READING (Author's Reply 2026-12-03 12:20 PT) ---
-    # (a) bands 9-12 add to operand for running_val (`[band + operand] - operand`, 95% CI > 0)
-    # (b) bands 9-12 predict prev_val above position-only (`band_prev - pos_prev`, 95% CI > 0)
-    # (c) bands 9-12 at least half as well as band_01 on (b)
-    q_dval_j_r2_mean = float(np.mean([bands_out[k]["fast_state_step_value_plus_operand_vs_operand_joint_29d"]["delta_r2"] for k in q_keys]))
-    q_dval_j_r2_boot = np.mean(np.stack([b_dval_j_r2[k] for k in q_keys], axis=0), axis=0)
-    q_dval_j_r2_lo, q_dval_j_r2_hi = np.quantile(q_dval_j_r2_boot, [0.025, 0.975])
+    def _eval_revised_reading_for_recall_key(
+        recall_key: str, b_dprev_r2_map: dict[str, np.ndarray], b_dprev_ex_map: dict[str, np.ndarray], rule_str: str
+    ) -> dict[str, Any]:
+        q_dval_j_r2_mean = float(np.mean([bands_out[k]["fast_state_step_value_plus_operand_vs_operand_joint_29d"]["delta_r2"] for k in q_keys]))
+        q_dval_j_r2_boot = np.mean(np.stack([b_dval_j_r2[k] for k in q_keys], axis=0), axis=0)
+        q_dval_j_r2_lo, q_dval_j_r2_hi = np.quantile(q_dval_j_r2_boot, [0.025, 0.975])
 
-    q_dval_j_ex_mean = float(np.mean([bands_out[k]["fast_state_step_value_plus_operand_vs_operand_joint_29d"]["delta_exact_round_acc"] for k in q_keys]))
-    q_dval_j_ex_boot = np.mean(np.stack([b_dval_j_ex[k] for k in q_keys], axis=0), axis=0)
-    q_dval_j_ex_lo, q_dval_j_ex_hi = np.quantile(q_dval_j_ex_boot, [0.025, 0.975])
+        q_dval_j_ex_mean = float(np.mean([bands_out[k]["fast_state_step_value_plus_operand_vs_operand_joint_29d"]["delta_exact_round_acc"] for k in q_keys]))
+        q_dval_j_ex_boot = np.mean(np.stack([b_dval_j_ex[k] for k in q_keys], axis=0), axis=0)
+        q_dval_j_ex_lo, q_dval_j_ex_hi = np.quantile(q_dval_j_ex_boot, [0.025, 0.975])
 
-    q_dval_a_r2_mean = float(np.mean([bands_out[k]["fast_state_step_value_plus_operand_vs_operand_add_11d_sensitivity"]["delta_r2"] for k in q_keys]))
-    q_dval_a_r2_boot = np.mean(np.stack([b_dval_a_r2[k] for k in q_keys], axis=0), axis=0)
-    q_dval_a_r2_lo, q_dval_a_r2_hi = np.quantile(q_dval_a_r2_boot, [0.025, 0.975])
+        q_dval_a_r2_mean = float(np.mean([bands_out[k]["fast_state_step_value_plus_operand_vs_operand_add_11d_sensitivity"]["delta_r2"] for k in q_keys]))
+        q_dval_a_r2_boot = np.mean(np.stack([b_dval_a_r2[k] for k in q_keys], axis=0), axis=0)
+        q_dval_a_r2_lo, q_dval_a_r2_hi = np.quantile(q_dval_a_r2_boot, [0.025, 0.975])
 
-    b1_dprev_r2 = float(bands_out["band_01"]["referenced_var_prev_val_vs_position_only"]["delta_r2"])
-    b1_dprev_ex = float(bands_out["band_01"]["referenced_var_prev_val_vs_position_only"]["delta_exact_round_acc"])
-    q_dprev_r2_mean = float(np.mean([bands_out[k]["referenced_var_prev_val_vs_position_only"]["delta_r2"] for k in q_keys]))
-    q_dprev_r2_boot = np.mean(np.stack([b_dprev_r2[k] for k in q_keys], axis=0), axis=0)
-    q_dprev_r2_lo, q_dprev_r2_hi = np.quantile(q_dprev_r2_boot, [0.025, 0.975])
-    diff_half_dprev_lo, diff_half_dprev_hi = np.quantile(q_dprev_r2_boot - 0.5 * b_dprev_r2["band_01"], [0.025, 0.975])
+        b1_dprev_r2 = float(bands_out["band_01"][recall_key]["delta_r2"])
+        b1_dprev_ex = float(bands_out["band_01"][recall_key]["delta_exact_round_acc"])
+        q_dprev_r2_mean = float(np.mean([bands_out[k][recall_key]["delta_r2"] for k in q_keys]))
+        q_dprev_r2_boot = np.mean(np.stack([b_dprev_r2_map[k] for k in q_keys], axis=0), axis=0)
+        q_dprev_r2_lo, q_dprev_r2_hi = np.quantile(q_dprev_r2_boot, [0.025, 0.975])
+        diff_half_dprev_lo, diff_half_dprev_hi = np.quantile(q_dprev_r2_boot - 0.5 * b_dprev_r2_map["band_01"], [0.025, 0.975])
 
-    q_dprev_ex_mean = float(np.mean([bands_out[k]["referenced_var_prev_val_vs_position_only"]["delta_exact_round_acc"] for k in q_keys]))
-    q_dprev_ex_boot = np.mean(np.stack([b_dprev_ex[k] for k in q_keys], axis=0), axis=0)
-    q_dprev_ex_lo, q_dprev_ex_hi = np.quantile(q_dprev_ex_boot, [0.025, 0.975])
+        q_dprev_ex_mean = float(np.mean([bands_out[k][recall_key]["delta_exact_round_acc"] for k in q_keys]))
+        q_dprev_ex_boot = np.mean(np.stack([b_dprev_ex_map[k] for k in q_keys], axis=0), axis=0)
+        q_dprev_ex_lo, q_dprev_ex_hi = np.quantile(q_dprev_ex_boot, [0.025, 0.975])
 
-    cond_a_r2 = bool(q_dval_j_r2_lo > CI_POSITIVE_EPS)
-    cond_a_add11_r2 = bool(q_dval_a_r2_lo > CI_POSITIVE_EPS)
-    cond_b_r2 = bool(q_dprev_r2_lo > CI_POSITIVE_EPS)
-    cond_c_r2 = bool(q_dprev_r2_mean >= 0.5 * max(0.0, b1_dprev_r2))
-    meets_rev_mean_r2 = bool(cond_a_r2 and cond_b_r2 and cond_c_r2)
-    meets_rev_mean_r2_add11 = bool(cond_a_add11_r2 and cond_b_r2 and cond_c_r2)
+        cond_a_r2 = bool(q_dval_j_r2_lo > CI_POSITIVE_EPS)
+        cond_a_add11_r2 = bool(q_dval_a_r2_lo > CI_POSITIVE_EPS)
+        cond_b_r2 = bool(q_dprev_r2_lo > CI_POSITIVE_EPS)
+        cond_c_r2 = bool(q_dprev_r2_mean >= 0.5 * max(0.0, b1_dprev_r2))
+        meets_rev_mean_r2 = bool(cond_a_r2 and cond_b_r2 and cond_c_r2)
+        meets_rev_mean_r2_add11 = bool(cond_a_add11_r2 and cond_b_r2 and cond_c_r2)
 
-    cond_a_ex = bool(q_dval_j_ex_lo > CI_POSITIVE_EPS)
-    cond_b_ex = bool(q_dprev_ex_lo > CI_POSITIVE_EPS)
-    cond_c_ex = bool(q_dprev_ex_mean >= 0.5 * max(0.0, b1_dprev_ex))
-    meets_rev_mean_ex = bool(cond_a_ex and cond_b_ex and cond_c_ex)
+        cond_a_ex = bool(q_dval_j_ex_lo > CI_POSITIVE_EPS)
+        cond_b_ex = bool(q_dprev_ex_lo > CI_POSITIVE_EPS)
+        cond_c_ex = bool(q_dprev_ex_mean >= 0.5 * max(0.0, b1_dprev_ex))
+        meets_rev_mean_ex = bool(cond_a_ex and cond_b_ex and cond_c_ex)
 
-    qc_vj = bands_out["bands_09_12_concat_128d"]["fast_state_step_value_plus_operand_vs_operand_joint_29d"]
-    qc_va = bands_out["bands_09_12_concat_128d"]["fast_state_step_value_plus_operand_vs_operand_add_11d_sensitivity"]
-    qc_pv = bands_out["bands_09_12_concat_128d"]["referenced_var_prev_val_vs_position_only"]
-    meets_rev_concat_r2 = bool(
-        qc_vj["beats_baseline_r2_ci95"]
-        and qc_pv["beats_baseline_r2_ci95"]
-        and float(qc_pv["delta_r2"]) >= 0.5 * max(0.0, b1_dprev_r2)
+        qc_vj = bands_out["bands_09_12_concat_128d"]["fast_state_step_value_plus_operand_vs_operand_joint_29d"]
+        qc_va = bands_out["bands_09_12_concat_128d"]["fast_state_step_value_plus_operand_vs_operand_add_11d_sensitivity"]
+        qc_pv = bands_out["bands_09_12_concat_128d"][recall_key]
+        meets_rev_concat_r2 = bool(
+            qc_vj["beats_baseline_r2_ci95"]
+            and qc_pv["beats_baseline_r2_ci95"]
+            and float(qc_pv["delta_r2"]) >= 0.5 * max(0.0, b1_dprev_r2)
+        )
+        meets_rev_concat_r2_add11 = bool(
+            qc_va["beats_baseline_r2_ci95"]
+            and qc_pv["beats_baseline_r2_ci95"]
+            and float(qc_pv["delta_r2"]) >= 0.5 * max(0.0, b1_dprev_r2)
+        )
+        meets_rev_concat_ex = bool(
+            qc_vj["beats_baseline_exact_round_acc_ci95"]
+            and qc_pv["beats_baseline_exact_round_acc_ci95"]
+            and float(qc_pv["delta_exact_round_acc"]) >= 0.5 * max(0.0, b1_dprev_ex)
+        )
+
+        ratio_dprev_r2 = (q_dprev_r2_mean / b1_dprev_r2) if b1_dprev_r2 > 1e-9 else None
+        ratio_concat_dprev_r2 = (float(qc_pv["delta_r2"]) / b1_dprev_r2) if b1_dprev_r2 > 1e-9 else None
+
+        return {
+            "rule": rule_str,
+            "quiet_bands_09_12_mean_delta_val_vs_op_joint_29d_r2": round(q_dval_j_r2_mean, 5),
+            "quiet_bands_09_12_mean_delta_val_vs_op_joint_29d_r2_ci95": [round(float(q_dval_j_r2_lo), 5), round(float(q_dval_j_r2_hi), 5)],
+            "quiet_bands_09_12_mean_delta_val_vs_op_add_11d_r2": round(q_dval_a_r2_mean, 5),
+            "quiet_bands_09_12_mean_delta_val_vs_op_add_11d_r2_ci95": [round(float(q_dval_a_r2_lo), 5), round(float(q_dval_a_r2_hi), 5)],
+            "cond_a_adds_to_operand_joint_29d_r2_ci95": cond_a_r2,
+            "cond_a_adds_to_operand_add_11d_r2_ci95_sensitivity": cond_a_add11_r2,
+            "loudest_band_01_delta_prev_r2": round(b1_dprev_r2, 5),
+            "quiet_bands_09_12_mean_delta_prev_r2": round(q_dprev_r2_mean, 5),
+            "quiet_bands_09_12_mean_delta_prev_r2_ci95": [round(float(q_dprev_r2_lo), 5), round(float(q_dprev_r2_hi), 5)],
+            "quiet_mean_to_loudest_delta_prev_r2_ratio": round(float(ratio_dprev_r2), 5) if ratio_dprev_r2 is not None else None,
+            "quiet_mean_minus_half_loudest_delta_prev_r2_ci95": [round(float(diff_half_dprev_lo), 5), round(float(diff_half_dprev_hi), 5)],
+            "cond_b_prev_beats_baseline_r2_ci95": cond_b_r2,
+            "all_4_quiet_bands_prev_beat_baseline_r2_ci95": bool(all(bands_out[k][recall_key]["beats_baseline_r2_ci95"] for k in q_keys)),
+            "cond_c_quiet_ge_half_band01_on_prev_r2": cond_c_r2,
+            "meets_single_model_criterion_r2_mean_of_bands_9_12": meets_rev_mean_r2,
+            "meets_single_model_criterion_r2_mean_add11_sensitivity": meets_rev_mean_r2_add11,
+            "quiet_concat_128d_delta_val_vs_op_joint_29d_r2": qc_vj["delta_r2"],
+            "quiet_concat_128d_delta_val_vs_op_joint_29d_r2_ci95": qc_vj["delta_r2_ci95"],
+            "quiet_concat_128d_delta_prev_r2": qc_pv["delta_r2"],
+            "quiet_concat_128d_delta_prev_r2_ci95": qc_pv["delta_r2_ci95"],
+            "quiet_concat_to_loudest_delta_prev_r2_ratio": round(float(ratio_concat_dprev_r2), 5) if ratio_concat_dprev_r2 is not None else None,
+            "meets_single_model_criterion_r2_concat_128d": meets_rev_concat_r2,
+            "meets_single_model_criterion_r2_concat_128d_add11_sensitivity": meets_rev_concat_r2_add11,
+            "quiet_bands_09_12_mean_delta_val_vs_op_joint_29d_exact_acc": round(q_dval_j_ex_mean, 5),
+            "quiet_bands_09_12_mean_delta_val_vs_op_joint_29d_exact_acc_ci95": [round(float(q_dval_j_ex_lo), 5), round(float(q_dval_j_ex_hi), 5)],
+            "loudest_band_01_delta_prev_exact_acc": round(b1_dprev_ex, 5),
+            "quiet_bands_09_12_mean_delta_prev_exact_acc": round(q_dprev_ex_mean, 5),
+            "quiet_bands_09_12_mean_delta_prev_exact_acc_ci95": [round(float(q_dprev_ex_lo), 5), round(float(q_dprev_ex_hi), 5)],
+            "meets_single_model_criterion_exact_round_acc_mean_of_bands_9_12": meets_rev_mean_ex,
+            "meets_single_model_criterion_exact_round_acc_concat_128d": meets_rev_concat_ex,
+        }
+
+    # --- REVISED LOCKED READING (2026-12-03 12:37 PT: shuffled-band + operand + pos recall baseline) ---
+    revised_reading_1237 = _eval_revised_reading_for_recall_key(
+        "referenced_var_prev_val_vs_shuffled_band_primary",
+        b_dprev_shuf_r2,
+        b_dprev_shuf_ex,
+        "quiet directions carry reasoning state ONLY IF bands 9-12 (a) add to operand for running_val AND (b) predict prev_val above the same model with band rows SHUFFLED (same operand and position columns, 95% CIs > 0), at both models, and at least half as well as band_01 on (b)",
     )
-    meets_rev_concat_r2_add11 = bool(
-        qc_va["beats_baseline_r2_ci95"]
-        and qc_pv["beats_baseline_r2_ci95"]
-        and float(qc_pv["delta_r2"]) >= 0.5 * max(0.0, b1_dprev_r2)
+    # --- SECONDARY ROW (12:20 PT position-only recall baseline) ---
+    secondary_reading_pos = _eval_revised_reading_for_recall_key(
+        "referenced_var_prev_val_vs_position_only_secondary",
+        b_dprev_pos_r2,
+        b_dprev_pos_ex,
+        "SECONDARY (position-only recall baseline; does not control bounded-value operand-to-prev_val leak): bands 9-12 (a) add to operand for running_val AND (b) predict prev_val above position-only (95% CIs > 0) and >= 0.5*band_01 on (b)",
     )
-    meets_rev_concat_ex = bool(
-        qc_vj["beats_baseline_exact_round_acc_ci95"]
-        and qc_pv["beats_baseline_exact_round_acc_ci95"]
-        and float(qc_pv["delta_exact_round_acc"]) >= 0.5 * max(0.0, b1_dprev_ex)
-    )
-
-    ratio_dprev_r2 = (q_dprev_r2_mean / b1_dprev_r2) if b1_dprev_r2 > 1e-9 else None
-    ratio_concat_dprev_r2 = (float(qc_pv["delta_r2"]) / b1_dprev_r2) if b1_dprev_r2 > 1e-9 else None
-
-    revised_reading = {
-        "rule": "quiet directions carry reasoning state ONLY IF bands 9-12 (a) add to operand for running_val AND (b) predict prev_val above position-only (95% CIs > 0), at both models, and at least half as well as band_01 on (b)",
-        "quiet_bands_09_12_mean_delta_val_vs_op_joint_29d_r2": round(q_dval_j_r2_mean, 5),
-        "quiet_bands_09_12_mean_delta_val_vs_op_joint_29d_r2_ci95": [round(float(q_dval_j_r2_lo), 5), round(float(q_dval_j_r2_hi), 5)],
-        "quiet_bands_09_12_mean_delta_val_vs_op_add_11d_r2": round(q_dval_a_r2_mean, 5),
-        "quiet_bands_09_12_mean_delta_val_vs_op_add_11d_r2_ci95": [round(float(q_dval_a_r2_lo), 5), round(float(q_dval_a_r2_hi), 5)],
-        "cond_a_adds_to_operand_joint_29d_r2_ci95": cond_a_r2,
-        "cond_a_adds_to_operand_add_11d_r2_ci95_sensitivity": cond_a_add11_r2,
-        "loudest_band_01_delta_prev_vs_pos_r2": round(b1_dprev_r2, 5),
-        "quiet_bands_09_12_mean_delta_prev_vs_pos_r2": round(q_dprev_r2_mean, 5),
-        "quiet_bands_09_12_mean_delta_prev_vs_pos_r2_ci95": [round(float(q_dprev_r2_lo), 5), round(float(q_dprev_r2_hi), 5)],
-        "quiet_mean_to_loudest_delta_prev_r2_ratio": round(float(ratio_dprev_r2), 5) if ratio_dprev_r2 is not None else None,
-        "quiet_mean_minus_half_loudest_delta_prev_r2_ci95": [round(float(diff_half_dprev_lo), 5), round(float(diff_half_dprev_hi), 5)],
-        "cond_b_prev_beats_pos_r2_ci95": cond_b_r2,
-        "all_4_quiet_bands_prev_beat_pos_r2_ci95": bool(all(bands_out[k]["referenced_var_prev_val_vs_position_only"]["beats_baseline_r2_ci95"] for k in q_keys)),
-        "cond_c_quiet_ge_half_band01_on_prev_r2": cond_c_r2,
-        "meets_single_model_criterion_r2_mean_of_bands_9_12": meets_rev_mean_r2,
-        "meets_single_model_criterion_r2_mean_add11_sensitivity": meets_rev_mean_r2_add11,
-        "quiet_concat_128d_delta_val_vs_op_joint_29d_r2": qc_vj["delta_r2"],
-        "quiet_concat_128d_delta_val_vs_op_joint_29d_r2_ci95": qc_vj["delta_r2_ci95"],
-        "quiet_concat_128d_delta_prev_vs_pos_r2": qc_pv["delta_r2"],
-        "quiet_concat_128d_delta_prev_vs_pos_r2_ci95": qc_pv["delta_r2_ci95"],
-        "quiet_concat_to_loudest_delta_prev_r2_ratio": round(float(ratio_concat_dprev_r2), 5) if ratio_concat_dprev_r2 is not None else None,
-        "meets_single_model_criterion_r2_concat_128d": meets_rev_concat_r2,
-        "meets_single_model_criterion_r2_concat_128d_add11_sensitivity": meets_rev_concat_r2_add11,
-        "quiet_bands_09_12_mean_delta_val_vs_op_joint_29d_exact_acc": round(q_dval_j_ex_mean, 5),
-        "quiet_bands_09_12_mean_delta_val_vs_op_joint_29d_exact_acc_ci95": [round(float(q_dval_j_ex_lo), 5), round(float(q_dval_j_ex_hi), 5)],
-        "loudest_band_01_delta_prev_vs_pos_exact_acc": round(b1_dprev_ex, 5),
-        "quiet_bands_09_12_mean_delta_prev_vs_pos_exact_acc": round(q_dprev_ex_mean, 5),
-        "quiet_bands_09_12_mean_delta_prev_vs_pos_exact_acc_ci95": [round(float(q_dprev_ex_lo), 5), round(float(q_dprev_ex_hi), 5)],
-        "meets_single_model_criterion_exact_round_acc_mean_of_bands_9_12": meets_rev_mean_ex,
-        "meets_single_model_criterion_exact_round_acc_concat_128d": meets_rev_concat_ex,
-    }
 
     # --- SUPERSEDED OLD READING (2026-12-03 11:56 PT, kept beside new reading and explicitly labelled superseded) ---
     b1_r2 = float(bands_out["band_01"]["fast_state_step_value"]["r2"])
@@ -1845,7 +2080,8 @@ def _score_pca_12band_predictions(
         "n_eval_problems": int(n_p),
         "bands": bands_out,
         "referee_reading_check": {
-            "revised_locked_reading_2026_12_03_1220pt": revised_reading,
+            "revised_locked_reading_2026_12_03_1237pt": revised_reading_1237,
+            "secondary_position_only_recall_reading_1220pt": secondary_reading_pos,
             "superseded_old_reading_2026_12_03_1156pt": superseded_old_reading,
         },
     }
@@ -1866,11 +2102,18 @@ def _run_pca_12band_fit_to_test(
     test_meta: dict[str, Any],
     base_f2t: dict[str, Any],
     seed_base: int,
+    ext_basis: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Fit 12x32 PCA strictly on `fit` rows, ridge-probe fast state (+ operand control), prev_val recall
-    (vs position-only), and slow chain context per band on raw and whitened states, evaluated on held-out `test`
-    using the EXACT shared inner CV & bootstrap draws."""
-    pca = _fit_pca_top_k_train_only(X_fit, X_test, n_pcs=PCA_BAND_TOTAL_PCS)
+    """Fit 12x32 PCA strictly on `fit` rows (or project onto fixed public-domain general-text `ext_basis`),
+    ridge-probe fast state (+ operand control), prev_val recall (vs shuffled-band primary & position-only secondary),
+    and slow chain context per band on raw and whitened states, using EXACT shared inner CV & bootstrap draws."""
+    if ext_basis is None:
+        pca = _fit_pca_top_k_train_only(X_fit, X_test, n_pcs=PCA_BAND_TOTAL_PCS)
+        basis_tag = "t1c_train_variance_pca"
+    else:
+        pca = _project_onto_external_pca_train_only(X_fit, X_test, ext_basis)
+        basis_tag = "public_domain_general_text_variance_pca"
+
     y_fit = fit_meta["y"]
     prev_fit = fit_meta["prev_y"]
     pids_fit = fit_meta["pids"]
@@ -1879,6 +2122,8 @@ def _run_pca_12band_fit_to_test(
     r_fit = fit_meta["chain_ids"].astype(np.float64)
     O_j_fit, O_j_test = fit_meta["operand_joint_29d"], test_meta["operand_joint_29d"]
     O_a_fit, O_a_test = fit_meta["operand_add_11d"], test_meta["operand_add_11d"]
+    cov_fit, cov_test = base_f2t["cov_fit"], base_f2t["cov_test"]
+    n_fit_rows, n_test_rows = len(y_fit), len(test_meta["y"])
 
     y_fit_perm = np.random.default_rng(seed_base + 701).permutation(y_fit)
     prev_fit_perm = np.random.default_rng(seed_base + 704).permutation(prev_fit)
@@ -1899,12 +2144,14 @@ def _run_pca_12band_fit_to_test(
     inner_folds = base_f2t["inner_folds"]
     a_op_j = float(base_f2t["a_op_joint"])
     a_op_a = float(base_f2t["a_op_add"])
+    a_cov_p = float(base_f2t["a_cov_prev"])
 
     out_modes: dict[str, Any] = {}
     for m_idx, (mode_name, Z_tr_all, Z_ev_all) in enumerate(
         [("raw", pca["Z_tr_raw"], pca["Z_ev_raw"]), ("whitened", pca["Z_tr_white"], pca["Z_ev_white"])]
     ):
         preds_val, preds_vj, preds_va, preds_prev = {}, {}, {}, {}
+        preds_prev_cov, preds_prev_shuf = {}, {}
         preds_first, preds_asked, preds_rawcid = {}, {}, {}
         perm_val, perm_prev, perm_first, perm_asked = {}, {}, {}, {}
         Z_ev_by_band = {}
@@ -1920,6 +2167,13 @@ def _run_pca_12band_fit_to_test(
             ) = p_list
             preds_vj[bk], _ = _tune_and_predict_joint_ridge_primal(Ztr_b, O_j_fit, y_fit, inner_folds, Zev_b, O_j_test, a_op_j)
             preds_va[bk], _ = _tune_and_predict_joint_ridge_primal(Ztr_b, O_a_fit, y_fit, inner_folds, Zev_b, O_a_test, a_op_a)
+            preds_prev_cov[bk], _ = _tune_and_predict_joint_ridge_primal(Ztr_b, cov_fit, prev_fit, inner_folds, Zev_b, cov_test, a_cov_p)
+            rng_sh = np.random.default_rng(sb + 17)
+            p_tr_sh = rng_sh.permutation(n_fit_rows)
+            p_te_sh = rng_sh.permutation(n_test_rows)
+            preds_prev_shuf[bk], _ = _tune_and_predict_joint_ridge_primal(
+                Ztr_b[p_tr_sh], cov_fit, prev_fit, inner_folds, Zev_b[p_te_sh], cov_test, a_cov_p
+            )
 
         sub_out: dict[str, Any] = {}
         for sub_name, sctx in base_f2t["subsets"].items():
@@ -1929,6 +2183,8 @@ def _run_pca_12band_fit_to_test(
                 {k: v[mask] for k, v in preds_vj.items()},
                 {k: v[mask] for k, v in preds_va.items()},
                 {k: v[mask] for k, v in preds_prev.items()},
+                {k: v[mask] for k, v in preds_prev_cov.items()},
+                {k: v[mask] for k, v in preds_prev_shuf.items()},
                 {k: v[mask] for k, v in preds_first.items()},
                 {k: v[mask] for k, v in preds_asked.items()},
                 {k: v[mask] for k, v in preds_rawcid.items()},
@@ -1952,13 +2208,15 @@ def _run_pca_12band_fit_to_test(
                 train_mode_prev,
                 pca["band_var_share_of_total"],
                 pca["band_var_share_of_top384"],
+                t1c_band_var_total=pca.get("t1c_band_var_share_of_total"),
             )
         out_modes[mode_name] = sub_out
 
-    return {
-        "protocol": "fit_to_test_pca_on_fit_only_shared_baselines",
-        "n_train_steps": int(len(y_fit)),
-        "n_test_steps": int(len(test_meta["y"])),
+    res_out: dict[str, Any] = {
+        "protocol": f"fit_to_test_{basis_tag}_shared_baselines",
+        "basis_type": basis_tag,
+        "n_train_steps": int(n_fit_rows),
+        "n_test_steps": int(n_test_rows),
         "top384_var_share_of_total": round(float(pca["top384_var_share_of_total"]), 6),
         "tail_residual_var_share": round(float(pca["tail_residual_var_share"]), 6),
         "max_pc_std_top384": round(float(pca["max_pc_std_top384"]), 6),
@@ -1968,6 +2226,10 @@ def _run_pca_12band_fit_to_test(
         "raw": out_modes["raw"],
         "whitened": out_modes["whitened"],
     }
+    if ext_basis is not None:
+        res_out["t1c_top384_var_share_of_total"] = round(float(pca["t1c_top384_var_share_of_total"]), 6)
+        res_out["t1c_band_var_share_of_total"] = [round(float(x), 6) for x in pca["t1c_band_var_share_of_total"]]
+    return res_out
 
 
 def _run_pca_12band_cv5(
@@ -1975,9 +2237,11 @@ def _run_pca_12band_cv5(
     meta: dict[str, Any],
     base_cv: dict[str, Any],
     seed_base: int,
+    ext_basis: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Problem-grouped 5-fold CV where 12x32 PCA & whitening are fitted strictly on each outer fold's
-    training rows ONLY, using the EXACT shared CV folds, baselines, and bootstrap draws."""
+    training rows ONLY (or projected onto fixed public-domain general-text `ext_basis`), using the EXACT
+    shared CV folds, baselines, shuffled-band controls, and bootstrap draws."""
     y_val = meta["y"]
     y_prev = meta["prev_y"]
     pids = meta["pids"]
@@ -1989,6 +2253,7 @@ def _run_pca_12band_cv5(
     n = len(y_val)
     folds = base_cv["folds"]
     n_folds = int(base_cv["n_folds"])
+    basis_tag = "t1c_train_variance_pca" if ext_basis is None else "public_domain_general_text_variance_pca"
 
     y_val_perm = np.random.default_rng(seed_base + 701).permutation(y_val)
     y_prev_perm = np.random.default_rng(seed_base + 704).permutation(y_prev)
@@ -2001,7 +2266,7 @@ def _run_pca_12band_cv5(
 
     single_names = ("val", "prev", "first", "asked", "rawcid", "perm_val", "perm_prev", "perm_first", "perm_asked")
     single_arrays = [y_val, y_prev, y_first, y_asked, y_rawcid, y_val_perm, y_prev_perm, y_first_perm, y_asked_perm]
-    all_t_names = single_names + ("val_plus_op_joint", "val_plus_op_add")
+    all_t_names = single_names + ("val_plus_op_joint", "val_plus_op_add", "prev_plus_cov", "prev_plus_cov_shuf")
     oof: dict[str, dict[str, dict[str, np.ndarray]]] = {
         m: {t: {bk: np.empty(n, dtype=np.float64) for bk in band_slices} for t in all_t_names}
         for m in ("raw", "whitened")
@@ -2011,6 +2276,7 @@ def _run_pca_12band_cv5(
         for m in ("raw", "whitened")
     }
     fold_var_tot, fold_var_top, fold_top384_share, fold_tail_share, fold_max_std, fold_min_std = [], [], [], [], [], []
+    fold_t1c_var_tot, fold_t1c_top_share = [], []
 
     for f in range(n_folds):
         tr = folds != f
@@ -2018,7 +2284,14 @@ def _run_pca_12band_cv5(
         inf_f = base_cv["inner_folds_by_f"][f]
         a_op_j = float(base_cv["fold_a_op_joint"][f])
         a_op_a = float(base_cv["fold_a_op_add"][f])
-        pca = _fit_pca_top_k_train_only(X[tr], X[va], n_pcs=PCA_BAND_TOTAL_PCS)
+        a_cov_p = float(base_cv["fold_a_cov_prev"][f])
+        cov_tr, cov_va = base_cv["fold_cov_tr_ev"][f]
+        if ext_basis is None:
+            pca = _fit_pca_top_k_train_only(X[tr], X[va], n_pcs=PCA_BAND_TOTAL_PCS)
+        else:
+            pca = _project_onto_external_pca_train_only(X[tr], X[va], ext_basis)
+            fold_t1c_var_tot.append(pca["t1c_band_var_share_of_total"])
+            fold_t1c_top_share.append(pca["t1c_top384_var_share_of_total"])
         fold_var_tot.append(pca["band_var_share_of_total"])
         fold_var_top.append(pca["band_var_share_of_top384"])
         fold_top384_share.append(pca["top384_var_share_of_total"])
@@ -2026,6 +2299,7 @@ def _run_pca_12band_cv5(
         fold_max_std.append(pca["max_pc_std_top384"])
         fold_min_std.append(pca["min_pc_std_top384"])
         t_tr_list = [arr[tr] for arr in single_arrays]
+        n_tr_f, n_va_f = int(tr.sum()), int(va.sum())
         for m_idx, (mode_name, Z_tr_all, Z_va_all) in enumerate(
             [("raw", pca["Z_tr_raw"], pca["Z_ev_raw"]), ("whitened", pca["Z_tr_white"], pca["Z_ev_white"])]
         ):
@@ -2043,9 +2317,19 @@ def _run_pca_12band_cv5(
                 oof[mode_name]["val_plus_op_add"][bk][va], _ = _tune_and_predict_joint_ridge_primal(
                     Ztr_b, O_a[tr], y_val[tr], inf_f, Zva_b, O_a[va], a_op_a
                 )
+                oof[mode_name]["prev_plus_cov"][bk][va], _ = _tune_and_predict_joint_ridge_primal(
+                    Ztr_b, cov_tr, y_prev[tr], inf_f, Zva_b, cov_va, a_cov_p
+                )
+                rng_sh = np.random.default_rng(sb + 17)
+                p_tr_sh = rng_sh.permutation(n_tr_f)
+                p_va_sh = rng_sh.permutation(n_va_f)
+                oof[mode_name]["prev_plus_cov_shuf"][bk][va], _ = _tune_and_predict_joint_ridge_primal(
+                    Ztr_b[p_tr_sh], cov_tr, y_prev[tr], inf_f, Zva_b[p_va_sh], cov_va, a_cov_p
+                )
 
     mean_var_tot = np.mean(np.array(fold_var_tot, dtype=np.float64), axis=0).tolist()
     mean_var_top = np.mean(np.array(fold_var_top, dtype=np.float64), axis=0).tolist()
+    mean_t1c_var_tot = np.mean(np.array(fold_t1c_var_tot, dtype=np.float64), axis=0).tolist() if fold_t1c_var_tot else None
     vals_u, vals_c = np.unique(np.rint(y_val).astype(np.int64), return_counts=True)
     mode_val = int(vals_u[int(np.argmax(vals_c))])
     mean_round_val = int(np.rint(float(np.mean(y_val))))
@@ -2059,6 +2343,8 @@ def _run_pca_12band_cv5(
             oof[mode_name]["val_plus_op_joint"],
             oof[mode_name]["val_plus_op_add"],
             oof[mode_name]["prev"],
+            oof[mode_name]["prev_plus_cov"],
+            oof[mode_name]["prev_plus_cov_shuf"],
             oof[mode_name]["first"],
             oof[mode_name]["asked"],
             oof[mode_name]["rawcid"],
@@ -2082,10 +2368,12 @@ def _run_pca_12band_cv5(
             mode_prev,
             mean_var_tot,
             mean_var_top,
+            t1c_band_var_total=mean_t1c_var_tot,
         )
 
-    return {
-        "protocol": "5fold_problem_grouped_cv_pca_per_fold_train_only_shared_baselines",
+    res_out: dict[str, Any] = {
+        "protocol": f"5fold_problem_grouped_cv_{basis_tag}_shared_baselines",
+        "basis_type": basis_tag,
         "n_steps": int(n),
         "n_problems": int(len(np.unique(pids))),
         "top384_var_share_of_total_mean_across_folds": round(float(np.mean(fold_top384_share)), 6),
@@ -2097,6 +2385,10 @@ def _run_pca_12band_cv5(
         "raw": out_modes["raw"],
         "whitened": out_modes["whitened"],
     }
+    if mean_t1c_var_tot is not None:
+        res_out["t1c_top384_var_share_of_total_mean_across_folds"] = round(float(np.mean(fold_t1c_top_share)), 6)
+        res_out["t1c_band_var_share_of_total_mean_across_folds"] = [round(float(x), 6) for x in mean_t1c_var_tot]
+    return res_out
 
 
 def _probe_with_within_sign(
@@ -2169,6 +2461,44 @@ def _load_preval_npz(
     return rev_sha, acts, ll, sha
 
 
+def _summarize_final_layer_task_accuracy(ll_dict: dict[str, Any], model_tag: str) -> dict[str, Any]:
+    """Extract the model's OWN final-layer next-token accuracy on each step's digit/value from the
+    exact output logits already computed during the logit-lens pass (zero extra forward passes)."""
+    out: dict[str, Any] = {
+        "model": model_tag,
+        "tokenization_note": (
+            "In Gemma-4 SentencePiece, `eq_tok` (' =') is followed by ' ' (val >= 0) or ' -' (val < 0), "
+            "and the first numeral token '0'..'9' is predicted at `pv_digit_tok` (eq_tok + 1). "
+            "Accordingly we report: (1) `eq_tok_sign_token_top1` (literal next token at eq_tok), "
+            "(2) `eq_tok_restricted_digit_0_9_top1` (10-way argmax over '0'..'9' directly at eq_tok, chance=0.10), "
+            "(3) `pv_char_first_token_top1` (full-vocab top-1 of value's first char), "
+            "(4) `pv_digit_first_numeral_top1` (full-vocab top-1 of first numeral '0'..'9'), and "
+            "(5) `full_value_span_top1` (exact full integer span, teacher-forced)."
+        ),
+        "splits": {},
+    }
+    for sp_name, sp_ll in ll_dict.items():
+        final_row = sp_ll["per_layer"][-1]
+        assert int(final_row["layer"]) == int(sp_ll["n_layers_total"]) - 1, (
+            f"Expected final layer {sp_ll['n_layers_total'] - 1}, got {final_row['layer']}"
+        )
+        out["splits"][sp_name] = {
+            "final_layer": int(final_row["layer"]),
+            "n_steps": int(sp_ll["n_steps"]),
+            "n_nonneg_steps": int(sp_ll["n_nonneg_steps"]),
+            "n_neg_steps": int(sp_ll["n_neg_steps"]),
+            "eq_tok_sign_token_top1": final_row["eq_tok_sign_token_top1"],
+            "eq_tok_restricted_digit_0_9_top1": final_row["eq_tok_restricted_digit_0_9_top1"],
+            "pv_char_first_token_top1": final_row["pv_char_first_token_top1"],
+            "pv_digit_first_numeral_top1": final_row["pv_digit_first_numeral_top1"],
+            "pv_digit_nonneg_top1": final_row["pv_digit_nonneg_top1"],
+            "pv_digit_neg_top1": final_row["pv_digit_neg_top1"],
+            "full_value_span_top1": final_row["full_value_span_top1"],
+            "by_length": final_row["by_length"],
+        }
+    return out
+
+
 def _self_test() -> None:
     rng = np.random.default_rng(167991)
     # 1) Verify eval layer builder includes every 2nd layer, final layer, and all band/grid layers
@@ -2176,6 +2506,7 @@ def _self_test() -> None:
     t31b_ll = _eval_layers_for_model(60, R0.TEACHER_ALL_LAYERS)
     assert set(R1.STUDENT_ALL_LAYERS).issubset(set(e4b_ll)) and 41 in e4b_ll
     assert set(R0.TEACHER_ALL_LAYERS).issubset(set(t31b_ll)) and 59 in t31b_ll
+
     # 2) Verify band-only CKA + within-sign probe on synthetic signed targets
     n_probs, spp = 60, 4
     n = n_probs * spp
@@ -2195,15 +2526,13 @@ def _self_test() -> None:
     assert pr["within_sign_nonneg_only"]["true_label"]["r2"] > 0.80
     assert pr["within_sign_neg_only"]["true_label"]["r2"] > 0.80
 
-    # 3) Verify Gram-centering & primal==dual exact parity for two-penalty joint Ridge
+    # 3) Verify Gram-centering & primal==dual exact parity for two-penalty joint Ridge (both wide & tall)
     X_pd_tr = rng.normal(size=(120, 180))
     X_pd_ev = rng.normal(size=(35, 180))
     O_pd_tr = rng.normal(size=(120, 18))
     O_pd_ev = rng.normal(size=(35, 18))
     y_pd_tr = rng.normal(size=120)
-    G_pd_tr = X_pd_tr @ X_pd_tr.T
-    G_pd_ev = X_pd_ev @ X_pd_tr.T
-    KS_c, KS_ev_c, sqS_c = _center_gram_tr_ev(G_pd_tr, G_pd_ev)
+    KS_c, KS_ev_c, sqS_c = _center_gram_tr_ev(X_pd_tr @ X_pd_tr.T, X_pd_ev @ X_pd_tr.T)
     X_pd_mu = X_pd_tr.mean(axis=0, keepdims=True)
     assert float(np.max(np.abs(KS_c - (X_pd_tr - X_pd_mu) @ (X_pd_tr - X_pd_mu).T))) < 1e-10
     KO_c, KO_ev_c, sqO_c = _center_gram_tr_ev(O_pd_tr @ O_pd_tr.T, O_pd_ev @ O_pd_tr.T)
@@ -2211,7 +2540,6 @@ def _self_test() -> None:
         p_primal = _joint_ridge_primal_fit_predict_exact(X_pd_tr, O_pd_tr, y_pd_tr, X_pd_ev, O_pd_ev, a_test, 0.1)
         p_dual = _joint_ridge_dual_fit_predict_from_centered_grams(KS_c, KS_ev_c, sqS_c, KO_c, KO_ev_c, sqO_c, y_pd_tr, a_test, 0.1)
         assert float(np.max(np.abs(p_primal - p_dual))) < 1e-9, f"Primal/dual mismatch at a_S={a_test}"
-    # Also verify primal==dual when n_tr > d_S + d_O
     X_tall_tr, X_tall_ev = rng.normal(size=(180, 40)), rng.normal(size=(30, 40))
     O_tall_tr, O_tall_ev = rng.normal(size=(180, 18)), rng.normal(size=(30, 18))
     y_tall_tr = rng.normal(size=180)
@@ -2222,11 +2550,14 @@ def _self_test() -> None:
         - _joint_ridge_dual_fit_predict_from_centered_grams(KSt, KSte, sqSt, KOt, KOte, sqOt, y_tall_tr, 0.5, 0.1)
     ))) < 1e-9
 
-    # 4) Verify 12-band (12x32=384 PCs) quiet-vs-loud PCA readout + operand & prev_val controls (12:20 PT)
-    #    Use realistic n_tr=2400 (matching fit's n_tr/p ratio so sample PCA preserves quiet bands!),
-    #    verify Gram/cov PCA parity, multi-target ridge parity, Case A (quiet prev_val), Case B (loud only),
-    #    AND Adversarial Case C (operand-only / zero prev_val -> old reading fires True, revised readings False!)
-    n_p_tr, n_p_te, spp_b = 600, 120, 4  # 2,400 train rows, 480 test rows
+    # 4) Verify Gram/cov PCA parity & batched multi-target Ridge parity
+    X_wide_tr, X_wide_ev = rng.normal(size=(410, 600)), rng.normal(size=(20, 600))
+    p_wide = _fit_pca_top_k_train_only(X_wide_tr, X_wide_ev, n_pcs=PCA_BAND_TOTAL_PCS)
+    Xc_w = X_wide_tr - X_wide_tr.mean(axis=0, keepdims=True)
+    _, sv_w, _ = np.linalg.svd(Xc_w, full_matrices=False)
+    assert abs(p_wide["top384_var_share_of_total"] - float(np.sum(sv_w[:PCA_BAND_TOTAL_PCS] ** 2)) / float(np.sum(sv_w ** 2))) < 1e-10
+
+    n_p_tr, n_p_te, spp_b = 600, 150, 4  # 2,400 train rows, 600 test rows
     n_tr_b, n_te_b, d_syn = n_p_tr * spp_b, n_p_te * spp_b, 400
     pids_tr_b = np.repeat(np.arange(n_p_tr, dtype=np.int32), spp_b)
     pids_te_b = np.repeat(np.arange(n_p_te, dtype=np.int32), spp_b)
@@ -2237,140 +2568,204 @@ def _self_test() -> None:
     raw_tr = _per_problem_flip_binary(first_tr, pids_tr_b, 167994)
     raw_te = _per_problem_flip_binary(first_te, pids_te_b, 167995)
 
-    def _syn_operands_and_pos(n_rows: int, n_probs_loc: int):
-        signs = rng.choice([-1, 1], size=n_rows)
-        digits = rng.integers(1, 10, size=n_rows)
-        sd = (signs * digits).astype(np.float64)
-        o_add = np.zeros((n_rows, 11), dtype=np.float64)
-        o_j = np.zeros((n_rows, 29), dtype=np.float64)
-        for i in range(n_rows):
-            s_i = 0 if signs[i] > 0 else 1
-            d_i = int(digits[i]) - 1
-            o_add[i, s_i] = 1.0
-            o_add[i, 2 + d_i] = 1.0
-            o_j[i, :11] = o_add[i]
-            o_j[i, 11 + (0 if signs[i] > 0 else 9) + d_i] = 1.0
-        pos_f = np.column_stack([
-            np.tile(np.array([1.0, 1.0, 2.0, 2.0]), n_probs_loc),
-            np.tile(np.array([0.0, 1.0, 2.0, 3.0]), n_probs_loc),
-            np.full(n_rows, 3.0),
-        ])
-        return sd, o_j, o_add, pos_f
-
-    sd_tr, oj_tr, oa_tr, pos_tr = _syn_operands_and_pos(n_tr_b, n_p_tr)
-    sd_te, oj_te, oa_te, pos_te = _syn_operands_and_pos(n_te_b, n_p_te)
-
-    # 12 cleanly separated variance bands + 16 tiny tail dims
     band_tiers = np.geomspace(100.0, 0.25, PCA_BAND_N_BANDS)
     sigmas = np.concatenate([np.repeat(band_tiers, PCA_BAND_WIDTH), np.full(d_syn - PCA_BAND_TOTAL_PCS, 0.02)])
     U_tr = rng.normal(size=(n_tr_b, d_syn))
     U_te = rng.normal(size=(n_te_b, d_syn))
     Q_rot, _ = np.linalg.qr(rng.normal(size=(d_syn, d_syn)))
 
-    # Verify exact parity between n_tr<=d Gram branch and direct SVD on a wide 600D matrix
-    X_wide_tr = rng.normal(size=(410, 600))
-    X_wide_ev = rng.normal(size=(20, 600))
-    p_wide = _fit_pca_top_k_train_only(X_wide_tr, X_wide_ev, n_pcs=PCA_BAND_TOTAL_PCS)
-    Xc_w = X_wide_tr - X_wide_tr.mean(axis=0, keepdims=True)
-    _, sv_w, _ = np.linalg.svd(Xc_w, full_matrices=False)
-    tot_w = float(np.sum(sv_w ** 2))
-    assert abs(p_wide["top384_var_share_of_total"] - float(np.sum(sv_w[:PCA_BAND_TOTAL_PCS] ** 2)) / tot_w) < 1e-10
+    p_multi, a_multi = _tune_and_predict_ridge_band_multi(
+        U_tr[:300, :32], [3.0 * U_tr[:300, 0] - 2.0 * U_tr[:300, 5], (U_tr[:300, 2] > 0.0).astype(np.float64)],
+        pids_tr_b[:300], U_te[:80, :32], seed=167999,
+    )
+    assert float(np.max(np.abs(p_multi[0] - R1._ridge_scalar_fit_predict(U_tr[:300, :32], 3.0 * U_tr[:300, 0] - 2.0 * U_tr[:300, 5], U_te[:80, :32], a_multi[0])))) < 1e-11
+    assert float(np.max(np.abs(p_multi[1] - R1._ridge_scalar_fit_predict(U_tr[:300, :32], (U_tr[:300, 2] > 0.0).astype(np.float64), U_te[:80, :32], a_multi[1])))) < 1e-11
 
-    # Verify exact parity between batched multi-target Ridge and R1._ridge_scalar_fit_predict
-    Z_chk_tr = U_tr[:300, :32]
-    Z_chk_ev = U_te[:80, :32]
-    y_chk1 = 3.0 * Z_chk_tr[:, 0] - 2.0 * Z_chk_tr[:, 5]
-    y_chk2 = (Z_chk_tr[:, 2] > 0.0).astype(np.float64)
-    p_multi, a_multi = _tune_and_predict_ridge_band_multi(Z_chk_tr, [y_chk1, y_chk2], pids_tr_b[:300], Z_chk_ev, seed=167999)
-    p_ref1 = R1._ridge_scalar_fit_predict(Z_chk_tr, y_chk1, Z_chk_ev, a_multi[0])
-    p_ref2 = R1._ridge_scalar_fit_predict(Z_chk_tr, y_chk2, Z_chk_ev, a_multi[1])
-    assert float(np.max(np.abs(p_multi[0] - p_ref1))) < 1e-11
-    assert float(np.max(np.abs(p_multi[1] - p_ref2))) < 1e-11
+    def _encode_operands_and_pos(sd_arr: np.ndarray, n_probs_loc: int):
+        n_rows = len(sd_arr)
+        o_add = np.zeros((n_rows, 11), dtype=np.float64)
+        o_j = np.zeros((n_rows, 29), dtype=np.float64)
+        for i in range(n_rows):
+            sd_i = int(sd_arr[i])
+            assert sd_i != 0 and -9 <= sd_i <= 9
+            s_i = 0 if sd_i > 0 else 1
+            d_i = abs(sd_i) - 1
+            o_add[i, s_i] = 1.0
+            o_add[i, 2 + d_i] = 1.0
+            o_j[i, :11] = o_add[i]
+            o_j[i, 11 + (0 if sd_i > 0 else 9) + d_i] = 1.0
+        pos_f = np.column_stack([
+            np.tile(np.array([1.0, 1.0, 2.0, 2.0]), n_probs_loc),
+            np.tile(np.array([0.0, 1.0, 2.0, 3.0]), n_probs_loc),
+            np.full(n_rows, 3.0),
+        ])
+        return o_j, o_add, pos_f
 
-    # Case A: prev_val in Band 10 (PC 290, quiet) + weak in Band 1 (PC 0), running_val = prev_val + signed_operand,
-    #         slow chain in Band 11 (PC 325, quiet)
-    prev_tr_a = np.rint(6.5 * U_tr[:, 290] + 1.5 * U_tr[:, 0]).astype(np.float64)
-    prev_te_a = np.rint(6.5 * U_te[:, 290] + 1.5 * U_te[:, 0]).astype(np.float64)
-    val_tr_a = prev_tr_a + sd_tr
-    val_te_a = prev_te_a + sd_te
-    U_tr_a = U_tr.copy()
-    U_te_a = U_te.copy()
-    U_tr_a[:, 325] = (2.0 * first_tr - 1.0) * 1.4 + rng.normal(scale=0.2, size=n_tr_b)
-    U_te_a[:, 325] = (2.0 * first_te - 1.0) * 1.4 + rng.normal(scale=0.2, size=n_te_b)
-    X_tr_a = (U_tr_a * sigmas[None, :]) @ Q_rot.T
-    X_te_a = (U_te_a * sigmas[None, :]) @ Q_rot.T
-    m_tr_a = {
-        "y": val_tr_a, "prev_y": prev_tr_a, "operand_joint_29d": oj_tr, "operand_add_11d": oa_tr, "pos_feats": pos_tr,
-        "pids": pids_tr_b, "lengths": np.full(n_tr_b, 3, dtype=np.int32),
-        "is_first_introduced_chain": first_tr, "is_asked_chain": asked_tr, "chain_ids": raw_tr,
-    }
-    m_te_a = {
-        "y": val_te_a, "prev_y": prev_te_a, "operand_joint_29d": oj_te, "operand_add_11d": oa_te, "pos_feats": pos_te,
-        "pids": pids_te_b, "lengths": np.full(n_te_b, 3, dtype=np.int32),
-        "is_first_introduced_chain": first_te, "is_asked_chain": asked_te, "chain_ids": raw_te,
-    }
-    base_f2t_a = _compute_shared_baselines_fit_to_test(m_tr_a, m_te_a, cv_seed=167950, boot_seed=167980, n_boot=300)
-    base_cv_a = _compute_shared_baselines_cv5(m_tr_a, cv_seed=167950, boot_seed=167970, n_folds=5, n_boot=200)
-    main_a = _run_main_eq_tok_controls_fit_to_test(X_tr_a, m_tr_a, X_te_a, m_te_a, base_f2t_a, perm_seed=167951)["test_all"]
-    assert main_a["single_model_reading_check"]["revised_locked_reading_2026_12_03_1220pt"]["meets_single_model_carries_running_value_r2"] is True
-    assert main_a["single_model_reading_check"]["revised_locked_reading_2026_12_03_1220pt"]["prev_val_beats_position_only_r2_ci95"] is True
+    def _sample_bounded_0_9_sd_given_prev(prev_arr: np.ndarray) -> np.ndarray:
+        """Sample valid non-zero signed operand in [-9..9] such that prev_val + sd in [0..9].
+        Creates strong bounded-value operand-to-prev_val correlation (r ~ -0.70, r^2 ~ 0.50)."""
+        out_sd = np.empty(len(prev_arr), dtype=np.float64)
+        for i, pv in enumerate(prev_arr):
+            pv_i = int(pv)
+            cands = [v - pv_i for v in range(10) if v != pv_i]
+            out_sd[i] = float(cands[int(rng.integers(0, len(cands)))])
+        return out_sd
 
-    res_a = _run_pca_12band_fit_to_test(X_tr_a, m_tr_a, X_te_a, m_te_a, base_f2t_a, seed_base=167996)
-    b10_dval = res_a["raw"]["test_all"]["bands"]["band_10"]["fast_state_step_value_plus_operand_vs_operand_joint_29d"]["delta_r2"]
-    b10_dprev = res_a["raw"]["test_all"]["bands"]["band_10"]["referenced_var_prev_val_vs_position_only"]["delta_r2"]
-    b11_facc = res_a["raw"]["test_all"]["bands"]["band_11"]["slow_context_chain_first_introduced"]["acc"]
-    b11_rawcid = res_a["raw"]["test_all"]["bands"]["band_11"]["sanity_raw_generator_chain_id_unidentifiable"]["acc"]
-    assert b10_dval > 0.35, f"Expected quiet band_10 delta_val_vs_op > 0.35, got {b10_dval}"
-    assert b10_dprev > 0.70, f"Expected quiet band_10 delta_prev_vs_pos > 0.70, got {b10_dprev}"
-    assert b11_facc > 0.85, f"Expected quiet band_11 chain_first acc>0.85, got {b11_facc}"
-    assert 0.35 <= b11_rawcid <= 0.65, f"Expected raw chain_id near chance 0.50, got {b11_rawcid}"
-    assert res_a["raw"]["test_all"]["referee_reading_check"]["revised_locked_reading_2026_12_03_1220pt"]["meets_single_model_criterion_r2_mean_of_bands_9_12"] is True
-    assert res_a["whitened"]["test_all"]["referee_reading_check"]["revised_locked_reading_2026_12_03_1220pt"]["meets_single_model_criterion_r2_mean_of_bands_9_12"] is True
+    def _make_meta(y_a: np.ndarray, prev_a: np.ndarray, sd_a: np.ndarray, pids_a: np.ndarray, n_probs_loc: int, f_a: np.ndarray, a_a: np.ndarray, r_a: np.ndarray) -> dict[str, Any]:
+        oj, oa, pf = _encode_operands_and_pos(sd_a, n_probs_loc)
+        return {
+            "y": y_a, "prev_y": prev_a, "operand_joint_29d": oj, "operand_add_11d": oa, "pos_feats": pf,
+            "pids": pids_a, "lengths": np.full(len(y_a), 3, dtype=np.int32),
+            "is_first_introduced_chain": f_a, "is_asked_chain": a_a, "chain_ids": r_a,
+        }
 
-    res_cv = _run_pca_12band_cv5(X_tr_a, m_tr_a, base_cv_a, seed_base=167998)
-    assert res_cv["raw"]["referee_reading_check"]["revised_locked_reading_2026_12_03_1220pt"]["meets_single_model_criterion_r2_mean_of_bands_9_12"] is True
+    # =========================================================================
+    # FOUR REQUIRED PRE-RUN SELF-TESTS (Author's Replies 12:37 PT & 12:41 PT):
+    #   Test 1: pure noise (nothing passes)
+    #   Test 2: planted previous value only (recall check passes; running_val check does not)
+    #   Test 3: planted value + previous value (both pass; raw, whitened, f2t, cv5, & external GT basis)
+    #   Test 4: strong operand-only band on bounded 0..9 values (old & pos-only fire; revised NOTHING passes!)
+    # =========================================================================
 
-    # Case B: prev_val ONLY in loud Band 1 (PC 0) -> main passes, quiet bands 9-12 FAIL revised reading
-    prev_tr_b = np.rint(7.0 * U_tr[:, 0]).astype(np.float64)
-    prev_te_b = np.rint(7.0 * U_te[:, 0]).astype(np.float64)
-    m_tr_b = dict(m_tr_a, y=prev_tr_b + sd_tr, prev_y=prev_tr_b)
-    m_te_b = dict(m_te_a, y=prev_te_b + sd_te, prev_y=prev_te_b)
-    base_f2t_b = _compute_shared_baselines_fit_to_test(m_tr_b, m_te_b, cv_seed=167952, boot_seed=167982, n_boot=300)
-    res_b = _run_pca_12band_fit_to_test(X_tr_a, m_tr_b, X_te_a, m_te_b, base_f2t_b, seed_base=167997)
-    b1_dprev = res_b["raw"]["test_all"]["bands"]["band_01"]["referenced_var_prev_val_vs_position_only"]["delta_r2"]
-    assert b1_dprev > 0.85, f"Expected loud band_01 delta_prev > 0.85, got {b1_dprev}"
-    assert res_b["raw"]["test_all"]["referee_reading_check"]["revised_locked_reading_2026_12_03_1220pt"]["meets_single_model_criterion_r2_mean_of_bands_9_12"] is False
-    assert res_b["raw"]["test_all"]["referee_reading_check"]["revised_locked_reading_2026_12_03_1220pt"]["meets_single_model_criterion_r2_concat_128d"] is False
+    # --- SELF-TEST 1: PURE NOISE (bounded 0..9 labels, zero signal in X -> NOTHING PASSES) ---
+    prev1_tr = rng.integers(0, 10, size=n_tr_b).astype(np.float64)
+    prev1_te = rng.integers(0, 10, size=n_te_b).astype(np.float64)
+    sd1_tr = _sample_bounded_0_9_sd_given_prev(prev1_tr)
+    sd1_te = _sample_bounded_0_9_sd_given_prev(prev1_te)
+    X1_tr = (U_tr * sigmas[None, :]) @ Q_rot.T
+    X1_te = (U_te * sigmas[None, :]) @ Q_rot.T
+    m1_tr = _make_meta(prev1_tr + sd1_tr, prev1_tr, sd1_tr, pids_tr_b, n_p_tr, first_tr, asked_tr, raw_tr)
+    m1_te = _make_meta(prev1_te + sd1_te, prev1_te, sd1_te, pids_te_b, n_p_te, first_te, asked_te, raw_te)
+    base1 = _compute_shared_baselines_fit_to_test(m1_tr, m1_te, cv_seed=167910, boot_seed=167920, n_boot=300)
+    main1 = _run_main_eq_tok_controls_fit_to_test(X1_tr, m1_tr, X1_te, m1_te, base1, perm_seed=167930)["test_all"]
+    res1 = _run_pca_12band_fit_to_test(X1_tr, m1_tr, X1_te, m1_te, base1, seed_base=167940)
+    m1_chk = main1["single_model_reading_check"]["revised_locked_reading_2026_12_03_1237pt"]
+    assert m1_chk["beats_operand_joint_29d_r2_ci95"] is False, f"Test 1 pure noise main val passed: {main1['running_val_states_plus_operand_vs_operand_joint_29d']}"
+    assert m1_chk["prev_val_beats_shuffled_states_r2_ci95"] is False, f"Test 1 pure noise main recall passed: {main1['prev_val_states_plus_op_pos_vs_shuffled_states_primary']}"
+    for sm in ("raw", "whitened"):
+        r1_rev = res1[sm]["test_all"]["referee_reading_check"]["revised_locked_reading_2026_12_03_1237pt"]
+        assert r1_rev["cond_a_adds_to_operand_joint_29d_r2_ci95"] is False, f"Test 1 pure noise bands {sm} cond_a passed"
+        assert r1_rev["cond_b_prev_beats_baseline_r2_ci95"] is False, f"Test 1 pure noise bands {sm} cond_b passed"
+        assert r1_rev["meets_single_model_criterion_r2_mean_of_bands_9_12"] is False
+        assert r1_rev["meets_single_model_criterion_r2_concat_128d"] is False
 
-    # Case C (ADVERSARIAL OPERAND-CONFOUND TEST): states encode ONLY signed_operand (in quiet Band 10!),
-    #         with ZERO prev_val anywhere in X -> old superseded reading fires True, while BOTH revised
-    #         main reading (`[states + operand] - operand`) AND revised bands reading (`(a)+(b)`) MUST return False!
-    prev_tr_c = np.rint(rng.normal(scale=6.0, size=n_tr_b)).astype(np.float64)
-    prev_te_c = np.rint(rng.normal(scale=6.0, size=n_te_b)).astype(np.float64)
-    U_tr_c = U_tr.copy()
-    U_te_c = U_te.copy()
-    U_tr_c[:, 290] = sd_tr / 5.5 + rng.normal(scale=0.1, size=n_tr_b)
-    U_te_c[:, 290] = sd_te / 5.5 + rng.normal(scale=0.1, size=n_te_b)
-    X_tr_c = (U_tr_c * sigmas[None, :]) @ Q_rot.T
-    X_te_c = (U_te_c * sigmas[None, :]) @ Q_rot.T
-    m_tr_c = dict(m_tr_a, y=prev_tr_c + sd_tr, prev_y=prev_tr_c)
-    m_te_c = dict(m_te_a, y=prev_te_c + sd_te, prev_y=prev_te_c)
-    base_f2t_c = _compute_shared_baselines_fit_to_test(m_tr_c, m_te_c, cv_seed=167954, boot_seed=167984, n_boot=300)
-    main_c = _run_main_eq_tok_controls_fit_to_test(X_tr_c, m_tr_c, X_te_c, m_te_c, base_f2t_c, perm_seed=167955)["test_all"]
-    assert main_c["single_model_reading_check"]["superseded_old_reading_pre_1220pt"]["unadjusted_running_val_r2_ci95_gt_0"] is True
-    assert main_c["single_model_reading_check"]["revised_locked_reading_2026_12_03_1220pt"]["meets_single_model_carries_running_value_r2"] is False
-    assert main_c["single_model_reading_check"]["revised_locked_reading_2026_12_03_1220pt"]["prev_val_beats_position_only_r2_ci95"] is False
-    res_c = _run_pca_12band_fit_to_test(X_tr_c, m_tr_c, X_te_c, m_te_c, base_f2t_c, seed_base=167995)
-    assert res_c["raw"]["test_all"]["referee_reading_check"]["superseded_old_reading_2026_12_03_1156pt"]["meets_single_model_criterion_r2_mean_of_bands_9_12"] is True
-    assert res_c["raw"]["test_all"]["referee_reading_check"]["revised_locked_reading_2026_12_03_1220pt"]["meets_single_model_criterion_r2_mean_of_bands_9_12"] is False
-    assert res_c["raw"]["test_all"]["referee_reading_check"]["revised_locked_reading_2026_12_03_1220pt"]["meets_single_model_criterion_r2_concat_128d"] is False
+    # --- SELF-TEST 2: PLANTED PREVIOUS VALUE ONLY (recall passes; running_val decoupled -> val fails) ---
+    prev2_tr = np.clip(np.rint(4.5 + 2.2 * U_tr[:, 290] + 0.6 * U_tr[:, 0]), 0.0, 9.0)
+    prev2_te = np.clip(np.rint(4.5 + 2.2 * U_te[:, 290] + 0.6 * U_te[:, 0]), 0.0, 9.0)
+    sd2_tr = _sample_bounded_0_9_sd_given_prev(prev2_tr)
+    sd2_te = _sample_bounded_0_9_sd_given_prev(prev2_te)
+    # Decouple running_val from prev_val (independent noise + operand) so X knows prev_val ONLY
+    val2_tr = np.rint(rng.normal(scale=3.0, size=n_tr_b)) + sd2_tr
+    val2_te = np.rint(rng.normal(scale=3.0, size=n_te_b)) + sd2_te
+    m2_tr = _make_meta(val2_tr, prev2_tr, sd2_tr, pids_tr_b, n_p_tr, first_tr, asked_tr, raw_tr)
+    m2_te = _make_meta(val2_te, prev2_te, sd2_te, pids_te_b, n_p_te, first_te, asked_te, raw_te)
+    base2 = _compute_shared_baselines_fit_to_test(m2_tr, m2_te, cv_seed=167911, boot_seed=167921, n_boot=300)
+    main2 = _run_main_eq_tok_controls_fit_to_test(X1_tr, m2_tr, X1_te, m2_te, base2, perm_seed=167931)["test_all"]
+    res2 = _run_pca_12band_fit_to_test(X1_tr, m2_tr, X1_te, m2_te, base2, seed_base=167941)
+    m2_chk = main2["single_model_reading_check"]["revised_locked_reading_2026_12_03_1237pt"]
+    assert m2_chk["prev_val_beats_shuffled_states_r2_ci95"] is True, "Test 2 planted prev_val main recall failed!"
+    assert m2_chk["beats_operand_joint_29d_r2_ci95"] is False, "Test 2 decoupled running_val main unexpectedly passed!"
+    for sm in ("raw", "whitened"):
+        r2_rev = res2[sm]["test_all"]["referee_reading_check"]["revised_locked_reading_2026_12_03_1237pt"]
+        assert r2_rev["cond_b_prev_beats_baseline_r2_ci95"] is True, f"Test 2 bands {sm} recall cond_b failed"
+        assert r2_rev["cond_c_quiet_ge_half_band01_on_prev_r2"] is True, f"Test 2 bands {sm} recall cond_c failed"
+        assert r2_rev["cond_a_adds_to_operand_joint_29d_r2_ci95"] is False, f"Test 2 bands {sm} decoupled cond_a unexpectedly passed"
+        assert r2_rev["meets_single_model_criterion_r2_mean_of_bands_9_12"] is False
+    t2_b10_dprev = res2["raw"]["test_all"]["bands"]["band_10"]["referenced_var_prev_val_vs_shuffled_band_primary"]["delta_r2"]
+    assert t2_b10_dprev > 0.30, f"Expected Test 2 band_10 delta_prev > 0.30, got {t2_b10_dprev}"
+
+    # --- SELF-TEST 3: PLANTED VALUE + PREVIOUS VALUE (BOTH PASS: raw, whitened, f2t, cv5, & external GT basis) ---
+    prev3_tr = np.clip(np.rint(4.5 + 2.2 * U_tr[:, 290] + 0.6 * U_tr[:, 0]), 0.0, 9.0)
+    prev3_te = np.clip(np.rint(4.5 + 2.2 * U_te[:, 290] + 0.6 * U_te[:, 0]), 0.0, 9.0)
+    sd3_tr = _sample_bounded_0_9_sd_given_prev(prev3_tr)
+    sd3_te = _sample_bounded_0_9_sd_given_prev(prev3_te)
+    val3_tr = prev3_tr + sd3_tr
+    val3_te = prev3_te + sd3_te
+    U3_tr, U3_te = U_tr.copy(), U_te.copy()
+    U3_tr[:, 291] = (val3_tr - 4.5) / 2.5 + rng.normal(scale=0.15, size=n_tr_b)
+    U3_te[:, 291] = (val3_te - 4.5) / 2.5 + rng.normal(scale=0.15, size=n_te_b)
+    U3_tr[:, 325] = (2.0 * first_tr - 1.0) * 1.4 + rng.normal(scale=0.2, size=n_tr_b)
+    U3_te[:, 325] = (2.0 * first_te - 1.0) * 1.4 + rng.normal(scale=0.2, size=n_te_b)
+    X3_tr = (U3_tr * sigmas[None, :]) @ Q_rot.T
+    X3_te = (U3_te * sigmas[None, :]) @ Q_rot.T
+    m3_tr = _make_meta(val3_tr, prev3_tr, sd3_tr, pids_tr_b, n_p_tr, first_tr, asked_tr, raw_tr)
+    m3_te = _make_meta(val3_te, prev3_te, sd3_te, pids_te_b, n_p_te, first_te, asked_te, raw_te)
+    base3_f2t = _compute_shared_baselines_fit_to_test(m3_tr, m3_te, cv_seed=167912, boot_seed=167922, n_boot=300)
+    base3_cv = _compute_shared_baselines_cv5(m3_tr, cv_seed=167912, boot_seed=167923, n_folds=5, n_boot=200)
+    main3 = _run_main_eq_tok_controls_fit_to_test(X3_tr, m3_tr, X3_te, m3_te, base3_f2t, perm_seed=167932)["test_all"]
+    m3_chk = main3["single_model_reading_check"]["revised_locked_reading_2026_12_03_1237pt"]
+    assert m3_chk["beats_operand_joint_29d_r2_ci95"] is True
+    assert m3_chk["prev_val_beats_shuffled_states_r2_ci95"] is True
+    res3 = _run_pca_12band_fit_to_test(X3_tr, m3_tr, X3_te, m3_te, base3_f2t, seed_base=167942)
+    b10_dval = res3["raw"]["test_all"]["bands"]["band_10"]["fast_state_step_value_plus_operand_vs_operand_joint_29d"]["delta_r2"]
+    b10_dprev = res3["raw"]["test_all"]["bands"]["band_10"]["referenced_var_prev_val_vs_shuffled_band_primary"]["delta_r2"]
+    b11_facc = res3["raw"]["test_all"]["bands"]["band_11"]["slow_context_chain_first_introduced"]["acc"]
+    b11_rawcid = res3["raw"]["test_all"]["bands"]["band_11"]["sanity_raw_generator_chain_id_unidentifiable"]["acc"]
+    assert b10_dval > 0.20 and b10_dprev > 0.35 and b11_facc > 0.85 and 0.35 <= b11_rawcid <= 0.65
+    assert res3["raw"]["test_all"]["referee_reading_check"]["revised_locked_reading_2026_12_03_1237pt"]["meets_single_model_criterion_r2_mean_of_bands_9_12"] is True
+    assert res3["raw"]["test_all"]["referee_reading_check"]["revised_locked_reading_2026_12_03_1237pt"]["meets_single_model_criterion_r2_concat_128d"] is True
+    assert res3["whitened"]["test_all"]["referee_reading_check"]["revised_locked_reading_2026_12_03_1237pt"]["meets_single_model_criterion_r2_mean_of_bands_9_12"] is True
+    res3_cv = _run_pca_12band_cv5(X3_tr, m3_tr, base3_cv, seed_base=167943)
+    assert res3_cv["raw"]["referee_reading_check"]["revised_locked_reading_2026_12_03_1237pt"]["meets_single_model_criterion_r2_mean_of_bands_9_12"] is True
+    # Also verify external general-text PCA basis path end-to-end
+    X_gt_syn = (rng.normal(size=(1500, d_syn)) * sigmas[None, :]) @ Q_rot.T
+    gt_basis_syn = _fit_general_text_pca_basis(X_gt_syn, n_pcs=PCA_BAND_TOTAL_PCS)
+    res3_gt = _run_pca_12band_fit_to_test(X3_tr, m3_tr, X3_te, m3_te, base3_f2t, seed_base=167944, ext_basis=gt_basis_syn)
+    assert res3_gt["basis_type"] == "public_domain_general_text_variance_pca"
+    assert res3_gt["raw"]["test_all"]["referee_reading_check"]["revised_locked_reading_2026_12_03_1237pt"]["meets_single_model_criterion_r2_mean_of_bands_9_12"] is True
+    # Also verify loud-only band_01 signal FAILS quiet-band reading while band_01 itself passes
+    prev3_loud_tr = np.clip(np.rint(4.5 + 2.5 * U_tr[:, 0]), 0.0, 9.0)
+    prev3_loud_te = np.clip(np.rint(4.5 + 2.5 * U_te[:, 0]), 0.0, 9.0)
+    sd3l_tr = _sample_bounded_0_9_sd_given_prev(prev3_loud_tr)
+    sd3l_te = _sample_bounded_0_9_sd_given_prev(prev3_loud_te)
+    m3l_tr = _make_meta(prev3_loud_tr + sd3l_tr, prev3_loud_tr, sd3l_tr, pids_tr_b, n_p_tr, first_tr, asked_tr, raw_tr)
+    m3l_te = _make_meta(prev3_loud_te + sd3l_te, prev3_loud_te, sd3l_te, pids_te_b, n_p_te, first_te, asked_te, raw_te)
+    base3l = _compute_shared_baselines_fit_to_test(m3l_tr, m3l_te, cv_seed=167913, boot_seed=167924, n_boot=300)
+    res3l = _run_pca_12band_fit_to_test(X1_tr, m3l_tr, X1_te, m3l_te, base3l, seed_base=167945)
+    assert res3l["raw"]["test_all"]["bands"]["band_01"]["referenced_var_prev_val_vs_shuffled_band_primary"]["delta_r2"] > 0.35
+    assert res3l["raw"]["test_all"]["referee_reading_check"]["revised_locked_reading_2026_12_03_1237pt"]["meets_single_model_criterion_r2_mean_of_bands_9_12"] is False
+
+    # --- SELF-TEST 4: STRONG OPERAND-ONLY BAND ON BOUNDED 0..9 VALUES (NOTHING PASSES REVISED!) ---
+    # Exact bounded 0..9 labels create strong operand-to-prev_val leak (corr ~ -0.70, r^2 ~ 0.50).
+    # Plant strong operand features (sd, sign, |digit|) ONLY in quiet band_10 with ZERO independent prev_val.
+    # Old 11:56 PT reading AND secondary position-only recall BOTH fire false positives; revised 12:37 PT MUST reject ALL!
+    U4_tr, U4_te = U_tr.copy(), U_te.copy()
+    U4_tr[:, 290] = sd1_tr / 4.2 + rng.normal(scale=0.05, size=n_tr_b)
+    U4_te[:, 290] = sd1_te / 4.2 + rng.normal(scale=0.05, size=n_te_b)
+    U4_tr[:, 291] = np.sign(sd1_tr) + rng.normal(scale=0.05, size=n_tr_b)
+    U4_te[:, 291] = np.sign(sd1_te) + rng.normal(scale=0.05, size=n_te_b)
+    U4_tr[:, 292] = (np.abs(sd1_tr) - 3.5) / 2.2 + rng.normal(scale=0.05, size=n_tr_b)
+    U4_te[:, 292] = (np.abs(sd1_te) - 3.5) / 2.2 + rng.normal(scale=0.05, size=n_te_b)
+    X4_tr = (U4_tr * sigmas[None, :]) @ Q_rot.T
+    X4_te = (U4_te * sigmas[None, :]) @ Q_rot.T
+    main4 = _run_main_eq_tok_controls_fit_to_test(X4_tr, m1_tr, X4_te, m1_te, base1, perm_seed=167934)["test_all"]
+    res4 = _run_pca_12band_fit_to_test(X4_tr, m1_tr, X4_te, m1_te, base1, seed_base=167946)
+    m4_chk = main4["single_model_reading_check"]["revised_locked_reading_2026_12_03_1237pt"]
+    t4_b10_pos = res4["raw"]["test_all"]["bands"]["band_10"]["referenced_var_prev_val_vs_position_only_secondary"]["delta_r2"]
+    t4_b10_shuf = res4["raw"]["test_all"]["bands"]["band_10"]["referenced_var_prev_val_vs_shuffled_band_primary"]["delta_r2"]
+    assert main4["single_model_reading_check"]["superseded_old_reading_pre_1220pt"]["unadjusted_running_val_r2_ci95_gt_0"] is True
+    assert m4_chk["prev_val_beats_position_only_r2_ci95_secondary"] is True, f"Expected pos-only recall false positive, got {t4_b10_pos}"
+    assert t4_b10_pos > 0.30, f"Expected strong bounded-value pos-only false positive (>0.30), got {t4_b10_pos}"
+    assert m4_chk["beats_operand_joint_29d_r2_ci95"] is False, f"Test 4 main val false positive: {main4['running_val_states_plus_operand_vs_operand_joint_29d']}"
+    assert m4_chk["prev_val_beats_shuffled_states_r2_ci95"] is False, f"Test 4 main shuffled recall false positive: {main4['prev_val_states_plus_op_pos_vs_shuffled_states_primary']}"
+    for sm in ("raw", "whitened"):
+        r4_old = res4[sm]["test_all"]["referee_reading_check"]["superseded_old_reading_2026_12_03_1156pt"]
+        r4_sec = res4[sm]["test_all"]["referee_reading_check"]["secondary_position_only_recall_reading_1220pt"]
+        r4_rev = res4[sm]["test_all"]["referee_reading_check"]["revised_locked_reading_2026_12_03_1237pt"]
+        assert r4_old["meets_single_model_criterion_r2_mean_of_bands_9_12"] is True
+        assert r4_sec["cond_b_prev_beats_baseline_r2_ci95"] is True
+        assert r4_rev["cond_a_adds_to_operand_joint_29d_r2_ci95"] is False, f"Test 4 bands {sm} cond_a false positive: {r4_rev}"
+        assert r4_rev["cond_b_prev_beats_baseline_r2_ci95"] is False, f"Test 4 bands {sm} cond_b false positive: {r4_rev}"
+        assert r4_rev["meets_single_model_criterion_r2_mean_of_bands_9_12"] is False
+        assert r4_rev["meets_single_model_criterion_r2_concat_128d"] is False
 
     print(
-        f"[ITEM167_R1C_SELF_TEST] PASS | e4b_ll={len(e4b_ll)} t31b_ll={len(t31b_ll)} | "
+        f"[ITEM167_R1C_SELF_TEST] PASS (4/4 REQUIRED + GT_BASIS) | e4b_ll={len(e4b_ll)} t31b_ll={len(t31b_ll)} | "
         f"band_cka={ck['band_e4b_L14_19_vs_t31b_L29_33']['concat_band_cka']:.4f} "
-        f"| caseA(b10_dval={b10_dval:+.3f}, b10_dprev={b10_dprev:+.3f}, b11_chain={b11_facc:.3f}, rev=True) "
-        f"| caseB(b1_dprev={b1_dprev:+.3f}, rev=False) "
-        f"| adv_caseC_operand_only(old_superseded=True, main_rev=False, bands_rev=False)"
+        f"| T1_pure_noise(main_val=False, main_rec=False, bands_rev=False) "
+        f"| T2_planted_prev_only(main_rec=True, main_val=False, b10_dprev={t2_b10_dprev:+.3f}, bands_cond_b=True, bands_cond_a=False) "
+        f"| T3_planted_val_and_prev(b10_dval={b10_dval:+.3f}, b10_dprev={b10_dprev:+.3f}, b11_chain={b11_facc:.3f}, raw=True, white=True, cv5=True, gt_basis=True) "
+        f"| T4_strong_operand_only_0_9(pos_only_false_pos={t4_b10_pos:+.3f}, shuf_b10={t4_b10_shuf:+.4f}, main_rev=False, bands_rev=False)"
     )
 
 
@@ -2384,6 +2779,8 @@ def main() -> None:
     ap.add_argument("--save-e4b-preval-npz", type=Path, default=None, help="Optional path to save E4B pre-value states + logit lens NPZ.")
     ap.add_argument("--t31b-preval-npz", type=Path, default=None, help="Optional pre-captured 31B pre-value states + logit lens NPZ (full_g4).")
     ap.add_argument("--save-t31b-preval-npz", type=Path, default=None, help="Optional path to save 31B pre-value states + logit lens NPZ (full_g4).")
+    ap.add_argument("--e4b-general-text-npz", type=Path, default=None, help="Optional Sec 4.1 E4B base-model states NPZ for public-domain Gutenberg general-text PCA basis.")
+    ap.add_argument("--t31b-general-text-npz", type=Path, default=None, help="Optional Sec 4.1 31B base-model states NPZ for public-domain Gutenberg general-text PCA basis.")
     ap.add_argument("--out-json", type=Path, default=None)
     args = ap.parse_args()
 
@@ -2596,6 +2993,11 @@ def main() -> None:
                     if int((test_lens == L).sum()) >= 5
                 }
                 t_f2t_all = R1._score_scalar_predictions(test_y, t_pred_te, test_pids, n_boot=2000, seed=167760 + s_off + dp)
+            elif tl in t_fit_use:
+                t_fit_p = _probe_with_within_sign(t_fit_use[tl], fit_y, fit_pids, seed_base=167700 + s_off + dp)
+                t_test_p = "PENDING_NEXT_G4_SESSION_FULL_G4_MODE"
+                t_f2t_all = "PENDING_NEXT_G4_SESSION_FULL_G4_MODE"
+                t_f2t_by_l = "PENDING_NEXT_G4_SESSION_FULL_G4_MODE"
             else:
                 t_fit_p = "PENDING_NEXT_G4_SESSION_FULL_G4_MODE"
                 t_test_p = "PENDING_NEXT_G4_SESSION_FULL_G4_MODE"
@@ -2658,8 +3060,8 @@ def main() -> None:
             flush=True,
         )
 
-    # 4b) Shared Operand-Only & Position-Only Baselines + Main `eq_tok` Controls & Referenced-Variable Recall
-    #     (Author's Reply 2026-12-03 12:20 PT; EXACT same CV folds & bootstrap draws shared with Step 5!)
+    # 4b) Shared Operand-Only, Position-Only, & Shuffled-State Baselines + Main `eq_tok` Controls & Referenced-Variable Recall
+    #     (Author's Replies 2026-12-03 12:20 PT, 12:37 PT, & 12:41 PT; EXACT same CV folds & bootstrap draws shared with Step 5!)
     print("[ITEM167_R1C] Computing shared operand-only & position-only baselines and main eq_tok controls...", flush=True)
     t_ctrl0 = time.time()
     base_fit_cv = _compute_shared_baselines_cv5(fit_meta, cv_seed=SHARED_FIT_CV_SEED, boot_seed=SHARED_BOOT_SEED_FIT, n_folds=5, n_boot=2000)
@@ -2669,7 +3071,8 @@ def main() -> None:
         f"  [BASELINES:fit_cv5] op_joint_29d_r2={base_fit_cv['summary_json']['operand_joint_29d_on_running_val']['r2']:.5f} "
         f"op_add_11d_r2={base_fit_cv['summary_json']['operand_add_11d_on_running_val']['r2']:.5f} "
         f"pos_val_r2={base_fit_cv['summary_json']['position_only_on_running_val']['r2']:.5f} "
-        f"pos_prev_r2={base_fit_cv['summary_json']['position_only_on_prev_val']['r2']:.5f}",
+        f"pos_prev_r2={base_fit_cv['summary_json']['position_only_on_prev_val']['r2']:.5f} "
+        f"op_pos_prev_r2={base_fit_cv['summary_json']['operand_plus_pos_on_prev_val']['r2']:.5f}",
         flush=True,
     )
 
@@ -2698,6 +3101,15 @@ def main() -> None:
                 "fit_5fold_cv": _run_main_eq_tok_controls_cv5(t31b_eq_fit[tl], fit_meta, base_fit_cv, perm_seed=169400 + dp),
                 "test_5fold_cv": _run_main_eq_tok_controls_cv5(t31b_eq_test[tl], test_meta, base_test_cv, perm_seed=169500 + dp),
                 "fit_to_test": _run_main_eq_tok_controls_fit_to_test(t31b_eq_fit[tl], fit_meta, t31b_eq_test[tl], test_meta, base_f2t, perm_seed=169600 + dp),
+            }
+        elif tl in t31b_eq_fit:
+            print(f"  [MAIN_CTRL:eq_tok] 31B d{dp} (L{tl}, fit_5fold_cv from saved R0 pack)...", flush=True)
+            main_ctrl_31b["by_depth_grid"][f"d{dp}"] = {
+                "depth_pct": int(dp),
+                "layer": int(tl),
+                "fit_5fold_cv": _run_main_eq_tok_controls_cv5(t31b_eq_fit[tl], fit_meta, base_fit_cv, perm_seed=169400 + dp),
+                "test_5fold_cv": "PENDING_NEXT_G4_SESSION_FULL_G4_MODE",
+                "fit_to_test": "PENDING_NEXT_G4_SESSION_FULL_G4_MODE",
             }
         else:
             main_ctrl_31b["by_depth_grid"][f"d{dp}"] = "PENDING_NEXT_G4_SESSION_FULL_G4_MODE"
@@ -2751,35 +3163,41 @@ def main() -> None:
 
     def _pair_main_reading_verdict(e4b_blk: dict[str, Any], t31b_blk: Any, proto: str, sub: str | None) -> dict[str, Any]:
         eb = e4b_blk[proto] if sub is None else e4b_blk[proto][sub]
-        er_rev = eb["single_model_reading_check"]["revised_locked_reading_2026_12_03_1220pt"]
+        er_rev = eb["single_model_reading_check"]["revised_locked_reading_2026_12_03_1237pt"]
         er_old = eb["single_model_reading_check"]["superseded_old_reading_pre_1220pt"]
         ec_j = eb["running_val_states_plus_operand_vs_operand_joint_29d"]
-        ec_p = eb["prev_val_states_alone_vs_position_only"]
+        ec_p_shuf = eb["prev_val_states_plus_op_pos_vs_shuffled_states_primary"]
+        ec_p_pos = eb["prev_val_states_alone_vs_position_only_secondary"]
         if isinstance(t31b_blk, dict) and isinstance(t31b_blk.get(proto), dict):
             tb = t31b_blk[proto] if sub is None else t31b_blk[proto][sub]
-            tr_rev = tb["single_model_reading_check"]["revised_locked_reading_2026_12_03_1220pt"]
+            tr_rev = tb["single_model_reading_check"]["revised_locked_reading_2026_12_03_1237pt"]
             tr_old = tb["single_model_reading_check"]["superseded_old_reading_pre_1220pt"]
             tc_j = tb["running_val_states_plus_operand_vs_operand_joint_29d"]
-            tc_p = tb["prev_val_states_alone_vs_position_only"]
+            tc_p_shuf = tb["prev_val_states_plus_op_pos_vs_shuffled_states_primary"]
+            tc_p_pos = tb["prev_val_states_alone_vs_position_only_secondary"]
             both_rev_r2 = bool(er_rev["meets_single_model_carries_running_value_r2"] and tr_rev["meets_single_model_carries_running_value_r2"])
             both_rev_ex = bool(er_rev["beats_operand_joint_29d_exact_round_acc_ci95"] and tr_rev["beats_operand_joint_29d_exact_round_acc_ci95"])
             both_rev_add11 = bool(er_rev["beats_operand_add_11d_r2_ci95_sensitivity"] and tr_rev["beats_operand_add_11d_r2_ci95_sensitivity"])
-            both_prev_r2 = bool(er_rev["prev_val_beats_position_only_r2_ci95"] and tr_rev["prev_val_beats_position_only_r2_ci95"])
+            both_prev_shuf = bool(er_rev["prev_val_beats_shuffled_states_r2_ci95"] and tr_rev["prev_val_beats_shuffled_states_r2_ci95"])
+            both_prev_pos = bool(er_rev["prev_val_beats_position_only_r2_ci95_secondary"] and tr_rev["prev_val_beats_position_only_r2_ci95_secondary"])
             both_old = bool(er_old["unadjusted_running_val_r2_ci95_gt_0"] and tr_old["unadjusted_running_val_r2_ci95_gt_0"])
             return {
-                "revised_locked_reading_2026_12_03_1220pt": {
+                "revised_locked_reading_2026_12_03_1237pt": {
                     "e4b_delta_val_vs_op_r2": ec_j["delta_r2"],
                     "e4b_delta_val_vs_op_r2_ci95": ec_j["delta_r2_ci95"],
-                    "e4b_delta_prev_vs_pos_r2": ec_p["delta_r2"],
-                    "e4b_delta_prev_vs_pos_r2_ci95": ec_p["delta_r2_ci95"],
+                    "e4b_delta_prev_vs_shuf_r2": ec_p_shuf["delta_r2"],
+                    "e4b_delta_prev_vs_shuf_r2_ci95": ec_p_shuf["delta_r2_ci95"],
+                    "e4b_delta_prev_vs_pos_r2_secondary": ec_p_pos["delta_r2"],
                     "t31b_delta_val_vs_op_r2": tc_j["delta_r2"],
                     "t31b_delta_val_vs_op_r2_ci95": tc_j["delta_r2_ci95"],
-                    "t31b_delta_prev_vs_pos_r2": tc_p["delta_r2"],
-                    "t31b_delta_prev_vs_pos_r2_ci95": tc_p["delta_r2_ci95"],
+                    "t31b_delta_prev_vs_shuf_r2": tc_p_shuf["delta_r2"],
+                    "t31b_delta_prev_vs_shuf_r2_ci95": tc_p_shuf["delta_r2_ci95"],
+                    "t31b_delta_prev_vs_pos_r2_secondary": tc_p_pos["delta_r2"],
                     "both_models_beat_operand_joint_29d_r2": both_rev_r2,
                     "both_models_beat_operand_joint_29d_exact_acc": both_rev_ex,
                     "both_models_beat_operand_add_11d_r2_sensitivity": both_rev_add11,
-                    "both_models_prev_val_beats_position_only_r2": both_prev_r2,
+                    "both_models_prev_val_beats_shuffled_states_r2_primary": both_prev_shuf,
+                    "both_models_prev_val_beats_position_only_r2_secondary": both_prev_pos,
                     "verdict_carries_running_value": "PRE_VALUE_STATE_CARRIES_RUNNING_VALUE" if both_rev_r2 else "NOT_MET",
                 },
                 "superseded_old_reading_pre_1220pt": {
@@ -2790,12 +3208,14 @@ def main() -> None:
                 },
             }
         return {
-            "revised_locked_reading_2026_12_03_1220pt": {
+            "revised_locked_reading_2026_12_03_1237pt": {
                 "e4b_delta_val_vs_op_r2": ec_j["delta_r2"],
                 "e4b_delta_val_vs_op_r2_ci95": ec_j["delta_r2_ci95"],
-                "e4b_delta_prev_vs_pos_r2": ec_p["delta_r2"],
-                "e4b_delta_prev_vs_pos_r2_ci95": ec_p["delta_r2_ci95"],
+                "e4b_delta_prev_vs_shuf_r2": ec_p_shuf["delta_r2"],
+                "e4b_delta_prev_vs_shuf_r2_ci95": ec_p_shuf["delta_r2_ci95"],
+                "e4b_delta_prev_vs_pos_r2_secondary": ec_p_pos["delta_r2"],
                 "e4b_meets_carries_running_value_r2": er_rev["meets_single_model_carries_running_value_r2"],
+                "e4b_prev_val_beats_shuffled_states_r2": er_rev["prev_val_beats_shuffled_states_r2_ci95"],
                 "t31b_status": "PENDING_NEXT_G4_SESSION_FULL_G4_MODE",
                 "verdict_carries_running_value": "PARTIAL_E4B_ONLY_PENDING_31B_G4",
             },
@@ -2817,10 +3237,11 @@ def main() -> None:
         main_two_model_summary[f"depth_d{dp}_fit_to_test_all"] = _pair_main_reading_verdict(main_ctrl_e4b["by_depth_grid"][f"d{dp}"], main_ctrl_31b["by_depth_grid"][f"d{dp}"], "fit_to_test", "test_all")
 
     probes_report["eq_tok_operand_and_prev_val_controls"] = {
-        "source_directive": "AUTHOR'S REPLY 2026-12-03 12:20 PT (operand-only & position-only baselines, [states + operand] - operand on running_val, and prev_val recall vs position-only on identical CV & bootstrap draws)",
+        "source_directive": "AUTHOR'S REPLIES 2026-12-03 12:20 PT, 12:37 PT, & 12:41 PT (operand-only, position-only, & shuffled-state baselines; [states + operand] - operand on running_val; prev_val recall vs shuffled-state primary & position-only secondary on identical CV & bootstrap draws)",
         "position": "eq_tok",
-        "operand_feature_note": "Primary operand baseline (`operand_joint_29d`) encodes [sign_onehot(2), digit_onehot(9), sign_x_digit_onehot(18)] (rank 18, spanning ALL functions of (sign, digit) including signed ±digit so nonlinear sign*digit composition on the current line cannot falsely beat operand alone); literal additive [sign_onehot(2), digit_onehot(9)] (`operand_add_11d`) is reported alongside as sensitivity.",
+        "operand_feature_note": "Primary operand baseline (`operand_joint_29d`) encodes [sign_onehot(2), digit_onehot(9), sign_x_digit_onehot(18)] (rank 18, spanning ALL functions of (sign, digit) including signed +-digit so nonlinear sign*digit composition on the current line cannot falsely beat operand alone); literal additive [sign_onehot(2), digit_onehot(9)] (`operand_add_11d`) is reported alongside as sensitivity.",
         "position_feature_note": "Position-only baseline encodes [chain_step_idx, trace_line_idx, chain_length], standardized strictly on training rows only.",
+        "shuffled_state_recall_note": "Primary referenced-variable recall (`prev_val`) compares `[states + operand_joint_29d + pos_3d]` against the exact same model with the state rows SHUFFLED (`[SHUFFLED(states) + operand_joint_29d + pos_3d]`, same unshuffled operand & position columns), removing bounded-value operand-to-prev_val leakage. Position-only comparison (`states_alone - position_only`) is kept beside it as a secondary row.",
         "shared_baselines": {
             "fit_5fold_cv": base_fit_cv["summary_json"],
             "test_5fold_cv": base_test_cv["summary_json"],
@@ -2831,24 +3252,24 @@ def main() -> None:
         "student_e4b": main_ctrl_e4b,
         "teacher_31b": main_ctrl_31b,
     }
-    mc_mb = main_two_model_summary["mid_band_L16_vs_L31_fit_5fold_cv"]["revised_locked_reading_2026_12_03_1220pt"]
+    mc_mb = main_two_model_summary["mid_band_L16_vs_L31_fit_5fold_cv"]["revised_locked_reading_2026_12_03_1237pt"]
     print(
         f"  [MAIN_CTRL:eq_tok] DONE in {probes_report['eq_tok_operand_and_prev_val_controls']['elapsed_s']}s | "
-        f"mid_band fit_5fold: E4B(dVal={mc_mb['e4b_delta_val_vs_op_r2']:+.4f}, dPrev={mc_mb['e4b_delta_prev_vs_pos_r2']:+.4f}) "
-        f"31B(dVal={mc_mb.get('t31b_delta_val_vs_op_r2')}, dPrev={mc_mb.get('t31b_delta_prev_vs_pos_r2')}) -> {mc_mb['verdict_carries_running_value']}",
+        f"mid_band fit_5fold: E4B(dVal={mc_mb['e4b_delta_val_vs_op_r2']:+.4f}, dPrev_shuf={mc_mb['e4b_delta_prev_vs_shuf_r2']:+.4f}) "
+        f"31B(dVal={mc_mb.get('t31b_delta_val_vs_op_r2')}, dPrev_shuf={mc_mb.get('t31b_delta_prev_vs_shuf_r2')}) -> {mc_mb['verdict_carries_running_value']}",
         flush=True,
     )
 
-    # 5) 12-Band (12 x 32 = 384 PCs) Quiet-vs-Loud PCA Readout at `eq_tok` (Author's Replies 11:56 PT & 12:20 PT;
-    #    ZERO additional forward passes; PCA & whitening fit strictly on training rows ONLY; EXACT shared baselines & draws!)
-    print("[ITEM167_R1C] Running 12-band (12x32 PCA) quiet-vs-loud readout at eq_tok (raw & whitened, operand & prev_val controlled)...", flush=True)
+    # 5) 12-Band (12 x 32 = 384 PCs) Quiet-vs-Loud PCA Readout at `eq_tok` (Author's Replies 11:56/12:20/12:37/12:41 PT;
+    #    ZERO additional forward passes; reported on BOTH T1c-variance bands AND public-domain Gutenberg general-text bands!)
+    print("[ITEM167_R1C] Running 12-band (12x32 PCA) quiet-vs-loud readout at eq_tok (T1c basis + public-domain general-text basis)...", flush=True)
     t_pca0 = time.time()
 
     pca12_e4b: dict[str, Any] = {"by_depth_grid": {}, "mid_band_single_layer": {}, "band_concat_L14_19": {}}
     pca12_31b: dict[str, Any] = {"by_depth_grid": {}, "mid_band_single_layer": {}, "band_concat_L29_33": {}}
 
     for dp, sl, tl in zip(R0.DEPTH_GRID_PCTS, R1.STUDENT_DEPTH_GRID_LAYERS, R0.TEACHER_DEPTH_GRID_LAYERS):
-        print(f"  [PCA12:eq_tok] E4B d{dp} (L{sl})...", flush=True)
+        print(f"  [PCA12:eq_tok:t1c_basis] E4B d{dp} (L{sl})...", flush=True)
         pca12_e4b["by_depth_grid"][f"d{dp}"] = {
             "depth_pct": int(dp),
             "layer": int(sl),
@@ -2856,18 +3277,26 @@ def main() -> None:
             "fit_to_test": _run_pca_12band_fit_to_test(e4b_eq_fit[sl], fit_meta, e4b_eq_test[sl], test_meta, base_f2t, seed_base=168200 + dp),
         }
         if t31b_eq_test is not None:
-            print(f"  [PCA12:eq_tok] 31B d{dp} (L{tl})...", flush=True)
+            print(f"  [PCA12:eq_tok:t1c_basis] 31B d{dp} (L{tl})...", flush=True)
             pca12_31b["by_depth_grid"][f"d{dp}"] = {
                 "depth_pct": int(dp),
                 "layer": int(tl),
                 "fit_5fold_cv": _run_pca_12band_cv5(t31b_eq_fit[tl], fit_meta, base_fit_cv, seed_base=168300 + dp),
                 "fit_to_test": _run_pca_12band_fit_to_test(t31b_eq_fit[tl], fit_meta, t31b_eq_test[tl], test_meta, base_f2t, seed_base=168400 + dp),
             }
+        elif tl in t31b_eq_fit:
+            print(f"  [PCA12:eq_tok:t1c_basis] 31B d{dp} (L{tl}, fit_5fold_cv from saved R0 pack)...", flush=True)
+            pca12_31b["by_depth_grid"][f"d{dp}"] = {
+                "depth_pct": int(dp),
+                "layer": int(tl),
+                "fit_5fold_cv": _run_pca_12band_cv5(t31b_eq_fit[tl], fit_meta, base_fit_cv, seed_base=168300 + dp),
+                "fit_to_test": "PENDING_NEXT_G4_SESSION_FULL_G4_MODE",
+            }
         else:
             pca12_31b["by_depth_grid"][f"d{dp}"] = "PENDING_NEXT_G4_SESSION_FULL_G4_MODE"
 
     # Matched single mid-band layers (E4B L16 vs 31B L31 — both available immediately in band_e4b_only!)
-    print(f"  [PCA12:eq_tok] Mid-band single layers E4B L{e4b_mid_l} & 31B L{t31b_mid_l}...", flush=True)
+    print(f"  [PCA12:eq_tok:t1c_basis] Mid-band single layers E4B L{e4b_mid_l} & 31B L{t31b_mid_l}...", flush=True)
     pca12_e4b["mid_band_single_layer"] = {
         "layer": e4b_mid_l,
         "fit_5fold_cv": _run_pca_12band_cv5(e4b_eq_fit[e4b_mid_l], fit_meta, base_fit_cv, seed_base=168510),
@@ -2884,7 +3313,7 @@ def main() -> None:
     }
 
     # Matched band-concat (E4B L14..19 vs 31B L29..33)
-    print("  [PCA12:eq_tok] Band concat E4B L14..19 & 31B L29..33...", flush=True)
+    print("  [PCA12:eq_tok:t1c_basis] Band concat E4B L14..19 & 31B L29..33...", flush=True)
     pca12_e4b["band_concat_L14_19"] = {
         "layers": list(R1.STUDENT_BAND_157),
         "fit_5fold_cv": _run_pca_12band_cv5(e4b_eq_fit_cat, fit_meta, base_fit_cv, seed_base=168610),
@@ -2906,33 +3335,55 @@ def main() -> None:
         out_v: dict[str, Any] = {}
         for smode in ("raw", "whitened"):
             eb = e4b_blk[proto][smode] if sub is None else e4b_blk[proto][smode][sub]
-            er_rev = eb["referee_reading_check"]["revised_locked_reading_2026_12_03_1220pt"]
+            er_rev = eb["referee_reading_check"]["revised_locked_reading_2026_12_03_1237pt"]
+            er_sec = eb["referee_reading_check"]["secondary_position_only_recall_reading_1220pt"]
             er_old = eb["referee_reading_check"]["superseded_old_reading_2026_12_03_1156pt"]
+            e_b1_dval = eb["bands"]["band_01"]["fast_state_step_value_plus_operand_vs_operand_joint_29d"]["delta_r2"]
             if isinstance(t31b_blk, dict) and isinstance(t31b_blk.get(proto), dict):
                 tb = t31b_blk[proto][smode] if sub is None else t31b_blk[proto][smode][sub]
-                tr_rev = tb["referee_reading_check"]["revised_locked_reading_2026_12_03_1220pt"]
+                tr_rev = tb["referee_reading_check"]["revised_locked_reading_2026_12_03_1237pt"]
+                tr_sec = tb["referee_reading_check"]["secondary_position_only_recall_reading_1220pt"]
                 tr_old = tb["referee_reading_check"]["superseded_old_reading_2026_12_03_1156pt"]
+                t_b1_dval = tb["bands"]["band_01"]["fast_state_step_value_plus_operand_vs_operand_joint_29d"]["delta_r2"]
                 both_rev_mean = bool(er_rev["meets_single_model_criterion_r2_mean_of_bands_9_12"] and tr_rev["meets_single_model_criterion_r2_mean_of_bands_9_12"])
                 both_rev_concat = bool(er_rev["meets_single_model_criterion_r2_concat_128d"] and tr_rev["meets_single_model_criterion_r2_concat_128d"])
                 both_rev_add11 = bool(er_rev["meets_single_model_criterion_r2_mean_add11_sensitivity"] and tr_rev["meets_single_model_criterion_r2_mean_add11_sensitivity"])
                 both_rev_ex = bool(er_rev["meets_single_model_criterion_exact_round_acc_mean_of_bands_9_12"] and tr_rev["meets_single_model_criterion_exact_round_acc_mean_of_bands_9_12"])
+                both_sec_mean = bool(er_sec["meets_single_model_criterion_r2_mean_of_bands_9_12"] and tr_sec["meets_single_model_criterion_r2_mean_of_bands_9_12"])
                 both_old_mean = bool(er_old["meets_single_model_criterion_r2_mean_of_bands_9_12"] and tr_old["meets_single_model_criterion_r2_mean_of_bands_9_12"])
                 both_old_concat = bool(er_old["meets_single_model_criterion_r2_concat_128d"] and tr_old["meets_single_model_criterion_r2_concat_128d"])
                 out_v[smode] = {
-                    "revised_locked_reading_2026_12_03_1220pt": {
+                    "revised_locked_reading_2026_12_03_1237pt": {
+                        "e4b_loud_b1_delta_val_vs_op_r2": e_b1_dval,
                         "e4b_quiet_delta_val_vs_op_r2": er_rev["quiet_bands_09_12_mean_delta_val_vs_op_joint_29d_r2"],
-                        "e4b_quiet_delta_prev_vs_pos_r2": er_rev["quiet_bands_09_12_mean_delta_prev_vs_pos_r2"],
-                        "e4b_loud_b1_delta_prev_vs_pos_r2": er_rev["loudest_band_01_delta_prev_vs_pos_r2"],
+                        "e4b_loud_b1_delta_prev_vs_shuf_r2": er_rev["loudest_band_01_delta_prev_r2"],
+                        "e4b_quiet_delta_prev_vs_shuf_r2": er_rev["quiet_bands_09_12_mean_delta_prev_r2"],
+                        "e4b_cond_a": er_rev["cond_a_adds_to_operand_joint_29d_r2_ci95"],
+                        "e4b_cond_b": er_rev["cond_b_prev_beats_baseline_r2_ci95"],
+                        "e4b_cond_c": er_rev["cond_c_quiet_ge_half_band01_on_prev_r2"],
                         "e4b_meets_revised_r2_mean": er_rev["meets_single_model_criterion_r2_mean_of_bands_9_12"],
+                        "t31b_loud_b1_delta_val_vs_op_r2": t_b1_dval,
                         "t31b_quiet_delta_val_vs_op_r2": tr_rev["quiet_bands_09_12_mean_delta_val_vs_op_joint_29d_r2"],
-                        "t31b_quiet_delta_prev_vs_pos_r2": tr_rev["quiet_bands_09_12_mean_delta_prev_vs_pos_r2"],
-                        "t31b_loud_b1_delta_prev_vs_pos_r2": tr_rev["loudest_band_01_delta_prev_vs_pos_r2"],
+                        "t31b_loud_b1_delta_prev_vs_shuf_r2": tr_rev["loudest_band_01_delta_prev_r2"],
+                        "t31b_quiet_delta_prev_vs_shuf_r2": tr_rev["quiet_bands_09_12_mean_delta_prev_r2"],
+                        "t31b_cond_a": tr_rev["cond_a_adds_to_operand_joint_29d_r2_ci95"],
+                        "t31b_cond_b": tr_rev["cond_b_prev_beats_baseline_r2_ci95"],
+                        "t31b_cond_c": tr_rev["cond_c_quiet_ge_half_band01_on_prev_r2"],
                         "t31b_meets_revised_r2_mean": tr_rev["meets_single_model_criterion_r2_mean_of_bands_9_12"],
                         "both_models_meet_revised_r2_mean": both_rev_mean,
                         "both_models_meet_revised_r2_concat_128d": both_rev_concat,
                         "both_models_meet_revised_r2_mean_add11_sensitivity": both_rev_add11,
                         "both_models_meet_revised_exact_round_acc_mean": both_rev_ex,
                         "verdict_r2_mean": "QUIET_DIRECTIONS_CARRY_REASONING_STATE" if both_rev_mean else "NOT_MET",
+                    },
+                    "secondary_position_only_recall_reading_1220pt": {
+                        "e4b_quiet_delta_prev_vs_pos_r2": er_sec["quiet_bands_09_12_mean_delta_prev_r2"],
+                        "e4b_loud_b1_delta_prev_vs_pos_r2": er_sec["loudest_band_01_delta_prev_r2"],
+                        "e4b_meets_secondary_r2_mean": er_sec["meets_single_model_criterion_r2_mean_of_bands_9_12"],
+                        "t31b_quiet_delta_prev_vs_pos_r2": tr_sec["quiet_bands_09_12_mean_delta_prev_r2"],
+                        "t31b_loud_b1_delta_prev_vs_pos_r2": tr_sec["loudest_band_01_delta_prev_r2"],
+                        "t31b_meets_secondary_r2_mean": tr_sec["meets_single_model_criterion_r2_mean_of_bands_9_12"],
+                        "both_models_meet_secondary_r2_mean": both_sec_mean,
                     },
                     "superseded_old_reading_2026_12_03_1156pt": {
                         "status": SUPERSEDED_TAG,
@@ -2947,13 +3398,23 @@ def main() -> None:
                 }
             else:
                 out_v[smode] = {
-                    "revised_locked_reading_2026_12_03_1220pt": {
+                    "revised_locked_reading_2026_12_03_1237pt": {
+                        "e4b_loud_b1_delta_val_vs_op_r2": e_b1_dval,
                         "e4b_quiet_delta_val_vs_op_r2": er_rev["quiet_bands_09_12_mean_delta_val_vs_op_joint_29d_r2"],
-                        "e4b_quiet_delta_prev_vs_pos_r2": er_rev["quiet_bands_09_12_mean_delta_prev_vs_pos_r2"],
-                        "e4b_loud_b1_delta_prev_vs_pos_r2": er_rev["loudest_band_01_delta_prev_vs_pos_r2"],
+                        "e4b_loud_b1_delta_prev_vs_shuf_r2": er_rev["loudest_band_01_delta_prev_r2"],
+                        "e4b_quiet_delta_prev_vs_shuf_r2": er_rev["quiet_bands_09_12_mean_delta_prev_r2"],
+                        "e4b_cond_a": er_rev["cond_a_adds_to_operand_joint_29d_r2_ci95"],
+                        "e4b_cond_b": er_rev["cond_b_prev_beats_baseline_r2_ci95"],
+                        "e4b_cond_c": er_rev["cond_c_quiet_ge_half_band01_on_prev_r2"],
                         "e4b_meets_revised_r2_mean": er_rev["meets_single_model_criterion_r2_mean_of_bands_9_12"],
                         "t31b_status": "PENDING_NEXT_G4_SESSION_FULL_G4_MODE",
                         "verdict_r2_mean": "PARTIAL_E4B_ONLY_PENDING_31B_G4",
+                    },
+                    "secondary_position_only_recall_reading_1220pt": {
+                        "e4b_quiet_delta_prev_vs_pos_r2": er_sec["quiet_bands_09_12_mean_delta_prev_r2"],
+                        "e4b_loud_b1_delta_prev_vs_pos_r2": er_sec["loudest_band_01_delta_prev_r2"],
+                        "e4b_meets_secondary_r2_mean": er_sec["meets_single_model_criterion_r2_mean_of_bands_9_12"],
+                        "t31b_status": "PENDING_NEXT_G4_SESSION_FULL_G4_MODE",
                     },
                     "superseded_old_reading_2026_12_03_1156pt": {
                         "status": SUPERSEDED_TAG,
@@ -2974,36 +3435,167 @@ def main() -> None:
         two_model_summary[f"depth_d{dp}_fit_5fold_cv"] = _pair_reading_verdict(pca12_e4b["by_depth_grid"][f"d{dp}"], pca12_31b["by_depth_grid"][f"d{dp}"], "fit_5fold_cv", None)
         two_model_summary[f"depth_d{dp}_fit_to_test_all"] = _pair_reading_verdict(pca12_e4b["by_depth_grid"][f"d{dp}"], pca12_31b["by_depth_grid"][f"d{dp}"], "fit_to_test", "test_all")
 
+    # 5b) Public-Domain General-Text-Variance PCA Basis (Author's Replies 12:37 PT Pt 3 & 12:41 PT Pt 2)
+    #     Auto-discovers cached Sec 4.1 base-model states (STRICTLY slicing 2,399 public-domain Project Gutenberg
+    #     passages = 13,936 states; excluding `proc` and OASST2 `chat`). Zero new forward passes!
+    def _find_gt_npz(explicit_p: Path | None, fname: str) -> Path | None:
+        if explicit_p is not None:
+            return explicit_p if explicit_p.exists() else None
+        for cand in (
+            repo_root.parent / "partb_gpu_states" / "sec41_states" / fname,
+            Path.home() / "systemone" / "partb_gpu_states" / "sec41_states" / fname,
+        ):
+            if cand.exists():
+                return cand
+        return None
+
+    e4b_gt_path = _find_gt_npz(args.e4b_general_text_npz, "sec41_states_gemma4_e4b_base.npz")
+    t31b_gt_path = _find_gt_npz(args.t31b_general_text_npz, "sec41_states_gemma4_31b_base.npz")
+    gt_basis_report: dict[str, Any] = {
+        "basis_caveat_and_limitations": (
+            "Bands ranked by variance on T1c put the running value in loud bands almost by construction. "
+            "To remove task-variance circularity, we ALSO evaluate the exact same 12-band readout on PCA bases "
+            "fitted strictly on 2,399 public-domain Project Gutenberg passages (13,936 clause-end states: "
+            "gut [0:1199] + myth [2398:3598], strictly excluding `proc` and OASST2 `chat`) from the cached "
+            "Section 4.1 base-model extractions (`google/gemma-4-E4B` and `google/gemma-4-31B`, matched layers "
+            "d30/50/70/85). Limitation: cached general-text states exist at depth-grid layers d30/50/70/85 "
+            "(E4B L12/20/29/35, 31B L18/30/41/50), NOT at mid-band L16/L31 or band_concat L14..19/L29..33; "
+            "in `--mode band_e4b_only`, 31B general-text-basis states cover d50 (L30) on fit_5fold_cv (giving a "
+            "complete two-model d50 general-text verdict immediately), while 31B d30/70/85 and fit_to_test complete in `--mode full_g4`."
+        ),
+        "e4b_general_text_npz_name": e4b_gt_path.name if e4b_gt_path is not None else None,
+        "e4b_general_text_npz_sha256": None,
+        "t31b_general_text_npz_name": t31b_gt_path.name if t31b_gt_path is not None else None,
+        "t31b_general_text_npz_sha256": None,
+        "student_e4b_by_depth_grid": {},
+        "teacher_31b_by_depth_grid": {},
+        "referee_reading_two_model_summary_general_text_basis": {},
+    }
+    if e4b_gt_path is not None:
+        print(f"  [PCA12:eq_tok:gt_basis] Loading public-domain Gutenberg PCA bases for E4B ({e4b_gt_path.name})...", flush=True)
+        e4b_gt_sha, e4b_gt_bases = _load_pd_gutenberg_general_text_bases(e4b_gt_path, R0.DEPTH_GRID_PCTS)
+        gt_basis_report["e4b_general_text_npz_sha256"] = e4b_gt_sha
+        for dp, sl in zip(R0.DEPTH_GRID_PCTS, R1.STUDENT_DEPTH_GRID_LAYERS):
+            print(f"  [PCA12:eq_tok:gt_basis] E4B d{dp} (L{sl})...", flush=True)
+            gt_basis_report["student_e4b_by_depth_grid"][f"d{dp}"] = {
+                "depth_pct": int(dp),
+                "layer": int(sl),
+                "n_pd_gutenberg_passages": int(e4b_gt_bases[dp]["n_pd_passages"]),
+                "n_pd_gutenberg_states": int(e4b_gt_bases[dp]["n_gt_states"]),
+                "fit_5fold_cv": _run_pca_12band_cv5(e4b_eq_fit[sl], fit_meta, base_fit_cv, seed_base=178100 + dp, ext_basis=e4b_gt_bases[dp]),
+                "fit_to_test": _run_pca_12band_fit_to_test(e4b_eq_fit[sl], fit_meta, e4b_eq_test[sl], test_meta, base_f2t, seed_base=178200 + dp, ext_basis=e4b_gt_bases[dp]),
+            }
+        del e4b_gt_bases
+    else:
+        gt_basis_report["student_e4b_by_depth_grid"] = "GENERAL_TEXT_CACHE_NOT_PRESENT_LIMITATION_NOTED"
+
+    if t31b_gt_path is not None:
+        avail_31b_depths = tuple(
+            int(dp) for dp, tl in zip(R0.DEPTH_GRID_PCTS, R0.TEACHER_DEPTH_GRID_LAYERS)
+            if (t31b_eq_test is not None) or (tl in t31b_eq_fit)
+        )
+        print(f"  [PCA12:eq_tok:gt_basis] Loading public-domain Gutenberg PCA bases for 31B ({t31b_gt_path.name}, depths={avail_31b_depths})...", flush=True)
+        t31b_gt_sha, t31b_gt_bases = _load_pd_gutenberg_general_text_bases(t31b_gt_path, avail_31b_depths)
+        gt_basis_report["t31b_general_text_npz_sha256"] = t31b_gt_sha
+        for dp, tl in zip(R0.DEPTH_GRID_PCTS, R0.TEACHER_DEPTH_GRID_LAYERS):
+            if t31b_eq_test is not None:
+                print(f"  [PCA12:eq_tok:gt_basis] 31B d{dp} (L{tl})...", flush=True)
+                gt_basis_report["teacher_31b_by_depth_grid"][f"d{dp}"] = {
+                    "depth_pct": int(dp),
+                    "layer": int(tl),
+                    "n_pd_gutenberg_passages": int(t31b_gt_bases[dp]["n_pd_passages"]),
+                    "n_pd_gutenberg_states": int(t31b_gt_bases[dp]["n_gt_states"]),
+                    "fit_5fold_cv": _run_pca_12band_cv5(t31b_eq_fit[tl], fit_meta, base_fit_cv, seed_base=178300 + dp, ext_basis=t31b_gt_bases[dp]),
+                    "fit_to_test": _run_pca_12band_fit_to_test(t31b_eq_fit[tl], fit_meta, t31b_eq_test[tl], test_meta, base_f2t, seed_base=178400 + dp, ext_basis=t31b_gt_bases[dp]),
+                }
+            elif tl in t31b_eq_fit:
+                print(f"  [PCA12:eq_tok:gt_basis] 31B d{dp} (L{tl}, fit_5fold_cv from saved R0 pack)...", flush=True)
+                gt_basis_report["teacher_31b_by_depth_grid"][f"d{dp}"] = {
+                    "depth_pct": int(dp),
+                    "layer": int(tl),
+                    "n_pd_gutenberg_passages": int(t31b_gt_bases[dp]["n_pd_passages"]),
+                    "n_pd_gutenberg_states": int(t31b_gt_bases[dp]["n_gt_states"]),
+                    "fit_5fold_cv": _run_pca_12band_cv5(t31b_eq_fit[tl], fit_meta, base_fit_cv, seed_base=178300 + dp, ext_basis=t31b_gt_bases[dp]),
+                    "fit_to_test": "PENDING_NEXT_G4_SESSION_FULL_G4_MODE",
+                }
+            else:
+                gt_basis_report["teacher_31b_by_depth_grid"][f"d{dp}"] = "PENDING_NEXT_G4_SESSION_FULL_G4_MODE"
+        del t31b_gt_bases
+    else:
+        gt_basis_report["teacher_31b_by_depth_grid"] = "GENERAL_TEXT_CACHE_NOT_PRESENT_LIMITATION_NOTED"
+
+    if isinstance(gt_basis_report["student_e4b_by_depth_grid"], dict):
+        t31b_gt_d = gt_basis_report["teacher_31b_by_depth_grid"]
+        for dp in R0.DEPTH_GRID_PCTS:
+            t_blk = t31b_gt_d.get(f"d{dp}") if isinstance(t31b_gt_d, dict) else None
+            gt_basis_report["referee_reading_two_model_summary_general_text_basis"][f"depth_d{dp}_fit_5fold_cv"] = _pair_reading_verdict(
+                gt_basis_report["student_e4b_by_depth_grid"][f"d{dp}"], t_blk, "fit_5fold_cv", None
+            )
+            gt_basis_report["referee_reading_two_model_summary_general_text_basis"][f"depth_d{dp}_fit_to_test_all"] = _pair_reading_verdict(
+                gt_basis_report["student_e4b_by_depth_grid"][f"d{dp}"], t_blk, "fit_to_test", "test_all"
+            )
+
     pca12_report = {
-        "source_directive": "AUTHOR'S REPLIES 2026-12-03 11:56 PT & 12:20 PT (12-band PCA readout + operand-control & prev_val recall amendment; zero new forward passes; pre-committed before R1c runs)",
+        "source_directive": "AUTHOR'S REPLIES 2026-12-03 11:56 PT, 12:20 PT, 12:37 PT, & 12:41 PT (12-band PCA readout + operand-control + shuffled-band prev_val recall + public-domain Gutenberg general-text basis; zero new forward passes; pre-committed before R1c runs)",
         "position": "eq_tok",
         "n_bands": PCA_BAND_N_BANDS,
         "pcs_per_band": PCA_BAND_WIDTH,
         "total_pcs": PCA_BAND_TOTAL_PCS,
         "quiet_third_bands_1indexed": list(PCA_QUIET_THIRD_BANDS),
-        "pca_and_whitening_fit_scope": "strictly train rows only (fit split for fit_to_test; outer fold train split for fit_5fold_cv)",
-        "shared_baselines_note": "Uses the EXACT same CV folds, inner folds, operand-only & position-only baselines, and 2,000 problem-grouped bootstrap draws as `b_running_value_probes_by_position.eq_tok_operand_and_prev_val_controls`.",
+        "pca_and_whitening_fit_scope": "strictly train rows only (fit split for fit_to_test; outer fold train split for fit_5fold_cv); for general-text basis, orthogonal basis fixed on 2,399 public-domain Project Gutenberg passages while T1c centering & whitening std fit strictly on T1c train rows only",
+        "shared_baselines_note": "Uses the EXACT same CV folds, inner folds, operand-only, position-only, & shuffled-band baselines, and 2,000 problem-grouped bootstrap draws as `b_running_value_probes_by_position.eq_tok_operand_and_prev_val_controls`.",
+        "pre_run_prediction_2026_12_03_1241pt": "On T1c-variance bands, the running value will sit mainly in band_01 (replicating the other setup where Llama reached 0.997 in its loudest 32 task-variance directions and quiet bands were at chance). The informative readings are the general-text-basis bands and whether E4B's state is readable at all.",
         "targets": {
             "fast_state_step_value_plus_operand_vs_operand_joint_29d": "PRIMARY operand-controlled fast-state contrast: probe([band + operand_joint_29d]) minus probe(operand_joint_29d) on running_val (paired over identical draws; R^2 & exact_round_acc; additive 11D sensitivity alongside)",
-            "referenced_var_prev_val_vs_position_only": "NEW recall target: referenced variable's value (prev_val, NOT on current line) from band states alone minus position-only baseline (paired over identical draws; R^2 & exact_round_acc)",
+            "referenced_var_prev_val_vs_shuffled_band_primary": "PRIMARY recall target (12:37 PT): probe([band + operand_joint_29d + pos_3d]) minus probe([SHUFFLED(band) + operand_joint_29d + pos_3d]) on prev_val (same unshuffled operand & position columns; eliminates bounded-value operand-to-prev_val leak)",
+            "referenced_var_prev_val_vs_position_only_secondary": "SECONDARY recall row (12:20 PT): probe(band alone) minus probe(position_only) on prev_val (kept beside primary shuffled-band row for reference)",
             "fast_state_step_value": "unadjusted current step running integer value (kept for continuity & superseded 11:56 PT reading)",
             "slow_context_chain_first_introduced": "text-identifiable chain membership: 1 if step belongs to chain introduced first in problem (interleave[0]), else 0 (exact 50/50 per problem, chance=0.50)",
             "slow_context_chain_is_asked": "text-identifiable goal-relevant chain membership: 1 if step belongs to asked chain, else 0 (exact 50/50 per problem, chance=0.50)",
             "slow_context_same_chain_within_problem_cos": "label-convention-free diagnostic (L>=3): per step, whether mean band cosine to same-chain steps exceeds other-chain steps within the same problem (chance=0.50)",
             "sanity_raw_generator_chain_id_unidentifiable": "raw generator coin-flip chain_id in {0,1} (expected ~0.50; confirms zero generator leakage)",
         },
-        "referee_reading_rule_revised_2026_12_03_1220pt": "quiet directions carry reasoning state ONLY IF bands 9-12 (a) add to the operand for running_val AND (b) predict the referenced variable's value above the position-only baseline (95% CIs excluding 0), at both models, and at least half as well as band_01 on (b)",
+        "referee_reading_rule_revised_2026_12_03_1237pt": "quiet directions carry reasoning state ONLY IF bands 9-12 (a) add to the operand for running_val AND (b) predict the referenced variable's value (prev_val) above the same model with the band's rows SHUFFLED (same operand and position columns, 95% CIs excluding 0), at both models, and at least half as well as band_01 on (b)",
+        "referee_reading_rule_secondary_position_only_1220pt": "SECONDARY (position-only recall baseline): bands 9-12 (a) add to operand for running_val AND (b) predict prev_val above position-only (95% CIs > 0), at both models, and >= 0.5*band_01 on (b)",
         "referee_reading_rule_superseded_2026_12_03_1156pt": f"[{SUPERSEDED_TAG}] quiet directions carry reasoning state ONLY IF quietest third of bands (9-12) predicts unadjusted step value above chance with 95% CI excluding chance, at both models, and at least half as well as band_01",
         "elapsed_s": round(time.time() - t_pca0, 1),
-        "referee_reading_two_model_summary": two_model_summary,
-        "student_e4b": pca12_e4b,
-        "teacher_31b": pca12_31b,
+        "referee_reading_two_model_summary_t1c_basis": two_model_summary,
+        "student_e4b_t1c_basis": pca12_e4b,
+        "teacher_31b_t1c_basis": pca12_31b,
+        "general_text_basis_pd_gutenberg": gt_basis_report,
     }
-    mb_s = two_model_summary["mid_band_L16_vs_L31_fit_5fold_cv"]["raw"]["revised_locked_reading_2026_12_03_1220pt"]
+    mb_s = two_model_summary["mid_band_L16_vs_L31_fit_5fold_cv"]["raw"]["revised_locked_reading_2026_12_03_1237pt"]
     print(
-        f"  [PCA12:eq_tok] DONE in {pca12_report['elapsed_s']}s | mid_band fit_5fold raw (REVISED 12:20 PT): "
-        f"E4B(q_dVal={mb_s['e4b_quiet_delta_val_vs_op_r2']:+.4f}, q_dPrev={mb_s['e4b_quiet_delta_prev_vs_pos_r2']:+.4f}, b1_dPrev={mb_s['e4b_loud_b1_delta_prev_vs_pos_r2']:+.4f}) "
-        f"31B(q_dVal={mb_s.get('t31b_quiet_delta_val_vs_op_r2')}, q_dPrev={mb_s.get('t31b_quiet_delta_prev_vs_pos_r2')}, b1_dPrev={mb_s.get('t31b_loud_b1_delta_prev_vs_pos_r2')}) -> {mb_s['verdict_r2_mean']}",
+        f"  [PCA12:eq_tok] DONE in {pca12_report['elapsed_s']}s | T1c mid_band fit_5fold raw (REVISED 12:37 PT): "
+        f"E4B(b1_dVal={mb_s['e4b_loud_b1_delta_val_vs_op_r2']:+.4f}, q_dVal={mb_s['e4b_quiet_delta_val_vs_op_r2']:+.4f}, q_dPrev_shuf={mb_s['e4b_quiet_delta_prev_vs_shuf_r2']:+.4f}, b1_dPrev_shuf={mb_s['e4b_loud_b1_delta_prev_vs_shuf_r2']:+.4f}) "
+        f"31B(b1_dVal={mb_s.get('t31b_loud_b1_delta_val_vs_op_r2')}, q_dVal={mb_s.get('t31b_quiet_delta_val_vs_op_r2')}, q_dPrev_shuf={mb_s.get('t31b_quiet_delta_prev_vs_shuf_r2')}, b1_dPrev_shuf={mb_s.get('t31b_loud_b1_delta_prev_vs_shuf_r2')}) -> {mb_s['verdict_r2_mean']}",
+        flush=True,
+    )
+    if "depth_d50_fit_5fold_cv" in gt_basis_report["referee_reading_two_model_summary_general_text_basis"]:
+        gt_d50 = gt_basis_report["referee_reading_two_model_summary_general_text_basis"]["depth_d50_fit_5fold_cv"]["raw"]["revised_locked_reading_2026_12_03_1237pt"]
+        print(
+            f"  [PCA12:eq_tok:GT_BASIS] d50 (E4B L20 vs 31B L30) fit_5fold raw (REVISED 12:37 PT): "
+            f"E4B(b1_dVal={gt_d50['e4b_loud_b1_delta_val_vs_op_r2']:+.4f}, q_dVal={gt_d50['e4b_quiet_delta_val_vs_op_r2']:+.4f}, q_dPrev_shuf={gt_d50['e4b_quiet_delta_prev_vs_shuf_r2']:+.4f}, b1_dPrev_shuf={gt_d50['e4b_loud_b1_delta_prev_vs_shuf_r2']:+.4f}) "
+            f"31B(b1_dVal={gt_d50.get('t31b_loud_b1_delta_val_vs_op_r2')}, q_dVal={gt_d50.get('t31b_quiet_delta_val_vs_op_r2')}, q_dPrev_shuf={gt_d50.get('t31b_quiet_delta_prev_vs_shuf_r2')}, b1_dPrev_shuf={gt_d50.get('t31b_loud_b1_delta_prev_vs_shuf_r2')}) -> {gt_d50['verdict_r2_mean']}",
+            flush=True,
+        )
+
+    # 6) Model-Own Final-Layer Next-Token Task Accuracy at `eq_tok` & `pv_digit_tok` (Author's Reply 12:41 PT Pt 3; ZERO extra forward passes!)
+    e4b_own_acc = _summarize_final_layer_task_accuracy(e4b_ll, "google/gemma-4-E4B")
+    t31b_own_acc: Any = (
+        _summarize_final_layer_task_accuracy(t31b_ll, "google/gemma-4-31B")
+        if t31b_ll is not None
+        else {
+            "status": "PENDING_NEXT_G4_SESSION_FULL_G4_MODE",
+            "note": "In `--mode band_e4b_only`, 31B forward passes are not run (states come from the saved R0 fit pack). For reference, committed R0 (`exploratory_item167_t1c_r0_teacher_report.json`) measured 31B greedy free-generation exact-trace accuracy = 98.5% on fit (985/1000) and 97.9% on test (685/700); exact teacher-forced final-layer per-step next-token accuracy at eq_tok / pv_digit_tok completes in `--mode full_g4`.",
+        }
+    )
+    e4b_fit_own = e4b_own_acc["splits"]["fit"]
+    e4b_test_own = e4b_own_acc["splits"]["test"]
+    print(
+        f"  [MODEL_OWN_ACC:E4B L{e4b_fit_own['final_layer']}] "
+        f"fit(eq_sign={e4b_fit_own['eq_tok_sign_token_top1']:.4f}, eq_dig10={e4b_fit_own['eq_tok_restricted_digit_0_9_top1']:.4f}, pv_dig={e4b_fit_own['pv_digit_first_numeral_top1']:.4f}, full_val={e4b_fit_own['full_value_span_top1']:.4f}) | "
+        f"test(eq_sign={e4b_test_own['eq_tok_sign_token_top1']:.4f}, eq_dig10={e4b_test_own['eq_tok_restricted_digit_0_9_top1']:.4f}, pv_dig={e4b_test_own['pv_digit_first_numeral_top1']:.4f}, full_val={e4b_test_own['full_value_span_top1']:.4f})",
         flush=True,
     )
 
@@ -3011,12 +3603,12 @@ def main() -> None:
         "status": "EXPLORATORY_UNREGISTERED",
         "item": "item167_t1c_r1c_prevalue_probe_cka_logitlens",
         "mode": args.mode,
-        "source_directive": "REFEREE NOTE 2026-12-02 20:25 PT Points 2 & 3 + AUTHOR'S REPLIES 2026-12-03 11:56 PT (12-band PCA) & 12:20 PT (operand/position baselines, [states+operand]-operand, & prev_val recall)",
+        "source_directive": "REFEREE NOTE 2026-12-02 20:25 PT Points 2 & 3 + AUTHOR'S REPLIES 2026-12-03 11:56 PT (12-band PCA), 12:20 PT (operand/position baselines & prev_val recall), 12:37 PT (shuffled-band recall, 4 self-tests, general-text basis), & 12:41 PT (pre-run prediction & model-own next-token accuracy)",
         "student_training_performed": False,
         "prior_r1_step_end_label": PRIOR_R1_STEP_END_LABEL,
         "prior_r1_report_sha256": "9e67c9c43bb6",
         "position_definitions_and_tokenizer_audit": {
-            "eq_tok": "PRIMARY STRICTLY LEAK-FREE PRE-VALUE TOKEN: always 100% identically ' =' (zero current-token value/sign leakage; cur_tok_identity_r2 == 0.0; current-line operand confound controlled explicitly via [states + operand] - operand and prev_val recall vs position-only).",
+            "eq_tok": "PRIMARY STRICTLY LEAK-FREE PRE-VALUE TOKEN: always 100% identically ' =' (zero current-token value/sign leakage; cur_tok_identity_r2 == 0.0; current-line operand confound controlled explicitly via [states + operand] - operand and prev_val recall vs shuffled-band primary & position-only secondary).",
             "pv_char_tok": "LITERAL LAST TOKEN BEFORE VALUE'S FIRST TOKEN (digit_toks[0] - 1): next token is value's first char (' -' for neg, '0'..'9' for non-neg). NOTE: Gemma-4 SentencePiece merges ' -' for negatives vs standalone ' ' for non-negatives, so cur_tok (' =' vs ' ') leaks sign(val) with 1-bit R^2 ~ 0.674 — use eq_tok or within-sign subsets for leak-free probes/CKA!",
             "pv_digit_tok": "TOKEN STRICTLY BEFORE FIRST NUMERAL '0'..'9' (' ' for non-neg, ' -' for neg): exact 10-way first-digit logit lens; within-sign subsets ('val >= 0' at ' ', 'val < 0' at ' -') are 100% constant input token (zero sign leakage).",
             "fit_audit": fit_meta["token_leakage_audit"],
@@ -3036,7 +3628,7 @@ def main() -> None:
                 "rev_sha": teacher_rev_sha,
                 "band_157": list(R0.TEACHER_BAND_157),
                 "depth_grid_layers": list(R0.TEACHER_DEPTH_GRID_LAYERS),
-                "depth_grid_and_logit_lens_status": "COMPLETE" if args.mode == "full_g4" else "PENDING_NEXT_G4_SESSION",
+                "depth_grid_and_logit_lens_status": "COMPLETE" if args.mode == "full_g4" else "PENDING_NEXT_G4_SESSION_EXCEPT_D50_L30_FIT_FROM_R0_PACK",
             },
             "student": {
                 "hf_id": STUDENT_HF_ID,
@@ -3059,6 +3651,11 @@ def main() -> None:
             "teacher_31b": t31b_ll if t31b_ll is not None else "PENDING_NEXT_G4_SESSION_FULL_G4_MODE",
         },
         "d_eq_tok_pca_12band_quiet_vs_loud": pca12_report,
+        "e_model_own_final_layer_task_accuracy": {
+            "source_directive": "AUTHOR'S REPLY 2026-12-03 12:41 PT Pt 3 (model-own top-1 next-token accuracy on each step's digit/value from final-layer logits already computed by R1c; zero extra forward passes)",
+            "student_e4b": e4b_own_acc,
+            "teacher_31b": t31b_own_acc,
+        },
         "elapsed_s": round(time.time() - t0_all, 1),
     }
 
