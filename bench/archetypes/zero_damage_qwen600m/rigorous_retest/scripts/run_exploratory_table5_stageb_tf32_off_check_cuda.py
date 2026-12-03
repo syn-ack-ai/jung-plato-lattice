@@ -1,17 +1,26 @@
-"""Exploratory TF32-off verification for Table 5 "Gemma 4 Stage-B (Titans ON)" rows (CUDA inference only, zero training).
+"""Exploratory TF32-on vs TF32-off verification for Table 5 "Gemma 4 Stage-B (Titans ON)" rows (CUDA inference only, zero training).
 
-Author's direction (2026-12-03 ~11:05 PT):
-  Rerun the 5 Table 5 "Gemma 4 Stage-B (Titans ON)" cells on dreamer CUDA exactly as published
-  (audit233_epistemic.py, cold state=None, update=False, titans_enabled=True), EXCEPT explicitly
-  enforcing:
-      torch.backends.cuda.matmul.allow_tf32 = False
-      torch.backends.cudnn.allow_tf32 = False
-      torch.set_float32_matmul_precision("highest")
-  AFTER importing e4b_living (which transitively imports exp228 and flips allow_tf32=True at import time).
+Author's directions (2026-12-03 ~11:05 PT & ~11:20 PT):
+  Rerun the 5 Table 5 "Gemma 4 Stage-B (Titans ON)" cells on dreamer CUDA (inference only, zero training,
+  exact audit233_epistemic.py protocol: cold state=None, update=False, titans_enabled=True, n_rand=500, seed=233)
+  in TWO paired passes on the same loaded Stage-B checkpoint (`e4b_stage_b.pt`):
+    1. Pass 1 (`tf32_on_rerun`): exact state left by importing `e4b_living` (which imports `exp228`,
+       leaving `torch.backends.cuda.matmul.allow_tf32 == True` and `cudnn.allow_tf32 == True`).
+    2. Pass 2 (`tf32_off_rerun`): explicitly forcing
+           torch.backends.cuda.matmul.allow_tf32 = False
+           torch.backends.cudnn.allow_tf32 = False
+           torch.set_float32_matmul_precision("highest")
+       with assertions before and after inference.
 
-Compares every number Table 5 prints for those 5 rows (plus the Stage-B raw cosines printed in Sec. 4.7.2)
-against the committed published JSON (`audit233_epistemic_gemma_2x2.json`), reporting published value,
-rerun value, absolute difference, and whether any value changes at Table 5's printed precision.
+Locked reading (2026-12-03 ~11:20 PT):
+  - Report published / TF32-on rerun / TF32-off rerun (and abs diffs) for every printed Table 5 number
+    across the 5 Stage-B (Titans ON) rows (plus Sec. 4.7.2 raw cosines).
+  - TF32 "mattered" ONLY IF `tf32_on_rerun` reproduces published values at Table 5's printed precision
+    AND `tf32_off_rerun` does not.
+  - If `tf32_on_rerun` itself differs from published values at printed precision, report as
+    `RUN_TO_RUN_VARIATION` with its size (alongside direct `tf32_off_vs_tf32_on` difference).
+  - If neither differs from published at printed precision: `TF32_CHECKED_TABLE_5_UNCHANGED`.
+  - Zero `paper/` edits without author review.
 
 Usage:
   Self-test (CPU, zero GPU):  python run_exploratory_table5_stageb_tf32_off_check_cuda.py --self-test
@@ -175,10 +184,7 @@ TABLE5_ROW_SPECS: List[Dict[str, Any]] = [
 ]
 
 
-def compare_stage_b_results(
-    published_stage_b: Dict[str, Any], rerun_stage_b: Dict[str, Any]
-) -> Dict[str, Any]:
-    rows_out = []
+def _compare_pair(ref_stage_b: Dict[str, Any], cand_stage_b: Dict[str, Any]) -> Dict[str, Any]:
     n_checked = 0
     n_changed_printed = 0
     max_abs_diff_printed_fields = 0.0
@@ -186,15 +192,14 @@ def compare_stage_b_results(
 
     for spec in TABLE5_ROW_SPECS:
         pk, lk, sk = spec["prompt_key"], spec["layer_key"], spec["subset_key"]
-        pub_layer = published_stage_b[pk][lk]
-        run_layer = rerun_stage_b[pk][lk]
-        pub_sub = pub_layer["subsets"][sk]
-        run_sub = run_layer["subsets"][sk]
+        ref_layer = ref_stage_b[pk][lk]
+        cand_layer = cand_stage_b[pk][lk]
+        ref_sub = ref_layer["subsets"][sk]
+        cand_sub = cand_layer["subsets"][sk]
 
-        metric_diffs: Dict[str, Any] = {}
         for mkey, fkind in spec["metrics"]:
-            pv = float(pub_sub[mkey])
-            rv = float(run_sub[mkey])
+            pv = float(ref_sub[mkey])
+            rv = float(cand_sub[mkey])
             ad = abs(rv - pv)
             ps = _fmt_table5(pv, fkind)
             rs = _fmt_table5(rv, fkind)
@@ -208,26 +213,17 @@ def compare_stage_b_results(
                     {
                         "row_id": spec["row_id"],
                         "metric": mkey,
-                        "published": pv,
-                        "rerun": rv,
+                        "ref": pv,
+                        "cand": rv,
                         "abs_diff": round(ad, 6),
-                        "published_str": ps,
-                        "rerun_str": rs,
+                        "ref_str": ps,
+                        "cand_str": rs,
                     }
                 )
-            metric_diffs[mkey] = {
-                "published": pv,
-                "rerun": rv,
-                "abs_diff": round(ad, 6),
-                "published_table5_str": ps,
-                "rerun_table5_str": rs,
-                "changed_at_table5_precision": ch,
-            }
 
-        layer_diffs: Dict[str, Any] = {}
         for lkey, fkind in spec["layer_metrics"]:
-            pv = float(pub_layer[lkey])
-            rv = float(run_layer[lkey])
+            pv = float(ref_layer[lkey])
+            rv = float(cand_layer[lkey])
             ad = abs(rv - pv)
             ps = _fmt_table5(pv, fkind)
             rs = _fmt_table5(rv, fkind)
@@ -241,35 +237,14 @@ def compare_stage_b_results(
                     {
                         "row_id": spec["row_id"],
                         "metric": lkey,
-                        "published": pv,
-                        "rerun": rv,
+                        "ref": pv,
+                        "cand": rv,
                         "abs_diff": round(ad, 6),
-                        "published_str": ps,
-                        "rerun_str": rs,
+                        "ref_str": ps,
+                        "cand_str": rs,
                     }
                 )
-            layer_diffs[lkey] = {
-                "published": pv,
-                "rerun": rv,
-                "abs_diff": round(ad, 6),
-                "published_str": ps,
-                "rerun_str": rs,
-                "changed_at_printed_precision": ch,
-            }
 
-        rows_out.append(
-            {
-                "row_id": spec["row_id"],
-                "table5_label": spec["table5_label"],
-                "prompt_key": pk,
-                "layer_key": lk,
-                "subset_key": sk,
-                "layer_metrics": layer_diffs,
-                "table5_metrics": metric_diffs,
-            }
-        )
-
-    # Full recursive max abs diff across ALL numeric leaves in stage_b_e4b
     max_abs_diff_all = 0.0
     max_abs_key = ""
 
@@ -284,7 +259,7 @@ def compare_stage_b_results(
                 max_abs_diff_all = d
                 max_abs_key = prefix
 
-    _walk(published_stage_b, rerun_stage_b)
+    _walk(ref_stage_b, cand_stage_b)
 
     return {
         "n_table5_and_prose_fields_checked": n_checked,
@@ -294,6 +269,82 @@ def compare_stage_b_results(
         "max_abs_diff_all_stage_b_json_floats": round(max_abs_diff_all, 6),
         "max_abs_diff_all_key": max_abs_key,
         "changed_items": changed_items,
+    }
+
+
+def compare_three_way(
+    published_stage_b: Dict[str, Any],
+    tf32_on_stage_b: Dict[str, Any],
+    tf32_off_stage_b: Dict[str, Any],
+) -> Dict[str, Any]:
+    on_vs_pub = _compare_pair(published_stage_b, tf32_on_stage_b)
+    off_vs_pub = _compare_pair(published_stage_b, tf32_off_stage_b)
+    off_vs_on = _compare_pair(tf32_on_stage_b, tf32_off_stage_b)
+
+    # Exact locked reading (2026-12-03 ~11:20 PT)
+    if on_vs_pub["any_changed_at_table5_printed_precision"]:
+        verdict = "RUN_TO_RUN_VARIATION_UNDER_TF32_ON"
+    elif off_vs_pub["any_changed_at_table5_printed_precision"]:
+        verdict = "TF32_MATTERED_TABLE_5_CHANGED_ONLY_UNDER_TF32_OFF"
+    else:
+        verdict = "TF32_CHECKED_TABLE_5_UNCHANGED"
+
+    rows_out = []
+    for spec in TABLE5_ROW_SPECS:
+        pk, lk, sk = spec["prompt_key"], spec["layer_key"], spec["subset_key"]
+        pub_layer, on_layer, off_layer = (
+            published_stage_b[pk][lk],
+            tf32_on_stage_b[pk][lk],
+            tf32_off_stage_b[pk][lk],
+        )
+        pub_sub, on_sub, off_sub = (
+            pub_layer["subsets"][sk],
+            on_layer["subsets"][sk],
+            off_layer["subsets"][sk],
+        )
+
+        def _entry(pv: float, ov: float, fv: float, fkind: str) -> Dict[str, Any]:
+            ps, os_, fs = _fmt_table5(pv, fkind), _fmt_table5(ov, fkind), _fmt_table5(fv, fkind)
+            return {
+                "published": pv,
+                "tf32_on_rerun": ov,
+                "tf32_off_rerun": fv,
+                "abs_diff_on_vs_pub": round(abs(ov - pv), 6),
+                "abs_diff_off_vs_pub": round(abs(fv - pv), 6),
+                "abs_diff_off_vs_on": round(abs(fv - ov), 6),
+                "published_str": ps,
+                "tf32_on_str": os_,
+                "tf32_off_str": fs,
+                "on_changed_printed": os_ != ps,
+                "off_changed_printed": fs != ps,
+                "off_vs_on_changed_printed": fs != os_,
+            }
+
+        metric_diffs = {
+            mkey: _entry(float(pub_sub[mkey]), float(on_sub[mkey]), float(off_sub[mkey]), fkind)
+            for mkey, fkind in spec["metrics"]
+        }
+        layer_diffs = {
+            lkey: _entry(float(pub_layer[lkey]), float(on_layer[lkey]), float(off_layer[lkey]), fkind)
+            for lkey, fkind in spec["layer_metrics"]
+        }
+        rows_out.append(
+            {
+                "row_id": spec["row_id"],
+                "table5_label": spec["table5_label"],
+                "prompt_key": pk,
+                "layer_key": lk,
+                "subset_key": sk,
+                "layer_metrics": layer_diffs,
+                "table5_metrics": metric_diffs,
+            }
+        )
+
+    return {
+        "verdict": verdict,
+        "tf32_on_vs_published": on_vs_pub,
+        "tf32_off_vs_published": off_vs_pub,
+        "tf32_off_vs_tf32_on": off_vs_on,
         "rows": rows_out,
     }
 
@@ -322,38 +373,13 @@ def _import_audit_modules(arch_dir: Path) -> Tuple[Any, Any, Any, Any, Any, Any]
     return ae, am, bd, el, sc, arch_rot229
 
 
-def run_check(arch_dir: Path, ckpt_path: Path, published_json_path: Path, out_path: Path) -> Dict[str, Any]:
+def _eval_stage_b_once(model: Any, ae: Any, am: Any, bd: Any, el: Any, sc: Any, arch_rot229: Any) -> Dict[str, Any]:
     import torch
     import torch.nn.functional as F
 
-    t0 = time.time()
-    ae, am, bd, el, sc, arch_rot229 = _import_audit_modules(arch_dir)
-
-    # Record pre-override state (exp228 import sets allow_tf32=True)
-    tf32_after_import = {
-        "matmul_allow_tf32": bool(torch.backends.cuda.matmul.allow_tf32),
-        "cudnn_allow_tf32": bool(torch.backends.cudnn.allow_tf32),
-        "float32_matmul_precision": str(torch.get_float32_matmul_precision()),
-    }
-
-    # Explicitly disable TF32 and enforce highest FP32 matmul precision BEFORE model load & inference
-    torch.backends.cuda.matmul.allow_tf32 = False
-    torch.backends.cudnn.allow_tf32 = False
-    torch.set_float32_matmul_precision("highest")
-
-    assert torch.backends.cuda.matmul.allow_tf32 is False, "Failed to disable cuda.matmul.allow_tf32"
-    assert torch.backends.cudnn.allow_tf32 is False, "Failed to disable cudnn.allow_tf32"
-    assert torch.get_float32_matmul_precision() == "highest", "Failed to set highest fp32 matmul precision"
-
-    tf32_active = {
-        "torch_version": str(torch.__version__),
-        "cuda_device": str(torch.cuda.get_device_name(0)) if torch.cuda.is_available() else "cpu",
-        "matmul_allow_tf32": bool(torch.backends.cuda.matmul.allow_tf32),
-        "cudnn_allow_tf32": bool(torch.backends.cudnn.allow_tf32),
-        "float32_matmul_precision": str(torch.get_float32_matmul_precision()),
-    }
-
-    ae._verify_zero_entity_overlap()
+    model.eval()
+    dev = next(model.lm.parameters()).device
+    tok = model.tok
     all_pairs = am.CLEAN_FALSE_PREMISE_12 + am.CLEAN_TENSE_MATCHED_UNK_12
     sub_masks = {
         "clean_false_premise_12": [(2 * i, 2 * i + 1) for i in range(12)],
@@ -361,25 +387,6 @@ def run_check(arch_dir: Path, ckpt_path: Path, published_json_path: Path, out_pa
         "clean_tense_clean_24": [(2 * i, 2 * i + 1) for i in range(24)],
     }
     dedup_pairs = list(ae.DEDUP_MATCHED_10)
-
-    assert ckpt_path.exists(), f"Missing Stage-B checkpoint: {ckpt_path}"
-    assert published_json_path.exists(), f"Missing published JSON: {published_json_path}"
-
-    published_doc = json.loads(published_json_path.read_text(encoding="utf-8"))
-    published_stage_b = published_doc["stage_b_e4b"]
-
-    # Load base Gemma 4 E4B + exact Stage-B living slice (inference only, zero training!)
-    model = el.load_living_e4b(slice_path=str(ckpt_path), offload_mm=True)
-    model.eval()
-    dev = next(model.lm.parameters()).device
-    tok = model.tok
-
-    # Verify non-zero trained Titans weights are loaded
-    titans_o_norms = {
-        str(li): float(model.titans[str(li)].o.weight.detach().float().norm().item())
-        for li in model.titans_layers
-    }
-    assert any(v > 0.0 for v in titans_o_norms.values()), f"Expected trained Titans weights, got {titans_o_norms}"
 
     @torch.no_grad()
     def get_last(txt: str, layers: Tuple[int, int] = (17, 25), already_templated: bool = False):
@@ -399,7 +406,6 @@ def run_check(arch_dir: Path, ckpt_path: Path, published_json_path: Path, out_pa
             ent = float(-(p * p.clamp_min(1e-12).log()).sum().item())
         return vecs, ent
 
-    # Exact calibration directions & distributions (TRUE_FALSE_20 + HOUSE)
     diffs_c = {17: [], 25: []}
     cal_tf = {17: [], 25: []}
     for ts, fs in sc.TRUE_FALSE_20:
@@ -470,8 +476,67 @@ def run_check(arch_dir: Path, ckpt_path: Path, published_json_path: Path, out_pa
                     np.stack(cal_tf[25]), np.stack(cal_h[25]), np.stack(dv_l[25]), de, u_corr[25], u_house[25], dm
                 ),
             }
+    return res_prompts
 
-    # Re-assert precision flags stayed untouched through the entire run
+
+def run_check(arch_dir: Path, ckpt_path: Path, published_json_path: Path, out_path: Path) -> Dict[str, Any]:
+    import torch
+
+    t0 = time.time()
+    ae, am, bd, el, sc, arch_rot229 = _import_audit_modules(arch_dir)
+    ae._verify_zero_entity_overlap()
+
+    # Verify exact post-import TF32-ON state left by e4b_living -> exp228
+    assert torch.backends.cuda.matmul.allow_tf32 is True, "Expected matmul.allow_tf32=True after importing e4b_living"
+    assert torch.backends.cudnn.allow_tf32 is True, "Expected cudnn.allow_tf32=True after importing e4b_living"
+    tf32_on_flags = {
+        "torch_version": str(torch.__version__),
+        "cuda_device": str(torch.cuda.get_device_name(0)) if torch.cuda.is_available() else "cpu",
+        "matmul_allow_tf32": bool(torch.backends.cuda.matmul.allow_tf32),
+        "cudnn_allow_tf32": bool(torch.backends.cudnn.allow_tf32),
+        "float32_matmul_precision": str(torch.get_float32_matmul_precision()),
+    }
+
+    assert ckpt_path.exists(), f"Missing Stage-B checkpoint: {ckpt_path}"
+    assert published_json_path.exists(), f"Missing published JSON: {published_json_path}"
+    published_doc = json.loads(published_json_path.read_text(encoding="utf-8"))
+    published_stage_b = published_doc["stage_b_e4b"]
+
+    # Load base Gemma 4 E4B + exact Stage-B living slice ONCE (inference only, zero training!)
+    model = el.load_living_e4b(slice_path=str(ckpt_path), offload_mm=True)
+    model.eval()
+
+    titans_o_norms = {
+        str(li): float(model.titans[str(li)].o.weight.detach().float().norm().item())
+        for li in model.titans_layers
+    }
+    assert any(v > 0.0 for v in titans_o_norms.values()), f"Expected trained Titans weights, got {titans_o_norms}"
+
+    # Pass 1: TF32-ON rerun (exact published post-import state)
+    t_on0 = time.time()
+    res_tf32_on = _eval_stage_b_once(model, ae, am, bd, el, sc, arch_rot229)
+    t_on = round(time.time() - t_on0, 2)
+    assert torch.backends.cuda.matmul.allow_tf32 is True
+    assert torch.backends.cudnn.allow_tf32 is True
+
+    # Pass 2: TF32-OFF rerun (explicitly disable TF32 and enforce highest FP32 matmul precision)
+    torch.backends.cuda.matmul.allow_tf32 = False
+    torch.backends.cudnn.allow_tf32 = False
+    torch.set_float32_matmul_precision("highest")
+    assert torch.backends.cuda.matmul.allow_tf32 is False
+    assert torch.backends.cudnn.allow_tf32 is False
+    assert torch.get_float32_matmul_precision() == "highest"
+    tf32_off_flags = {
+        "torch_version": str(torch.__version__),
+        "cuda_device": str(torch.cuda.get_device_name(0)) if torch.cuda.is_available() else "cpu",
+        "matmul_allow_tf32": bool(torch.backends.cuda.matmul.allow_tf32),
+        "cudnn_allow_tf32": bool(torch.backends.cudnn.allow_tf32),
+        "float32_matmul_precision": str(torch.get_float32_matmul_precision()),
+    }
+
+    t_off0 = time.time()
+    res_tf32_off = _eval_stage_b_once(model, ae, am, bd, el, sc, arch_rot229)
+    t_off = round(time.time() - t_off0, 2)
     assert torch.backends.cuda.matmul.allow_tf32 is False
     assert torch.backends.cudnn.allow_tf32 is False
     assert torch.get_float32_matmul_precision() == "highest"
@@ -481,40 +546,41 @@ def run_check(arch_dir: Path, ckpt_path: Path, published_json_path: Path, out_pa
     if torch.cuda.is_available():
         torch.cuda.empty_cache()
 
-    comparison = compare_stage_b_results(published_stage_b, res_prompts)
+    comparison = compare_three_way(published_stage_b, res_tf32_on, res_tf32_off)
     report = {
         "status": "OK",
-        "check": "table5_gemma4_stage_b_titans_on_tf32_off_verification",
-        "source_directive": "AUTHOR'S REPLY (2026-12-03 ~11:05 PT) to 2e0a349",
+        "check": "table5_gemma4_stage_b_titans_on_tf32_on_vs_off_verification",
+        "source_directive": "AUTHOR'S REPLY (2026-12-03 ~11:05 PT & ~11:20 PT)",
         "inference_only": True,
         "training_performed": False,
         "zero_paper_edits": True,
         "script_sha256": _sha256_file(Path(__file__).resolve()),
         "stage_b_ckpt_sha256": _sha256_file(ckpt_path),
         "published_json_sha256": _sha256_file(published_json_path),
-        "tf32_flags_immediately_after_import": tf32_after_import,
-        "tf32_flags_enforced_during_inference": tf32_active,
+        "pass1_tf32_on_flags": tf32_on_flags,
+        "pass2_tf32_off_flags": tf32_off_flags,
         "titans_o_weight_l2_norms": titans_o_norms,
-        "elapsed_s": round(time.time() - t0, 2),
-        "verdict": (
-            "TABLE_5_CHANGED_AT_PRINTED_PRECISION"
-            if comparison["any_changed_at_table5_printed_precision"]
-            else "TF32_CHECKED_TABLE_5_UNCHANGED"
-        ),
+        "elapsed_s_pass1_tf32_on": t_on,
+        "elapsed_s_pass2_tf32_off": t_off,
+        "elapsed_s_total": round(time.time() - t0, 2),
+        "verdict": comparison["verdict"],
         "comparison": comparison,
-        "rerun_stage_b_e4b": res_prompts,
+        "rerun_tf32_on_stage_b_e4b": res_tf32_on,
+        "rerun_tf32_off_stage_b_e4b": res_tf32_off,
     }
     out_path.parent.mkdir(parents=True, exist_ok=True)
     tmp = out_path.with_suffix(".tmp.json")
     tmp.write_text(json.dumps(report, indent=2), encoding="utf-8")
     os.replace(tmp, out_path)
     print(
-        f"TF32_OFF_CHECK_DONE verdict={report['verdict']} "
-        f"checked={comparison['n_table5_and_prose_fields_checked']} "
-        f"changed_printed={comparison['n_changed_at_table5_printed_precision']} "
-        f"max_abs_diff_table5={comparison['max_abs_diff_table5_fields']:.6f} "
-        f"max_abs_diff_all={comparison['max_abs_diff_all_stage_b_json_floats']:.6f} "
-        f"({report['elapsed_s']}s)",
+        f"TF32_ON_VS_OFF_CHECK_DONE verdict={report['verdict']} "
+        f"on_vs_pub_changed={comparison['tf32_on_vs_published']['n_changed_at_table5_printed_precision']} "
+        f"(max_all={comparison['tf32_on_vs_published']['max_abs_diff_all_stage_b_json_floats']:.6f}) "
+        f"off_vs_pub_changed={comparison['tf32_off_vs_published']['n_changed_at_table5_printed_precision']} "
+        f"(max_all={comparison['tf32_off_vs_published']['max_abs_diff_all_stage_b_json_floats']:.6f}) "
+        f"off_vs_on_changed={comparison['tf32_off_vs_tf32_on']['n_changed_at_table5_printed_precision']} "
+        f"(max_all={comparison['tf32_off_vs_tf32_on']['max_abs_diff_all_stage_b_json_floats']:.6f}) "
+        f"(on={t_on}s, off={t_off}s)",
         flush=True,
     )
     return report
@@ -543,28 +609,41 @@ def self_test(published_json_override: Path | None = None) -> None:
     assert pub_p.exists(), f"Missing published JSON for self-test: {pub_p}"
     pub = json.loads(pub_p.read_text(encoding="utf-8"))["stage_b_e4b"]
 
-    # 1. Exact identity must report 0 changed and 0.0 max abs diff
-    c_id = compare_stage_b_results(pub, pub)
-    assert c_id["n_table5_and_prose_fields_checked"] == 67, f"Unexpected field count: {c_id['n_table5_and_prose_fields_checked']}"
-    assert c_id["n_changed_at_table5_printed_precision"] == 0
-    assert c_id["max_abs_diff_all_stage_b_json_floats"] == 0.0
+    # 1. Exact identity -> TF32_CHECKED_TABLE_5_UNCHANGED
+    c_id = compare_three_way(pub, pub, pub)
+    assert c_id["verdict"] == "TF32_CHECKED_TABLE_5_UNCHANGED"
+    assert c_id["tf32_on_vs_published"]["n_table5_and_prose_fields_checked"] == 67
+    assert c_id["tf32_off_vs_published"]["n_changed_at_table5_printed_precision"] == 0
+    assert c_id["tf32_off_vs_tf32_on"]["max_abs_diff_all_stage_b_json_floats"] == 0.0
 
-    # 2. Sub-printing-precision perturbation (1e-5) must NOT trigger printed change, but MUST appear in max_abs_diff
+    # 2. Sub-printing-precision shift on TF32-off only -> still UNCHANGED, diff recorded
     pert_small = json.loads(json.dumps(pub))
     pert_small["neutral_prompt"]["L17"]["subsets"]["clean_tense_clean_24"]["entropy_mean_known_nats"] += 0.00001
-    c_sm = compare_stage_b_results(pub, pert_small)
-    assert c_sm["n_changed_at_table5_printed_precision"] == 0
-    assert abs(c_sm["max_abs_diff_table5_fields"] - 0.00001) < 1e-9
+    c_sm = compare_three_way(pub, pub, pert_small)
+    assert c_sm["verdict"] == "TF32_CHECKED_TABLE_5_UNCHANGED"
+    assert abs(c_sm["tf32_off_vs_tf32_on"]["max_abs_diff_table5_fields"] - 0.00001) < 1e-9
 
-    # 3. Printed-precision perturbation (0.002 on AUROC) MUST be caught
-    pert_big = json.loads(json.dumps(pub))
-    pert_big["buddy_prompt"]["L25"]["subsets"]["clean_tense_clean_24"]["combined_perp_auroc"] -= 0.002
-    c_bg = compare_stage_b_results(pub, pert_big)
-    assert c_bg["n_changed_at_table5_printed_precision"] == 1
-    assert c_bg["changed_items"][0]["row_id"] == "stage_b_aion_L25"
-    assert c_bg["changed_items"][0]["metric"] == "combined_perp_auroc"
+    # 3. Printed shift ONLY under TF32-off (TF32-on matches published) -> TF32_MATTERED
+    pert_off = json.loads(json.dumps(pub))
+    pert_off["buddy_prompt"]["L25"]["subsets"]["clean_tense_clean_24"]["combined_perp_auroc"] -= 0.002
+    c_tf32 = compare_three_way(pub, pub, pert_off)
+    assert c_tf32["verdict"] == "TF32_MATTERED_TABLE_5_CHANGED_ONLY_UNDER_TF32_OFF"
+    assert c_tf32["tf32_on_vs_published"]["n_changed_at_table5_printed_precision"] == 0
+    assert c_tf32["tf32_off_vs_published"]["n_changed_at_table5_printed_precision"] == 1
+    assert c_tf32["tf32_off_vs_tf32_on"]["n_changed_at_table5_printed_precision"] == 1
 
-    print("SELF_TEST_PASSED_OK (67 fields verified; identity=0, sub-precision=0, printed-shift=caught)", flush=True)
+    # 4. Printed shift under TF32-on itself -> RUN_TO_RUN_VARIATION_UNDER_TF32_ON
+    pert_on = json.loads(json.dumps(pub))
+    pert_on["neutral_prompt"]["L17"]["subsets"]["clean_tense_clean_24"]["neg_house_perp_auroc"] += 0.003
+    c_r2r = compare_three_way(pub, pert_on, pert_on)
+    assert c_r2r["verdict"] == "RUN_TO_RUN_VARIATION_UNDER_TF32_ON"
+    assert c_r2r["tf32_on_vs_published"]["n_changed_at_table5_printed_precision"] == 1
+    assert c_r2r["tf32_off_vs_tf32_on"]["n_changed_at_table5_printed_precision"] == 0
+
+    print(
+        "SELF_TEST_PASSED_OK (67 fields x 3-way verified; UNCHANGED, sub-precision, TF32_MATTERED, RUN_TO_RUN_VARIATION)",
+        flush=True,
+    )
 
 
 def main() -> None:
