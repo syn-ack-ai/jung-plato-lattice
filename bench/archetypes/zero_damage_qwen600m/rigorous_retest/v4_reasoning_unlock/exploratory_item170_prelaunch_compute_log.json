@@ -1,0 +1,47 @@
+{
+  "status": "PRE_LAUNCH_COMMITTED_BEFORE_RUN",
+  "item": "item170_sec41_advanced_gpa_variants_srm_pindis",
+  "authority": "REFEREE NOTE, 2026-12-03 07:40 PT — ITEM 170: advanced GPA variants on the Section 4.1 data (exploratory; CPU only; same protocol as Item 169)",
+  "recorded_at_pt": "2026-12-03T08:03-08:00",
+  "student_training_performed": false,
+  "gpu_used": false,
+  "zero_paper_edits": true,
+  "zero_corpus_text_stored": true,
+  "hardware_host": "Mac Studio CPU only (Apple Silicon BLAS, zero GPU/MPS; leaves dreamer RTX 4090 untouched for Pillar 3)",
+  "estimated_wall_minutes": 15,
+  "script_path": "bench/archetypes/zero_damage_qwen600m/rigorous_retest/scripts/run_exploratory_item170_sec41_advanced_gpa_cpu.py",
+  "script_sha256": "97c90a5fc17da2c5556577b00a44f54dc35bd4fce00db5ca04f0705b59c6c729",
+  "self_test_status": "PASS (V1 stretched r2=1.0000; V2_row outlier CKA=0.9995; V3 SRM Woodbury==dense <1e-10 & recovered true k=8; V4 PINDIS strictly nested)",
+  "item169_reference_json": "bench/archetypes/zero_damage_qwen600m/rigorous_retest/v4_reasoning_unlock/exploratory_item169_sec41_frame_and_stretch_report.json",
+  "item169_reference_sha256": "90c1aedb281c18e3b9f968bf0212a346e1ab65e0b8c32f8488a02cb1f167f64f",
+  "planned_output_json": "bench/archetypes/zero_damage_qwen600m/rigorous_retest/v4_reasoning_unlock/exploratory_item170_sec41_advanced_gpa_report.json",
+  "protocol": {
+    "data": "Cached Section 4.1 clause-end states (load_sec41_aligned_raw()), identical train/eval split (Random(2288) 2-fold group-aware eval split, 3,192 clauses / 400 passage groups), k = 256 target PCA, 5 blocks (30_full 7 families; 30/50/70/85_neut 6 families = 31 leave-one-family-out cells)",
+    "readouts": [
+      "procrustes (rotation + global Frobenius scale)",
+      "whitened_procrustes (alpha=0.25, gamma=0.02, companion)",
+      "ridge (3-fold inner group CV)"
+    ],
+    "metrics": [
+      "r2_frob",
+      "raw_cka",
+      "pred_cka",
+      "mismatched-passage control",
+      "10,000-draw passage-grouped bootstrap 95% CIs (vs V0 and vs best single remaining family)"
+    ],
+    "frames": {
+      "V0_gpa_10round": "Paper 10-round GPA; asserted exact parity with Item 169 F1_gpa_10round across all 31/31 cells",
+      "V1_aniso_gpa": "Anisotropic GPA (Bennani Dosse, Kiers & Ten Berge 2011): per-family orthogonal R_m and diagonal per-direction scaling D_m toward consensus G, alternated to convergence",
+      "V1_shared_aniso_gpa": "Shared anisotropic GPA: one diagonal per-direction scaling D shared by all families (det(D)=1, tau=0.20, majorized orthogonal R_m), consensus in shared stretched coordinates",
+      "V2_ml_gpa_per_dir": "Maximum-likelihood GPA (Theobald & Wuttke 2006) with per-direction weights 1/variance of residuals around consensus regularized toward equal weights (tau=0.25)",
+      "V2_ml_gpa_per_row": "Maximum-likelihood GPA (Theobald & Wuttke 2006) separately with per-row weights 1/variance of residuals around consensus regularized toward equal weights (tau=0.25)",
+      "V3_srm": "Shared Response Model (Chen et al. 2015, direct exact EM on train-fitted top-512 PCA per remaining family), k chosen among {64, 128, 256, 384} by exact held-out marginal Gaussian log-likelihood on an 80/20 contiguous inner split of training rows (zero eval leakage), refitted on 100% train at chosen k",
+      "V4_pindis_ladder": "PINDIS ladder report (Lingoes & Borg 1978) on train and eval across all 31 cells: L0 centroid + global scale; L1a/L1b dimension weighting; L2 idiosyncratic rotation V_m + diagonal weighting W_m + outer rotation R_m"
+    }
+  },
+  "locked_readings_referee_author_can_strike": {
+    "variant_improves": "\"V_x improves on GPA\" if V_x beats V0 on ridge-readout R2_frob by > 0.01 with 95% CI excluding 0 for at least half (>= 16/31) of the 31 left-out cells AND its CKA with the left-out family is not lower than V0's by > 0.01.",
+    "gpa_is_enough": "\"GPA is enough\" if no variant meets that criterion.",
+    "v3_shared_dimension": "Report V3's chosen k across the 31 cells as the data's estimate of the shared dimension (beside the paper's fixed k = 256)."
+  }
+}
