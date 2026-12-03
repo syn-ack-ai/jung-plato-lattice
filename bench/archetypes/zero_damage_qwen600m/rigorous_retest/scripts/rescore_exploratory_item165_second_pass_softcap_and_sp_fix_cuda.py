@@ -234,7 +234,7 @@ def _optimize_4teacher_simplex_on_fit_val_softcap(
     n = int(len(y_v))
     store_dtype = torch.float16 if dev.type == "cuda" else torch.float32
     devs_g = [torch.from_numpy((v - mu_g).astype(np.float32)).to(dev, dtype=store_dtype) for v in views_val]
-    mu_t = torch.from_numpy(np.asarray(mu_g, dtype=np.float32)).to(dev)
+    mu_t = torch.from_numpy(np.asarray(mu_g, dtype=np.float32)).reshape(1, -1).to(dev)
     y_t = torch.from_numpy(np.asarray(y_v, dtype=np.int64)).to(dev)
 
     @torch.no_grad()
@@ -242,7 +242,7 @@ def _optimize_4teacher_simplex_on_fit_val_softcap(
         tot = 0.0
         for a in range(0, n, chunk):
             b = min(n, a + chunk)
-            h = mu_t.unsqueeze(0) + (
+            h = mu_t + (
                 w[0] * devs_g[0][a:b].float()
                 + w[1] * devs_g[1][a:b].float()
                 + w[2] * devs_g[2][a:b].float()
@@ -270,7 +270,7 @@ def _optimize_4teacher_simplex_on_fit_val_softcap(
             idx_t = torch.from_numpy(rng.integers(0, n, size=bsz).astype(np.int64)).to(dev)
             opt.zero_grad(set_to_none=True)
             w_s = torch.softmax(z, dim=0)
-            h = mu_t.unsqueeze(0) + (
+            h = mu_t + (
                 w_s[0] * devs_g[0][idx_t].float()
                 + w_s[1] * devs_g[1][idx_t].float()
                 + w_s[2] * devs_g[2][idx_t].float()
@@ -737,7 +737,7 @@ def _self_test_cpu() -> None:
         rng.normal(0.0, 2.0, size=(64, 8)).astype(np.float32),
     ]
     w_opt, l_opt = _optimize_4teacher_simplex_on_fit_val_softcap(
-        vs_syn, np.zeros(8, dtype=np.float32), y_s, torch.from_numpy(W_s), None, torch.device("cpu"), softcap=30.0
+        vs_syn, np.zeros((1, 8), dtype=np.float32), y_s, torch.from_numpy(W_s), None, torch.device("cpu"), softcap=30.0
     )
     assert w_opt[0] >= 0.85 and np.isfinite(l_opt), (w_opt, l_opt)
     print("ITEM165_2ND_RESCORE_SOFTCAP_SP_SELF_TEST_OK")
