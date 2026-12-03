@@ -1,0 +1,29 @@
+{
+  "status": "PRE_LAUNCH_COMMITTED_BEFORE_RUN",
+  "item": "item170b_sec41_matched_width_srm_vs_gpa_and_extended_k_grid",
+  "authority": "REFEREE NOTE, 2026-12-03 08:55 PT — after Item 170 (Point 1: matched-width check + extended SRM grid; Point 2: plain Item 170 log record)",
+  "recorded_at_pt": "2026-12-03T09:01-08:00",
+  "student_training_performed": false,
+  "gpu_used": false,
+  "zero_paper_edits": true,
+  "zero_corpus_text_stored": true,
+  "hardware_host": "Mac Studio CPU only (low-RAM single-depth block streaming ~1.8 GiB peak RSS, nice +15, 4 BLAS threads, zero GPU/MPS; safe alongside concurrent Mac test and leaves dreamer RTX 4090 untouched for Pillar 3)",
+  "estimated_wall_minutes": 30,
+  "script_path": "bench/archetypes/zero_damage_qwen600m/rigorous_retest/scripts/run_exploratory_item170b_matched_width_srm_gpa_cpu.py",
+  "script_sha256": "37b5b1117045f92ffaf505b1d7ace51126b766bf3bb9cfb8863e3fe24f8b46cb",
+  "self_test_status": "PASS (nested PCA==pca_project <1e-13; ext SRM picked true k=12; V3 CKA=0.9931)",
+  "item169_reference_sha256": "90c1aedb281c18e3b9f968bf0212a346e1ab65e0b8c32f8488a02cb1f167f64f",
+  "item170_reference_sha256": "282dda5c9f0760c13e0dc4df6e8c74a15dc0c09d97f5c41802f40a170aa6b4d2",
+  "planned_output_json": "bench/archetypes/zero_damage_qwen600m/rigorous_retest/v4_reasoning_unlock/exploratory_item170b_matched_width_srm_gpa_report.json",
+  "protocol": {
+    "data": "Cached Section 4.1 clause-end states, identical train/eval split (Random(2288) 2-fold group split, 3,192 clauses / 400 passage groups), 5 blocks (30_full 7 families; 30/50/70/85_neut 6 families = 31 leave-one-family-out cells)",
+    "fixed_target_space": "k_target = 256 fixed across all frame widths (256, 384, 512) so V0(384)-V0(256), V0(512)-V0(256), and equal-k V3(k)-V0(k) are apples-to-apples comparable on identical target SST",
+    "part1_matched_width": "V0 10-round GPA and V3 Chen et al. (2015) SRM at equal k in {256, 384, 512} with SRM v_in = k + 128 (384, 512, 640); asserted V0(256) exact parity vs Item 169 and V3(384) parity vs Item 170; 10,000-draw paired passage-grouped bootstrap 95% CIs on ridge, procrustes, whitened_procrustes, plus raw CKA & mismatched-passage control",
+    "part2_extended_srm_grid": "SRM held-out marginal Gaussian log-likelihood on {64, 128, 256, 384, 512, 768, 1024} with fixed v_in = 1152 (identical observation space across all 7 candidate k values, 80/20 contiguous inner split of training rows, zero eval leakage)"
+  },
+  "locked_readings_referee_author_can_strike": {
+    "srm_vs_gpa_equal_k": "\"SRM's generative model beats GPA\" ONLY IF V3(k) beats V0(k) on ridge-readout R2_frob by > 0.01 with 95% CI excluding 0 at EQUAL k in >= 16/31 cells.",
+    "shared_space_width": "\"the shared space is wider than 256\" IF V0(384) or V0(512) beats V0(256) on ridge-readout R2_frob by > 0.01 with 95% CI excluding 0 in >= 16/31 cells (compared with Section 4.1's existing k-sensitivity bullet).",
+    "extended_grid_k": "Report SRM's chosen k per cell on {64, 128, 256, 384, 512, 768, 1024}."
+  }
+}
