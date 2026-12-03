@@ -32,7 +32,8 @@ Specification:
       (ii) `shortcut_parity`: sum over the asked chain's statement positions under strict alternation
            (statements sharing parity `m % 2 == asked_last_pos % 2`).
     A model "uses a shortcut" iff its rate of giving a shortcut value is >= 3x the rate at which
-    that shortcut value equals the true answer.
+    that shortcut value equals the true answer AND it gave that shortcut value at least 5 times
+    at that length (Referee Note 2026-12-02 20:25 PT Point 4, recorded BEFORE R2 runs).
 """
 from __future__ import annotations
 
@@ -57,6 +58,7 @@ TEST_COUNT_PER_LENGTH = 100
 FEWSHOT_LENGTHS = (2, 3, 3, 4)
 MAX_ANSWER_FREQ = 0.06
 SHORTCUT_USAGE_RATIO_THRESHOLD = 3.0
+SHORTCUT_MIN_COUNT = 5  # Referee Note 2026-12-02 20:25 PT Point 4 (pre-R2)
 
 # 48 unambiguous 2-letter lowercase alphabetic names (verified single-token in Gemma-4, zero digits/stop-words; supports L <= 24)
 VAR_POOL = (
@@ -317,25 +319,35 @@ def audit_shortcuts_1000_per_length() -> dict[str, Any]:
 
 
 def compute_shortcut_metrics(preds: list[int | None], items: list[dict[str, Any]]) -> dict[str, Any]:
-    """Compute both shortcut match rates and the exact >= 3x 'uses a shortcut' flags (16:15 PT rule)."""
+    """Compute both shortcut match rates and the exact >= 3x AND >= 5 count 'uses a shortcut' flags
+    (16:15 PT rule + 20:25 PT Point 4 minimum count >= 5, recorded before R2 runs)."""
     n = len(items)
     assert len(preds) == n and n > 0
-    s1_true = sum(1 for it in items if it["shortcut_sum_all"] == it["answer"]) / float(n)
-    s2_true = sum(1 for it in items if it["shortcut_parity"] == it["answer"]) / float(n)
-    s1_pred = sum(1 for p, it in zip(preds, items) if p is not None and p == it["shortcut_sum_all"]) / float(n)
-    s2_pred = sum(1 for p, it in zip(preds, items) if p is not None and p == it["shortcut_parity"]) / float(n)
+    s1_true_n = sum(1 for it in items if it["shortcut_sum_all"] == it["answer"])
+    s2_true_n = sum(1 for it in items if it["shortcut_parity"] == it["answer"])
+    s1_pred_n = sum(1 for p, it in zip(preds, items) if p is not None and p == it["shortcut_sum_all"])
+    s2_pred_n = sum(1 for p, it in zip(preds, items) if p is not None and p == it["shortcut_parity"])
     # Also track wrong-only shortcut hits (pred == shortcut AND pred != true_answer) for clarity
-    s1_wrong = sum(1 for p, it in zip(preds, items) if p is not None and p == it["shortcut_sum_all"] and p != it["answer"]) / float(n)
-    s2_wrong = sum(1 for p, it in zip(preds, items) if p is not None and p == it["shortcut_parity"] and p != it["answer"]) / float(n)
-    # Uses shortcut if pred rate >= 3x true rate (and strictly > 0 when true rate == 0)
-    uses_s1 = bool((s1_pred >= SHORTCUT_USAGE_RATIO_THRESHOLD * s1_true) and (s1_pred > 0.0))
-    uses_s2 = bool((s2_pred >= SHORTCUT_USAGE_RATIO_THRESHOLD * s2_true) and (s2_pred > 0.0))
+    s1_wrong_n = sum(1 for p, it in zip(preds, items) if p is not None and p == it["shortcut_sum_all"] and p != it["answer"])
+    s2_wrong_n = sum(1 for p, it in zip(preds, items) if p is not None and p == it["shortcut_parity"] and p != it["answer"])
+    s1_true = s1_true_n / float(n)
+    s2_true = s2_true_n / float(n)
+    s1_pred = s1_pred_n / float(n)
+    s2_pred = s2_pred_n / float(n)
+    s1_wrong = s1_wrong_n / float(n)
+    s2_wrong = s2_wrong_n / float(n)
+    # Uses shortcut iff pred rate >= 3x true rate AND count >= SHORTCUT_MIN_COUNT (5) at this length
+    uses_s1 = bool((s1_pred >= SHORTCUT_USAGE_RATIO_THRESHOLD * s1_true) and (s1_pred_n >= SHORTCUT_MIN_COUNT))
+    uses_s2 = bool((s2_pred >= SHORTCUT_USAGE_RATIO_THRESHOLD * s2_true) and (s2_pred_n >= SHORTCUT_MIN_COUNT))
     return {
+        "shortcut_min_count_rule": int(SHORTCUT_MIN_COUNT),
         "shortcut_sum_all_true_rate": round(s1_true, 5),
+        "shortcut_sum_all_pred_count": int(s1_pred_n),
         "shortcut_sum_all_pred_rate": round(s1_pred, 5),
         "shortcut_sum_all_wrong_pred_rate": round(s1_wrong, 5),
         "uses_shortcut_sum_all": uses_s1,
         "shortcut_parity_true_rate": round(s2_true, 5),
+        "shortcut_parity_pred_count": int(s2_pred_n),
         "shortcut_parity_pred_rate": round(s2_pred, 5),
         "shortcut_parity_wrong_pred_rate": round(s2_wrong, 5),
         "uses_shortcut_parity": uses_s2,
@@ -695,14 +707,24 @@ def _self_test() -> None:
         for o, s in zip(ds["test_by_len"][L], ds["swap_by_len"][L]):
             assert o["question"] == s["question"] and o["answer"] != s["swapped_answer"] and s["orig_answer"] == o["answer"]
 
-    # Verify shortcut usage detector (>= 3x rule)
+    # Verify shortcut usage detector (>= 3x rule AND >= 5 count rule, 20:25 PT Point 4)
     t4 = ds["test_by_len"][4]
     sc_true = compute_shortcut_metrics([it["answer"] for it in t4], t4)
     assert sc_true["uses_any_shortcut"] is False
     sc_s1 = compute_shortcut_metrics([it["shortcut_sum_all"] for it in t4], t4)
-    assert sc_s1["uses_shortcut_sum_all"] is True
+    assert sc_s1["uses_shortcut_sum_all"] is True and sc_s1["shortcut_sum_all_pred_count"] == len(t4)
     sc_s2 = compute_shortcut_metrics([it["shortcut_parity"] for it in t4], t4)
-    assert sc_s2["uses_shortcut_parity"] is True
+    assert sc_s2["uses_shortcut_parity"] is True and sc_s2["shortcut_parity_pred_count"] == len(t4)
+    # Noise guard: 3 hits at L=16 (where shortcut_sum_all_true_rate == 0.0) must NOT trigger flag (< 5 min count)
+    t16 = ds["test_by_len"][16]
+    preds_noise3 = [it["shortcut_sum_all"] if i < 3 else 999999 for i, it in enumerate(t16)]
+    sc_n3 = compute_shortcut_metrics(preds_noise3, t16)
+    assert sc_n3["shortcut_sum_all_pred_count"] == 3 and sc_n3["uses_shortcut_sum_all"] is False
+    preds_hit5 = [it["shortcut_sum_all"] if i < 5 else 999999 for i, it in enumerate(t16)]
+    sc_h5 = compute_shortcut_metrics(preds_hit5, t16)
+    assert sc_h5["shortcut_sum_all_pred_count"] == 5 and sc_h5["uses_shortcut_sum_all"] is True
+    # Confirm bit-identical fit/test dataset hashes preserved
+    assert m["sha256"]["fit"][:12] == "8e5c115035e9" and m["sha256"]["test"][:12] == "421089211ebf"
 
     # Run mandatory 1,000-problems-per-length shortcut coincidence audit!
     audit_1k = audit_shortcuts_1000_per_length()

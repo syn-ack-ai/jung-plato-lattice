@@ -21,9 +21,16 @@ Exact Specification:
           deranged across fit problems of the EXACT SAME LENGTH (step-aligned twin).
       (d) `d_align_only`: alignment loss only, NO next-word CE loss (+ replay KL, equal steps),
           reported on its own WITHOUT a label.
-  - Reports BOTH shortcut rates (`shortcut_sum_all`, `shortcut_parity`, `>= 3x` "uses a shortcut"
-    flag) for EVERY arm and untouched E4B at EVERY length, statement-swap gap, NLL damage
-    (`wm380, fl295, brand_new`), and the locked reading verbatim.
+  - Reports BOTH shortcut rates (`shortcut_sum_all`, `shortcut_parity`, `>= 3x` AND `>= 5` count
+    "uses a shortcut" flag per Referee Note 20:25 PT Point 4) for EVERY arm and untouched E4B at
+    EVERY length, statement-swap gap, NLL damage (`wm380, fl295, brand_new`), and the locked reading
+    verbatim.
+  - Primary R2 outcome (Referee Note 2026-12-02 20:25 PT Point 5, clarified BEFORE R2 runs):
+    R0 showed direct accuracy is near 0 for BOTH models at L >= 6 (31B 0.01-0.03), so the SOLE
+    primary R2 outcome is the student's WORKED final accuracy at L=16 (or L=12), with
+    all-steps-correct accuracy reported beside it; direct accuracy is reported descriptively and
+    NOT read. Rest unchanged: (b) beats BOTH (a) and (c), 95% CIs > 0, statement-swap gap >= 0.15,
+    no NLL damage.
 """
 from __future__ import annotations
 
@@ -417,6 +424,8 @@ def classify_r2_locked_reading(
         verdict = "mixed, not classified"
     return {
         "locked_reading": verdict,
+        "primary_outcome_metric": "worked_final_hit_at_longest_qualifying_length_or_next_down",
+        "direct_accuracy_policy": "reported_descriptively_not_read_per_2025pt_point5",
         "checked_qualifying_lengths": qual_lengths_to_check,
         "transfers_qualified_at_lengths": transfers_hit,
         "content_irrelevant_qualified_at_lengths": content_irrel_hit,
@@ -622,6 +631,7 @@ def main() -> None:
                 "worked_final_3seed_mean": round(float(wk_m.mean()), 5),
                 "worked_final_per_seed": [round(float(e["t1c"][L]["worked_final_hit"].mean()), 5) for e in evs],
                 "worked_all_steps_3seed_mean": round(float(wk_all.mean()), 5),
+                "worked_all_steps_per_seed": [round(float(e["t1c"][L]["worked_all_steps_hit"].mean()), 5) for e in evs],
                 "worked_swap_gap": S0._paired_boot_diff_ci(wk_m, sw_wk_orig, _det_seed(f"167r2|{arm_name}|L{L}|wsw")),
                 "worked_swap_new_acc": round(float(sw_wk_new.mean()), 5),
                 "worked_shortcuts_per_seed": [e["t1c"][L]["worked_shortcuts"] for e in evs],
@@ -647,32 +657,34 @@ def main() -> None:
         }
 
     wk_ba, wk_bc, wk_ca = _paired("b_trace_ce_plus_align", "a_trace_ce_only", "worked_final_hit"), _paired("b_trace_ce_plus_align", "c_trace_ce_plus_align_deranged", "worked_final_hit"), _paired("c_trace_ce_plus_align_deranged", "a_trace_ce_only", "worked_final_hit")
+    wka_ba, wka_bc, wka_ca = _paired("b_trace_ce_plus_align", "a_trace_ce_only", "worked_all_steps_hit"), _paired("b_trace_ce_plus_align", "c_trace_ce_plus_align_deranged", "worked_all_steps_hit"), _paired("c_trace_ce_plus_align_deranged", "a_trace_ce_only", "worked_all_steps_hit")
     dir_ba, dir_bc, dir_ca = _paired("b_trace_ce_plus_align", "a_trace_ce_only", "direct_hit"), _paired("b_trace_ce_plus_align", "c_trace_ce_plus_align_deranged", "direct_hit"), _paired("c_trace_ce_plus_align_deranged", "a_trace_ce_only", "direct_hit")
     b_wk_sg = {L: float(arms_summary["b_trace_ce_plus_align"]["by_length"][f"L{L}"]["worked_swap_gap"]["diff"]) for L in T1C.TEST_LENGTHS}
-    b_dir_sg = {L: float(arms_summary["b_trace_ce_plus_align"]["by_length"][f"L{L}"]["direct_swap_gap"]["diff"]) for L in T1C.TEST_LENGTHS}
 
     reading_wk = classify_r2_locked_reading(wk_ba, wk_bc, wk_ca, b_wk_sg, arms_summary["b_trace_ce_plus_align"]["nll_delta_vs_untouched"], qual_check_lens)
-    reading_dir = classify_r2_locked_reading(dir_ba, dir_bc, dir_ca, b_dir_sg, arms_summary["b_trace_ce_plus_align"]["nll_delta_vs_untouched"], qual_check_lens)
 
     report = {
         "status": "EXPLORATORY_UNREGISTERED",
         "item": "item167_t1c_r2_trajectory_shape_transfer",
-        "source_directive": "REFEREE NOTE 16:00 PT + 16:10 PT + 16:15 PT (T1c; BENJAMIN APPROVED R2 at next G4 session, arms a/b/c/d ONLY)",
+        "source_directive": "REFEREE NOTE 16:00 PT + 16:10 PT + 16:15 PT + 20:25 PT Points 4 & 5 (T1c; BENJAMIN APPROVED R2 at next G4 session, arms a/b/c/d ONLY; worked final primary at L=16/12 with all-steps beside it; direct reported not read; shortcut flag >= 3x AND >= 5 count)",
         "script_sha256": _sha256_file(Path(__file__).resolve()),
         "r0_report_sha256": r0_rep_sha,
         "r0_pack_sha256": r0_pack_sha,
         "replay_buffer_sha256": replay_sha,
         "student_model": {"hf_id": STUDENT_HF_ID, "rev_sha": rev_e4b, "lora_placement": "S4_L2_to_L41_rank16", "precision": "bfloat16"},
-        "hyperparameters": {"seeds": list(SEEDS), "n_steps_equal_all_arms": int(args.n_steps), "warmup": WARMUP_STEPS, "accum": ACCUM, "lr": LR, "kl_beta": BETA_KL, "align_weight": ALIGN_WEIGHT, "whiten_alpha": WHITEN_ALPHA, "whiten_gamma": WHITEN_GAMMA, "donor_band": list(donor_band), "recip_band": list(recip_band), "storage_mode": storage_mode, "n_fit_kept_traces": n_fit_kept},
+        "hyperparameters": {"seeds": list(SEEDS), "n_steps_equal_all_arms": int(args.n_steps), "warmup": WARMUP_STEPS, "accum": ACCUM, "lr": LR, "kl_beta": BETA_KL, "align_weight": ALIGN_WEIGHT, "whiten_alpha": WHITEN_ALPHA, "whiten_gamma": WHITEN_GAMMA, "donor_band": list(donor_band), "recip_band": list(recip_band), "storage_mode": storage_mode, "n_fit_kept_traces": n_fit_kept, "shortcut_min_count_rule": int(T1C.SHORTCUT_MIN_COUNT)},
         "untouched_e4b_base": {
             "by_length": {f"L{L}": {"direct_acc": round(float(base_t1[L]["direct_hit"].mean()), 5), "direct_shortcuts": base_t1[L]["direct_shortcuts"], "worked_final_acc": round(float(base_t1[L]["worked_final_hit"].mean()), 5), "worked_all_steps_acc": round(float(base_t1[L]["worked_all_steps_hit"].mean()), 5), "worked_shortcuts": base_t1[L]["worked_shortcuts"]} for L in T1C.TEST_LENGTHS},
             "nll": {k: round(v, 5) for k, v in base_nll.items()},
         },
         "arms_abc_for_locked_reading": {k: arms_summary[k] for k in ("a_trace_ce_only", "b_trace_ce_plus_align", "c_trace_ce_plus_align_deranged")},
-        "paired_contrasts_worked": {"b_minus_a": {f"L{L}": wk_ba[L] for L in T1C.TEST_LENGTHS}, "b_minus_c": {f"L{L}": wk_bc[L] for L in T1C.TEST_LENGTHS}, "c_minus_a": {f"L{L}": wk_ca[L] for L in T1C.TEST_LENGTHS}},
-        "paired_contrasts_direct": {"b_minus_a": {f"L{L}": dir_ba[L] for L in T1C.TEST_LENGTHS}, "b_minus_c": {f"L{L}": dir_bc[L] for L in T1C.TEST_LENGTHS}, "c_minus_a": {f"L{L}": dir_ca[L] for L in T1C.TEST_LENGTHS}},
+        "paired_contrasts_worked_final_primary": {"b_minus_a": {f"L{L}": wk_ba[L] for L in T1C.TEST_LENGTHS}, "b_minus_c": {f"L{L}": wk_bc[L] for L in T1C.TEST_LENGTHS}, "c_minus_a": {f"L{L}": wk_ca[L] for L in T1C.TEST_LENGTHS}},
+        "paired_contrasts_worked_all_steps_beside_primary": {"b_minus_a": {f"L{L}": wka_ba[L] for L in T1C.TEST_LENGTHS}, "b_minus_c": {f"L{L}": wka_bc[L] for L in T1C.TEST_LENGTHS}, "c_minus_a": {f"L{L}": wka_ca[L] for L in T1C.TEST_LENGTHS}},
         "locked_reading_worked_trace_primary": reading_wk,
-        "locked_reading_direct_answer_companion": reading_dir,
+        "direct_answer_reported_not_read": {
+            "note": "Reported descriptively and NOT read per Referee Note 2026-12-02 20:25 PT Point 5 (R0 showed direct accuracy is near 0 for both 31B [0.01-0.03] and E4B [0.01-0.04] at L >= 6).",
+            "paired_contrasts_descriptive_only": {"b_minus_a": {f"L{L}": dir_ba[L] for L in T1C.TEST_LENGTHS}, "b_minus_c": {f"L{L}": dir_bc[L] for L in T1C.TEST_LENGTHS}, "c_minus_a": {f"L{L}": dir_ca[L] for L in T1C.TEST_LENGTHS}},
+        },
         "arm_d_alignment_only_unlabelled": {"label": None, "note": "Reported on its own without a label per Referee Note 16:00 PT.", **arms_summary["d_align_only"]},
         "elapsed_s": round(time.time() - t0_all, 1),
     }
