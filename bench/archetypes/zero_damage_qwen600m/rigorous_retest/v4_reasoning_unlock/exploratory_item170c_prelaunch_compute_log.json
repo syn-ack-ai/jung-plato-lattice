@@ -1,0 +1,30 @@
+{
+  "status": "PRE_LAUNCH_COMMITTED_BEFORE_RUN",
+  "item": "item170c_sec41_input_width_gpa_control_v0prime",
+  "authority": "AUTHOR'S REPLY (2026-12-03 ~09:30 PT) to fd0740e, Points 2-4",
+  "recorded_at_pt": "2026-12-03T09:31-08:00",
+  "student_training_performed": false,
+  "gpu_used": false,
+  "zero_paper_edits": true,
+  "zero_corpus_text_stored": true,
+  "hardware_host": "Mac Studio CPU only, launched strictly sequentially AFTER Item 170b completes (low-RAM single-depth block streaming k_max=640 ~1.5 GiB peak RSS, nice +15, 4 BLAS threads, zero GPU/MPS; raw MLX Section 4.1 caches exist only locally on Mac Studio). STANDING RULE AFTER 170b & 170c: NO MORE JOBS ON MAC STUDIO (reserved for Benjamin's mouse research); all subsequent jobs run on dreamer or G4 sessions.",
+  "estimated_wall_minutes": 8,
+  "script_path": "bench/archetypes/zero_damage_qwen600m/rigorous_retest/scripts/run_exploratory_item170c_input_width_gpa_control_cpu.py",
+  "script_sha256": "82a9c02c897dbee26692708e21d84d534e430788d449bf8a256805dd7d7134c4",
+  "self_test_status": "PASS (V0' shape=(100, 16) var_kept=0.9897 CKA=1.0000)",
+  "planned_output_json": "bench/archetypes/zero_damage_qwen600m/rigorous_retest/v4_reasoning_unlock/exploratory_item170c_input_width_gpa_control_report.json",
+  "protocol": {
+    "data": "Identical Section 4.1 clause-end states, Random(2288) 2-fold group split, 31 leave-one-family-out cells, fixed target k_target = 256, 10,000-draw paired passage-grouped bootstrap 95% CIs, mismatched-passage controls",
+    "v0prime_construction": "V0'(k): 10-round GPA on v_in = k + 128 training PCs per remaining family (exact same input width as V3(k)), then project the resulting consensus onto its own top-k PCs fit strictly on training rows ONLY (pd_mod.pca_project(C_tr, C_ev, d_out=k)), for k in {256, 384, 512}",
+    "comparisons": [
+      "V3(k) - V0'(k) at equal output width k AND equal input width v_in = k + 128",
+      "V3(k) - V0(k) (parity verified against Item 170b)",
+      "V0'(k) - V0(k) (effect of the extra +128 input PCs alone)"
+    ]
+  },
+  "locked_readings_author_0930pt": {
+    "srm_vs_gpa_equal_k_and_input": "\"SRM's generative model beats GPA\" holds ONLY IF V3(k) beats BOTH V0(k) AND V0'(k) by > 0.01 ridge R2_frob with 95% CI excluding 0 in >= 16/31 cells at equal k.",
+    "extra_input_effect": "Report V0'(k) - V0(k) (the effect of the extra +128 input PCs alone) with 95% CIs across all 31 cells.",
+    "joint_reporting": "Report Item 170b and Item 170c together; zero paper/ edits until Benjamin reviews."
+  }
+}
