@@ -270,10 +270,10 @@ def run_kd_plus_llama_gpu(p3_dir: Path, budgets: Sequence[int], seeds: Sequence[
     kd_alpha = float(hp.get("alpha", 0.5))
     kd_temp = float(hp.get("temp", 1.0))
 
-    pack_path = data_dir / "targets_scaleup_48k_base_gpa_and_llama.npz"
+    pack_path = p3_dir / "targets_scaleup_48k_base_gpa_and_llama.npz"
     raw_pack = dict(np.load(pack_path, allow_pickle=True))
     P3._assert_base_teacher_pack(raw_pack)
-    kd_dir = data_dir / "kd_qwen3_8b_base_top64"
+    kd_dir = p3_dir / "qwen8b_top64_cache_base"
     P3._assert_allowed_kd_cache(kd_dir)
     kd_store = P3.Qwen8BTop64Store(kd_dir)
 
@@ -284,12 +284,12 @@ def run_kd_plus_llama_gpu(p3_dir: Path, budgets: Sequence[int], seeds: Sequence[
         assert f"llama_{dep}_tr" in raw_pack, f"Missing llama_{dep}_tr in teacher pack!"
         pack_llama[f"gpa3_{dep}_tr"] = raw_pack[f"llama_{dep}_tr"]
 
-    tok = AutoTokenizer.from_pretrained("Qwen/Qwen3-0.6B-Base", local_files_only=True)
+    tok = AutoTokenizer.from_pretrained("Qwen/Qwen3-0.6B", local_files_only=True)
     dev = torch.device("cuda")
-    val_seqs = [json.loads(ln)["ids"] for ln in (data_dir / "fresh_code_val_500.jsonl").read_text().splitlines() if ln.strip()]
-    vault_seqs = [json.loads(ln)["ids"] for ln in (data_dir / "fresh_code_vault_1000.jsonl").read_text().splitlines() if ln.strip()]
-    code399_raw = json.loads((p3_dir.parent / "exp258_code_lattice" / "code_eval_399.json").read_text())
-    code399_seqs = [tok.encode(x["code"], add_special_tokens=False)[:1024] for x in code399_raw]
+    val_seqs = P3.unpack_ragged(raw_pack["val_ids_flat"], raw_pack["val_ids_off"])
+    vault_seqs = P3.unpack_ragged(raw_pack["vault_ids_flat"], raw_pack["vault_ids_off"])
+    d_c = dict(np.load(P3.EXP258_DIR / "targets_qwen600m_code_lattice_30_50_70.npz", allow_pickle=True))
+    code399_seqs = P3.unpack_ragged(d_c["ev_ids_flat"], d_c["ev_ids_off"])
 
     print(
         f"[KD_PLUS_LLAMA] START budgets={list(budgets)} seeds={list(seeds)} "
