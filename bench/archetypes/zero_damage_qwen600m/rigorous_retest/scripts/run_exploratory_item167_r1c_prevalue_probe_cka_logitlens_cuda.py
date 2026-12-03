@@ -94,6 +94,12 @@ PCA_BAND_N_BANDS = 12
 PCA_BAND_WIDTH = 32
 PCA_BAND_TOTAL_PCS = PCA_BAND_N_BANDS * PCA_BAND_WIDTH  # 384
 PCA_QUIET_THIRD_BANDS = (9, 10, 11, 12)  # 1-indexed bands 9..12 (PCs 257..384)
+SPREAD_N_RANDOM_SUBSETS = 20
+SPREAD_SUBSET_SEED = 167909
+STUDENT_FINAL_LAYER = 41  # google/gemma-4-E4B final layer (42 layers: 0..41)
+TEACHER_FINAL_LAYER = 59  # google/gemma-4-31B final layer (60 layers: 0..59)
+STUDENT_CAPTURE_LAYERS = tuple(sorted(set(R1.STUDENT_ALL_LAYERS) | {STUDENT_FINAL_LAYER}))
+TEACHER_CAPTURE_LAYERS = tuple(sorted(set(R0.TEACHER_ALL_LAYERS) | {TEACHER_FINAL_LAYER}))
 # Extend R1's alpha_mult grid upward by 1e4..1e5 so low-d (32D) bands at n_tr~3,162-3,952
 # share the same effective regularization ceiling (lam / avg_eig ~ 1000) as full-width R1.
 PCA_BAND_RIDGE_ALPHA_MULT_GRID = (1e-4, 1e-3, 1e-2, 1e-1, 1.0, 1e1, 1e2, 1e3, 1e4, 1e5)
@@ -2087,6 +2093,147 @@ def _score_pca_12band_predictions(
     }
 
 
+def _make_random_32d_subsets(
+    n_subsets: int = SPREAD_N_RANDOM_SUBSETS,
+    width: int = PCA_BAND_WIDTH,
+    total_pcs: int = PCA_BAND_TOTAL_PCS,
+    seed: int = SPREAD_SUBSET_SEED,
+) -> list[np.ndarray]:
+    """Sample `n_subsets` deterministic random `width`-direction subsets of `0..total_pcs-1`."""
+    rng = np.random.default_rng(seed)
+    return [np.sort(rng.choice(total_pcs, size=width, replace=False)) for _ in range(n_subsets)]
+
+
+def _score_spread_check_20_random_32d(
+    preds_rand_vj: list[np.ndarray],
+    preds_rand_prev_cov: list[np.ndarray],
+    preds_rand_prev_shuf: list[np.ndarray],
+    scored_12band: dict[str, Any],
+    boot_ctx: dict[str, Any],
+    sst_val: dict[str, Any],
+    sst_prev: dict[str, Any],
+    eval_op_joint: dict[str, Any],
+    train_mode_val: int,
+    train_mode_prev: int,
+) -> dict[str, Any]:
+    """Score the 20 random 32-direction subsets of top-384 on BOTH checks (`[subset+op]-op` on
+    running_val and `[subset+op+pos]-[SHUFFLED(subset)+op+pos]` on prev_val) using the EXACT SAME
+    bootstrap draws as the 12 bands, and evaluate the locked 2026-12-03 13:08 PT spread interpretation."""
+    n_sub = len(preds_rand_vj)
+    r_val_r2, r_val_ex, r_val_beats = [], [], 0
+    r_prev_r2, r_prev_ex, r_prev_beats = [], [], 0
+    for i in range(n_sub):
+        ev_vj = _eval_scalar_draws(preds_rand_vj[i], boot_ctx, sst_val, train_mode_val=train_mode_val)
+        c_vj, _, _ = _score_paired_contrast_from_draws(ev_vj, eval_op_joint)
+        ev_pc = _eval_scalar_draws(preds_rand_prev_cov[i], boot_ctx, sst_prev, train_mode_val=train_mode_prev)
+        ev_ps = _eval_scalar_draws(preds_rand_prev_shuf[i], boot_ctx, sst_prev, train_mode_val=train_mode_prev)
+        c_pr, _, _ = _score_paired_contrast_from_draws(ev_pc, ev_ps)
+        r_val_r2.append(float(c_vj["delta_r2"]))
+        r_val_ex.append(float(c_vj["delta_exact_round_acc"]))
+        r_val_beats += int(bool(c_vj["beats_baseline_r2_ci95"]))
+        r_prev_r2.append(float(c_pr["delta_r2"]))
+        r_prev_ex.append(float(c_pr["delta_exact_round_acc"]))
+        r_prev_beats += int(bool(c_pr["beats_baseline_r2_ci95"]))
+
+    bands_out = scored_12band["bands"]
+    rev = scored_12band["referee_reading_check"]["revised_locked_reading_2026_12_03_1237pt"]
+    q_keys = [f"band_{b:02d}" for b in PCA_QUIET_THIRD_BANDS]
+
+    def _classify_quiet(val: float, r_min: float, r_max: float) -> str:
+        if val > r_max:
+            return "quiet directions are special"
+        if val >= r_min:
+            return "spread"
+        return "below_random_range"
+
+    def _classify_band01(val: float, r_min: float, r_max: float) -> str:
+        if val > r_max:
+            return "above_random_range"
+        if val >= r_min:
+            return "inside_random_range"
+        return "below_random_range"
+
+    rv_min, rv_med, rv_max = float(np.min(r_val_r2)), float(np.median(r_val_r2)), float(np.max(r_val_r2))
+    rp_min, rp_med, rp_max = float(np.min(r_prev_r2)), float(np.median(r_prev_r2)), float(np.max(r_prev_r2))
+    rv_ex_min, rv_ex_med, rv_ex_max = float(np.min(r_val_ex)), float(np.median(r_val_ex)), float(np.max(r_val_ex))
+    rp_ex_min, rp_ex_med, rp_ex_max = float(np.min(r_prev_ex)), float(np.median(r_prev_ex)), float(np.max(r_prev_ex))
+
+    b1_val = float(bands_out["band_01"]["fast_state_step_value_plus_operand_vs_operand_joint_29d"]["delta_r2"])
+    b1_val_ex = float(bands_out["band_01"]["fast_state_step_value_plus_operand_vs_operand_joint_29d"]["delta_exact_round_acc"])
+    q_val_per = [float(bands_out[k]["fast_state_step_value_plus_operand_vs_operand_joint_29d"]["delta_r2"]) for k in q_keys]
+    q_val_mean = float(rev["quiet_bands_09_12_mean_delta_val_vs_op_joint_29d_r2"])
+    q_val_ex_mean = float(rev["quiet_bands_09_12_mean_delta_val_vs_op_joint_29d_exact_acc"])
+
+    b1_prev = float(rev["loudest_band_01_delta_prev_r2"])
+    b1_prev_ex = float(rev["loudest_band_01_delta_prev_exact_acc"])
+    q_prev_per = [float(bands_out[k]["referenced_var_prev_val_vs_shuffled_band_primary"]["delta_r2"]) for k in q_keys]
+    q_prev_mean = float(rev["quiet_bands_09_12_mean_delta_prev_r2"])
+    q_prev_ex_mean = float(rev["quiet_bands_09_12_mean_delta_prev_exact_acc"])
+
+    lbl_a = _classify_quiet(q_val_mean, rv_min, rv_max)
+    lbl_b = _classify_quiet(q_prev_mean, rp_min, rp_max)
+    both_exceed = bool(q_val_mean > rv_max and q_prev_mean > rp_max)
+    both_inside = bool(rv_min <= q_val_mean <= rv_max and rp_min <= q_prev_mean <= rp_max)
+    both_below = bool(q_val_mean < rv_min and q_prev_mean < rp_min)
+    if both_exceed:
+        overall_lbl = "quiet directions are special"
+    elif both_inside:
+        overall_lbl = "spread"
+    elif both_below:
+        overall_lbl = "below_random_range"
+    else:
+        overall_lbl = "mixed_across_checks"
+
+    return {
+        "n_random_subsets": int(n_sub),
+        "subset_width": int(PCA_BAND_WIDTH),
+        "pool_width": int(PCA_BAND_TOTAL_PCS),
+        "subset_seed": int(SPREAD_SUBSET_SEED),
+        "check_a_running_val_vs_op_joint_29d": {
+            "band_01_delta_r2": round(b1_val, 5),
+            "bands_09_12_mean_delta_r2": round(q_val_mean, 5),
+            "bands_09_12_per_band_delta_r2": [round(x, 5) for x in q_val_per],
+            "bands_09_12_max_delta_r2": round(float(max(q_val_per)), 5),
+            "random_20_median_delta_r2": round(rv_med, 5),
+            "random_20_range_delta_r2": [round(rv_min, 5), round(rv_max, 5)],
+            "random_20_per_subset_delta_r2": [round(x, 5) for x in r_val_r2],
+            "random_20_n_beating_baseline_ci95": int(r_val_beats),
+            "band_01_vs_random_range": _classify_band01(b1_val, rv_min, rv_max),
+            "quiet_bands_09_12_mean_label": lbl_a,
+            "quiet_bands_09_12_any_band_exceeds_random_max": bool(max(q_val_per) > rv_max),
+            "band_01_delta_exact_acc": round(b1_val_ex, 5),
+            "bands_09_12_mean_delta_exact_acc": round(q_val_ex_mean, 5),
+            "random_20_median_delta_exact_acc": round(rv_ex_med, 5),
+            "random_20_range_delta_exact_acc": [round(rv_ex_min, 5), round(rv_ex_max, 5)],
+        },
+        "check_b_prev_val_vs_shuffled_primary": {
+            "band_01_delta_r2": round(b1_prev, 5),
+            "bands_09_12_mean_delta_r2": round(q_prev_mean, 5),
+            "bands_09_12_per_band_delta_r2": [round(x, 5) for x in q_prev_per],
+            "bands_09_12_max_delta_r2": round(float(max(q_prev_per)), 5),
+            "random_20_median_delta_r2": round(rp_med, 5),
+            "random_20_range_delta_r2": [round(rp_min, 5), round(rp_max, 5)],
+            "random_20_per_subset_delta_r2": [round(x, 5) for x in r_prev_r2],
+            "random_20_n_beating_baseline_ci95": int(r_prev_beats),
+            "band_01_vs_random_range": _classify_band01(b1_prev, rp_min, rp_max),
+            "quiet_bands_09_12_mean_label": lbl_b,
+            "quiet_bands_09_12_any_band_exceeds_random_max": bool(max(q_prev_per) > rp_max),
+            "band_01_delta_exact_acc": round(b1_prev_ex, 5),
+            "bands_09_12_mean_delta_exact_acc": round(q_prev_ex_mean, 5),
+            "random_20_median_delta_exact_acc": round(rp_ex_med, 5),
+            "random_20_range_delta_exact_acc": [round(rp_ex_min, 5), round(rp_ex_max, 5)],
+        },
+        "locked_spread_interpretation_2026_12_03_1308pt": {
+            "rule": "quiet directions are special ONLY IF bands 9-12 exceed the 20-subset random 32-direction range; spread if they sit inside it.",
+            "check_a_label": lbl_a,
+            "check_b_label": lbl_b,
+            "both_checks_exceed_random_range": both_exceed,
+            "both_checks_inside_random_range": both_inside,
+            "overall_label": overall_lbl,
+        },
+    }
+
+
 def _per_problem_flip_binary(y_bin: np.ndarray, pids: np.ndarray, seed: int) -> np.ndarray:
     """Flip each problem's 0/1 chain label with probability 0.5 (exact balanced null preserving per-problem 50/50 split)."""
     rng = np.random.default_rng(seed)
@@ -2145,6 +2292,7 @@ def _run_pca_12band_fit_to_test(
     a_op_j = float(base_f2t["a_op_joint"])
     a_op_a = float(base_f2t["a_op_add"])
     a_cov_p = float(base_f2t["a_cov_prev"])
+    rand_subsets = _make_random_32d_subsets() if ext_basis is not None else []
 
     out_modes: dict[str, Any] = {}
     for m_idx, (mode_name, Z_tr_all, Z_ev_all) in enumerate(
@@ -2175,10 +2323,25 @@ def _run_pca_12band_fit_to_test(
                 Ztr_b[p_tr_sh], cov_fit, prev_fit, inner_folds, Zev_b[p_te_sh], cov_test, a_cov_p
             )
 
+        rand_vj, rand_pc, rand_ps = [], [], []
+        for r_idx, r_cols in enumerate(rand_subsets):
+            Ztr_r = Z_tr_all[:, r_cols]
+            Zev_r = Z_ev_all[:, r_cols]
+            p_rj, _ = _tune_and_predict_joint_ridge_primal(Ztr_r, O_j_fit, y_fit, inner_folds, Zev_r, O_j_test, a_op_j)
+            p_rc, _ = _tune_and_predict_joint_ridge_primal(Ztr_r, cov_fit, prev_fit, inner_folds, Zev_r, cov_test, a_cov_p)
+            rng_rsh = np.random.default_rng(seed_base + 50000 + 1000 * m_idx + r_idx)
+            p_rs, _ = _tune_and_predict_joint_ridge_primal(
+                Ztr_r[rng_rsh.permutation(n_fit_rows)], cov_fit, prev_fit, inner_folds,
+                Zev_r[rng_rsh.permutation(n_test_rows)], cov_test, a_cov_p,
+            )
+            rand_vj.append(p_rj)
+            rand_pc.append(p_rc)
+            rand_ps.append(p_rs)
+
         sub_out: dict[str, Any] = {}
         for sub_name, sctx in base_f2t["subsets"].items():
             mask = sctx["mask"]
-            sub_out[sub_name] = _score_pca_12band_predictions(
+            scored_sub = _score_pca_12band_predictions(
                 {k: v[mask] for k, v in preds_val.items()},
                 {k: v[mask] for k, v in preds_vj.items()},
                 {k: v[mask] for k, v in preds_va.items()},
@@ -2210,6 +2373,20 @@ def _run_pca_12band_fit_to_test(
                 pca["band_var_share_of_top384"],
                 t1c_band_var_total=pca.get("t1c_band_var_share_of_total"),
             )
+            if rand_subsets:
+                scored_sub["spread_check_20_random_32d"] = _score_spread_check_20_random_32d(
+                    [p[mask] for p in rand_vj],
+                    [p[mask] for p in rand_pc],
+                    [p[mask] for p in rand_ps],
+                    scored_sub,
+                    sctx["boot_ctx"],
+                    sctx["sst_val"],
+                    sctx["sst_prev"],
+                    sctx["eval_op_joint"],
+                    train_mode_val,
+                    train_mode_prev,
+                )
+            sub_out[sub_name] = scored_sub
         out_modes[mode_name] = sub_out
 
     res_out: dict[str, Any] = {
@@ -2275,6 +2452,11 @@ def _run_pca_12band_cv5(
         m: {bk: np.empty((n, sl.stop - sl.start), dtype=np.float64) for bk, sl in band_slices.items()}
         for m in ("raw", "whitened")
     }
+    rand_subsets = _make_random_32d_subsets() if ext_basis is not None else []
+    rand_oof: dict[str, dict[str, list[np.ndarray]]] = {
+        m: {t: [np.empty(n, dtype=np.float64) for _ in rand_subsets] for t in ("vj", "pc", "ps")}
+        for m in ("raw", "whitened")
+    }
     fold_var_tot, fold_var_top, fold_top384_share, fold_tail_share, fold_max_std, fold_min_std = [], [], [], [], [], []
     fold_t1c_var_tot, fold_t1c_top_share = [], []
 
@@ -2326,6 +2508,20 @@ def _run_pca_12band_cv5(
                 oof[mode_name]["prev_plus_cov_shuf"][bk][va], _ = _tune_and_predict_joint_ridge_primal(
                     Ztr_b[p_tr_sh], cov_tr, y_prev[tr], inf_f, Zva_b[p_va_sh], cov_va, a_cov_p
                 )
+            for r_idx, r_cols in enumerate(rand_subsets):
+                Ztr_r = Z_tr_all[:, r_cols]
+                Zva_r = Z_va_all[:, r_cols]
+                rand_oof[mode_name]["vj"][r_idx][va], _ = _tune_and_predict_joint_ridge_primal(
+                    Ztr_r, O_j[tr], y_val[tr], inf_f, Zva_r, O_j[va], a_op_j
+                )
+                rand_oof[mode_name]["pc"][r_idx][va], _ = _tune_and_predict_joint_ridge_primal(
+                    Ztr_r, cov_tr, y_prev[tr], inf_f, Zva_r, cov_va, a_cov_p
+                )
+                rng_rsh = np.random.default_rng(seed_base + 50000 + 10000 * m_idx + 1000 * f + r_idx)
+                rand_oof[mode_name]["ps"][r_idx][va], _ = _tune_and_predict_joint_ridge_primal(
+                    Ztr_r[rng_rsh.permutation(n_tr_f)], cov_tr, y_prev[tr], inf_f,
+                    Zva_r[rng_rsh.permutation(n_va_f)], cov_va, a_cov_p,
+                )
 
     mean_var_tot = np.mean(np.array(fold_var_tot, dtype=np.float64), axis=0).tolist()
     mean_var_top = np.mean(np.array(fold_var_top, dtype=np.float64), axis=0).tolist()
@@ -2338,7 +2534,7 @@ def _run_pca_12band_cv5(
 
     out_modes = {}
     for mode_name in ("raw", "whitened"):
-        out_modes[mode_name] = _score_pca_12band_predictions(
+        scored_m = _score_pca_12band_predictions(
             oof[mode_name]["val"],
             oof[mode_name]["val_plus_op_joint"],
             oof[mode_name]["val_plus_op_add"],
@@ -2370,6 +2566,20 @@ def _run_pca_12band_cv5(
             mean_var_top,
             t1c_band_var_total=mean_t1c_var_tot,
         )
+        if rand_subsets:
+            scored_m["spread_check_20_random_32d"] = _score_spread_check_20_random_32d(
+                rand_oof[mode_name]["vj"],
+                rand_oof[mode_name]["pc"],
+                rand_oof[mode_name]["ps"],
+                scored_m,
+                base_cv["boot_ctx"],
+                base_cv["sst_val"],
+                base_cv["sst_prev"],
+                base_cv["eval_op_joint"],
+                mode_val,
+                mode_prev,
+            )
+        out_modes[mode_name] = scored_m
 
     res_out: dict[str, Any] = {
         "protocol": f"5fold_problem_grouped_cv_{basis_tag}_shared_baselines",
@@ -2495,6 +2705,80 @@ def _summarize_final_layer_task_accuracy(ll_dict: dict[str, Any], model_tag: str
             "pv_digit_neg_top1": final_row["pv_digit_neg_top1"],
             "full_value_span_top1": final_row["full_value_span_top1"],
             "by_length": final_row["by_length"],
+        }
+    return out
+
+
+def _summarize_first_passing_depth(
+    ctrl_model: dict[str, Any],
+    ordered_specs: list[tuple[str, float, int, Any]],
+    model_tag: str,
+) -> dict[str, Any]:
+    """Report the exact depth ladder and the earliest depth at which the model's `eq_tok` state
+    first passes the revised main reading (`[states + operand] - operand` on running_val, 95% CI > 0)
+    and referenced-variable recall (`[states + op + pos] - [SHUFFLED(states) + op + pos]`, 95% CI > 0)."""
+    out: dict[str, Any] = {"model": model_tag, "protocols": {}}
+    for proto_name, proto_key, sub_key in (
+        ("fit_5fold_cv", "fit_5fold_cv", None),
+        ("test_5fold_cv", "test_5fold_cv", None),
+        ("fit_to_test_all", "fit_to_test", "test_all"),
+    ):
+        rows = []
+        first_val_depth = None
+        first_val_layer = None
+        first_prev_depth = None
+        first_prev_layer = None
+        earlier_pending_before_val = False
+        earlier_pending_before_prev = False
+        any_pending_so_far = False
+        eval_depths, pend_depths = [], []
+        for d_tag, d_pct, l_idx, blk in ordered_specs:
+            if isinstance(blk, dict) and isinstance(blk.get(proto_key), dict):
+                ev = blk[proto_key] if sub_key is None else blk[proto_key][sub_key]
+                chk = ev["single_model_reading_check"]["revised_locked_reading_2026_12_03_1237pt"]
+                c_val = ev["running_val_states_plus_operand_vs_operand_joint_29d"]
+                c_prv = ev["prev_val_states_plus_op_pos_vs_shuffled_states_primary"]
+                p_val = bool(chk["meets_single_model_carries_running_value_r2"])
+                p_prv = bool(chk["prev_val_beats_shuffled_states_r2_ci95"])
+                eval_depths.append(d_tag)
+                if p_val and first_val_depth is None:
+                    first_val_depth, first_val_layer = d_tag, int(l_idx)
+                    earlier_pending_before_val = any_pending_so_far
+                if p_prv and first_prev_depth is None:
+                    first_prev_depth, first_prev_layer = d_tag, int(l_idx)
+                    earlier_pending_before_prev = any_pending_so_far
+                rows.append({
+                    "depth_tag": d_tag,
+                    "depth_pct": round(float(d_pct), 2),
+                    "layer": int(l_idx),
+                    "evaluated": True,
+                    "delta_val_vs_op_r2": c_val["delta_r2"],
+                    "delta_val_vs_op_r2_ci95": c_val["delta_r2_ci95"],
+                    "passes_main_reading_val_r2": p_val,
+                    "delta_prev_vs_shuf_r2": c_prv["delta_r2"],
+                    "delta_prev_vs_shuf_r2_ci95": c_prv["delta_r2_ci95"],
+                    "passes_prev_recall_shuf_r2": p_prv,
+                })
+            else:
+                any_pending_so_far = True
+                pend_depths.append(d_tag)
+                rows.append({
+                    "depth_tag": d_tag,
+                    "depth_pct": round(float(d_pct), 2),
+                    "layer": int(l_idx),
+                    "evaluated": False,
+                    "status": "PENDING_NEXT_G4_SESSION_FULL_G4_MODE",
+                })
+        out["protocols"][proto_name] = {
+            "first_depth_passing_main_reading": first_val_depth if first_val_depth is not None else "NONE_OF_EVALUATED_DEPTHS",
+            "first_layer_passing_main_reading": first_val_layer,
+            "earlier_depths_pending_g4_before_first_val_pass": bool(earlier_pending_before_val),
+            "first_depth_passing_prev_val_recall": first_prev_depth if first_prev_depth is not None else "NONE_OF_EVALUATED_DEPTHS",
+            "first_layer_passing_prev_val_recall": first_prev_layer,
+            "earlier_depths_pending_g4_before_first_prev_pass": bool(earlier_pending_before_prev),
+            "evaluated_depths": eval_depths,
+            "pending_depths": pend_depths,
+            "by_depth_ascending": rows,
         }
     return out
 
@@ -2707,12 +2991,55 @@ def _self_test() -> None:
     assert res3["whitened"]["test_all"]["referee_reading_check"]["revised_locked_reading_2026_12_03_1237pt"]["meets_single_model_criterion_r2_mean_of_bands_9_12"] is True
     res3_cv = _run_pca_12band_cv5(X3_tr, m3_tr, base3_cv, seed_base=167943)
     assert res3_cv["raw"]["referee_reading_check"]["revised_locked_reading_2026_12_03_1237pt"]["meets_single_model_criterion_r2_mean_of_bands_9_12"] is True
-    # Also verify external general-text PCA basis path end-to-end
+    # Also verify external general-text PCA basis path + 20-random-32D spread check (BOTH branches:
+    # "quiet directions are special" vs "spread") end-to-end!
     X_gt_syn = (rng.normal(size=(1500, d_syn)) * sigmas[None, :]) @ Q_rot.T
     gt_basis_syn = _fit_general_text_pca_basis(X_gt_syn, n_pcs=PCA_BAND_TOTAL_PCS)
     res3_gt = _run_pca_12band_fit_to_test(X3_tr, m3_tr, X3_te, m3_te, base3_f2t, seed_base=167944, ext_basis=gt_basis_syn)
     assert res3_gt["basis_type"] == "public_domain_general_text_variance_pca"
     assert res3_gt["raw"]["test_all"]["referee_reading_check"]["revised_locked_reading_2026_12_03_1237pt"]["meets_single_model_criterion_r2_mean_of_bands_9_12"] is True
+    assert "spread_check_20_random_32d" in res3_gt["raw"]["test_all"]
+    assert res3_gt["raw"]["test_all"]["spread_check_20_random_32d"]["n_random_subsets"] == SPREAD_N_RANDOM_SUBSETS
+
+    # Spread-check branch A ("quiet directions are special"): fresh noise + signal planted ONLY in quiet bands (9..12)
+    U_qspec_tr = rng.normal(size=(n_tr_b, d_syn))
+    U_qspec_te = rng.normal(size=(n_te_b, d_syn))
+    for qb_pc in (260, 292, 324, 356):
+        U_qspec_tr[:, qb_pc] = (prev3_tr - 4.5) / 2.5 + rng.normal(scale=0.35, size=n_tr_b)
+        U_qspec_te[:, qb_pc] = (prev3_te - 4.5) / 2.5 + rng.normal(scale=0.35, size=n_te_b)
+        U_qspec_tr[:, qb_pc + 1] = (val3_tr - 4.5) / 2.5 + rng.normal(scale=0.35, size=n_tr_b)
+        U_qspec_te[:, qb_pc + 1] = (val3_te - 4.5) / 2.5 + rng.normal(scale=0.35, size=n_te_b)
+    X_qspec_tr = (U_qspec_tr * sigmas[None, :]) @ Q_rot.T
+    X_qspec_te = (U_qspec_te * sigmas[None, :]) @ Q_rot.T
+    res_qspec = _run_pca_12band_fit_to_test(X_qspec_tr, m3_tr, X_qspec_te, m3_te, base3_f2t, seed_base=167948, ext_basis=gt_basis_syn)
+    sc_qspec = res_qspec["raw"]["test_all"]["spread_check_20_random_32d"]["locked_spread_interpretation_2026_12_03_1308pt"]
+    assert sc_qspec["overall_label"] == "quiet directions are special", f"Expected quiet-special, got {sc_qspec}"
+
+    # Spread-check branch B ("spread"): fresh noise + signal spread isotropically across ALL 384 PCs (zero quiet concentration)
+    U_spr_tr = rng.normal(size=(n_tr_b, d_syn))
+    U_spr_te = rng.normal(size=(n_te_b, d_syn))
+    w_spr_p = rng.normal(size=PCA_BAND_TOTAL_PCS)
+    w_spr_p = w_spr_p / np.linalg.norm(w_spr_p) * 3.5
+    w_spr_v = rng.normal(size=PCA_BAND_TOTAL_PCS)
+    w_spr_v = w_spr_v / np.linalg.norm(w_spr_v) * 3.5
+    U_spr_tr[:, :PCA_BAND_TOTAL_PCS] += ((prev3_tr - 4.5) / 2.5)[:, None] * w_spr_p[None, :] + ((val3_tr - 4.5) / 2.5)[:, None] * w_spr_v[None, :]
+    U_spr_te[:, :PCA_BAND_TOTAL_PCS] += ((prev3_te - 4.5) / 2.5)[:, None] * w_spr_p[None, :] + ((val3_te - 4.5) / 2.5)[:, None] * w_spr_v[None, :]
+    X_spr_tr = (U_spr_tr * sigmas[None, :]) @ Q_rot.T
+    X_spr_te = (U_spr_te * sigmas[None, :]) @ Q_rot.T
+    res_spr = _run_pca_12band_fit_to_test(X_spr_tr, m3_tr, X_spr_te, m3_te, base3_f2t, seed_base=167949, ext_basis=gt_basis_syn)
+    sc_spr = res_spr["whitened"]["test_all"]["spread_check_20_random_32d"]["locked_spread_interpretation_2026_12_03_1308pt"]
+    assert sc_spr["overall_label"] == "spread", f"Expected spread, got {sc_spr}"
+
+    # Verify first-passing-depth summary helper (late pass at d85 + pending earlier depth flag)
+    dummy_fail = {"fit_5fold_cv": main1, "test_5fold_cv": main1, "fit_to_test": {"test_all": main1}}
+    dummy_pass = {"fit_5fold_cv": main3, "test_5fold_cv": main3, "fit_to_test": {"test_all": main3}}
+    fp_e = _summarize_first_passing_depth({}, [("d30", 30.0, 12, dummy_fail), ("d50", 50.0, 20, dummy_fail), ("d85", 85.0, 35, dummy_pass), ("d100_final_L41", 100.0, 41, dummy_pass)], "SYN_E4B")
+    assert fp_e["protocols"]["fit_5fold_cv"]["first_depth_passing_main_reading"] == "d85"
+    assert fp_e["protocols"]["fit_5fold_cv"]["earlier_depths_pending_g4_before_first_val_pass"] is False
+    fp_t = _summarize_first_passing_depth({}, [("d30", 30.0, 18, "PENDING_NEXT_G4_SESSION_FULL_G4_MODE"), ("d50", 50.0, 30, dummy_pass)], "SYN_31B")
+    assert fp_t["protocols"]["fit_5fold_cv"]["first_depth_passing_main_reading"] == "d50"
+    assert fp_t["protocols"]["fit_5fold_cv"]["earlier_depths_pending_g4_before_first_val_pass"] is True
+
     # Also verify loud-only band_01 signal FAILS quiet-band reading while band_01 itself passes
     prev3_loud_tr = np.clip(np.rint(4.5 + 2.5 * U_tr[:, 0]), 0.0, 9.0)
     prev3_loud_te = np.clip(np.rint(4.5 + 2.5 * U_te[:, 0]), 0.0, 9.0)
@@ -2760,12 +3087,13 @@ def _self_test() -> None:
         assert r4_rev["meets_single_model_criterion_r2_concat_128d"] is False
 
     print(
-        f"[ITEM167_R1C_SELF_TEST] PASS (4/4 REQUIRED + GT_BASIS) | e4b_ll={len(e4b_ll)} t31b_ll={len(t31b_ll)} | "
+        f"[ITEM167_R1C_SELF_TEST] PASS (4/4 REQUIRED + GT_BASIS + SPREAD_CHECK + FIRST_DEPTH) | e4b_ll={len(e4b_ll)} t31b_ll={len(t31b_ll)} | "
         f"band_cka={ck['band_e4b_L14_19_vs_t31b_L29_33']['concat_band_cka']:.4f} "
         f"| T1_pure_noise(main_val=False, main_rec=False, bands_rev=False) "
         f"| T2_planted_prev_only(main_rec=True, main_val=False, b10_dprev={t2_b10_dprev:+.3f}, bands_cond_b=True, bands_cond_a=False) "
         f"| T3_planted_val_and_prev(b10_dval={b10_dval:+.3f}, b10_dprev={b10_dprev:+.3f}, b11_chain={b11_facc:.3f}, raw=True, white=True, cv5=True, gt_basis=True) "
-        f"| T4_strong_operand_only_0_9(pos_only_false_pos={t4_b10_pos:+.3f}, shuf_b10={t4_b10_shuf:+.4f}, main_rev=False, bands_rev=False)"
+        f"| T4_strong_operand_only_0_9(pos_only_false_pos={t4_b10_pos:+.3f}, shuf_b10={t4_b10_shuf:+.4f}, main_rev=False, bands_rev=False) "
+        f"| spread_check(quiet_special='{sc_qspec['overall_label']}', uniform='{sc_spr['overall_label']}') | first_depth(d85, pending_flag=True)"
     )
 
 
@@ -2831,25 +3159,25 @@ def main() -> None:
     t31b_fit_band_from_pack = _extract_t31b_fit_band_from_r0_pack(pack, fit_meta)
     teacher_rev_sha = str(pack["teacher_rev_sha"])
 
-    # 2) E4B extraction + logit lens (or load pre-captured NPZ)
+    # 2) E4B extraction + logit lens (or load pre-captured NPZ; includes final layer L41 with zero extra passes!)
     e4b_npz_sha = None
     if args.e4b_preval_npz is not None:
         rev_e4b, e4b_acts, e4b_ll, e4b_npz_sha = _load_preval_npz(
-            args.e4b_preval_npz, r0_pack_sha, R1.STUDENT_ALL_LAYERS, ("fit", "test")
+            args.e4b_preval_npz, r0_pack_sha, STUDENT_CAPTURE_LAYERS, ("fit", "test")
         )
     else:
         assert torch.cuda.is_available(), "CUDA GPU required unless --e4b-preval-npz is supplied"
         dev = torch.device("cuda")
         rev_e4b, e4b_acts, e4b_ll = _extract_model_preval_acts_and_logit_lens(
-            STUDENT_HF_ID, "E4B", R1.STUDENT_ALL_LAYERS, {"fit": fit_meta, "test": test_meta}, hf_token, dev
+            STUDENT_HF_ID, "E4B", STUDENT_CAPTURE_LAYERS, {"fit": fit_meta, "test": test_meta}, hf_token, dev
         )
         if args.save_e4b_preval_npz is not None:
             e4b_npz_sha = _save_preval_npz(
-                args.save_e4b_preval_npz, r0_pack_sha, STUDENT_HF_ID, rev_e4b, R1.STUDENT_ALL_LAYERS, e4b_acts, e4b_ll
+                args.save_e4b_preval_npz, r0_pack_sha, STUDENT_HF_ID, rev_e4b, STUDENT_CAPTURE_LAYERS, e4b_acts, e4b_ll
             )
             print(f"  [ITEM167_R1C] Saved E4B pre-value NPZ sha={e4b_npz_sha[:12]}", flush=True)
 
-    # 3) Optional 31B full_g4 extraction + depth-grid + logit lens
+    # 3) Optional 31B full_g4 extraction + depth-grid + final layer L59 + logit lens
     t31b_acts = None
     t31b_ll = None
     t31b_npz_sha = None
@@ -2857,17 +3185,17 @@ def main() -> None:
     if args.mode == "full_g4":
         if args.t31b_preval_npz is not None:
             t31b_rev_chk, t31b_acts, t31b_ll, t31b_npz_sha = _load_preval_npz(
-                args.t31b_preval_npz, r0_pack_sha, R0.TEACHER_ALL_LAYERS, ("fit", "test")
+                args.t31b_preval_npz, r0_pack_sha, TEACHER_CAPTURE_LAYERS, ("fit", "test")
             )
         else:
             assert torch.cuda.is_available(), "CUDA GPU required for --mode full_g4 unless --t31b-preval-npz is supplied"
             dev = torch.device("cuda")
             t31b_rev_chk, t31b_acts, t31b_ll = _extract_model_preval_acts_and_logit_lens(
-                TEACHER_HF_ID, "31B", R0.TEACHER_ALL_LAYERS, {"fit": fit_meta, "test": test_meta}, hf_token, dev
+                TEACHER_HF_ID, "31B", TEACHER_CAPTURE_LAYERS, {"fit": fit_meta, "test": test_meta}, hf_token, dev
             )
             if args.save_t31b_preval_npz is not None:
                 t31b_npz_sha = _save_preval_npz(
-                    args.save_t31b_preval_npz, r0_pack_sha, TEACHER_HF_ID, t31b_rev_chk, R0.TEACHER_ALL_LAYERS, t31b_acts, t31b_ll
+                    args.save_t31b_preval_npz, r0_pack_sha, TEACHER_HF_ID, t31b_rev_chk, TEACHER_CAPTURE_LAYERS, t31b_acts, t31b_ll
                 )
                 print(f"  [ITEM167_R1C] Saved 31B pre-value NPZ sha={t31b_npz_sha[:12]}", flush=True)
         # Cross-verify freshly extracted 31B fit L29..L33 against saved R0 pack slices
@@ -3161,6 +3489,27 @@ def main() -> None:
         "fit_to_test": t31b_m_f2t,
     }
 
+    # Final layer (`d100`: E4B L41, 31B L59; captured in same forward pass with ZERO extra passes!)
+    print(f"  [MAIN_CTRL:eq_tok] Final layer E4B L{STUDENT_FINAL_LAYER}...", flush=True)
+    main_ctrl_e4b["final_layer"] = {
+        "depth_pct": 100.0,
+        "layer": STUDENT_FINAL_LAYER,
+        "fit_5fold_cv": _run_main_eq_tok_controls_cv5(e4b_eq_fit[STUDENT_FINAL_LAYER], fit_meta, base_fit_cv, perm_seed=169750),
+        "test_5fold_cv": _run_main_eq_tok_controls_cv5(e4b_eq_test[STUDENT_FINAL_LAYER], test_meta, base_test_cv, perm_seed=169751),
+        "fit_to_test": _run_main_eq_tok_controls_fit_to_test(e4b_eq_fit[STUDENT_FINAL_LAYER], fit_meta, e4b_eq_test[STUDENT_FINAL_LAYER], test_meta, base_f2t, perm_seed=169752),
+    }
+    if t31b_eq_test is not None and TEACHER_FINAL_LAYER in t31b_eq_fit:
+        print(f"  [MAIN_CTRL:eq_tok] Final layer 31B L{TEACHER_FINAL_LAYER}...", flush=True)
+        main_ctrl_31b["final_layer"] = {
+            "depth_pct": 100.0,
+            "layer": TEACHER_FINAL_LAYER,
+            "fit_5fold_cv": _run_main_eq_tok_controls_cv5(t31b_eq_fit[TEACHER_FINAL_LAYER], fit_meta, base_fit_cv, perm_seed=169760),
+            "test_5fold_cv": _run_main_eq_tok_controls_cv5(t31b_eq_test[TEACHER_FINAL_LAYER], test_meta, base_test_cv, perm_seed=169761),
+            "fit_to_test": _run_main_eq_tok_controls_fit_to_test(t31b_eq_fit[TEACHER_FINAL_LAYER], fit_meta, t31b_eq_test[TEACHER_FINAL_LAYER], test_meta, base_f2t, perm_seed=169762),
+        }
+    else:
+        main_ctrl_31b["final_layer"] = "PENDING_NEXT_G4_SESSION_FULL_G4_MODE"
+
     def _pair_main_reading_verdict(e4b_blk: dict[str, Any], t31b_blk: Any, proto: str, sub: str | None) -> dict[str, Any]:
         eb = e4b_blk[proto] if sub is None else e4b_blk[proto][sub]
         er_rev = eb["single_model_reading_check"]["revised_locked_reading_2026_12_03_1237pt"]
@@ -3235,9 +3584,36 @@ def main() -> None:
     for dp in R0.DEPTH_GRID_PCTS:
         main_two_model_summary[f"depth_d{dp}_fit_5fold_cv"] = _pair_main_reading_verdict(main_ctrl_e4b["by_depth_grid"][f"d{dp}"], main_ctrl_31b["by_depth_grid"][f"d{dp}"], "fit_5fold_cv", None)
         main_two_model_summary[f"depth_d{dp}_fit_to_test_all"] = _pair_main_reading_verdict(main_ctrl_e4b["by_depth_grid"][f"d{dp}"], main_ctrl_31b["by_depth_grid"][f"d{dp}"], "fit_to_test", "test_all")
+    main_two_model_summary["final_layer_L41_vs_L59_fit_5fold_cv"] = _pair_main_reading_verdict(main_ctrl_e4b["final_layer"], main_ctrl_31b["final_layer"], "fit_5fold_cv", None)
+    main_two_model_summary["final_layer_L41_vs_L59_fit_to_test_all"] = _pair_main_reading_verdict(main_ctrl_e4b["final_layer"], main_ctrl_31b["final_layer"], "fit_to_test", "test_all")
+
+    e4b_first_pass = _summarize_first_passing_depth(
+        main_ctrl_e4b,
+        [
+            ("d30", 30.0, 12, main_ctrl_e4b["by_depth_grid"]["d30"]),
+            ("d38_mid_L16", 40.48, e4b_mid_l, main_ctrl_e4b["mid_band_single_layer"]),
+            ("d50", 50.0, 20, main_ctrl_e4b["by_depth_grid"]["d50"]),
+            ("d70", 70.0, 29, main_ctrl_e4b["by_depth_grid"]["d70"]),
+            ("d85", 85.0, 35, main_ctrl_e4b["by_depth_grid"]["d85"]),
+            ("d100_final_L41", 100.0, STUDENT_FINAL_LAYER, main_ctrl_e4b["final_layer"]),
+        ],
+        "google/gemma-4-E4B",
+    )
+    t31b_first_pass = _summarize_first_passing_depth(
+        main_ctrl_31b,
+        [
+            ("d30", 30.0, 18, main_ctrl_31b["by_depth_grid"]["d30"]),
+            ("d50", 50.0, 30, main_ctrl_31b["by_depth_grid"]["d50"]),
+            ("d52_mid_L31", 53.33, t31b_mid_l, main_ctrl_31b["mid_band_single_layer"]),
+            ("d70", 70.0, 41, main_ctrl_31b["by_depth_grid"]["d70"]),
+            ("d85", 85.0, 50, main_ctrl_31b["by_depth_grid"]["d85"]),
+            ("d100_final_L59", 100.0, TEACHER_FINAL_LAYER, main_ctrl_31b["final_layer"]),
+        ],
+        "google/gemma-4-31B",
+    )
 
     probes_report["eq_tok_operand_and_prev_val_controls"] = {
-        "source_directive": "AUTHOR'S REPLIES 2026-12-03 12:20 PT, 12:37 PT, & 12:41 PT (operand-only, position-only, & shuffled-state baselines; [states + operand] - operand on running_val; prev_val recall vs shuffled-state primary & position-only secondary on identical CV & bootstrap draws)",
+        "source_directive": "AUTHOR'S REPLIES 2026-12-03 12:20 PT, 12:37 PT, 12:41 PT, & 13:08 PT (operand-only, position-only, & shuffled-state baselines; [states + operand] - operand on running_val; prev_val recall vs shuffled-state primary & position-only secondary; depth of first passing main reading including final layer)",
         "position": "eq_tok",
         "operand_feature_note": "Primary operand baseline (`operand_joint_29d`) encodes [sign_onehot(2), digit_onehot(9), sign_x_digit_onehot(18)] (rank 18, spanning ALL functions of (sign, digit) including signed +-digit so nonlinear sign*digit composition on the current line cannot falsely beat operand alone); literal additive [sign_onehot(2), digit_onehot(9)] (`operand_add_11d`) is reported alongside as sensitivity.",
         "position_feature_note": "Position-only baseline encodes [chain_step_idx, trace_line_idx, chain_length], standardized strictly on training rows only.",
@@ -3247,16 +3623,25 @@ def main() -> None:
             "test_5fold_cv": base_test_cv["summary_json"],
             "fit_to_test": base_f2t["summary_json"],
         },
+        "depth_of_first_passing_main_reading": {
+            "pre_run_prediction_2026_12_03_1308pt": "E4B's running-value state will be weak or unreadable at d50/d70 and appear by d85 or the final layer, even though its final-layer digit accuracy is high (on the other setup, a Gemma model predicted the digit at 0.968 with no readable state at 50-70%). 31B may show it earlier.",
+            "student_e4b": e4b_first_pass,
+            "teacher_31b": t31b_first_pass,
+        },
         "elapsed_s": round(time.time() - t_ctrl0, 1),
         "main_r1c_reading_two_model_summary": main_two_model_summary,
         "student_e4b": main_ctrl_e4b,
         "teacher_31b": main_ctrl_31b,
     }
     mc_mb = main_two_model_summary["mid_band_L16_vs_L31_fit_5fold_cv"]["revised_locked_reading_2026_12_03_1237pt"]
+    e4b_fp_fit = e4b_first_pass["protocols"]["fit_5fold_cv"]["first_depth_passing_main_reading"]
+    e4b_fp_f2t = e4b_first_pass["protocols"]["fit_to_test_all"]["first_depth_passing_main_reading"]
+    t31b_fp_fit = t31b_first_pass["protocols"]["fit_5fold_cv"]["first_depth_passing_main_reading"]
     print(
         f"  [MAIN_CTRL:eq_tok] DONE in {probes_report['eq_tok_operand_and_prev_val_controls']['elapsed_s']}s | "
         f"mid_band fit_5fold: E4B(dVal={mc_mb['e4b_delta_val_vs_op_r2']:+.4f}, dPrev_shuf={mc_mb['e4b_delta_prev_vs_shuf_r2']:+.4f}) "
-        f"31B(dVal={mc_mb.get('t31b_delta_val_vs_op_r2')}, dPrev_shuf={mc_mb.get('t31b_delta_prev_vs_shuf_r2')}) -> {mc_mb['verdict_carries_running_value']}",
+        f"31B(dVal={mc_mb.get('t31b_delta_val_vs_op_r2')}, dPrev_shuf={mc_mb.get('t31b_delta_prev_vs_shuf_r2')}) -> {mc_mb['verdict_carries_running_value']} | "
+        f"[FIRST_PASS_DEPTH] E4B(fit={e4b_fp_fit}, f2t={e4b_fp_f2t}) 31B(fit={t31b_fp_fit})",
         flush=True,
     )
 
@@ -3396,6 +3781,40 @@ def main() -> None:
                         "verdict_r2_mean_superseded": "QUIET_DIRECTIONS_CARRY_REASONING_STATE" if both_old_mean else "NOT_MET",
                     },
                 }
+                if "spread_check_20_random_32d" in eb and "spread_check_20_random_32d" in tb:
+                    es, ts = eb["spread_check_20_random_32d"], tb["spread_check_20_random_32d"]
+                    out_v[smode]["spread_check_20_random_32d"] = {
+                        "e4b_check_a_val": {
+                            "band_01": es["check_a_running_val_vs_op_joint_29d"]["band_01_delta_r2"],
+                            "bands_09_12_mean": es["check_a_running_val_vs_op_joint_29d"]["bands_09_12_mean_delta_r2"],
+                            "rand20_median": es["check_a_running_val_vs_op_joint_29d"]["random_20_median_delta_r2"],
+                            "rand20_range": es["check_a_running_val_vs_op_joint_29d"]["random_20_range_delta_r2"],
+                            "label": es["check_a_running_val_vs_op_joint_29d"]["quiet_bands_09_12_mean_label"],
+                        },
+                        "e4b_check_b_prev": {
+                            "band_01": es["check_b_prev_val_vs_shuffled_primary"]["band_01_delta_r2"],
+                            "bands_09_12_mean": es["check_b_prev_val_vs_shuffled_primary"]["bands_09_12_mean_delta_r2"],
+                            "rand20_median": es["check_b_prev_val_vs_shuffled_primary"]["random_20_median_delta_r2"],
+                            "rand20_range": es["check_b_prev_val_vs_shuffled_primary"]["random_20_range_delta_r2"],
+                            "label": es["check_b_prev_val_vs_shuffled_primary"]["quiet_bands_09_12_mean_label"],
+                        },
+                        "e4b_overall_label": es["locked_spread_interpretation_2026_12_03_1308pt"]["overall_label"],
+                        "t31b_check_a_val": {
+                            "band_01": ts["check_a_running_val_vs_op_joint_29d"]["band_01_delta_r2"],
+                            "bands_09_12_mean": ts["check_a_running_val_vs_op_joint_29d"]["bands_09_12_mean_delta_r2"],
+                            "rand20_median": ts["check_a_running_val_vs_op_joint_29d"]["random_20_median_delta_r2"],
+                            "rand20_range": ts["check_a_running_val_vs_op_joint_29d"]["random_20_range_delta_r2"],
+                            "label": ts["check_a_running_val_vs_op_joint_29d"]["quiet_bands_09_12_mean_label"],
+                        },
+                        "t31b_check_b_prev": {
+                            "band_01": ts["check_b_prev_val_vs_shuffled_primary"]["band_01_delta_r2"],
+                            "bands_09_12_mean": ts["check_b_prev_val_vs_shuffled_primary"]["bands_09_12_mean_delta_r2"],
+                            "rand20_median": ts["check_b_prev_val_vs_shuffled_primary"]["random_20_median_delta_r2"],
+                            "rand20_range": ts["check_b_prev_val_vs_shuffled_primary"]["random_20_range_delta_r2"],
+                            "label": ts["check_b_prev_val_vs_shuffled_primary"]["quiet_bands_09_12_mean_label"],
+                        },
+                        "t31b_overall_label": ts["locked_spread_interpretation_2026_12_03_1308pt"]["overall_label"],
+                    }
             else:
                 out_v[smode] = {
                     "revised_locked_reading_2026_12_03_1237pt": {
@@ -3423,6 +3842,26 @@ def main() -> None:
                         "t31b_status": "PENDING_NEXT_G4_SESSION_FULL_G4_MODE",
                     },
                 }
+                if "spread_check_20_random_32d" in eb:
+                    es = eb["spread_check_20_random_32d"]
+                    out_v[smode]["spread_check_20_random_32d"] = {
+                        "e4b_check_a_val": {
+                            "band_01": es["check_a_running_val_vs_op_joint_29d"]["band_01_delta_r2"],
+                            "bands_09_12_mean": es["check_a_running_val_vs_op_joint_29d"]["bands_09_12_mean_delta_r2"],
+                            "rand20_median": es["check_a_running_val_vs_op_joint_29d"]["random_20_median_delta_r2"],
+                            "rand20_range": es["check_a_running_val_vs_op_joint_29d"]["random_20_range_delta_r2"],
+                            "label": es["check_a_running_val_vs_op_joint_29d"]["quiet_bands_09_12_mean_label"],
+                        },
+                        "e4b_check_b_prev": {
+                            "band_01": es["check_b_prev_val_vs_shuffled_primary"]["band_01_delta_r2"],
+                            "bands_09_12_mean": es["check_b_prev_val_vs_shuffled_primary"]["bands_09_12_mean_delta_r2"],
+                            "rand20_median": es["check_b_prev_val_vs_shuffled_primary"]["random_20_median_delta_r2"],
+                            "rand20_range": es["check_b_prev_val_vs_shuffled_primary"]["random_20_range_delta_r2"],
+                            "label": es["check_b_prev_val_vs_shuffled_primary"]["quiet_bands_09_12_mean_label"],
+                        },
+                        "e4b_overall_label": es["locked_spread_interpretation_2026_12_03_1308pt"]["overall_label"],
+                        "t31b_status": "PENDING_NEXT_G4_SESSION_FULL_G4_MODE",
+                    }
         return out_v
 
     two_model_summary: dict[str, Any] = {
@@ -3536,7 +3975,7 @@ def main() -> None:
             )
 
     pca12_report = {
-        "source_directive": "AUTHOR'S REPLIES 2026-12-03 11:56 PT, 12:20 PT, 12:37 PT, & 12:41 PT (12-band PCA readout + operand-control + shuffled-band prev_val recall + public-domain Gutenberg general-text basis; zero new forward passes; pre-committed before R1c runs)",
+        "source_directive": "AUTHOR'S REPLIES 2026-12-03 11:56 PT, 12:20 PT, 12:37 PT, 12:41 PT, & 13:08 PT (12-band PCA readout + operand-control + shuffled-band prev_val recall + public-domain Gutenberg general-text basis + 20-random-32D spread check; zero new forward passes; pre-committed before R1c runs)",
         "position": "eq_tok",
         "n_bands": PCA_BAND_N_BANDS,
         "pcs_per_band": PCA_BAND_WIDTH,
@@ -3545,6 +3984,7 @@ def main() -> None:
         "pca_and_whitening_fit_scope": "strictly train rows only (fit split for fit_to_test; outer fold train split for fit_5fold_cv); for general-text basis, orthogonal basis fixed on 2,399 public-domain Project Gutenberg passages while T1c centering & whitening std fit strictly on T1c train rows only",
         "shared_baselines_note": "Uses the EXACT same CV folds, inner folds, operand-only, position-only, & shuffled-band baselines, and 2,000 problem-grouped bootstrap draws as `b_running_value_probes_by_position.eq_tok_operand_and_prev_val_controls`.",
         "pre_run_prediction_2026_12_03_1241pt": "On T1c-variance bands, the running value will sit mainly in band_01 (replicating the other setup where Llama reached 0.997 in its loudest 32 task-variance directions and quiet bands were at chance). The informative readings are the general-text-basis bands and whether E4B's state is readable at all.",
+        "spread_check_rule_locked_2026_12_03_1308pt": "In the general-text basis, run both checks on 20 random 32-direction subsets of the top-384 using the same draws; report median and range beside band_01 and bands 9-12. Locked interpretation: 'quiet directions are special' ONLY IF bands 9-12 exceed the random range; 'spread' if they sit inside it.",
         "targets": {
             "fast_state_step_value_plus_operand_vs_operand_joint_29d": "PRIMARY operand-controlled fast-state contrast: probe([band + operand_joint_29d]) minus probe(operand_joint_29d) on running_val (paired over identical draws; R^2 & exact_round_acc; additive 11D sensitivity alongside)",
             "referenced_var_prev_val_vs_shuffled_band_primary": "PRIMARY recall target (12:37 PT): probe([band + operand_joint_29d + pos_3d]) minus probe([SHUFFLED(band) + operand_joint_29d + pos_3d]) on prev_val (same unshuffled operand & position columns; eliminates bounded-value operand-to-prev_val leak)",
@@ -3603,7 +4043,7 @@ def main() -> None:
         "status": "EXPLORATORY_UNREGISTERED",
         "item": "item167_t1c_r1c_prevalue_probe_cka_logitlens",
         "mode": args.mode,
-        "source_directive": "REFEREE NOTE 2026-12-02 20:25 PT Points 2 & 3 + AUTHOR'S REPLIES 2026-12-03 11:56 PT (12-band PCA), 12:20 PT (operand/position baselines & prev_val recall), 12:37 PT (shuffled-band recall, 4 self-tests, general-text basis), & 12:41 PT (pre-run prediction & model-own next-token accuracy)",
+        "source_directive": "REFEREE NOTE 2026-12-02 20:25 PT Points 2 & 3 + AUTHOR'S REPLIES 2026-12-03 11:56 PT (12-band PCA), 12:20 PT (operand/position baselines & prev_val recall), 12:37 PT (shuffled-band recall, 4 self-tests, general-text basis), 12:41 PT (pre-run prediction & model-own next-token accuracy), & 13:08 PT (20-random-32D spread check & first-passing depth including final layer)",
         "student_training_performed": False,
         "prior_r1_step_end_label": PRIOR_R1_STEP_END_LABEL,
         "prior_r1_report_sha256": "9e67c9c43bb6",
