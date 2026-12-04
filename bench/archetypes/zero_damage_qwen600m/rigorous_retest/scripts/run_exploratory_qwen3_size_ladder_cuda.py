@@ -790,6 +790,111 @@ def bootstrap_ci_1d(vals: np.ndarray, n_boot: int, seed: int) -> list[float]:
     return [float(lo), float(hi)]
 
 
+NEUTRAL_KL_BUDGET_NATS = 0.05
+NEUTRAL_KL_N_PASSAGES = 64
+PASSAGE_MEAN_DIAG_FLAG = (
+    "includes the position-0 attention sink (Item 155) and a length signal shared by all five same-tokenizer models"
+)
+
+
+def assert_all_float16_finite(arrays: dict[str, Any], tag: str) -> None:
+    """Section B.6: Assert every float16 array is strictly finite (no NaN or +/-Inf)."""
+    for k, v in arrays.items():
+        if isinstance(v, np.ndarray) and v.dtype == np.float16:
+            if not np.isfinite(v).all():
+                n_bad = int(np.size(v) - np.count_nonzero(np.isfinite(v)))
+                raise ValueError(f"[{tag}] Non-finite float16 values in '{k}': {n_bad}/{v.size}")
+
+
+def compute_pos0_offline_effect(
+    pass_mean_d: np.ndarray,
+    pass_tok4_d: np.ndarray,
+    pass_lens: np.ndarray,
+    tr_idx: np.ndarray,
+    te_idx: np.ndarray,
+) -> dict[str, float]:
+    """Section B.3: Quantify the position-0 attention sink + length effect offline from saved
+    passage_lens and passage_mean (no GPU). Fits OLS of passage_mean on 1/T (exact theoretical
+    weight of h[0] in a full-sequence average) and on [1/T, T, log(T)] strictly on tr_idx,
+    and evaluates held-out R^2_frob on te_idx alongside PC1 variance share & |corr(PC1, 1/T)|."""
+    Xm = np.asarray(pass_mean_d, dtype=np.float64)  # [N, d]
+    Xt4 = np.asarray(pass_tok4_d, dtype=np.float64)  # [N, 4, d]
+    L = np.maximum(1.0, np.asarray(pass_lens, dtype=np.float64))
+    inv_L = 1.0 / L
+
+    def _ols_r2(feats: np.ndarray, Y: np.ndarray) -> float:
+        Xtr = np.column_stack([np.ones(len(tr_idx)), feats[tr_idx]])
+        Xte = np.column_stack([np.ones(len(te_idx)), feats[te_idx]])
+        coef, _, _, _ = np.linalg.lstsq(Xtr, Y[tr_idx], rcond=None)
+        return float(r2_frob(Y[te_idx], Xte @ coef))
+
+    r2_inv_pm = _ols_r2(inv_L[:, None], Xm)
+    len_basis = np.column_stack([inv_L, L, np.log(L)])
+    r2_len_pm = _ols_r2(len_basis, Xm)
+
+    # Compare against tok4 averaged per passage (never includes pos0)
+    Xt4_pmean = Xt4.mean(axis=1)
+    r2_inv_t4 = _ols_r2(inv_L[:, None], Xt4_pmean)
+    r2_len_t4 = _ols_r2(len_basis, Xt4_pmean)
+
+    def _pc1_stats(Y_tr: np.ndarray, Y_te: np.ndarray) -> tuple[float, float]:
+        mu = Y_tr.mean(axis=0, keepdims=True)
+        _, S, Vt = np.linalg.svd(Y_tr - mu, full_matrices=False)
+        ev = S ** 2
+        var1 = float(ev[0] / max(1e-30, ev.sum()))
+        pc1_te = (Y_te - mu) @ Vt[0]
+        c = float(np.corrcoef(pc1_te, inv_L[te_idx])[0, 1]) if np.std(pc1_te) > 1e-12 and np.std(inv_L[te_idx]) > 1e-12 else 0.0
+        return var1, abs(c)
+
+    pm_pc1_var, pm_pc1_corr = _pc1_stats(Xm[tr_idx], Xm[te_idx])
+    t4_pc1_var, t4_pc1_corr = _pc1_stats(Xt4_pmean[tr_idx], Xt4_pmean[te_idx])
+    return {
+        "r2_frob_inv_len_on_passage_mean_test": r2_inv_pm,
+        "r2_frob_len_basis_on_passage_mean_test": r2_len_pm,
+        "r2_frob_inv_len_on_tok4_mean_test": r2_inv_t4,
+        "r2_frob_len_basis_on_tok4_mean_test": r2_len_t4,
+        "pc1_var_share_passage_mean_train": pm_pc1_var,
+        "pc1_var_share_tok4_mean_train": t4_pc1_var,
+        "abs_corr_pc1_with_inv_len_passage_mean_test": pm_pc1_corr,
+        "abs_corr_pc1_with_inv_len_tok4_mean_test": t4_pc1_corr,
+    }
+
+
+def paired_ratio_ci_to_native(
+    method_arr: np.ndarray,
+    native_arr: np.ndarray,
+    native_clearly_above_controls: bool,
+    n_boot: int,
+    seed: int,
+) -> dict[str, Any]:
+    """Section B.4: Share of native ceiling with paired 95% bootstrap CI when native rate
+    clearly exceeds all controls; leaves ratio uninterpreted otherwise."""
+    m = np.asarray(method_arr, dtype=np.float64)
+    nat = np.asarray(native_arr, dtype=np.float64)
+    r_m = float(m.mean())
+    r_n = float(nat.mean())
+    if (not native_clearly_above_controls) or r_n <= 1e-9:
+        return {
+            "native_clearly_above_controls": bool(native_clearly_above_controls),
+            "share_of_native_point": None,
+            "share_of_native_paired_ci95": None,
+            "status": "uninterpreted_native_not_clearly_above_controls",
+        }
+    rng = np.random.default_rng(int(seed))
+    idx = rng.integers(0, len(m), size=(n_boot, len(m)))
+    m_b = m[idx].mean(axis=1)
+    n_b = nat[idx].mean(axis=1)
+    valid = n_b > 1e-9
+    ratios = m_b[valid] / n_b[valid]
+    lo, hi = np.percentile(ratios, [2.5, 97.5]) if len(ratios) else (float("nan"), float("nan"))
+    return {
+        "native_clearly_above_controls": True,
+        "share_of_native_point": float(r_m / r_n),
+        "share_of_native_paired_ci95": [float(lo), float(hi)],
+        "status": "ok",
+    }
+
+
 def eval_step1_pair_metrics(
     X_tr: np.ndarray,
     Y_tr: np.ndarray,
@@ -1051,10 +1156,8 @@ def extract_single_model(
         flush=True,
     )
 
-    # Save states
-    out_dir.mkdir(parents=True, exist_ok=True)
-    np.savez(
-        out_npz,
+    # Save states (Section B.6: assert all saved float16 arrays are strictly finite)
+    save_pack = dict(
         passage_mean=pass_mean,
         passage_tok4=pass_tok4,
         passage_lens=pass_lens,
@@ -1070,6 +1173,9 @@ def extract_single_model(
         fit_chain_allpos=fit_chain_allpos,
         fit_chain_allpos_groups=fit_chain_allpos_groups,
     )
+    assert_all_float16_finite(save_pack, f"extract:{model_key}")
+    out_dir.mkdir(parents=True, exist_ok=True)
+    np.savez(out_npz, **save_pack)
     elapsed = time.time() - t0
     prov = {
         "model_key": model_key,
@@ -1182,6 +1288,65 @@ def _run_0p6b_greedy_batch_edit(
     }
 
 
+def _preds_to_i32(preds: list[int | None]) -> np.ndarray:
+    return np.asarray([-999 if p is None else int(p) for p in preds], dtype=np.int32)
+
+
+def _measure_neutral_kl_budget_dose(
+    model: Any,
+    neutral_ids_list: list[list[int]],
+    base_logprobs_list: list[Any],
+    edit_layer: int,
+    u_vec: np.ndarray,
+    r_nat: float,
+    alphas: tuple[float, ...],
+    kl_budget_nats: float = NEUTRAL_KL_BUDGET_NATS,
+) -> dict[str, Any]:
+    """Section B.4 secondary dose rule (Sadeghi & Becker style — zero recipient task labels):
+    Measures mean next-token KL(p_base || p_edit) at the final token of neutral prose passages
+    across `alphas` and picks the largest alpha with mean KL <= `kl_budget_nats` (fallback: smallest alpha)."""
+    import torch
+    import torch.nn.functional as F
+
+    kl_by_alpha: dict[str, float] = {}
+    for alpha in alphas:
+        vec = torch.tensor(u_vec * (float(alpha) * r_nat), dtype=torch.bfloat16, device="cuda:0")
+        target_block = model.model.layers[edit_layer]
+
+        def _hook(_mod, _inp, out):
+            if isinstance(out, tuple):
+                h = out[0].clone()
+                h[:, -1, :] = h[:, -1, :] + vec
+                return (h,) + out[1:]
+            h = out.clone()
+            h[:, -1, :] = h[:, -1, :] + vec
+            return h
+
+        handle = target_block.register_forward_hook(_hook)
+        kls = []
+        try:
+            with torch.inference_mode():
+                for ids, lp_base in zip(neutral_ids_list, base_logprobs_list):
+                    inp = torch.tensor([ids], dtype=torch.long, device="cuda:0")
+                    out = model(input_ids=inp, use_cache=False)
+                    lp_edit = F.log_softmax(out.logits[0, -1].float(), dim=-1)
+                    kl = float(torch.sum(torch.exp(lp_base) * (lp_base - lp_edit)).item())
+                    kls.append(max(0.0, kl))
+        finally:
+            handle.remove()
+        kl_by_alpha[str(alpha)] = float(np.mean(kls))
+
+    feasible = [a for a in alphas if kl_by_alpha[str(a)] <= kl_budget_nats]
+    chosen = float(max(feasible)) if feasible else float(min(alphas))
+    return {
+        "kl_budget_nats": float(kl_budget_nats),
+        "n_neutral_passages": int(len(neutral_ids_list)),
+        "chosen_alpha": chosen,
+        "chosen_alpha_within_budget": bool(len(feasible) > 0),
+        "mean_kl_by_alpha": kl_by_alpha,
+    }
+
+
 def _score_edit_outcomes(
     base_preds: list[int | None],
     edit_preds: list[int | None],
@@ -1252,64 +1417,108 @@ def analyze_and_intervene(
             raise FileNotFoundError(f"Missing extracted cache for {mk}: {npz_p}")
         data = np.load(npz_p)
         states[mk] = {k: data[k] for k in data.files}
+        assert_all_float16_finite(states[mk], f"load:{mk}")  # Section B.6
         provs[mk] = json.loads(prov_p.read_text(encoding="utf-8"))
         assert provs[mk]["passage_manifest_sha256"] == passages_bundle["manifest_sha256"]
         assert provs[mk]["chain_suite_sha256"] == chain_suite["suite_sha256"]
+        # Verify tok4 never touches position 0 on any passage
+        min_len = int(np.min(states[mk]["passage_lens"]))
+        assert min(tok4_positions(min_len)) >= 1, f"{mk} min_len={min_len} hit pos0 in tok4!"
 
     tr_idx = passages_bundle["train_idx"]
     te_idx = passages_bundle["test_idx"]
     tok4_groups_tr = np.repeat(np.arange(len(tr_idx), dtype=np.int64), len(TOK4_FRACS))
 
     # -----------------------------------------------------------------------
-    # PART 1: Native Ladder (passage_mean primary; tok4 secondary; 5x5 CKA)
+    # PART 1: Native Ladder (Section B.1/B.2/B.3: tok4 PRIMARY; passage_mean
+    # diagnostic flagged for pos0 sink + shared length; offline pos0 effect)
     # -----------------------------------------------------------------------
-    print("\n=== Part 1: Native Ladder (whitened CKA & left-out R^2 vs 14B) ===", flush=True)
-    step1_passage_mean: dict[str, Any] = {}
-    step1_tok4_secondary: dict[str, Any] = {}
+    print("\n=== Part 1: Native Ladder (tok4 PRIMARY; whitened CKA & left-out R^2 vs 14B) ===", flush=True)
+    step1_tok4_primary: dict[str, Any] = {}
+    step1_passage_mean_diag: dict[str, Any] = {}
     cross_depth_cka_train: dict[str, list[list[float]]] = {}
     cross_depth_cka_test: dict[str, list[list[float]]] = {}
+    cross_depth_cka_pmean_diag_train: dict[str, list[list[float]]] = {}
+    cross_depth_cka_pmean_diag_test: dict[str, list[list[float]]] = {}
+    pos0_offline_effect: dict[str, dict[str, dict[str, float]]] = {}
 
     Y14_pm = states["qwen3_14b_base"]["passage_mean"].astype(np.float64)   # [2000, 5, 5120]
     Y14_t4 = states["qwen3_14b_base"]["passage_tok4"].astype(np.float64)   # [2000, 4, 5, 5120]
 
+    # Section B.3: Offline position-0 effect for ALL 5 models (including 14B)
+    for mk in LADDER_SMALL_TO_LARGE:
+        Xm_pm_all = states[mk]["passage_mean"].astype(np.float64)
+        Xm_t4_all = states[mk]["passage_tok4"].astype(np.float64)
+        L_all = states[mk]["passage_lens"]
+        pos0_offline_effect[mk] = {
+            f"d{pct}": compute_pos0_offline_effect(Xm_pm_all[:, di, :], Xm_t4_all[:, :, di, :], L_all, tr_idx, te_idx)
+            for di, pct in enumerate(DEPTH_PCTS)
+        }
+        d50_eff = pos0_offline_effect[mk]["d50"]
+        print(
+            f"  [Pos0 Offline B.3] {mk:16s} d50: passage_mean R2(1/T)={d50_eff['r2_frob_inv_len_on_passage_mean_test']:.4f} "
+            f"PC1={d50_eff['pc1_var_share_passage_mean_train']:.3f} |corr(PC1,1/T)|={d50_eff['abs_corr_pc1_with_inv_len_passage_mean_test']:.3f} | "
+            f"tok4 PC1={d50_eff['pc1_var_share_tok4_mean_train']:.3f}",
+            flush=True,
+        )
+
     for mi, mk in enumerate(LADDER_SMALL_TO_LARGE[:-1]):
         Xm_pm = states[mk]["passage_mean"].astype(np.float64)
         Xm_t4 = states[mk]["passage_tok4"].astype(np.float64)
-        step1_passage_mean[mk] = {}
-        step1_tok4_secondary[mk] = {}
+        step1_tok4_primary[mk] = {}
+        step1_passage_mean_diag[mk] = {}
 
-        # 5x5 cross-depth whitened CKA matrix (row=model depth, col=14B depth) on passage_mean
+        # Section B.2: 5x5 cross-depth whitened CKA matrix strictly on tok4 (never pos0!)
         mat_tr = np.zeros((len(DEPTH_PCTS), len(DEPTH_PCTS)), dtype=np.float64)
         mat_te = np.zeros((len(DEPTH_PCTS), len(DEPTH_PCTS)), dtype=np.float64)
+        mat_pm_tr = np.zeros((len(DEPTH_PCTS), len(DEPTH_PCTS)), dtype=np.float64)
+        mat_pm_te = np.zeros((len(DEPTH_PCTS), len(DEPTH_PCTS)), dtype=np.float64)
         for di_m in range(len(DEPTH_PCTS)):
+            Xm_t4_tr_d = Xm_t4[tr_idx, :, di_m, :].reshape(-1, Xm_t4.shape[-1])
+            Xm_t4_te_d = Xm_t4[te_idx, :, di_m, :].reshape(-1, Xm_t4.shape[-1])
             for di_14 in range(len(DEPTH_PCTS)):
-                res = whitened_cka_train_test(
+                Y14_t4_tr_d = Y14_t4[tr_idx, :, di_14, :].reshape(-1, Y14_t4.shape[-1])
+                Y14_t4_te_d = Y14_t4[te_idx, :, di_14, :].reshape(-1, Y14_t4.shape[-1])
+                res_t4_c = whitened_cka_train_test(
+                    Xm_t4_tr_d, Y14_t4_tr_d, Xm_t4_te_d, Y14_t4_te_d, k=TOP_K_PRIMARY,
+                )
+                mat_tr[di_m, di_14] = res_t4_c["whitened_cka_train"]
+                mat_te[di_m, di_14] = res_t4_c["whitened_cka_test"]
+                res_pm_c = whitened_cka_train_test(
                     Xm_pm[tr_idx, di_m], Y14_pm[tr_idx, di_14],
                     Xm_pm[te_idx, di_m], Y14_pm[te_idx, di_14],
                     k=TOP_K_PRIMARY,
                 )
-                mat_tr[di_m, di_14] = res["whitened_cka_train"]
-                mat_te[di_m, di_14] = res["whitened_cka_test"]
+                mat_pm_tr[di_m, di_14] = res_pm_c["whitened_cka_train"]
+                mat_pm_te[di_m, di_14] = res_pm_c["whitened_cka_test"]
         cross_depth_cka_train[mk] = [[round(float(x), 6) for x in row] for row in mat_tr]
         cross_depth_cka_test[mk] = [[round(float(x), 6) for x in row] for row in mat_te]
+        cross_depth_cka_pmean_diag_train[mk] = [[round(float(x), 6) for x in row] for row in mat_pm_tr]
+        cross_depth_cka_pmean_diag_test[mk] = [[round(float(x), 6) for x in row] for row in mat_pm_te]
 
         for di, pct in enumerate(DEPTH_PCTS):
             dk = f"d{pct}"
+            # Primary (Section B.1): tok4 aligned single-token states (25/50/75/100%, never pos0)
+            X_t4_tr = Xm_t4[tr_idx, :, di, :].reshape(-1, Xm_t4.shape[-1])
+            Y_t4_tr = Y14_t4[tr_idx, :, di, :].reshape(-1, Y14_t4.shape[-1])
+            X_t4_te = Xm_t4[te_idx, :, di, :].reshape(-1, Xm_t4.shape[-1])
+            Y_t4_te = Y14_t4[te_idx, :, di, :].reshape(-1, Y14_t4.shape[-1])
             res_primary = eval_step1_pair_metrics(
-                Xm_pm[tr_idx, di], Y14_pm[tr_idx, di],
-                Xm_pm[te_idx, di], Y14_pm[te_idx, di],
+                X_t4_tr, Y_t4_tr, X_t4_te, Y_t4_te,
                 k=TOP_K_PRIMARY,
                 seed_offset=mi * 100 + di * 10,
+                groups_tr=tok4_groups_tr,
+                n_train_refits=3,
             )
             diag_ks = {}
             for kd in TOP_K_DIAGNOSTICS:
                 if kd == TOP_K_PRIMARY:
                     continue
                 rk = eval_step1_pair_metrics(
-                    Xm_pm[tr_idx, di], Y14_pm[tr_idx, di],
-                    Xm_pm[te_idx, di], Y14_pm[te_idx, di],
+                    X_t4_tr, Y_t4_tr, X_t4_te, Y_t4_te,
                     k=kd,
                     seed_offset=mi * 100 + di * 10 + kd,
+                    groups_tr=tok4_groups_tr,
                     n_train_refits=0,
                 )
                 diag_ks[f"k{kd}"] = {
@@ -1319,31 +1528,29 @@ def analyze_and_intervene(
                     "y_topk_var_share": rk["y_topk_var_share"],
                 }
             res_primary["other_k_diagnostics"] = diag_ks
-            step1_passage_mean[mk][dk] = res_primary
+            step1_tok4_primary[mk][dk] = res_primary
 
-            # Secondary: tok4 aligned single-token states
-            X_t4_tr = Xm_t4[tr_idx, :, di, :].reshape(-1, Xm_t4.shape[-1])
-            Y_t4_tr = Y14_t4[tr_idx, :, di, :].reshape(-1, Y14_t4.shape[-1])
-            X_t4_te = Xm_t4[te_idx, :, di, :].reshape(-1, Xm_t4.shape[-1])
-            Y_t4_te = Y14_t4[te_idx, :, di, :].reshape(-1, Y14_t4.shape[-1])
-            res_t4 = eval_step1_pair_metrics(
-                X_t4_tr, Y_t4_tr, X_t4_te, Y_t4_te,
+            # Diagnostic only (Section B.1): passage_mean (flagged for pos0 sink + shared length)
+            res_pm = eval_step1_pair_metrics(
+                Xm_pm[tr_idx, di], Y14_pm[tr_idx, di],
+                Xm_pm[te_idx, di], Y14_pm[te_idx, di],
                 k=TOP_K_PRIMARY,
                 seed_offset=5000 + mi * 100 + di * 10,
-                groups_tr=tok4_groups_tr,
                 n_train_refits=0,
             )
-            step1_tok4_secondary[mk][dk] = {
-                "whitened_cka": res_t4["whitened_cka"],
-                "r2_frob": res_t4["r2_frob"],
-                "r2_whitened": res_t4["r2_whitened"],
-                "shuffled_wcka_mean": res_t4["shuffled_floor_test_perm"]["whitened_cka_mean"],
-                "shuffled_r2f_mean": res_t4["shuffled_floor_test_perm"]["r2_frob_mean"],
+            step1_passage_mean_diag[mk][dk] = {
+                "diagnostic_flag": PASSAGE_MEAN_DIAG_FLAG,
+                "whitened_cka": res_pm["whitened_cka"],
+                "r2_frob": res_pm["r2_frob"],
+                "r2_whitened": res_pm["r2_whitened"],
+                "shuffled_wcka_mean": res_pm["shuffled_floor_test_perm"]["whitened_cka_mean"],
+                "shuffled_r2f_mean": res_pm["shuffled_floor_test_perm"]["r2_frob_mean"],
             }
             print(
-                f"  [Step1] {mk:16s} {dk}: wCKA={res_primary['whitened_cka']:.4f} "
+                f"  [Step1:tok4] {mk:16s} {dk}: wCKA={res_primary['whitened_cka']:.4f} "
                 f"(shuf {res_primary['shuffled_floor_test_perm']['whitened_cka_mean']:.4f})  "
-                f"R2_frob={res_primary['r2_frob']:.4f}  R2_w={res_primary['r2_whitened']:.4f}",
+                f"R2_frob={res_primary['r2_frob']:.4f}  R2_w={res_primary['r2_whitened']:.4f}  "
+                f"(pmean_diag wCKA={res_pm['whitened_cka']:.4f})",
                 flush=True,
             )
 
@@ -1628,25 +1835,47 @@ def analyze_and_intervene(
         "stepwise_pmean_diag": _unit(trans_pmean["v_distractor_stepwise"]),
     }
 
-    def _run_sweep_for_unit(u_vec: np.ndarray, prompt_ids, base_preds, gold_vals, target_delta: int = 1):
+    def _run_sweep_for_unit(
+        u_vec: np.ndarray,
+        prompt_ids,
+        base_preds,
+        gold_vals,
+        target_delta: int = 1,
+        edit_layer: int | None = None,
+        scale_r: float | None = None,
+    ):
+        el = layer_06_star if edit_layer is None else int(edit_layer)
+        sr = r_nat if scale_r is None else float(scale_r)
         sweep = {}
         for alpha in STRENGTH_SWEEP_ALPHAS:
-            vec = torch.tensor(u_vec * (float(alpha) * r_nat), dtype=torch.bfloat16, device="cuda:0")
-            res = _run_0p6b_greedy_batch_edit(model_06, tok, prompt_ids, layer_06_star, vec)
+            vec = torch.tensor(u_vec * (float(alpha) * sr), dtype=torch.bfloat16, device="cuda:0")
+            res = _run_0p6b_greedy_batch_edit(model_06, tok, prompt_ids, el, vec)
             sc = _score_edit_outcomes(base_preds, res["preds"], gold_vals, target_delta=target_delta)
+            sc["_preds"] = res["preds"]
+            sc["_logits"] = res["first_tok_logits_digits"]
             sweep[str(alpha)] = sc
         return sweep
 
-    def _eval_k20_bank_at_alpha(unit_bank: np.ndarray, alpha: float, seed_off: int) -> dict[str, Any]:
+    def _eval_k20_bank_at_alpha(
+        unit_bank: np.ndarray,
+        alpha: float,
+        seed_off: int,
+        edit_layer: int | None = None,
+        scale_r: float | None = None,
+    ) -> dict[str, Any]:
+        el = layer_06_star if edit_layer is None else int(edit_layer)
+        sr = r_nat if scale_r is None else float(scale_r)
         per_dir_plus1 = []
         per_dir_other = []
         per_dir_rates = []
         per_dir_opp = []
         per_dir_unch = []
         per_dir_inv = []
+        per_dir_preds = []
+        per_dir_logits = []
         for k_idx in range(unit_bank.shape[0]):
-            vec = torch.tensor(unit_bank[k_idx] * (float(alpha) * r_nat), dtype=torch.bfloat16, device="cuda:0")
-            res = _run_0p6b_greedy_batch_edit(model_06, tok, test_ids, layer_06_star, vec)
+            vec = torch.tensor(unit_bank[k_idx] * (float(alpha) * sr), dtype=torch.bfloat16, device="cuda:0")
+            res = _run_0p6b_greedy_batch_edit(model_06, tok, test_ids, el, vec)
             sc = _score_edit_outcomes(base_test["preds"], res["preds"], test_gold, target_delta=1)
             per_dir_plus1.append(sc["move_target_arr"])
             per_dir_other.append(sc["other_move_arr"])
@@ -1654,10 +1883,16 @@ def analyze_and_intervene(
             per_dir_opp.append(sc["move_opp_rate"])
             per_dir_unch.append(sc["unchanged_rate"])
             per_dir_inv.append(sc["invalid_rate"])
-        mean_plus1 = np.mean(np.stack(per_dir_plus1, axis=0), axis=0)
+            per_dir_preds.append(_preds_to_i32(res["preds"]))
+            per_dir_logits.append(res["first_tok_logits_digits"])
+        stack_plus1 = np.stack(per_dir_plus1, axis=0)
+        mean_plus1 = np.mean(stack_plus1, axis=0)
         mean_other = np.mean(np.stack(per_dir_other, axis=0), axis=0)
         return {
             "per_item_plus1": mean_plus1,
+            "per_dir_plus1": stack_plus1.astype(np.float32),
+            "per_dir_preds": np.stack(per_dir_preds, axis=0),
+            "per_dir_logits": np.stack(per_dir_logits, axis=0).astype(np.float32),
             "summary": {
                 "move_plus1_rate_mean": float(mean_plus1.mean()),
                 "move_plus1_rate_ci95_items": bootstrap_ci_1d(mean_plus1, N_BOOT_STEP2, SEED_BOOT_STEP2 + seed_off),
@@ -1669,22 +1904,51 @@ def analyze_and_intervene(
             },
         }
 
+    # Section B.5: Collect complete per-item numeric cache (ZERO text!) for paired hub-vs-direct CIs
+    per_item_cache: dict[str, np.ndarray] = {
+        "test_gold": np.asarray(test_gold, dtype=np.int32),
+        "val_gold": np.asarray(val_gold, dtype=np.int32),
+        "base_test_preds": _preds_to_i32(base_test["preds"]),
+        "base_test_logits_digits": base_test["first_tok_logits_digits"].astype(np.float32),
+        "base_val_preds": _preds_to_i32(base_val["preds"]),
+        "base_val_logits_digits": base_val["first_tok_logits_digits"].astype(np.float32),
+    }
+
     # Evaluate locked isotropic random equal-norm baseline across ALL alphas on test
     print("  Evaluating 20 isotropic random equal-norm directions across strength sweep...", flush=True)
     rand_test_by_alpha: dict[str, np.ndarray] = {}
     rand_test_summary: dict[str, dict[str, Any]] = {}
     for alpha in STRENGTH_SWEEP_ALPHAS:
         ev_r = _eval_k20_bank_at_alpha(rand_units, float(alpha), int(alpha * 100))
+        a_tag = str(alpha).replace(".", "p")
         rand_test_by_alpha[str(alpha)] = ev_r["per_item_plus1"]
         rand_test_summary[str(alpha)] = ev_r["summary"]
+        per_item_cache[f"iso_rand_a{a_tag}_per_item_plus1"] = ev_r["per_item_plus1"].astype(np.float32)
+        per_item_cache[f"iso_rand_a{a_tag}_per_dir_preds"] = ev_r["per_dir_preds"]
+        per_item_cache[f"iso_rand_a{a_tag}_per_dir_logits"] = ev_r["per_dir_logits"]
 
     # Cache covariance-matched K=20 evaluations lazily per unique selected alpha*
     cov_rand_cache: dict[str, dict[str, Any]] = {}
+
+    # Section B.4: Precompute base next-token logprobs on N=64 held-out Step-1 neutral prose passages
+    # for the secondary neutral-text side-effect budget dose (KL <= 0.05 nats; zero task labels!)
+    import torch.nn.functional as F
+    neut_pass_ids = [
+        tok.encode(passages_bundle["passages"][int(idx)]["text"], add_special_tokens=True)[:MAX_PASSAGE_TOKENS]
+        for idx in te_idx[:NEUTRAL_KL_N_PASSAGES]
+    ]
+    neut_base_logprobs = []
+    with torch.inference_mode():
+        for ids in neut_pass_ids:
+            inp = torch.tensor([ids], dtype=torch.long, device="cuda:0")
+            out_n = model_06(input_ids=inp, use_cache=False)
+            neut_base_logprobs.append(F.log_softmax(out_n.logits[0, -1].float(), dim=-1))
 
     # Evaluate each method on val (to lock alpha*) and on locked test (full sweep + selected alpha* + specificity controls)
     method_results: dict[str, Any] = {}
     test_arr_at_star: dict[str, np.ndarray] = {}
     alpha_star_map: dict[str, float] = {}
+    neutral_budget_results: dict[str, Any] = {}
 
     for m_idx, (mname, u_vec) in enumerate(methods.items()):
         val_sw = _run_sweep_for_unit(u_vec, val_ids, base_val["preds"], val_gold, target_delta=1)
@@ -1708,6 +1972,10 @@ def analyze_and_intervene(
             cov_rand_cache[a_key] = _eval_k20_bank_at_alpha(
                 cov_rand_units, float(best_alpha), 50000 + int(best_alpha * 100)
             )
+            a_tag = a_key.replace(".", "p")
+            per_item_cache[f"cov_rand_a{a_tag}_per_item_plus1"] = cov_rand_cache[a_key]["per_item_plus1"].astype(np.float32)
+            per_item_cache[f"cov_rand_a{a_tag}_per_dir_preds"] = cov_rand_cache[a_key]["per_dir_preds"]
+            per_item_cache[f"cov_rand_a{a_tag}_per_dir_logits"] = cov_rand_cache[a_key]["per_dir_logits"]
         cov_r_arr = cov_rand_cache[a_key]["per_item_plus1"]
         cov_r_sum = cov_rand_cache[a_key]["summary"]
 
@@ -1721,6 +1989,55 @@ def analyze_and_intervene(
         arr_star = test_sw[a_key]["move_target_arr"]
         rand_star = rand_test_by_alpha[a_key]
         test_arr_at_star[mname] = arr_star
+
+        # Section B.5: Store per-item predictions, digit logits, & control arrays for this method
+        per_item_cache[f"method_{mname}_star_preds"] = _preds_to_i32(test_sw[a_key]["_preds"])
+        per_item_cache[f"method_{mname}_star_logits"] = test_sw[a_key]["_logits"].astype(np.float32)
+        per_item_cache[f"method_{mname}_star_plus1"] = arr_star.astype(np.float32)
+        per_item_cache[f"method_{mname}_neg_preds"] = _preds_to_i32(neg_res["preds"])
+        per_item_cache[f"method_{mname}_neg_logits"] = neg_res["first_tok_logits_digits"].astype(np.float32)
+        per_item_cache[f"method_{mname}_dist_preds"] = _preds_to_i32(dist_res["preds"])
+        per_item_cache[f"method_{mname}_dist_logits"] = dist_res["first_tok_logits_digits"].astype(np.float32)
+        per_item_cache[f"method_{mname}_dist_plus1"] = dist_arr.astype(np.float32)
+
+        # Section B.4: Secondary dose fixed by neutral-text side-effect budget (KL <= 0.05 nats)
+        nb_info = _measure_neutral_kl_budget_dose(
+            model_06, neut_pass_ids, neut_base_logprobs, layer_06_star, u_vec, r_nat, STRENGTH_SWEEP_ALPHAS,
+        )
+        nb_a_key = str(nb_info["chosen_alpha"])
+        nb_arr = test_sw[nb_a_key]["move_target_arr"]
+        nb_rand = rand_test_by_alpha[nb_a_key]
+        if nb_a_key not in cov_rand_cache:
+            cov_rand_cache[nb_a_key] = _eval_k20_bank_at_alpha(
+                cov_rand_units, float(nb_info["chosen_alpha"]), 55000 + int(float(nb_info["chosen_alpha"]) * 100)
+            )
+            a_tag = nb_a_key.replace(".", "p")
+            per_item_cache[f"cov_rand_a{a_tag}_per_item_plus1"] = cov_rand_cache[nb_a_key]["per_item_plus1"].astype(np.float32)
+            per_item_cache[f"cov_rand_a{a_tag}_per_dir_preds"] = cov_rand_cache[nb_a_key]["per_dir_preds"]
+            per_item_cache[f"cov_rand_a{a_tag}_per_dir_logits"] = cov_rand_cache[nb_a_key]["per_dir_logits"]
+        nb_dist_vec = torch.tensor(dist_u * (float(nb_info["chosen_alpha"]) * r_nat), dtype=torch.bfloat16, device="cuda:0")
+        nb_dist_res = _run_0p6b_greedy_batch_edit(model_06, tok, test_ids, layer_06_star, nb_dist_vec)
+        nb_dist_sc = _score_edit_outcomes(base_test["preds"], nb_dist_res["preds"], test_gold, target_delta=1)
+        nb_rate = float(nb_arr.mean())
+        nb_ci_diff = bootstrap_ci_1d(nb_arr - nb_rand, N_BOOT_STEP2, SEED_BOOT_STEP2 + 12000 + m_idx)
+        nb_ci_cov = bootstrap_ci_1d(nb_arr - cov_rand_cache[nb_a_key]["per_item_plus1"], N_BOOT_STEP2, SEED_BOOT_STEP2 + 13000 + m_idx)
+        nb_ci_dist = bootstrap_ci_1d(nb_arr - nb_dist_sc["move_target_arr"], N_BOOT_STEP2, SEED_BOOT_STEP2 + 14000 + m_idx)
+        neutral_budget_results[mname] = {
+            **nb_info,
+            "test_move_plus1_rate": nb_rate,
+            "test_move_plus1_ci95": bootstrap_ci_1d(nb_arr, N_BOOT_STEP2, SEED_BOOT_STEP2 + 11000 + m_idx),
+            "test_other_move_rate": float(test_sw[nb_a_key]["other_move_rate"]),
+            "random_equal_norm_rate": float(nb_rand.mean()),
+            "diff_minus_random_ci95": nb_ci_diff,
+            "cov_rand_rate": float(cov_rand_cache[nb_a_key]["summary"]["move_plus1_rate_mean"]),
+            "diff_minus_cov_rand_ci95": nb_ci_cov,
+            "distractor_rate": float(nb_dist_sc["move_target_rate"]),
+            "diff_minus_distractor_ci95": nb_ci_dist,
+            "survives_trip_down_at_neutral_budget": bool((nb_rate >= 2.0 * float(nb_rand.mean())) and (nb_ci_diff[0] > 0.0)),
+        }
+        per_item_cache[f"method_{mname}_neutbudget_preds"] = _preds_to_i32(test_sw[nb_a_key]["_preds"])
+        per_item_cache[f"method_{mname}_neutbudget_logits"] = test_sw[nb_a_key]["_logits"].astype(np.float32)
+        per_item_cache[f"method_{mname}_neutbudget_plus1"] = nb_arr.astype(np.float32)
 
         rate_m = float(arr_star.mean())
         rate_r = float(rand_star.mean())
@@ -1780,6 +2097,7 @@ def analyze_and_intervene(
                 },
                 "edit_is_specific_secondary_verdict": edit_is_specific,
             },
+            "secondary_neutral_kl_budget_dose": neutral_budget_results[mname],
             "sign_flip_neg_alpha_check": {
                 "neg_alpha": float(-best_alpha),
                 "move_minus1_rate": float(neg_sc["move_target_rate"]),
@@ -1803,13 +2121,125 @@ def analyze_and_intervene(
         print(
             f"  [Test {mname:24s}] a*={best_alpha:4.2f} +1={rate_m:.3f} {ci_m} "
             f"isoR={rate_r:.3f} covR={cov_r_sum['move_plus1_rate_mean']:.3f} "
-            f"dist={dist_sc['move_target_rate']:.3f} surv={survives} spec={edit_is_specific}",
+            f"dist={dist_sc['move_target_rate']:.3f} surv={survives} spec={edit_is_specific} | "
+            f"neutKL a={nb_info['chosen_alpha']} +1={nb_rate:.3f}",
             flush=True,
         )
+
+    # Section B.4: Share of native ceiling with paired 95% CI (only when native clearly exceeds all 3 controls!)
+    nat_res = method_results["native_0p6b_ceiling"]
+    native_clears_controls = bool(
+        nat_res["test_at_selected_alpha"]["diff_minus_random_ci95"][0] > 0.0
+        and nat_res["secondary_specificity_controls_at_selected_alpha"]["edit_is_specific_secondary_verdict"]
+    )
+    nat_arr = test_arr_at_star["native_0p6b_ceiling"]
+    for m_idx, mname in enumerate(methods):
+        method_results[mname]["share_of_native_ceiling_secondary"] = paired_ratio_ci_to_native(
+            test_arr_at_star[mname], nat_arr, native_clears_controls, N_BOOT_STEP2, SEED_BOOT_STEP2 + 16000 + m_idx,
+        )
+
+    # Section B.4: Secondary write layer chosen by validation transfer across all 5 grid depths of 0.6B
+    print("\n=== Part 2C (Section B.4): Secondary Write Layer Chosen by Validation Transfer ===", flush=True)
+    val_transfer_layer_scan: dict[str, Any] = {}
+    X14_t4_tr = states["qwen3_14b_base"]["passage_tok4"].astype(np.float64)[tr_idx, :, d_star_idx, :].reshape(-1, 5120)
+    cand_fits: dict[int, dict[str, Any]] = {}
+    for di_c, pct_c in enumerate(DEPTH_PCTS):
+        li_c = MODEL_SPECS["qwen3_0p6b_base"]["depth_layers"][pct_c]
+        lpos_c = l06_to_pos[li_c]
+        x0_c = s06["fit_x0"][:, lpos_c, :].astype(np.float64)
+        nat_c = (s06["fit_x1"][:, lpos_c, :].astype(np.float64) - x0_c).mean(axis=0)
+        r_nat_c = float(np.linalg.norm(nat_c))
+        X06_t4_tr_c = states["qwen3_0p6b_base"]["passage_tok4"].astype(np.float64)[tr_idx, :, di_c, :].reshape(-1, 1024)
+        fit_dir_c = fit_ridge_cv(X14_t4_tr, X06_t4_tr_c, groups=tok4_groups_tr)
+        v_dir_c = delta_14b @ fit_dir_c["W"]
+        v_dist_c = delta_14b_distractor @ fit_dir_c["W"]
+        val_sw_c = _run_sweep_for_unit(_unit(v_dir_c), val_ids, base_val["preds"], val_gold, target_delta=1, edit_layer=li_c, scale_r=r_nat_c)
+        best_a_c = max(STRENGTH_SWEEP_ALPHAS, key=lambda a: (round(val_sw_c[str(a)]["move_target_rate"], 6), -float(a)))
+        best_r_c = float(val_sw_c[str(best_a_c)]["move_target_rate"])
+        val_transfer_layer_scan[f"d{pct_c}"] = {
+            "depth_pct": int(pct_c),
+            "layer": int(li_c),
+            "val_best_alpha": float(best_a_c),
+            "val_best_move_plus1_rate": best_r_c,
+            "r_nat_layer": r_nat_c,
+        }
+        cand_fits[di_c] = {
+            "pct": int(pct_c), "layer": int(li_c), "r_nat": r_nat_c, "x0": x0_c,
+            "nat_u": _unit(nat_c), "dir_u": _unit(v_dir_c), "dist_u": _unit(v_dist_c),
+            "val_best_alpha": float(best_a_c), "val_best_rate": best_r_c,
+        }
+        print(f"  [ValTransfer Scan] 0.6B d{pct_c}% (L{li_c}): val +1={best_r_c:.3f} at a={best_a_c}", flush=True)
+
+    di_vt = max(range(len(DEPTH_PCTS)), key=lambda i: (round(cand_fits[i]["val_best_rate"], 6), -i))
+    cf_vt = cand_fits[di_vt]
+    if di_vt == di_06:
+        val_transfer_secondary = {
+            "selected_depth_pct": cf_vt["pct"],
+            "selected_layer": cf_vt["layer"],
+            "matches_tok4_cka_primary_layer": True,
+            "layer_scan": val_transfer_layer_scan,
+            "note": "Val-transfer selected the exact same write layer as tok4 CKA primary; see primary method_results['direct_tok4'].",
+            "direct_tok4_test_move_plus1_rate": method_results["direct_tok4"]["test_at_selected_alpha"]["move_plus1_rate"],
+            "direct_tok4_survives": method_results["direct_tok4"]["test_at_selected_alpha"]["survives_trip_down_verdict"],
+            "direct_tok4_specific": method_results["direct_tok4"]["secondary_specificity_controls_at_selected_alpha"]["edit_is_specific_secondary_verdict"],
+        }
+    else:
+        li_vt, r_vt, a_vt = cf_vt["layer"], cf_vt["r_nat"], cf_vt["val_best_alpha"]
+        vec_vt = torch.tensor(cf_vt["dir_u"] * (a_vt * r_vt), dtype=torch.bfloat16, device="cuda:0")
+        res_vt = _run_0p6b_greedy_batch_edit(model_06, tok, test_ids, li_vt, vec_vt)
+        sc_vt = _score_edit_outcomes(base_test["preds"], res_vt["preds"], test_gold, target_delta=1)
+        arr_vt = sc_vt["move_target_arr"]
+        ev_iso_vt = _eval_k20_bank_at_alpha(rand_units, a_vt, 71000, edit_layer=li_vt, scale_r=r_vt)
+        cov_u_vt = sample_cov_matched_units(cf_vt["x0"], N_RANDOM_DIRS, SEED_COV_RAND_DIRS + di_vt + 1)
+        ev_cov_vt = _eval_k20_bank_at_alpha(cov_u_vt, a_vt, 72000, edit_layer=li_vt, scale_r=r_vt)
+        dist_res_vt = _run_0p6b_greedy_batch_edit(model_06, tok, test_ids, li_vt, torch.tensor(cf_vt["dist_u"] * (a_vt * r_vt), dtype=torch.bfloat16, device="cuda:0"))
+        dist_sc_vt = _score_edit_outcomes(base_test["preds"], dist_res_vt["preds"], test_gold, target_delta=1)
+        # Native ceiling at val-transfer layer
+        val_nat_vt = _run_sweep_for_unit(cf_vt["nat_u"], val_ids, base_val["preds"], val_gold, target_delta=1, edit_layer=li_vt, scale_r=r_vt)
+        a_nat_vt = max(STRENGTH_SWEEP_ALPHAS, key=lambda a: (round(val_nat_vt[str(a)]["move_target_rate"], 6), -float(a)))
+        nat_res_vt = _run_0p6b_greedy_batch_edit(model_06, tok, test_ids, li_vt, torch.tensor(cf_vt["nat_u"] * (float(a_nat_vt) * r_vt), dtype=torch.bfloat16, device="cuda:0"))
+        nat_sc_vt = _score_edit_outcomes(base_test["preds"], nat_res_vt["preds"], test_gold, target_delta=1)
+
+        ci_iso_vt = bootstrap_ci_1d(arr_vt - ev_iso_vt["per_item_plus1"], N_BOOT_STEP2, SEED_BOOT_STEP2 + 73000)
+        ci_cov_vt = bootstrap_ci_1d(arr_vt - ev_cov_vt["per_item_plus1"], N_BOOT_STEP2, SEED_BOOT_STEP2 + 74000)
+        ci_dist_vt = bootstrap_ci_1d(arr_vt - dist_sc_vt["move_target_arr"], N_BOOT_STEP2, SEED_BOOT_STEP2 + 75000)
+        per_item_cache["valtransfer_dir_preds"] = _preds_to_i32(res_vt["preds"])
+        per_item_cache["valtransfer_dir_logits"] = res_vt["first_tok_logits_digits"].astype(np.float32)
+        per_item_cache["valtransfer_dir_plus1"] = arr_vt.astype(np.float32)
+        per_item_cache["valtransfer_nat_preds"] = _preds_to_i32(nat_res_vt["preds"])
+        per_item_cache["valtransfer_nat_logits"] = nat_res_vt["first_tok_logits_digits"].astype(np.float32)
+        per_item_cache["valtransfer_iso_plus1"] = ev_iso_vt["per_item_plus1"].astype(np.float32)
+        per_item_cache["valtransfer_cov_plus1"] = ev_cov_vt["per_item_plus1"].astype(np.float32)
+        per_item_cache["valtransfer_dist_plus1"] = dist_sc_vt["move_target_arr"].astype(np.float32)
+        val_transfer_secondary = {
+            "selected_depth_pct": cf_vt["pct"],
+            "selected_layer": cf_vt["layer"],
+            "matches_tok4_cka_primary_layer": False,
+            "layer_scan": val_transfer_layer_scan,
+            "val_selected_alpha": float(a_vt),
+            "direct_tok4_test_move_plus1_rate": float(arr_vt.mean()),
+            "direct_tok4_test_ci95": bootstrap_ci_1d(arr_vt, N_BOOT_STEP2, SEED_BOOT_STEP2 + 76000),
+            "iso_rand_rate": float(ev_iso_vt["summary"]["move_plus1_rate_mean"]),
+            "diff_minus_iso_rand_ci95": ci_iso_vt,
+            "cov_rand_rate": float(ev_cov_vt["summary"]["move_plus1_rate_mean"]),
+            "diff_minus_cov_rand_ci95": ci_cov_vt,
+            "distractor_rate": float(dist_sc_vt["move_target_rate"]),
+            "diff_minus_distractor_ci95": ci_dist_vt,
+            "native_ceiling_rate_at_vt_layer": float(nat_sc_vt["move_target_rate"]),
+            "direct_tok4_survives": bool((float(arr_vt.mean()) >= 2.0 * float(ev_iso_vt["summary"]["move_plus1_rate_mean"])) and (ci_iso_vt[0] > 0.0)),
+            "direct_tok4_specific": bool((ci_cov_vt[0] > 0.0) and (ci_dist_vt[0] > 0.0)),
+        }
 
     del model_06
     gc.collect()
     torch.cuda.empty_cache()
+
+    # Save complete per-item numeric cache (Section B.5)
+    per_item_npz = out_report.with_name(out_report.stem + "_per_item_cache.npz")
+    per_item_npz.parent.mkdir(parents=True, exist_ok=True)
+    np.savez(per_item_npz, **per_item_cache)
+    per_item_npz_sha = sha256_file(per_item_npz)
+    print(f"  [Per-Item Cache B.5] Saved {per_item_npz.name} ({len(per_item_cache)} arrays, sha={per_item_npz_sha[:12]})", flush=True)
 
     def _pair_reading(dir_key: str, step_key: str, seed_off: int) -> dict[str, Any]:
         d_s = method_results[dir_key]["test_at_selected_alpha"]
@@ -1823,6 +2253,8 @@ def analyze_and_intervene(
             "stepwise_survives_trip_down": bool(s_s["survives_trip_down_verdict"]),
             "direct_edit_is_specific_secondary": bool(d_sp["edit_is_specific_secondary_verdict"]),
             "stepwise_edit_is_specific_secondary": bool(s_sp["edit_is_specific_secondary_verdict"]),
+            "direct_share_of_native_secondary": method_results[dir_key]["share_of_native_ceiling_secondary"],
+            "stepwise_share_of_native_secondary": method_results[step_key]["share_of_native_ceiling_secondary"],
             "stepwise_beats_direct_non_overlapping_ci": bool(s_s["move_plus1_ci95"][0] > d_s["move_plus1_ci95"][1]),
             "stepwise_beats_direct_paired_diff_ci_gt_0": bool(ci_diff[0] > 0.0),
             "stepwise_minus_direct_point": float(s_s["move_plus1_rate"] - d_s["move_plus1_rate"]),
@@ -1834,33 +2266,43 @@ def analyze_and_intervene(
         "native_0p6b_ceiling_rate": float(
             method_results["native_0p6b_ceiling"]["test_at_selected_alpha"]["move_plus1_rate"]
         ),
+        "native_0p6b_clearly_above_controls": native_clears_controls,
         "domain_matched_chain_secondary": _pair_reading("direct_chain_secondary", "stepwise_chain_secondary", 9500),
+        "val_transfer_write_layer_secondary": val_transfer_secondary,
         "author_prediction_2026_12_04_1215pt": AUTHOR_PREDICTION_1215PT,
     }
 
     report = {
         "status": "EXPLORATORY_QWEN3_SIZE_LADDER_COMPLETE",
-        "authority_ref": "AUTHOR'S REPLY (2026-12-04 ~11:20 PT) + Amendment (2026-12-04 ~12:15 PT)",
+        "authority_ref": "AUTHOR'S REPLY (2026-12-04 ~11:20 PT) + Amendment (12:15 PT) + Section B Analysis-Only Amendment (15:50 PT)",
         "zero_training": True,
         "zero_passage_or_chain_text_stored": True,
         "script_sha256": sha256_file(Path(__file__).resolve()),
+        "per_item_cache_npz_name": per_item_npz.name,
+        "per_item_cache_npz_sha256": per_item_npz_sha,
         "passages_sha256": passages_bundle["passages_sha256"],
         "passage_manifest_sha256": passages_bundle["manifest_sha256"],
         "chain_suite_sha256": chain_suite["suite_sha256"],
         "models_provenance": provs,
         "part1_native_ladder": {
-            "primary_passage_mean": step1_passage_mean,
-            "secondary_tok4": step1_tok4_secondary,
-            "cross_depth_whitened_cka_train": cross_depth_cka_train,
-            "cross_depth_whitened_cka_test": cross_depth_cka_test,
+            "primary_representation": "tok4 (25/50/75/100% positions, never position 0)",
+            "primary_tok4": step1_tok4_primary,
+            "diagnostic_passage_mean_flag": PASSAGE_MEAN_DIAG_FLAG,
+            "diagnostic_passage_mean": step1_passage_mean_diag,
+            "pos0_offline_effect_by_model_and_depth": pos0_offline_effect,
+            "cross_depth_whitened_cka_tok4_train": cross_depth_cka_train,
+            "cross_depth_whitened_cka_tok4_test": cross_depth_cka_test,
+            "cross_depth_whitened_cka_passage_mean_diag_train": cross_depth_cka_pmean_diag_train,
+            "cross_depth_whitened_cka_passage_mean_diag_test": cross_depth_cka_pmean_diag_test,
         },
         "part2_edit_down": {
             "selected_14b_value_layer": best_14_grid,
             "grid_14b_value_candidates": grid_14_metrics,
             "full_layer_curve_14b": curve_14b,
             "full_layer_curve_0p6b": curve_06b,
-            "lined_up_layers": lined_up_info,
-            "intervention_layer_0p6b": {"depth_pct": int(pct_06), "layer": int(layer_06_star)},
+            "lined_up_layers_from_tok4_cka": lined_up_info,
+            "intervention_layer_0p6b": {"depth_pct": int(pct_06), "layer": int(layer_06_star), "selection_source": "tok4_whitened_cka_train"},
+            "val_transfer_secondary_write_layer": val_transfer_secondary,
             "translators": {
                 "tok4_prose_primary": trans_tok4["diagnostics"],
                 "chain_allpos_domain_matched_secondary": trans_chain["diagnostics"],
@@ -2001,6 +2443,29 @@ def run_self_test(passages_path: Path) -> None:
     orth_resid = float(np.max(np.linalg.norm(cov_u - proj_back, axis=1)))
     assert orth_resid < 1e-12, f"Cov-matched draw leaked out of subspace: {orth_resid}"
     print(f"  [PASS] Covariance-matched K=20 unit sampling verified (orth_resid={orth_resid:.2e})")
+
+    # 6. Verify Section B.3 (offline pos0 effect), B.4 (paired native ceiling ratio), & B.6 (float16 finiteness)
+    L_s = rng.integers(30, 220, size=200).astype(np.int32)
+    h0_spike = np.zeros(32, dtype=np.float64); h0_spike[0] = 6500.0
+    pm_s = (1.0 / L_s[:, None]) * h0_spike[None, :] + rng.standard_normal((200, 32))
+    t4_s = rng.standard_normal((200, 4, 32))
+    eff_s = compute_pos0_offline_effect(pm_s, t4_s, L_s, np.arange(150), np.arange(150, 200))
+    assert eff_s["r2_frob_inv_len_on_passage_mean_test"] > 0.90 and eff_s["abs_corr_pc1_with_inv_len_passage_mean_test"] > 0.95
+    assert eff_s["r2_frob_inv_len_on_tok4_mean_test"] < 0.20
+
+    r_ok = paired_ratio_ci_to_native(np.array([1]*60 + [0]*40), np.array([1]*80 + [0]*20), True, 1000, 7)
+    assert r_ok["status"] == "ok" and abs(r_ok["share_of_native_point"] - 0.75) < 1e-6
+    r_bad = paired_ratio_ci_to_native(np.array([1]*10 + [0]*90), np.array([1]*10 + [0]*90), False, 1000, 7)
+    assert r_bad["share_of_native_point"] is None
+
+    assert_all_float16_finite({"ok": np.ones((4, 4), dtype=np.float16)}, "selftest_ok")
+    caught_inf = False
+    try:
+        assert_all_float16_finite({"bad": np.array([1.0, np.inf], dtype=np.float16)}, "selftest_bad")
+    except ValueError:
+        caught_inf = True
+    assert caught_inf, "assert_all_float16_finite failed to catch inf!"
+    print("  [PASS] Section B.3 (pos0 offline R2(1/T)), B.4 (paired native ceiling ratio), & B.6 (fp16 finite guard) verified")
     print("SELF_TEST_ALL_PASSED_OK")
 
 
