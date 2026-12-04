@@ -68,11 +68,28 @@ Pre-Committed Design (LOCKED BEFORE ANY CAPTURE):
         * Metric: `move_plus1_rate` = share of N_test=200 chains where greedy parsed integer answer
           shifts from y_base to y_base + 1 (also reporting baseline-correct subset, -1/0/other/invalid
           rates, and -alpha* sign-flip symmetry check).
-    - Locked Author's Reading (2026-12-04 ~11:20 PT):
+    - Locked Author's Reading (2026-12-04 ~11:20 PT, UNCHANGED):
         * "the edit survives the trip down": `rate(translated) >= 2.0 * rate(random_at_same_alpha)` AND
           95% paired-bootstrap CI of `rate(translated) - rate(random_at_same_alpha)` strictly > 0.
         * "stepwise beats direct": 95% CI of `rate(stepwise)` clears `rate(direct)`'s CI
           (`ci95_lo(stepwise) > ci95_hi(direct)` reported alongside paired-difference 95% CI > 0).
+
+  Dated Amendment (AUTHOR'S REPLY 2026-12-04 ~12:15 PT, BEFORE ANY GPU CAPTURE; locked reading unchanged):
+    1. Secondary Specificity Controls (reported beside locked isotropic random control at each method's alpha*):
+        (a) K=20 covariance-matched random directions in 0.6B drawn from N(0, Sigma) of its own fit-split
+            chain states (`fit_x0`) at the lined-up layer, unit-normalized, exact equal norm.
+        (b) Translated distractor direction: direct and stepwise maps applied to the 14B mean of the 100
+            unasked +1 control pairs (`ctrl_xd1 - ctrl_x0` at 14B's value layer), exact equal norm.
+        Report `move_plus1_rate` and `other_move_rate` (= 1 - unchanged - move_plus1) for each.
+        Secondary reading: "the edit is specific" iff asked direction's +1 rate exceeds BOTH (a) and (b)
+        with paired 95% bootstrap CI strictly > 0.
+    2. Secondary Domain-Matched Translator:
+        Direct and stepwise Ridge maps also fitted on all target-chain token-aligned positions of the 200
+        fit-split `x_0` chains (strictly after constant few-shot prefix, ~18,000 aligned tokens across the
+        shared Qwen3 tokenizer, 5-fold chain-grouped CV), with identical intervention, locked readings, and
+        specificity controls reported beside the prose-fitted maps.
+    3. Author's Prediction (stated before any capture):
+        "stepwise will not beat direct for linear maps."
 """
 from __future__ import annotations
 
@@ -113,6 +130,8 @@ SEED_CHAINS_VAL = 20261220
 SEED_CHAINS_TEST = 20261221
 SEED_RANDOM_DIRS = 20261230
 SEED_BOOT_STEP2 = 20261231
+SEED_COV_RAND_DIRS = 20261232
+AUTHOR_PREDICTION_1215PT = "stepwise will not beat direct for linear maps"
 
 TOP_K_PRIMARY = 256
 TOP_K_DIAGNOSTICS = (64, 128, 256)
@@ -603,10 +622,47 @@ def whitened_cka_train_test(
 
 
 def _ridge_fit_dual_or_primal(Xc: np.ndarray, Yc: np.ndarray, lam: float) -> np.ndarray:
-    """Solve min_W ||Xc W - Yc||_F^2 + lam ||W||_F^2 in float64 via SVD."""
+    """Solve min_W ||Xc W - Yc||_F^2 + lam ||W||_F^2 in float64 via SVD (reference helper)."""
     U, s, Vt = np.linalg.svd(Xc, full_matrices=False)
     filt = s / (s * s + float(lam))
     return (Vt.T * filt[None, :]) @ (U.T @ Yc)
+
+
+def sample_cov_matched_units(X_fit: np.ndarray, k: int, seed: int) -> np.ndarray:
+    """Draw K independent vectors from N(0, Sigma) of X_fit's empirical covariance, then unit-normalize."""
+    X = np.asarray(X_fit, dtype=np.float64)
+    n = X.shape[0]
+    assert n >= 2
+    Xc = X - X.mean(axis=0, keepdims=True)
+    _, s, Vt = np.linalg.svd(Xc, full_matrices=False)
+    std_comp = s / math.sqrt(float(n - 1))
+    rng = np.random.default_rng(int(seed))
+    Z = rng.standard_normal((int(k), Vt.shape[0]))
+    vecs = (Z * std_comp[None, :]) @ Vt
+    norms = np.linalg.norm(vecs, axis=1, keepdims=True)
+    assert np.all(norms > 1e-12), "Degenerate covariance draw"
+    return vecs / norms
+
+
+def _gram_decompose_for_ridge(Xtr_c: np.ndarray, Ytr_c: np.ndarray, Xva_c: np.ndarray | None = None):
+    """Exact Gram eigendecomposition (primal when n>=d, dual when n<d) matching SVD Ridge to ~1e-12
+    while running ~10x faster on large n x d (e.g. 18,000 x 5,120)."""
+    n_tr, d = Xtr_c.shape
+    if n_tr >= d:
+        G = Xtr_c.T @ Xtr_c  # [d, d]
+        eigs, V = np.linalg.eigh(G)
+        eigs = np.maximum(eigs, 0.0)
+        avg_eig = float(np.mean(eigs))
+        VtXtY = V.T @ (Xtr_c.T @ Ytr_c)
+        Xva_V = (Xva_c @ V) if Xva_c is not None else None
+        return ("primal", eigs, avg_eig, V, VtXtY, Xva_V)
+    G = Xtr_c @ Xtr_c.T  # [n_tr, n_tr]
+    eigs, U = np.linalg.eigh(G)
+    eigs = np.maximum(eigs, 0.0)
+    avg_eig = float(np.mean(eigs))
+    UtY = U.T @ Ytr_c
+    Kva_U = ((Xva_c @ Xtr_c.T) @ U) if Xva_c is not None else None
+    return ("dual", eigs, avg_eig, U, UtY, Kva_U)
 
 
 def fit_ridge_cv(
@@ -629,11 +685,11 @@ def fit_ridge_cv(
         grp_ids = np.asarray(groups, dtype=np.int64)
         uniq = np.unique(grp_ids)
 
-    # Deterministic round-robin fold assignment on unique groups (zero leakage across tok4!)
+    # Deterministic round-robin fold assignment on unique groups (zero leakage across tok4 or chain_allpos!)
     fold_of_grp = {int(g): i % n_folds for i, g in enumerate(uniq)}
     fold_arr = np.asarray([fold_of_grp[int(g)] for g in grp_ids], dtype=np.int64)
 
-    # Precompute fold SVDs once -> evaluating all alpha_mults is instant!
+    # Precompute fold Gram decompositions once -> evaluating all alpha_mults is instant!
     fold_cache = []
     for f in range(n_folds):
         va_m = fold_arr == f
@@ -644,11 +700,8 @@ def fit_ridge_cv(
         Ytr_c = Y[tr_m] - mu_y
         Xva_c = X[va_m] - mu_x
         Yva_c = Y[va_m] - mu_y
-        U, s, Vt = np.linalg.svd(Xtr_c, full_matrices=False)
-        avg_eig = float(np.mean(s * s))
-        UtY = U.T @ Ytr_c
-        Xva_V = Xva_c @ Vt.T
-        fold_cache.append((s, avg_eig, UtY, Xva_V, Yva_c))
+        dec = _gram_decompose_for_ridge(Xtr_c, Ytr_c, Xva_c)
+        fold_cache.append((dec, Yva_c))
 
     best_mult = alpha_mults[0]
     best_mse = float("inf")
@@ -656,10 +709,11 @@ def fit_ridge_cv(
     for mult in alpha_mults:
         sq_err = 0.0
         n_el = 0
-        for s, avg_eig, UtY, Xva_V, Yva_c in fold_cache:
+        for dec, Yva_c in fold_cache:
+            _kind, eigs, avg_eig, _B, rhs, lhs_va = dec
             lam = float(mult) * max(avg_eig, 1e-12)
-            filt = s / (s * s + lam)
-            pred = Xva_V @ (filt[:, None] * UtY)
+            inv = 1.0 / (eigs + lam)
+            pred = lhs_va @ (inv[:, None] * rhs)
             sq_err += float(np.sum((Yva_c - pred) ** 2))
             n_el += Yva_c.size
         mse = sq_err / max(1, n_el)
@@ -672,21 +726,24 @@ def fit_ridge_cv(
     mu_y = Y.mean(axis=0, keepdims=True)
     Xc = X - mu_x
     Yc = Y - mu_y
-    U, s, Vt = np.linalg.svd(Xc, full_matrices=False)
-    avg_eig = float(np.mean(s * s))
+    kind, eigs, avg_eig, B, rhs, _ = _gram_decompose_for_ridge(Xc, Yc, None)
     lam_best = float(best_mult) * max(avg_eig, 1e-12)
-    filt = s / (s * s + lam_best)
-    W = (Vt.T * filt[None, :]) @ (U.T @ Yc)
+    inv = 1.0 / (eigs + lam_best)
+    if kind == "primal":
+        W = (B * inv[None, :]) @ rhs
+    else:
+        W = Xc.T @ ((B * inv[None, :]) @ rhs)
 
     # Also compute exact OOF predictions at best_mult (used for 14B running-value layer selection!)
     oof_pred = np.zeros_like(Y)
     for f in range(n_folds):
         va_m = fold_arr == f
         tr_m = ~va_m
-        s, avg_eig, UtY, Xva_V, _ = fold_cache[f]
-        lam = float(best_mult) * max(avg_eig, 1e-12)
-        filt_f = s / (s * s + lam)
-        oof_pred[va_m] = Y[tr_m].mean(axis=0, keepdims=True) + Xva_V @ (filt_f[:, None] * UtY)
+        dec, _ = fold_cache[f]
+        _kind, eigs_f, avg_eig_f, _B, rhs_f, lhs_va_f = dec
+        lam = float(best_mult) * max(avg_eig_f, 1e-12)
+        inv_f = 1.0 / (eigs_f + lam)
+        oof_pred[va_m] = Y[tr_m].mean(axis=0, keepdims=True) + lhs_va_f @ (inv_f[:, None] * rhs_f)
 
     return {
         "W": W,
@@ -931,7 +988,14 @@ def extract_single_model(
     fit_y1 = np.empty((len(fit_pairs),), dtype=np.int32)
     ctrl_x0 = np.empty((len(ctrl_pairs), len(depth_layers), cfg_hidden), dtype=np.float16)
     ctrl_xd1 = np.empty((len(ctrl_pairs), len(depth_layers), cfg_hidden), dtype=np.float16)
-    fit_layer_to_pos = {li: idx for idx, li in enumerate(fit_layers)}
+
+    # Secondary domain-matched translator (2026-12-04 ~12:15 PT amendment):
+    # capture all target-chain token-aligned positions of fit_x0 (strictly after constant few-shot prefix).
+    fewshot_ids = tok.encode(chain_suite["fewshot_block"], add_special_tokens=True)
+    fewshot_len = len(fewshot_ids)
+    chain_allpos_chunks: list[np.ndarray] = []
+    chain_allpos_grp_chunks: list[np.ndarray] = []
+    chain_allpos_tok_hasher = hashlib.sha256()
 
     t_c0 = time.time()
     with torch.inference_mode():
@@ -941,15 +1005,26 @@ def extract_single_model(
             ids0 = tok.encode(p0, add_special_tokens=True)
             ids1 = tok.encode(p1, add_special_tokens=True)
             assert len(ids0) == len(ids1), f"Pair {i} length mismatch: {len(ids0)} != {len(ids1)}"
+            assert ids0[:fewshot_len] == fewshot_ids, f"Pair {i} fewshot prefix boundary drift"
             assert ids0[-1] == space_id[0] and ids1[-1] == space_id[0], "Last token must be exact single space"
             fit_y0[i] = int(pair["base"]["answer"])
             fit_y1[i] = int(pair["shifted"]["answer"])
-            for arr, ids in ((fit_x0, ids0), (fit_x1, ids1)):
+            for is_x0, arr, ids in ((True, fit_x0, ids0), (False, fit_x1, ids1)):
                 inp = torch.tensor([ids], dtype=torch.long, device="cuda:0")
                 captured.clear()
                 _ = model(input_ids=inp, use_cache=False)
                 for lpos, li in enumerate(fit_layers):
                     arr[i, lpos] = captured[li][0, -1].float().cpu().numpy().astype(np.float16)
+                if is_x0:
+                    body_ids = ids[fewshot_len:]
+                    n_body = len(body_ids)
+                    assert n_body >= 1
+                    chain_allpos_tok_hasher.update(np.asarray(body_ids, dtype=np.int32).tobytes())
+                    chunk = np.empty((n_body, len(depth_layers), cfg_hidden), dtype=np.float16)
+                    for di, li in enumerate(depth_layers):
+                        chunk[:, di, :] = captured[li][0, fewshot_len:, :].float().cpu().numpy().astype(np.float16)
+                    chain_allpos_chunks.append(chunk)
+                    chain_allpos_grp_chunks.append(np.full((n_body,), i, dtype=np.int32))
 
         for i, pair in enumerate(ctrl_pairs):
             p0 = wrap(pair["base"]["body_prefix"])
@@ -967,7 +1042,14 @@ def extract_single_model(
 
     for hh in handles:
         hh.remove()
-    print(f"  [{model_key}] chains extracted ({time.time() - t_c0:.1f}s)", flush=True)
+    fit_chain_allpos = np.concatenate(chain_allpos_chunks, axis=0)
+    fit_chain_allpos_groups = np.concatenate(chain_allpos_grp_chunks, axis=0)
+    fit_chain_allpos_tok_sha256 = chain_allpos_tok_hasher.hexdigest()
+    print(
+        f"  [{model_key}] chains extracted ({time.time() - t_c0:.1f}s; "
+        f"chain_allpos={fit_chain_allpos.shape})",
+        flush=True,
+    )
 
     # Save states
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -985,6 +1067,8 @@ def extract_single_model(
         fit_y1=fit_y1,
         ctrl_x0=ctrl_x0,
         ctrl_xd1=ctrl_xd1,
+        fit_chain_allpos=fit_chain_allpos,
+        fit_chain_allpos_groups=fit_chain_allpos_groups,
     )
     elapsed = time.time() - t0
     prov = {
@@ -1001,6 +1085,8 @@ def extract_single_model(
         "passages_sha256": passages_bundle["passages_sha256"],
         "passage_manifest_sha256": passages_bundle["manifest_sha256"],
         "chain_suite_sha256": chain_suite["suite_sha256"],
+        "fit_chain_allpos_n_tokens": int(fit_chain_allpos.shape[0]),
+        "fit_chain_allpos_tok_sha256": fit_chain_allpos_tok_sha256,
         "npz_sha256": sha256_file(out_npz),
         "npz_bytes": int(out_npz.stat().st_size),
         "elapsed_sec": round(elapsed, 2),
@@ -1129,11 +1215,14 @@ def _score_edit_outcomes(
         else:
             move_other[i] = 1.0
 
+    other_move = move_opp + move_other + invalid_edit
     bc_rate = float(move_target[base_correct_mask].mean()) if base_correct_mask.any() else 0.0
     return {
         "n": int(n),
         "move_target_arr": move_target,
+        "other_move_arr": other_move,
         "move_target_rate": float(move_target.mean()),
+        "other_move_rate": float(other_move.mean()),
         "move_opp_rate": float(move_opp.mean()),
         "unchanged_rate": float(move_zero.mean()),
         "other_int_rate": float(move_other.mean()),
@@ -1355,18 +1444,36 @@ def analyze_and_intervene(
         s14["fit_x1"][:, lpos_14_star, :].astype(np.float64)
         - s14["fit_x0"][:, lpos_14_star, :].astype(np.float64)
     ).mean(axis=0)
+    # 14B mean of the 100 unasked +1 distractor control pairs at d_star (Amendment 2026-12-04 ~12:15 PT)
+    delta_14b_distractor = (
+        s14["ctrl_xd1"][:, d_star_idx, :].astype(np.float64)
+        - s14["ctrl_x0"][:, d_star_idx, :].astype(np.float64)
+    ).mean(axis=0)
 
     di_06 = lined_up_depth_idx["qwen3_0p6b_base"]
     pct_06 = DEPTH_PCTS[di_06]
     layer_06_star = MODEL_SPECS["qwen3_0p6b_base"]["depth_layers"][pct_06]
     lpos_06_star = l06_to_pos[layer_06_star]
+    fit_x0_06_star = s06["fit_x0"][:, lpos_06_star, :].astype(np.float64)
     delta_06b_native = (
         s06["fit_x1"][:, lpos_06_star, :].astype(np.float64)
-        - s06["fit_x0"][:, lpos_06_star, :].astype(np.float64)
+        - fit_x0_06_star
+    ).mean(axis=0)
+    delta_06b_distractor_native = (
+        s06["ctrl_xd1"][:, di_06, :].astype(np.float64)
+        - s06["ctrl_x0"][:, di_06, :].astype(np.float64)
     ).mean(axis=0)
     r_nat = float(np.linalg.norm(delta_06b_native))
 
-    # Fit Direct (14 -> 0.6) and Stepwise (14 -> 8 -> 4 -> 1.7 -> 0.6) Ridge maps on Step-1 train states
+    # Assert shared-tokenizer alignment of fit_chain_allpos across all 5 models
+    ref_chain_tok_sha = provs["qwen3_14b_base"]["fit_chain_allpos_tok_sha256"]
+    for mk in LADDER_SMALL_TO_LARGE:
+        assert provs[mk]["fit_chain_allpos_tok_sha256"] == ref_chain_tok_sha, (
+            f"chain_allpos tokenizer mismatch on {mk}"
+        )
+
+    # Fit Direct (14 -> 0.6) and Stepwise (14 -> 8 -> 4 -> 1.7 -> 0.6) Ridge maps
+    # on Step-1 prose (tok4 primary, passage_mean diagnostic) AND on domain-matched fit chains (chain_allpos secondary).
     def _fit_translators(rep_kind: str) -> dict[str, Any]:
         def get_tr_te(mk: str):
             di_m = lined_up_depth_idx[mk]
@@ -1375,6 +1482,14 @@ def analyze_and_intervene(
                 Xtr = arr[tr_idx, :, di_m, :].reshape(-1, arr.shape[-1])
                 Xte = arr[te_idx, :, di_m, :].reshape(-1, arr.shape[-1])
                 return Xtr, Xte, tok4_groups_tr
+            if rep_kind == "chain_allpos":
+                arr = states[mk]["fit_chain_allpos"].astype(np.float64)
+                grps = states[mk]["fit_chain_allpos_groups"].astype(np.int64)
+                # All 200 fit chains' aligned target-chain positions (5-fold chain-grouped CV);
+                # evaluate out-of-domain generalization on Step-1 test tok4 for comparison!
+                te_arr = states[mk]["passage_tok4"].astype(np.float64)
+                Xte = te_arr[te_idx, :, di_m, :].reshape(-1, te_arr.shape[-1])
+                return arr[:, di_m, :], Xte, grps
             arr = states[mk]["passage_mean"].astype(np.float64)
             return arr[tr_idx, di_m], arr[te_idx, di_m], None
 
@@ -1382,7 +1497,9 @@ def analyze_and_intervene(
         X06_tr, X06_te, _ = get_tr_te("qwen3_0p6b_base")
         fit_dir = fit_ridge_cv(X14_tr, X06_tr, groups=g_tr)
         v_dir = delta_14b @ fit_dir["W"]
+        v_dist_dir = delta_14b_distractor @ fit_dir["W"]
         r2_dir_te = r2_frob(X06_te, predict_ridge(X14_te, fit_dir))
+        r2_dir_oof = r2_frob(X06_tr, fit_dir["oof_pred"])
 
         W_comp = None
         edge_stats = {}
@@ -1392,13 +1509,16 @@ def analyze_and_intervene(
             Xd_tr, Xd_te, _ = get_tr_te(dst)
             f_edge = fit_ridge_cv(Xs_tr, Xd_tr, groups=g_s)
             edge_r2_direct = r2_frob(Xd_te, predict_ridge(Xs_te, f_edge))
+            edge_r2_oof = r2_frob(Xd_tr, f_edge["oof_pred"])
             cur_te = predict_ridge(cur_te, f_edge)
             W_comp = f_edge["W"] if W_comp is None else (W_comp @ f_edge["W"])
             edge_stats[f"{src}_to_{dst}"] = {
                 "best_alpha_mult": float(f_edge["best_alpha_mult"]),
-                "test_r2_frob": float(edge_r2_direct),
+                "cv_oof_r2_frob": float(edge_r2_oof),
+                "step1_test_r2_frob": float(edge_r2_direct),
             }
         v_step = delta_14b @ W_comp
+        v_dist_step = delta_14b_distractor @ W_comp
         r2_step_te = r2_frob(X06_te, cur_te)
 
         def cos(a, b):
@@ -1407,32 +1527,47 @@ def analyze_and_intervene(
         return {
             "v_direct": v_dir,
             "v_stepwise": v_step,
+            "v_distractor_direct": v_dist_dir,
+            "v_distractor_stepwise": v_dist_step,
             "diagnostics": {
                 "rep_kind": rep_kind,
+                "n_train_rows": int(X14_tr.shape[0]),
                 "direct_best_alpha_mult": float(fit_dir["best_alpha_mult"]),
+                "direct_cv_oof_r2_frob": float(r2_dir_oof),
                 "direct_step1_test_r2_frob": float(r2_dir_te),
                 "stepwise_step1_test_r2_frob": float(r2_step_te),
                 "edge_stats": edge_stats,
                 "raw_l2_direct": float(np.linalg.norm(v_dir)),
                 "raw_l2_stepwise": float(np.linalg.norm(v_step)),
+                "raw_l2_distractor_direct": float(np.linalg.norm(v_dist_dir)),
+                "raw_l2_distractor_stepwise": float(np.linalg.norm(v_dist_step)),
                 "raw_l2_native_0p6b": float(r_nat),
                 "cos_direct_vs_native": cos(v_dir, delta_06b_native),
                 "cos_stepwise_vs_native": cos(v_step, delta_06b_native),
                 "cos_direct_vs_stepwise": cos(v_dir, v_step),
+                "cos_direct_vs_distractor_direct": cos(v_dir, v_dist_dir),
+                "cos_stepwise_vs_distractor_stepwise": cos(v_step, v_dist_step),
             },
         }
 
     trans_tok4 = _fit_translators("tok4")
+    trans_chain = _fit_translators("chain_allpos")
     trans_pmean = _fit_translators("passage_mean")
     print(
-        f"  [Translator tok4] cos(direct, native)={trans_tok4['diagnostics']['cos_direct_vs_native']:.4f}, "
-        f"cos(stepwise, native)={trans_tok4['diagnostics']['cos_stepwise_vs_native']:.4f}, "
-        f"cos(direct, stepwise)={trans_tok4['diagnostics']['cos_direct_vs_stepwise']:.4f}",
+        f"  [Translator tok4]  cos(dir,nat)={trans_tok4['diagnostics']['cos_direct_vs_native']:.4f}, "
+        f"cos(step,nat)={trans_tok4['diagnostics']['cos_stepwise_vs_native']:.4f}, "
+        f"cos(dir,step)={trans_tok4['diagnostics']['cos_direct_vs_stepwise']:.4f}",
         flush=True,
     )
     print(
-        f"  [Translator pmean] cos(direct, native)={trans_pmean['diagnostics']['cos_direct_vs_native']:.4f}, "
-        f"cos(stepwise, native)={trans_pmean['diagnostics']['cos_stepwise_vs_native']:.4f}",
+        f"  [Translator chain] cos(dir,nat)={trans_chain['diagnostics']['cos_direct_vs_native']:.4f}, "
+        f"cos(step,nat)={trans_chain['diagnostics']['cos_stepwise_vs_native']:.4f}, "
+        f"cos(dir,step)={trans_chain['diagnostics']['cos_direct_vs_stepwise']:.4f}",
+        flush=True,
+    )
+    print(
+        f"  [Translator pmean] cos(dir,nat)={trans_pmean['diagnostics']['cos_direct_vs_native']:.4f}, "
+        f"cos(step,nat)={trans_pmean['diagnostics']['cos_stepwise_vs_native']:.4f}",
         flush=True,
     )
 
@@ -1463,17 +1598,34 @@ def analyze_and_intervene(
     def _unit(v: np.ndarray) -> np.ndarray:
         return v / max(1e-12, float(np.linalg.norm(v)))
 
-    # Fixed 20 isotropic random unit vectors in R^1024
+    # Fixed 20 isotropic random unit vectors in R^1024 (primary locked random control)
     rng_rand = np.random.default_rng(SEED_RANDOM_DIRS)
     rand_units = rng_rand.standard_normal((N_RANDOM_DIRS, MODEL_SPECS["qwen3_0p6b_base"]["hidden_size"]))
     rand_units = rand_units / np.linalg.norm(rand_units, axis=1, keepdims=True)
 
+    # Secondary Control 1(a): K=20 covariance-matched random unit vectors in 0.6B drawn from N(0, Sigma)
+    # of its own fit-split chain states (`fit_x0`) at the lined-up layer (Amendment 2026-12-04 ~12:15 PT).
+    cov_rand_units = sample_cov_matched_units(fit_x0_06_star, N_RANDOM_DIRS, SEED_COV_RAND_DIRS)
+
     methods = {
         "direct_tok4": _unit(trans_tok4["v_direct"]),
         "stepwise_tok4": _unit(trans_tok4["v_stepwise"]),
+        "direct_chain_secondary": _unit(trans_chain["v_direct"]),
+        "stepwise_chain_secondary": _unit(trans_chain["v_stepwise"]),
         "native_0p6b_ceiling": _unit(delta_06b_native),
         "direct_pmean_diag": _unit(trans_pmean["v_direct"]),
         "stepwise_pmean_diag": _unit(trans_pmean["v_stepwise"]),
+    }
+
+    # Secondary Control 1(b): matched translated distractor unit vector for each method
+    distractor_units = {
+        "direct_tok4": _unit(trans_tok4["v_distractor_direct"]),
+        "stepwise_tok4": _unit(trans_tok4["v_distractor_stepwise"]),
+        "direct_chain_secondary": _unit(trans_chain["v_distractor_direct"]),
+        "stepwise_chain_secondary": _unit(trans_chain["v_distractor_stepwise"]),
+        "native_0p6b_ceiling": _unit(delta_06b_distractor_native),
+        "direct_pmean_diag": _unit(trans_pmean["v_distractor_direct"]),
+        "stepwise_pmean_diag": _unit(trans_pmean["v_distractor_stepwise"]),
     }
 
     def _run_sweep_for_unit(u_vec: np.ndarray, prompt_ids, base_preds, gold_vals, target_delta: int = 1):
@@ -1485,34 +1637,51 @@ def analyze_and_intervene(
             sweep[str(alpha)] = sc
         return sweep
 
-    # Evaluate random equal-norm baseline across ALL alphas on test (and val)
-    print("  Evaluating 20 random equal-norm directions across strength sweep...", flush=True)
-    rand_test_by_alpha: dict[str, np.ndarray] = {}  # [N_test] mean move_+1 across 20 random dirs
-    rand_test_summary: dict[str, dict[str, Any]] = {}
-    for alpha in STRENGTH_SWEEP_ALPHAS:
-        per_dir_arrs = []
+    def _eval_k20_bank_at_alpha(unit_bank: np.ndarray, alpha: float, seed_off: int) -> dict[str, Any]:
+        per_dir_plus1 = []
+        per_dir_other = []
         per_dir_rates = []
         per_dir_opp = []
+        per_dir_unch = []
         per_dir_inv = []
-        for k_idx in range(N_RANDOM_DIRS):
-            vec = torch.tensor(rand_units[k_idx] * (float(alpha) * r_nat), dtype=torch.bfloat16, device="cuda:0")
+        for k_idx in range(unit_bank.shape[0]):
+            vec = torch.tensor(unit_bank[k_idx] * (float(alpha) * r_nat), dtype=torch.bfloat16, device="cuda:0")
             res = _run_0p6b_greedy_batch_edit(model_06, tok, test_ids, layer_06_star, vec)
             sc = _score_edit_outcomes(base_test["preds"], res["preds"], test_gold, target_delta=1)
-            per_dir_arrs.append(sc["move_target_arr"])
+            per_dir_plus1.append(sc["move_target_arr"])
+            per_dir_other.append(sc["other_move_arr"])
             per_dir_rates.append(sc["move_target_rate"])
             per_dir_opp.append(sc["move_opp_rate"])
+            per_dir_unch.append(sc["unchanged_rate"])
             per_dir_inv.append(sc["invalid_rate"])
-        mean_per_item = np.mean(np.stack(per_dir_arrs, axis=0), axis=0)
-        rand_test_by_alpha[str(alpha)] = mean_per_item
-        rand_test_summary[str(alpha)] = {
-            "move_plus1_rate_mean": float(mean_per_item.mean()),
-            "move_plus1_rate_ci95_items": bootstrap_ci_1d(mean_per_item, N_BOOT_STEP2, SEED_BOOT_STEP2 + int(alpha * 100)),
-            "move_plus1_rate_sd_across_20dirs": float(np.std(per_dir_rates, ddof=1)),
-            "move_minus1_rate_mean": float(np.mean(per_dir_opp)),
-            "invalid_rate_mean": float(np.mean(per_dir_inv)),
+        mean_plus1 = np.mean(np.stack(per_dir_plus1, axis=0), axis=0)
+        mean_other = np.mean(np.stack(per_dir_other, axis=0), axis=0)
+        return {
+            "per_item_plus1": mean_plus1,
+            "summary": {
+                "move_plus1_rate_mean": float(mean_plus1.mean()),
+                "move_plus1_rate_ci95_items": bootstrap_ci_1d(mean_plus1, N_BOOT_STEP2, SEED_BOOT_STEP2 + seed_off),
+                "move_plus1_rate_sd_across_20dirs": float(np.std(per_dir_rates, ddof=1)),
+                "other_move_rate_mean": float(mean_other.mean()),
+                "move_minus1_rate_mean": float(np.mean(per_dir_opp)),
+                "unchanged_rate_mean": float(np.mean(per_dir_unch)),
+                "invalid_rate_mean": float(np.mean(per_dir_inv)),
+            },
         }
 
-    # Evaluate each method on val (to lock alpha*) and on locked test (full sweep + selected alpha*)
+    # Evaluate locked isotropic random equal-norm baseline across ALL alphas on test
+    print("  Evaluating 20 isotropic random equal-norm directions across strength sweep...", flush=True)
+    rand_test_by_alpha: dict[str, np.ndarray] = {}
+    rand_test_summary: dict[str, dict[str, Any]] = {}
+    for alpha in STRENGTH_SWEEP_ALPHAS:
+        ev_r = _eval_k20_bank_at_alpha(rand_units, float(alpha), int(alpha * 100))
+        rand_test_by_alpha[str(alpha)] = ev_r["per_item_plus1"]
+        rand_test_summary[str(alpha)] = ev_r["summary"]
+
+    # Cache covariance-matched K=20 evaluations lazily per unique selected alpha*
+    cov_rand_cache: dict[str, dict[str, Any]] = {}
+
+    # Evaluate each method on val (to lock alpha*) and on locked test (full sweep + selected alpha* + specificity controls)
     method_results: dict[str, Any] = {}
     test_arr_at_star: dict[str, np.ndarray] = {}
     alpha_star_map: dict[str, float] = {}
@@ -1532,8 +1701,25 @@ def analyze_and_intervene(
         neg_res = _run_0p6b_greedy_batch_edit(model_06, tok, test_ids, layer_06_star, neg_vec)
         neg_sc = _score_edit_outcomes(base_test["preds"], neg_res["preds"], test_gold, target_delta=-1)
 
-        arr_star = test_sw[str(best_alpha)]["move_target_arr"]
-        rand_star = rand_test_by_alpha[str(best_alpha)]
+        # Secondary Specificity Control 1(a): K=20 covariance-matched random directions at best_alpha
+        a_key = str(best_alpha)
+        if a_key not in cov_rand_cache:
+            print(f"  Evaluating K=20 covariance-matched random directions at alpha*={best_alpha}...", flush=True)
+            cov_rand_cache[a_key] = _eval_k20_bank_at_alpha(
+                cov_rand_units, float(best_alpha), 50000 + int(best_alpha * 100)
+            )
+        cov_r_arr = cov_rand_cache[a_key]["per_item_plus1"]
+        cov_r_sum = cov_rand_cache[a_key]["summary"]
+
+        # Secondary Specificity Control 1(b): translated distractor direction at best_alpha
+        dist_u = distractor_units[mname]
+        dist_vec = torch.tensor(dist_u * (float(best_alpha) * r_nat), dtype=torch.bfloat16, device="cuda:0")
+        dist_res = _run_0p6b_greedy_batch_edit(model_06, tok, test_ids, layer_06_star, dist_vec)
+        dist_sc = _score_edit_outcomes(base_test["preds"], dist_res["preds"], test_gold, target_delta=1)
+        dist_arr = dist_sc["move_target_arr"]
+
+        arr_star = test_sw[a_key]["move_target_arr"]
+        rand_star = rand_test_by_alpha[a_key]
         test_arr_at_star[mname] = arr_star
 
         rate_m = float(arr_star.mean())
@@ -1544,29 +1730,61 @@ def analyze_and_intervene(
         ratio_vs_rand = float(rate_m / rate_r) if rate_r > 0 else (float("inf") if rate_m > 0 else 0.0)
         survives = bool((rate_m >= 2.0 * rate_r) and (ci_diff[0] > 0.0))
 
+        # Specificity paired CIs & secondary reading
+        ci_minus_cov = bootstrap_ci_1d(arr_star - cov_r_arr, N_BOOT_STEP2, SEED_BOOT_STEP2 + 4000 + m_idx)
+        ci_minus_dist = bootstrap_ci_1d(arr_star - dist_arr, N_BOOT_STEP2, SEED_BOOT_STEP2 + 5000 + m_idx)
+        ci_dist = bootstrap_ci_1d(dist_arr, N_BOOT_STEP2, SEED_BOOT_STEP2 + 6000 + m_idx)
+        exceeds_cov = bool(ci_minus_cov[0] > 0.0)
+        exceeds_dist = bool(ci_minus_dist[0] > 0.0)
+        edit_is_specific = bool(exceeds_cov and exceeds_dist)
+
         method_results[mname] = {
             "val_selected_alpha": float(best_alpha),
-            "val_selected_rate": float(val_sw[str(best_alpha)]["move_target_rate"]),
+            "val_selected_rate": float(val_sw[a_key]["move_target_rate"]),
             "test_at_selected_alpha": {
                 "move_plus1_rate": rate_m,
                 "move_plus1_ci95": ci_m,
+                "other_move_rate": float(test_sw[a_key]["other_move_rate"]),
                 "random_equal_norm_rate": rate_r,
+                "random_equal_norm_other_move_rate": float(rand_test_summary[a_key]["other_move_rate_mean"]),
                 "ratio_vs_random": None if math.isinf(ratio_vs_rand) else ratio_vs_rand,
                 "ratio_is_inf_zero_random": bool(math.isinf(ratio_vs_rand)),
                 "diff_minus_random": float(rate_m - rate_r),
                 "diff_minus_random_ci95": ci_diff,
                 "diff_minus_2x_random_ci95": ci_diff_2x,
-                "move_plus1_rate_on_base_correct": float(test_sw[str(best_alpha)]["move_target_rate_on_base_correct"]),
-                "move_minus1_rate": float(test_sw[str(best_alpha)]["move_opp_rate"]),
-                "unchanged_rate": float(test_sw[str(best_alpha)]["unchanged_rate"]),
-                "other_int_rate": float(test_sw[str(best_alpha)]["other_int_rate"]),
-                "invalid_rate": float(test_sw[str(best_alpha)]["invalid_rate"]),
+                "move_plus1_rate_on_base_correct": float(test_sw[a_key]["move_target_rate_on_base_correct"]),
+                "move_minus1_rate": float(test_sw[a_key]["move_opp_rate"]),
+                "unchanged_rate": float(test_sw[a_key]["unchanged_rate"]),
+                "other_int_rate": float(test_sw[a_key]["other_int_rate"]),
+                "invalid_rate": float(test_sw[a_key]["invalid_rate"]),
                 "survives_trip_down_verdict": survives,
+            },
+            "secondary_specificity_controls_at_selected_alpha": {
+                "cov_matched_rand_20": {
+                    **cov_r_sum,
+                    "asked_minus_cov_rand": float(rate_m - cov_r_sum["move_plus1_rate_mean"]),
+                    "asked_minus_cov_rand_paired_ci95": ci_minus_cov,
+                    "exceeds_with_ci_gt_0": exceeds_cov,
+                },
+                "translated_distractor": {
+                    "move_plus1_rate": float(dist_sc["move_target_rate"]),
+                    "move_plus1_ci95": ci_dist,
+                    "other_move_rate": float(dist_sc["other_move_rate"]),
+                    "move_minus1_rate": float(dist_sc["move_opp_rate"]),
+                    "unchanged_rate": float(dist_sc["unchanged_rate"]),
+                    "other_int_rate": float(dist_sc["other_int_rate"]),
+                    "invalid_rate": float(dist_sc["invalid_rate"]),
+                    "asked_minus_distractor": float(rate_m - dist_sc["move_target_rate"]),
+                    "asked_minus_distractor_paired_ci95": ci_minus_dist,
+                    "exceeds_with_ci_gt_0": exceeds_dist,
+                },
+                "edit_is_specific_secondary_verdict": edit_is_specific,
             },
             "sign_flip_neg_alpha_check": {
                 "neg_alpha": float(-best_alpha),
                 "move_minus1_rate": float(neg_sc["move_target_rate"]),
                 "move_plus1_rate": float(neg_sc["move_opp_rate"]),
+                "other_move_rate": float(neg_sc["other_move_rate"]),
                 "unchanged_rate": float(neg_sc["unchanged_rate"]),
                 "invalid_rate": float(neg_sc["invalid_rate"]),
             },
@@ -1574,6 +1792,7 @@ def analyze_and_intervene(
             "test_sweep": {
                 str(a): {
                     "move_plus1_rate": float(test_sw[str(a)]["move_target_rate"]),
+                    "other_move_rate": float(test_sw[str(a)]["other_move_rate"]),
                     "move_minus1_rate": float(test_sw[str(a)]["move_opp_rate"]),
                     "unchanged_rate": float(test_sw[str(a)]["unchanged_rate"]),
                     "invalid_rate": float(test_sw[str(a)]["invalid_rate"]),
@@ -1582,9 +1801,9 @@ def analyze_and_intervene(
             },
         }
         print(
-            f"  [Test {mname:20s}] alpha*={best_alpha:4.2f}  +1={rate_m:.3f} {ci_m}  "
-            f"rand={rate_r:.3f}  ratio={ratio_vs_rand:.2f}x  survives={survives}  "
-            f"(-alpha -> -1: {neg_sc['move_target_rate']:.3f})",
+            f"  [Test {mname:24s}] a*={best_alpha:4.2f} +1={rate_m:.3f} {ci_m} "
+            f"isoR={rate_r:.3f} covR={cov_r_sum['move_plus1_rate_mean']:.3f} "
+            f"dist={dist_sc['move_target_rate']:.3f} surv={survives} spec={edit_is_specific}",
             flush=True,
         )
 
@@ -1592,29 +1811,36 @@ def analyze_and_intervene(
     gc.collect()
     torch.cuda.empty_cache()
 
-    # Locked author's reading comparison: stepwise vs direct (primary tok4)
-    dir_star = method_results["direct_tok4"]["test_at_selected_alpha"]
-    step_star = method_results["stepwise_tok4"]["test_at_selected_alpha"]
-    paired_step_minus_dir = test_arr_at_star["stepwise_tok4"] - test_arr_at_star["direct_tok4"]
-    ci_step_minus_dir = bootstrap_ci_1d(paired_step_minus_dir, N_BOOT_STEP2, SEED_BOOT_STEP2 + 9000)
-    non_overlap_clears = bool(step_star["move_plus1_ci95"][0] > dir_star["move_plus1_ci95"][1])
-    paired_clears = bool(ci_step_minus_dir[0] > 0.0)
+    def _pair_reading(dir_key: str, step_key: str, seed_off: int) -> dict[str, Any]:
+        d_s = method_results[dir_key]["test_at_selected_alpha"]
+        s_s = method_results[step_key]["test_at_selected_alpha"]
+        d_sp = method_results[dir_key]["secondary_specificity_controls_at_selected_alpha"]
+        s_sp = method_results[step_key]["secondary_specificity_controls_at_selected_alpha"]
+        paired_diff = test_arr_at_star[step_key] - test_arr_at_star[dir_key]
+        ci_diff = bootstrap_ci_1d(paired_diff, N_BOOT_STEP2, SEED_BOOT_STEP2 + seed_off)
+        return {
+            "direct_survives_trip_down": bool(d_s["survives_trip_down_verdict"]),
+            "stepwise_survives_trip_down": bool(s_s["survives_trip_down_verdict"]),
+            "direct_edit_is_specific_secondary": bool(d_sp["edit_is_specific_secondary_verdict"]),
+            "stepwise_edit_is_specific_secondary": bool(s_sp["edit_is_specific_secondary_verdict"]),
+            "stepwise_beats_direct_non_overlapping_ci": bool(s_s["move_plus1_ci95"][0] > d_s["move_plus1_ci95"][1]),
+            "stepwise_beats_direct_paired_diff_ci_gt_0": bool(ci_diff[0] > 0.0),
+            "stepwise_minus_direct_point": float(s_s["move_plus1_rate"] - d_s["move_plus1_rate"]),
+            "stepwise_minus_direct_paired_ci95": ci_diff,
+        }
 
     locked_readings = {
-        "direct_survives_trip_down": bool(dir_star["survives_trip_down_verdict"]),
-        "stepwise_survives_trip_down": bool(step_star["survives_trip_down_verdict"]),
-        "stepwise_beats_direct_non_overlapping_ci": non_overlap_clears,
-        "stepwise_beats_direct_paired_diff_ci_gt_0": paired_clears,
-        "stepwise_minus_direct_point": float(step_star["move_plus1_rate"] - dir_star["move_plus1_rate"]),
-        "stepwise_minus_direct_paired_ci95": ci_step_minus_dir,
+        **_pair_reading("direct_tok4", "stepwise_tok4", 9000),
         "native_0p6b_ceiling_rate": float(
             method_results["native_0p6b_ceiling"]["test_at_selected_alpha"]["move_plus1_rate"]
         ),
+        "domain_matched_chain_secondary": _pair_reading("direct_chain_secondary", "stepwise_chain_secondary", 9500),
+        "author_prediction_2026_12_04_1215pt": AUTHOR_PREDICTION_1215PT,
     }
 
     report = {
         "status": "EXPLORATORY_QWEN3_SIZE_LADDER_COMPLETE",
-        "authority_ref": "AUTHOR'S REPLY (2026-12-04 ~11:20 PT)",
+        "authority_ref": "AUTHOR'S REPLY (2026-12-04 ~11:20 PT) + Amendment (2026-12-04 ~12:15 PT)",
         "zero_training": True,
         "zero_passage_or_chain_text_stored": True,
         "script_sha256": sha256_file(Path(__file__).resolve()),
@@ -1636,8 +1862,9 @@ def analyze_and_intervene(
             "lined_up_layers": lined_up_info,
             "intervention_layer_0p6b": {"depth_pct": int(pct_06), "layer": int(layer_06_star)},
             "translators": {
-                "tok4_primary": trans_tok4["diagnostics"],
-                "passage_mean_secondary": trans_pmean["diagnostics"],
+                "tok4_prose_primary": trans_tok4["diagnostics"],
+                "chain_allpos_domain_matched_secondary": trans_chain["diagnostics"],
+                "passage_mean_prose_diagnostic": trans_pmean["diagnostics"],
             },
             "baseline_0p6b": {
                 "val_n": int(N_VAL_CHAINS),
@@ -1648,6 +1875,7 @@ def analyze_and_intervene(
                 "test_valid_int_rate": test_valid,
             },
             "random_equal_norm_sweep": rand_test_summary,
+            "cov_matched_random_evaluated_alphas": {k: v["summary"] for k, v in cov_rand_cache.items()},
             "methods": method_results,
             "locked_readings": locked_readings,
         },
@@ -1751,6 +1979,28 @@ def run_self_test(passages_path: Path) -> None:
     cos_step = float(np.dot(v_step, delta_bot_true) / (np.linalg.norm(v_step) * np.linalg.norm(delta_bot_true)))
     assert cos_dir > 0.95 and cos_step > 0.95, f"Translator failed: dir={cos_dir}, step={cos_step}"
     print(f"  [PASS] Synthetic ladder & direct/stepwise translation verified (wCKA={res['whitened_cka']:.3f}, cos_dir={cos_dir:.4f}, cos_step={cos_step:.4f})")
+
+    # 4. Verify Gram eigh Ridge parity vs reference SVD on BOTH primal (n>=d) and dual (n<d)
+    for tag, (nn, dd) in (("primal_n_ge_d", (120, 40)), ("dual_n_lt_d", (40, 120))):
+        Xs = rng.standard_normal((nn, dd))
+        Ys = rng.standard_normal((nn, 12))
+        grps = np.repeat(np.arange(20, dtype=np.int64), nn // 20)
+        rf = fit_ridge_cv(Xs, Ys, groups=grps)
+        W_ref = _ridge_fit_dual_or_primal(Xs - Xs.mean(0, keepdims=True), Ys - Ys.mean(0, keepdims=True), rf["best_lam"])
+        err = float(np.max(np.abs(rf["W"] - W_ref)))
+        assert err < 1e-10, f"Gram vs SVD mismatch ({tag}): {err}"
+    print("  [PASS] Gram eigh Ridge exact parity vs SVD verified (primal & dual, max_abs_diff < 1e-10)")
+
+    # 5. Verify covariance-matched random unit sampling stays inside empirical covariance subspace
+    Q_sub, _ = np.linalg.qr(rng.standard_normal((64, 10)))
+    X_lowrank = rng.standard_normal((50, 10)) @ Q_sub.T
+    cov_u = sample_cov_matched_units(X_lowrank, k=20, seed=SEED_COV_RAND_DIRS)
+    assert cov_u.shape == (20, 64)
+    assert float(np.max(np.abs(np.linalg.norm(cov_u, axis=1) - 1.0))) < 1e-12
+    proj_back = (cov_u @ Q_sub) @ Q_sub.T
+    orth_resid = float(np.max(np.linalg.norm(cov_u - proj_back, axis=1)))
+    assert orth_resid < 1e-12, f"Cov-matched draw leaked out of subspace: {orth_resid}"
+    print(f"  [PASS] Covariance-matched K=20 unit sampling verified (orth_resid={orth_resid:.2e})")
     print("SELF_TEST_ALL_PASSED_OK")
 
 
