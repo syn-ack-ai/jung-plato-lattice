@@ -439,12 +439,12 @@ def _extract_model_preval_acts_and_logit_lens(
     )
     try:
         with torch.autocast("cuda", dtype=torch.bfloat16):
-            lg_full0 = model(input_ids=inp0, use_cache=False).logits[0, -1].float()
-            lg_rec0 = lm_head(norm_mod(chk["last"][:, -1:, :])[0, 0]).float()
+            lg_full0 = model(input_ids=inp0, use_cache=False).logits[0, -1]
+            lg_rec0 = lm_head(norm_mod(chk["last"]))[0, -1]
             if softcap is not None and softcap > 0.0:
-                lg_rec0 = float(softcap) * torch.tanh(lg_rec0 / float(softcap))
-        max_diff = float(torch.max(torch.abs(lg_full0 - lg_rec0)).item())
-        assert max_diff < 0.15, f"Logit-lens head parity failed on {model_tag}: max_diff={max_diff:.4f}"
+                lg_rec0 = torch.tanh(lg_rec0 / float(softcap)) * float(softcap)
+        max_diff = float(torch.max(torch.abs(lg_full0.float() - lg_rec0.float())).item())
+        assert max_diff < 0.05, f"Logit-lens head parity failed on {model_tag}: max_diff={max_diff:.4f}"
         print(f"  [ITEM167_R1C:{model_tag}] n_layers={n_layers} d_model={d_model} ll_layers={len(ll_layers)} head_parity_max_diff={max_diff:.5f}", flush=True)
     finally:
         hk0.remove()
@@ -1475,6 +1475,74 @@ def _compute_shared_baselines_fit_to_test(
     }
 
 
+def _woodbury_dual_predict_from_eig(
+    ev: np.ndarray,
+    KSv_U: np.ndarray,
+    UtO: np.ndarray,
+    Oc_i: np.ndarray,
+    Oc_v: np.ndarray,
+    Uty: np.ndarray,
+    yc_i: np.ndarray,
+    mu_y: float,
+    a_S: float,
+    sqS: float,
+    a_O: float,
+    sqO: float,
+) -> np.ndarray:
+    """Exact two-penalty dual Ridge prediction via spectral + Woodbury identity
+    (mathematically identical to `_joint_ridge_dual_fit_predict_from_centered_grams`)."""
+    lam_O = max(1e-12, float(a_O) * max(1e-12, sqO))
+    d_O = Oc_i.shape[1]
+    if not np.isfinite(a_S):
+        M_o = Oc_i.T @ Oc_i
+        M_o[np.arange(d_O), np.arange(d_O)] += lam_O
+        w_o = np.linalg.solve(M_o, Oc_i.T @ yc_i)
+        return (Oc_v @ w_o) + mu_y
+    lam_S = max(1e-12, float(a_S) * max(1e-12, sqS))
+    d_inv = 1.0 / (ev / lam_S + 1.0)
+    B = d_inv[:, None] * UtO
+    C_mat = UtO.T @ B
+    C_mat[np.arange(d_O), np.arange(d_O)] += lam_O
+    z = d_inv * Uty
+    c_vec = np.linalg.solve(C_mat, UtO.T @ z)
+    u_coeff = z - B @ c_vec
+    return (KSv_U @ u_coeff) / lam_S + (Oc_v @ (UtO.T @ u_coeff)) / lam_O + mu_y
+
+
+def _schur_primal_predict_from_eig(
+    ev: np.ndarray,
+    Scv_V: np.ndarray,
+    VtSO: np.ndarray,
+    VtSy: np.ndarray,
+    OO: np.ndarray,
+    Oy: np.ndarray,
+    Oc_v: np.ndarray,
+    mu_y: float,
+    a_S: float,
+    sqS: float,
+    a_O: float,
+    sqO: float,
+) -> np.ndarray:
+    """Exact two-penalty primal Ridge prediction via spectral + Schur complement
+    (mathematically identical to `_joint_ridge_primal_fit_predict_exact`)."""
+    lam_O = max(1e-12, float(a_O) * max(1e-12, sqO))
+    d_O = OO.shape[0]
+    if not np.isfinite(a_S):
+        M_o = OO.copy()
+        M_o[np.arange(d_O), np.arange(d_O)] += lam_O
+        w_o = np.linalg.solve(M_o, Oy)
+        return (Oc_v @ w_o) + mu_y
+    lam_S = max(1e-12, float(a_S) * max(1e-12, sqS))
+    d_inv = 1.0 / (ev + lam_S)
+    B = d_inv[:, None] * VtSO
+    Schur = OO - VtSO.T @ B
+    Schur[np.arange(d_O), np.arange(d_O)] += lam_O
+    rhs_O = Oy - VtSO.T @ (d_inv * VtSy)
+    w_o = np.linalg.solve(Schur, rhs_O)
+    v_coeff = d_inv * (VtSy - VtSO @ w_o)
+    return (Scv_V @ v_coeff) + (Oc_v @ w_o) + mu_y
+
+
 def _fit_predict_full_state_single_and_joint_fold(
     X_tr: np.ndarray,
     X_ev: np.ndarray,
@@ -1497,8 +1565,9 @@ def _fit_predict_full_state_single_and_joint_fold(
     shuf_seed: int,
 ) -> dict[str, np.ndarray]:
     """Tune & predict full-state single-block `(running_val, prev_val, perm_val, perm_prev)`,
-    joint `[states + operand]` on `running_val`, AND recall `[states + operand + pos]` vs
-    `[SHUFFLED(states) + operand + pos]` on `prev_val`."""
+    joint `[states + operand]` on `running_val`, AND recall `[states + operand + pos + recent3]` vs
+    `[SHUFFLED(states) + operand + pos + recent3]` on `prev_val`, using exact spectral + Woodbury
+    (dual) / Schur complement (primal) solves."""
     n_tr, d_S = X_tr.shape
     n_ev = X_ev.shape[0]
     n_in = int(inner_folds.max()) + 1
@@ -1507,13 +1576,17 @@ def _fit_predict_full_state_single_and_joint_fold(
     perm_tr = rng_sh.permutation(n_tr)
     perm_ev = rng_sh.permutation(n_ev)
 
+    def _center_block(M_tr: np.ndarray, M_ev: np.ndarray) -> tuple[np.ndarray, np.ndarray, float]:
+        mu = M_tr.mean(axis=0, keepdims=True)
+        Mc_tr = M_tr - mu
+        Mc_ev = M_ev - mu
+        sq = max(1e-12, float(np.sum(Mc_tr * Mc_tr) / max(1, Mc_tr.shape[0])))
+        return Mc_tr, Mc_ev, sq
+
     if n_tr <= d_S + Cov_tr.shape[1]:
         assert G_tr_tr is not None and G_ev_tr is not None
         G_sh_tr = G_tr_tr[np.ix_(perm_tr, perm_tr)]
         G_sh_ev = G_ev_tr[np.ix_(perm_ev, perm_tr)]
-        Goj_tr, Goj_ev = O_joint_tr @ O_joint_tr.T, O_joint_ev @ O_joint_tr.T
-        Goa_tr, Goa_ev = O_add_tr @ O_add_tr.T, O_add_ev @ O_add_tr.T
-        Gcov_tr, Gcov_ev = Cov_tr @ Cov_tr.T, Cov_ev @ Cov_tr.T
 
         in_cache = []
         for inf in range(n_in):
@@ -1521,37 +1594,58 @@ def _fit_predict_full_state_single_and_joint_fold(
             iva = inner_folds == inf
             KS_i, KS_v, sqS_i = _center_gram_tr_ev(G_tr_tr[np.ix_(itr, itr)], G_tr_tr[np.ix_(iva, itr)])
             KSh_i, KSh_v, sqSh_i = _center_gram_tr_ev(G_sh_tr[np.ix_(itr, itr)], G_sh_tr[np.ix_(iva, itr)])
-            KOj_i, KOj_v, sqOj_i = _center_gram_tr_ev(Goj_tr[np.ix_(itr, itr)], Goj_tr[np.ix_(iva, itr)])
-            KOa_i, KOa_v, sqOa_i = _center_gram_tr_ev(Goa_tr[np.ix_(itr, itr)], Goa_tr[np.ix_(iva, itr)])
-            KC_i, KC_v, sqC_i = _center_gram_tr_ev(Gcov_tr[np.ix_(itr, itr)], Gcov_tr[np.ix_(iva, itr)])
-            in_cache.append((iva, itr, KS_i, KS_v, sqS_i, KSh_i, KSh_v, sqSh_i, KOj_i, KOj_v, sqOj_i, KOa_i, KOa_v, sqOa_i, KC_i, KC_v, sqC_i))
+            ev_S, U_S = np.linalg.eigh(KS_i)
+            ev_S = np.maximum(ev_S, 0.0)
+            ev_Sh, U_Sh = np.linalg.eigh(KSh_i)
+            ev_Sh = np.maximum(ev_Sh, 0.0)
+            KSv_U = KS_v @ U_S
+            KShv_U = KSh_v @ U_Sh
+            Ocj_i, Ocj_v, sqOj_i = _center_block(O_joint_tr[itr], O_joint_tr[iva])
+            Oca_i, Oca_v, sqOa_i = _center_block(O_add_tr[itr], O_add_tr[iva])
+            Cc_i, Cc_v, sqC_i = _center_block(Cov_tr[itr], Cov_tr[iva])
+            Yi = Y_single[itr]
+            mu_ys = Yi.mean(axis=0)
+            Yci = Yi - mu_ys[None, :]
+            UtY_s = U_S.T @ Yci
+            yv_i, yp_i = y_val_tr[itr], y_prev_tr[itr]
+            mu_yv, mu_yp = float(yv_i.mean()), float(yp_i.mean())
+            ycv_i, ycp_i = yv_i - mu_yv, yp_i - mu_yp
+            in_cache.append((
+                iva, ev_S, KSv_U, sqS_i, ev_Sh, KShv_U, sqSh_i,
+                UtY_s, mu_ys,
+                U_S.T @ Ocj_i, Ocj_i, Ocj_v, sqOj_i,
+                U_S.T @ Oca_i, Oca_i, Oca_v, sqOa_i,
+                U_S.T @ Cc_i, U_Sh.T @ Cc_i, Cc_i, Cc_v, sqC_i,
+                U_S.T @ ycv_i, ycv_i, mu_yv,
+                U_S.T @ ycp_i, U_Sh.T @ ycp_i, ycp_i, mu_yp,
+            ))
 
         # 1) Single-block 4 targets (running_val, prev_val, perm_val, perm_prev)
         best_a_s = [float(PCA_BAND_RIDGE_ALPHA_MULT_GRID[0])] * 4
         best_mse_s = [float("inf")] * 4
         for a_m in PCA_BAND_RIDGE_ALPHA_MULT_GRID:
             in_oof = np.empty_like(Y_single)
-            for iva, itr, KS_i, KS_v, sqS_i, *_ in in_cache:
-                Yi = Y_single[itr]
-                mu_y = Yi.mean(axis=0)
+            for item in in_cache:
+                iva, ev_S, KSv_U, sqS_i = item[0], item[1], item[2], item[3]
+                UtY_s, mu_ys = item[7], item[8]
                 lam = max(1e-12, float(a_m) * sqS_i)
-                M = KS_i.copy()
-                M[np.arange(len(Yi)), np.arange(len(Yi))] += lam
-                W_d = np.linalg.solve(M, Yi - mu_y[None, :])
-                in_oof[iva] = (KS_v @ W_d) + mu_y[None, :]
+                in_oof[iva] = (KSv_U @ (UtY_s / (ev_S[:, None] + lam))) + mu_ys[None, :]
             mses = np.mean((Y_single - in_oof) ** 2, axis=0)
             for t in range(4):
                 if float(mses[t]) < best_mse_s[t]:
                     best_mse_s[t], best_a_s[t] = float(mses[t]), float(a_m)
 
-        # 2) Joint `[states + operand]` on `running_val` AND `[states / SHUFFLED(states) + operand + pos]` on `prev_val`
+        # 2) Joint `[states + operand]` on `running_val` AND `[states / SHUFFLED(states) + cov]` on `prev_val`
         oof_j_inf = np.empty(n_tr, dtype=np.float64)
         oof_a_inf = np.empty(n_tr, dtype=np.float64)
         oof_p_inf = np.empty(n_tr, dtype=np.float64)
-        for iva, itr, KS_i, KS_v, sqS_i, KSh_i, KSh_v, sqSh_i, KOj_i, KOj_v, sqOj_i, KOa_i, KOa_v, sqOa_i, KC_i, KC_v, sqC_i in in_cache:
-            oof_j_inf[iva] = _joint_ridge_dual_fit_predict_from_centered_grams(KS_i, KS_v, sqS_i, KOj_i, KOj_v, sqOj_i, y_val_tr[itr], float("inf"), a_O_joint)
-            oof_a_inf[iva] = _joint_ridge_dual_fit_predict_from_centered_grams(KS_i, KS_v, sqS_i, KOa_i, KOa_v, sqOa_i, y_val_tr[itr], float("inf"), a_O_add)
-            oof_p_inf[iva] = _joint_ridge_dual_fit_predict_from_centered_grams(KS_i, KS_v, sqS_i, KC_i, KC_v, sqC_i, y_prev_tr[itr], float("inf"), a_cov_prev)
+        for item in in_cache:
+            (iva, ev_S, KSv_U, sqS_i, ev_Sh, KShv_U, sqSh_i,
+             _UtYs, _muys, UtOj, Ocj_i, Ocj_v, sqOj_i, UtOa, Oca_i, Oca_v, sqOa_i,
+             UtC, UshC, Cc_i, Cc_v, sqC_i, Utyv, ycv_i, mu_yv, Utyp, Ushyp, ycp_i, mu_yp) = item
+            oof_j_inf[iva] = _woodbury_dual_predict_from_eig(ev_S, KSv_U, UtOj, Ocj_i, Ocj_v, Utyv, ycv_i, mu_yv, float("inf"), sqS_i, a_O_joint, sqOj_i)
+            oof_a_inf[iva] = _woodbury_dual_predict_from_eig(ev_S, KSv_U, UtOa, Oca_i, Oca_v, Utyv, ycv_i, mu_yv, float("inf"), sqS_i, a_O_add, sqOa_i)
+            oof_p_inf[iva] = _woodbury_dual_predict_from_eig(ev_S, KSv_U, UtC, Cc_i, Cc_v, Utyp, ycp_i, mu_yp, float("inf"), sqS_i, a_cov_prev, sqC_i)
         best_a_j, best_mse_j = float("inf"), float(np.mean((y_val_tr - oof_j_inf) ** 2))
         best_a_a, best_mse_a = float("inf"), float(np.mean((y_val_tr - oof_a_inf) ** 2))
         best_a_p, best_mse_p = float("inf"), float(np.mean((y_prev_tr - oof_p_inf) ** 2))
@@ -1563,11 +1657,14 @@ def _fit_predict_full_state_single_and_joint_fold(
             oof_a = np.empty(n_tr, dtype=np.float64)
             oof_p = np.empty(n_tr, dtype=np.float64)
             oof_ps = np.empty(n_tr, dtype=np.float64)
-            for iva, itr, KS_i, KS_v, sqS_i, KSh_i, KSh_v, sqSh_i, KOj_i, KOj_v, sqOj_i, KOa_i, KOa_v, sqOa_i, KC_i, KC_v, sqC_i in in_cache:
-                oof_j[iva] = _joint_ridge_dual_fit_predict_from_centered_grams(KS_i, KS_v, sqS_i, KOj_i, KOj_v, sqOj_i, y_val_tr[itr], a_S, a_O_joint)
-                oof_a[iva] = _joint_ridge_dual_fit_predict_from_centered_grams(KS_i, KS_v, sqS_i, KOa_i, KOa_v, sqOa_i, y_val_tr[itr], a_S, a_O_add)
-                oof_p[iva] = _joint_ridge_dual_fit_predict_from_centered_grams(KS_i, KS_v, sqS_i, KC_i, KC_v, sqC_i, y_prev_tr[itr], a_S, a_cov_prev)
-                oof_ps[iva] = _joint_ridge_dual_fit_predict_from_centered_grams(KSh_i, KSh_v, sqSh_i, KC_i, KC_v, sqC_i, y_prev_tr[itr], a_S, a_cov_prev)
+            for item in in_cache:
+                (iva, ev_S, KSv_U, sqS_i, ev_Sh, KShv_U, sqSh_i,
+                 _UtYs, _muys, UtOj, Ocj_i, Ocj_v, sqOj_i, UtOa, Oca_i, Oca_v, sqOa_i,
+                 UtC, UshC, Cc_i, Cc_v, sqC_i, Utyv, ycv_i, mu_yv, Utyp, Ushyp, ycp_i, mu_yp) = item
+                oof_j[iva] = _woodbury_dual_predict_from_eig(ev_S, KSv_U, UtOj, Ocj_i, Ocj_v, Utyv, ycv_i, mu_yv, a_S, sqS_i, a_O_joint, sqOj_i)
+                oof_a[iva] = _woodbury_dual_predict_from_eig(ev_S, KSv_U, UtOa, Oca_i, Oca_v, Utyv, ycv_i, mu_yv, a_S, sqS_i, a_O_add, sqOa_i)
+                oof_p[iva] = _woodbury_dual_predict_from_eig(ev_S, KSv_U, UtC, Cc_i, Cc_v, Utyp, ycp_i, mu_yp, a_S, sqS_i, a_cov_prev, sqC_i)
+                oof_ps[iva] = _woodbury_dual_predict_from_eig(ev_Sh, KShv_U, UshC, Cc_i, Cc_v, Ushyp, ycp_i, mu_yp, a_S, sqSh_i, a_cov_prev, sqC_i)
             mj, ma = float(np.mean((y_val_tr - oof_j) ** 2)), float(np.mean((y_val_tr - oof_a) ** 2))
             mp, mps = float(np.mean((y_prev_tr - oof_p) ** 2)), float(np.mean((y_prev_tr - oof_ps) ** 2))
             if mj < best_mse_j * (1.0 - 1e-9):
@@ -1579,27 +1676,31 @@ def _fit_predict_full_state_single_and_joint_fold(
             if mps < best_mse_ps * (1.0 - 1e-9):
                 best_mse_ps, best_a_ps = mps, float(a_S)
 
-        # Full-fold refit & predict on eval
+        # Full-fold refit & predict on eval (single eigh each for KS_f & KSh_f)
         KS_f, KS_e, sqS_f = _center_gram_tr_ev(G_tr_tr, G_ev_tr)
         KSh_f, KSh_e, sqSh_f = _center_gram_tr_ev(G_sh_tr, G_sh_ev)
-        KOj_f, KOj_e, sqOj_f = _center_gram_tr_ev(Goj_tr, Goj_ev)
-        KOa_f, KOa_e, sqOa_f = _center_gram_tr_ev(Goa_tr, Goa_ev)
-        KC_f, KC_e, sqC_f = _center_gram_tr_ev(Gcov_tr, Gcov_ev)
+        ev_Sf, U_Sf = np.linalg.eigh(KS_f)
+        ev_Sf = np.maximum(ev_Sf, 0.0)
+        ev_Shf, U_Shf = np.linalg.eigh(KSh_f)
+        ev_Shf = np.maximum(ev_Shf, 0.0)
+        KSe_U = KS_e @ U_Sf
+        KShe_U = KSh_e @ U_Shf
+        Ocj_f, Ocj_e, sqOj_f = _center_block(O_joint_tr, O_joint_ev)
+        Oca_f, Oca_e, sqOa_f = _center_block(O_add_tr, O_add_ev)
+        Cc_f, Cc_e, sqC_f = _center_block(Cov_tr, Cov_ev)
         mu_y_f = Y_single.mean(axis=0)
         Yc_f = Y_single - mu_y_f[None, :]
+        UtY_f = U_Sf.T @ Yc_f
         preds_s = [np.empty(n_ev, dtype=np.float64) for _ in range(4)]
-        for a_val in sorted(set(best_a_s)):
-            t_idxs = [t for t, a in enumerate(best_a_s) if a == a_val]
-            M = KS_f.copy()
-            M[np.arange(n_tr), np.arange(n_tr)] += max(1e-12, float(a_val) * sqS_f)
-            Wd = np.linalg.solve(M, Yc_f[:, t_idxs])
-            sub_p = (KS_e @ Wd) + mu_y_f[t_idxs][None, :]
-            for ci, t in enumerate(t_idxs):
-                preds_s[t] = sub_p[:, ci]
-        pred_j = _joint_ridge_dual_fit_predict_from_centered_grams(KS_f, KS_e, sqS_f, KOj_f, KOj_e, sqOj_f, y_val_tr, best_a_j, a_O_joint)
-        pred_a = _joint_ridge_dual_fit_predict_from_centered_grams(KS_f, KS_e, sqS_f, KOa_f, KOa_e, sqOa_f, y_val_tr, best_a_a, a_O_add)
-        pred_p = _joint_ridge_dual_fit_predict_from_centered_grams(KS_f, KS_e, sqS_f, KC_f, KC_e, sqC_f, y_prev_tr, best_a_p, a_cov_prev)
-        pred_ps = _joint_ridge_dual_fit_predict_from_centered_grams(KSh_f, KSh_e, sqSh_f, KC_f, KC_e, sqC_f, y_prev_tr, best_a_ps, a_cov_prev)
+        for t in range(4):
+            lam = max(1e-12, float(best_a_s[t]) * sqS_f)
+            preds_s[t] = (KSe_U @ (UtY_f[:, t] / (ev_Sf + lam))) + mu_y_f[t]
+        mu_yvf, mu_ypf = float(y_val_tr.mean()), float(y_prev_tr.mean())
+        ycv_f, ycp_f = y_val_tr - mu_yvf, y_prev_tr - mu_ypf
+        pred_j = _woodbury_dual_predict_from_eig(ev_Sf, KSe_U, U_Sf.T @ Ocj_f, Ocj_f, Ocj_e, U_Sf.T @ ycv_f, ycv_f, mu_yvf, best_a_j, sqS_f, a_O_joint, sqOj_f)
+        pred_a = _woodbury_dual_predict_from_eig(ev_Sf, KSe_U, U_Sf.T @ Oca_f, Oca_f, Oca_e, U_Sf.T @ ycv_f, ycv_f, mu_yvf, best_a_a, sqS_f, a_O_add, sqOa_f)
+        pred_p = _woodbury_dual_predict_from_eig(ev_Sf, KSe_U, U_Sf.T @ Cc_f, Cc_f, Cc_e, U_Sf.T @ ycp_f, ycp_f, mu_ypf, best_a_p, sqS_f, a_cov_prev, sqC_f)
+        pred_ps = _woodbury_dual_predict_from_eig(ev_Shf, KShe_U, U_Shf.T @ Cc_f, Cc_f, Cc_e, U_Shf.T @ ycp_f, ycp_f, mu_ypf, best_a_ps, sqSh_f, a_cov_prev, sqC_f)
         return {
             "val_alone": preds_s[0],
             "prev_alone": preds_s[1],
@@ -1611,44 +1712,122 @@ def _fit_predict_full_state_single_and_joint_fold(
             "prev_plus_op_pos_shuf": pred_ps,
         }
 
-    # Primal path (`n_tr > d_S + d_Cov`, e.g. E4B on test_5fold_cv)
+    # Primal path (`n_tr > d_S + d_Cov`, e.g. E4B on test_5fold_cv): exact spectral + Schur complement
     Xtr = np.asarray(X_tr, dtype=np.float64)
     Xev = np.asarray(X_ev, dtype=np.float64)
+    Xtr_sh = Xtr[perm_tr]
+    Xev_sh = Xev[perm_ev]
     in_cache_p = []
     for inf in range(n_in):
         itr = inner_folds != inf
         iva = inner_folds == inf
-        Xi = Xtr[itr]
+        Sc_i, Sc_v, sqS_i = _center_block(Xtr[itr], Xtr[iva])
+        Scsh_i, Scsh_v, sqSh_i = _center_block(Xtr_sh[itr], Xtr_sh[iva])
+        ev_S, V_S = np.linalg.eigh(Sc_i.T @ Sc_i)
+        ev_S = np.maximum(ev_S, 0.0)
+        ev_Sh, V_Sh = np.linalg.eigh(Scsh_i.T @ Scsh_i)
+        ev_Sh = np.maximum(ev_Sh, 0.0)
+        Scv_V = Sc_v @ V_S
+        Scshv_V = Scsh_v @ V_Sh
+        Ocj_i, Ocj_v, sqOj_i = _center_block(O_joint_tr[itr], O_joint_tr[iva])
+        Oca_i, Oca_v, sqOa_i = _center_block(O_add_tr[itr], O_add_tr[iva])
+        Cc_i, Cc_v, sqC_i = _center_block(Cov_tr[itr], Cov_tr[iva])
         Yi = Y_single[itr]
-        mu_x, mu_y = Xi.mean(axis=0, keepdims=True), Yi.mean(axis=0)
-        Xc_i, Xc_v = Xi - mu_x, Xtr[iva] - mu_x
-        sq_i = max(1e-12, float(np.sum(Xc_i * Xc_i) / max(1, Xc_i.shape[0])))
-        in_cache_p.append((iva, Xc_i, Yi - mu_y[None, :], mu_y, Xc_v, Xc_i.T @ Xc_i, Xc_i.T @ (Yi - mu_y[None, :]), sq_i))
+        mu_ys = Yi.mean(axis=0)
+        Yci = Yi - mu_ys[None, :]
+        VtXtY_s = V_S.T @ (Sc_i.T @ Yci)
+        yv_i, yp_i = y_val_tr[itr], y_prev_tr[itr]
+        mu_yv, mu_yp = float(yv_i.mean()), float(yp_i.mean())
+        ycv_i, ycp_i = yv_i - mu_yv, yp_i - mu_yp
+        in_cache_p.append((
+            iva, ev_S, Scv_V, sqS_i, ev_Sh, Scshv_V, sqSh_i,
+            VtXtY_s, mu_ys,
+            V_S.T @ (Sc_i.T @ Ocj_i), Ocj_i.T @ Ocj_i, Ocj_i.T @ ycv_i, Ocj_v, sqOj_i,
+            V_S.T @ (Sc_i.T @ Oca_i), Oca_i.T @ Oca_i, Oca_i.T @ ycv_i, Oca_v, sqOa_i,
+            V_S.T @ (Sc_i.T @ Cc_i), V_Sh.T @ (Scsh_i.T @ Cc_i), Cc_i.T @ Cc_i, Cc_i.T @ ycp_i, Cc_v, sqC_i,
+            V_S.T @ (Sc_i.T @ ycv_i), mu_yv,
+            V_S.T @ (Sc_i.T @ ycp_i), V_Sh.T @ (Scsh_i.T @ ycp_i), mu_yp,
+        ))
+
     best_a_s = [float(PCA_BAND_RIDGE_ALPHA_MULT_GRID[0])] * 4
     best_mse_s = [float("inf")] * 4
     for a_m in PCA_BAND_RIDGE_ALPHA_MULT_GRID:
         in_oof = np.empty_like(Y_single)
-        for iva, Xc_i, Yc_i, mu_y, Xc_v, Gi, XtYi, sq_i in in_cache_p:
-            in_oof[iva] = _ridge_multi_fit_predict_from_gram(Xc_i, Yc_i, mu_y, Xc_v, Gi, XtYi, sq_i, a_m)
+        for item in in_cache_p:
+            iva, ev_S, Scv_V, sqS_i = item[0], item[1], item[2], item[3]
+            VtXtY_s, mu_ys = item[7], item[8]
+            lam = max(1e-12, float(a_m) * sqS_i)
+            in_oof[iva] = (Scv_V @ (VtXtY_s / (ev_S[:, None] + lam))) + mu_ys[None, :]
         mses = np.mean((Y_single - in_oof) ** 2, axis=0)
         for t in range(4):
             if float(mses[t]) < best_mse_s[t]:
                 best_mse_s[t], best_a_s[t] = float(mses[t]), float(a_m)
-    mu_xf, mu_yf = Xtr.mean(axis=0, keepdims=True), Y_single.mean(axis=0)
-    Xc_f, Xc_e = Xtr - mu_xf, Xev - mu_xf
+
+    oof_j_inf = np.empty(n_tr, dtype=np.float64)
+    oof_a_inf = np.empty(n_tr, dtype=np.float64)
+    oof_p_inf = np.empty(n_tr, dtype=np.float64)
+    for item in in_cache_p:
+        (iva, ev_S, Scv_V, sqS_i, ev_Sh, Scshv_V, sqSh_i, _VtYs, _muys,
+         VtSOj, OOj, Ojy, Ocj_v, sqOj_i, VtSOa, OOa, Oay, Oca_v, sqOa_i,
+         VtSC, VshSC, CC, Cy, Cc_v, sqC_i, VtSyv, mu_yv, VtSyp, VshSyp, mu_yp) = item
+        oof_j_inf[iva] = _schur_primal_predict_from_eig(ev_S, Scv_V, VtSOj, VtSyv, OOj, Ojy, Ocj_v, mu_yv, float("inf"), sqS_i, a_O_joint, sqOj_i)
+        oof_a_inf[iva] = _schur_primal_predict_from_eig(ev_S, Scv_V, VtSOa, VtSyv, OOa, Oay, Oca_v, mu_yv, float("inf"), sqS_i, a_O_add, sqOa_i)
+        oof_p_inf[iva] = _schur_primal_predict_from_eig(ev_S, Scv_V, VtSC, VtSyp, CC, Cy, Cc_v, mu_yp, float("inf"), sqS_i, a_cov_prev, sqC_i)
+    best_a_j, best_mse_j = float("inf"), float(np.mean((y_val_tr - oof_j_inf) ** 2))
+    best_a_a, best_mse_a = float("inf"), float(np.mean((y_val_tr - oof_a_inf) ** 2))
+    best_a_p, best_mse_p = float("inf"), float(np.mean((y_prev_tr - oof_p_inf) ** 2))
+    best_a_ps, best_mse_ps = float("inf"), float(np.mean((y_prev_tr - oof_p_inf) ** 2))
+    for a_S in JOINT_STATE_ALPHA_MULT_GRID:
+        if not np.isfinite(a_S):
+            continue
+        oof_j = np.empty(n_tr, dtype=np.float64)
+        oof_a = np.empty(n_tr, dtype=np.float64)
+        oof_p = np.empty(n_tr, dtype=np.float64)
+        oof_ps = np.empty(n_tr, dtype=np.float64)
+        for item in in_cache_p:
+            (iva, ev_S, Scv_V, sqS_i, ev_Sh, Scshv_V, sqSh_i, _VtYs, _muys,
+             VtSOj, OOj, Ojy, Ocj_v, sqOj_i, VtSOa, OOa, Oay, Oca_v, sqOa_i,
+             VtSC, VshSC, CC, Cy, Cc_v, sqC_i, VtSyv, mu_yv, VtSyp, VshSyp, mu_yp) = item
+            oof_j[iva] = _schur_primal_predict_from_eig(ev_S, Scv_V, VtSOj, VtSyv, OOj, Ojy, Ocj_v, mu_yv, a_S, sqS_i, a_O_joint, sqOj_i)
+            oof_a[iva] = _schur_primal_predict_from_eig(ev_S, Scv_V, VtSOa, VtSyv, OOa, Oay, Oca_v, mu_yv, a_S, sqS_i, a_O_add, sqOa_i)
+            oof_p[iva] = _schur_primal_predict_from_eig(ev_S, Scv_V, VtSC, VtSyp, CC, Cy, Cc_v, mu_yp, a_S, sqS_i, a_cov_prev, sqC_i)
+            oof_ps[iva] = _schur_primal_predict_from_eig(ev_Sh, Scshv_V, VshSC, VshSyp, CC, Cy, Cc_v, mu_yp, a_S, sqSh_i, a_cov_prev, sqC_i)
+        mj, ma = float(np.mean((y_val_tr - oof_j) ** 2)), float(np.mean((y_val_tr - oof_a) ** 2))
+        mp, mps = float(np.mean((y_prev_tr - oof_p) ** 2)), float(np.mean((y_prev_tr - oof_ps) ** 2))
+        if mj < best_mse_j * (1.0 - 1e-9):
+            best_mse_j, best_a_j = mj, float(a_S)
+        if ma < best_mse_a * (1.0 - 1e-9):
+            best_mse_a, best_a_a = ma, float(a_S)
+        if mp < best_mse_p * (1.0 - 1e-9):
+            best_mse_p, best_a_p = mp, float(a_S)
+        if mps < best_mse_ps * (1.0 - 1e-9):
+            best_mse_ps, best_a_ps = mps, float(a_S)
+
+    # Full-fold refit & predict on eval
+    Sc_f, Sc_e, sqS_f = _center_block(Xtr, Xev)
+    Scsh_f, Scsh_e, sqSh_f = _center_block(Xtr_sh, Xev_sh)
+    ev_Sf, V_Sf = np.linalg.eigh(Sc_f.T @ Sc_f)
+    ev_Sf = np.maximum(ev_Sf, 0.0)
+    ev_Shf, V_Shf = np.linalg.eigh(Scsh_f.T @ Scsh_f)
+    ev_Shf = np.maximum(ev_Shf, 0.0)
+    Sce_V = Sc_e @ V_Sf
+    Scshe_V = Scsh_e @ V_Shf
+    Ocj_f, Ocj_e, sqOj_f = _center_block(O_joint_tr, O_joint_ev)
+    Oca_f, Oca_e, sqOa_f = _center_block(O_add_tr, O_add_ev)
+    Cc_f, Cc_e, sqC_f = _center_block(Cov_tr, Cov_ev)
+    mu_yf = Y_single.mean(axis=0)
     Yc_f = Y_single - mu_yf[None, :]
-    sq_f = max(1e-12, float(np.sum(Xc_f * Xc_f) / max(1, n_tr)))
-    G_f, XtY_f = Xc_f.T @ Xc_f, Xc_f.T @ Yc_f
+    VtXtY_f = V_Sf.T @ (Sc_f.T @ Yc_f)
     preds_s = [np.empty(n_ev, dtype=np.float64) for _ in range(4)]
-    for a_val in sorted(set(best_a_s)):
-        t_idxs = [t for t, a in enumerate(best_a_s) if a == a_val]
-        sub_p = _ridge_multi_fit_predict_from_gram(Xc_f, Yc_f[:, t_idxs], mu_yf[t_idxs], Xc_e, G_f, XtY_f[:, t_idxs], sq_f, a_val)
-        for ci, t in enumerate(t_idxs):
-            preds_s[t] = sub_p[:, ci]
-    pred_j, _ = _tune_and_predict_joint_ridge_primal(Xtr, O_joint_tr, y_val_tr, inner_folds, Xev, O_joint_ev, a_O_joint)
-    pred_a, _ = _tune_and_predict_joint_ridge_primal(Xtr, O_add_tr, y_val_tr, inner_folds, Xev, O_add_ev, a_O_add)
-    pred_p, _ = _tune_and_predict_joint_ridge_primal(Xtr, Cov_tr, y_prev_tr, inner_folds, Xev, Cov_ev, a_cov_prev)
-    pred_ps, _ = _tune_and_predict_joint_ridge_primal(Xtr[perm_tr], Cov_tr, y_prev_tr, inner_folds, Xev[perm_ev], Cov_ev, a_cov_prev)
+    for t in range(4):
+        lam = max(1e-12, float(best_a_s[t]) * sqS_f)
+        preds_s[t] = (Sce_V @ (VtXtY_f[:, t] / (ev_Sf + lam))) + mu_yf[t]
+    mu_yvf, mu_ypf = float(y_val_tr.mean()), float(y_prev_tr.mean())
+    ycv_f, ycp_f = y_val_tr - mu_yvf, y_prev_tr - mu_ypf
+    pred_j = _schur_primal_predict_from_eig(ev_Sf, Sce_V, V_Sf.T @ (Sc_f.T @ Ocj_f), V_Sf.T @ (Sc_f.T @ ycv_f), Ocj_f.T @ Ocj_f, Ocj_f.T @ ycv_f, Ocj_e, mu_yvf, best_a_j, sqS_f, a_O_joint, sqOj_f)
+    pred_a = _schur_primal_predict_from_eig(ev_Sf, Sce_V, V_Sf.T @ (Sc_f.T @ Oca_f), V_Sf.T @ (Sc_f.T @ ycv_f), Oca_f.T @ Oca_f, Oca_f.T @ ycv_f, Oca_e, mu_yvf, best_a_a, sqS_f, a_O_add, sqOa_f)
+    pred_p = _schur_primal_predict_from_eig(ev_Sf, Sce_V, V_Sf.T @ (Sc_f.T @ Cc_f), V_Sf.T @ (Sc_f.T @ ycp_f), Cc_f.T @ Cc_f, Cc_f.T @ ycp_f, Cc_e, mu_ypf, best_a_p, sqS_f, a_cov_prev, sqC_f)
+    pred_ps = _schur_primal_predict_from_eig(ev_Shf, Scshe_V, V_Shf.T @ (Scsh_f.T @ Cc_f), V_Shf.T @ (Scsh_f.T @ ycp_f), Cc_f.T @ Cc_f, Cc_f.T @ ycp_f, Cc_e, mu_ypf, best_a_ps, sqSh_f, a_cov_prev, sqC_f)
     return {
         "val_alone": preds_s[0],
         "prev_alone": preds_s[1],
@@ -2732,6 +2911,115 @@ def _run_pca_12band_cv5(
     return res_out
 
 
+def _run_cv_probe_with_permuted_control_exact(
+    X: np.ndarray,
+    y: np.ndarray,
+    problem_ids: np.ndarray,
+    n_folds: int = 5,
+    seed: int = 167700,
+    n_boot: int = 2000,
+) -> dict[str, Any]:
+    """Exact spectral-decomposition equivalent of `R1.run_cv_probe_with_permuted_control`
+    (identical outer/inner folds, seeds, alpha grid, and float64 Ridge solutions; precomputes
+    Gram/eigendecomposition once per inner fold instead of repeating GEMM + solve across alphas)."""
+    X64 = np.asarray(X, dtype=np.float64)
+    y64 = np.asarray(y, dtype=np.float64)
+    n, d = X64.shape
+    folds = R1._make_problem_folds(problem_ids, n_folds=n_folds, seed=seed)
+    # Precompute full Gram matrix once when dual path will be used (n <= d)
+    G_full = (X64 @ X64.T) if (n <= d) else None
+
+    def _run_one(y_vec: np.ndarray, s_tag: int) -> tuple[dict[str, Any], float]:
+        oof = np.empty(len(y_vec), dtype=np.float64)
+        chosen: list[float] = []
+        for f in range(n_folds):
+            tr_mask = folds != f
+            va_mask = folds == f
+            idx_tr = np.flatnonzero(tr_mask)
+            idx_va = np.flatnonzero(va_mask)
+            y_tr_f = y_vec[idx_tr]
+            inner_folds = R1._make_problem_folds(problem_ids[idx_tr], n_folds=4, seed=s_tag + f)
+
+            in_cache = []
+            for inf in range(4):
+                itr_rel = inner_folds != inf
+                iva_rel = inner_folds == inf
+                idx_i = idx_tr[itr_rel]
+                idx_v = idx_tr[iva_rel]
+                yi = y_tr_f[itr_rel]
+                mu_y = float(yi.mean())
+                yc_i = yi - mu_y
+                if len(idx_i) <= d:
+                    if G_full is not None:
+                        K_i, K_v, sq_i = _center_gram_tr_ev(G_full[np.ix_(idx_i, idx_i)], G_full[np.ix_(idx_v, idx_i)])
+                    else:
+                        Xi = X64[idx_i]
+                        mu_x = Xi.mean(axis=0, keepdims=True)
+                        Xc_i, Xc_v = Xi - mu_x, X64[idx_v] - mu_x
+                        sq_i = max(1e-12, float(np.sum(Xc_i * Xc_i) / max(1, len(idx_i))))
+                        K_i, K_v = Xc_i @ Xc_i.T, Xc_v @ Xc_i.T
+                    ev, U = np.linalg.eigh(K_i)
+                    ev = np.maximum(ev, 0.0)
+                    in_cache.append((iva_rel, ev, K_v @ U, U.T @ yc_i, mu_y, sq_i))
+                else:
+                    Xi = X64[idx_i]
+                    mu_x = Xi.mean(axis=0, keepdims=True)
+                    Xc_i, Xc_v = Xi - mu_x, X64[idx_v] - mu_x
+                    sq_i = max(1e-12, float(np.sum(Xc_i * Xc_i) / max(1, len(idx_i))))
+                    ev, V = np.linalg.eigh(Xc_i.T @ Xc_i)
+                    ev = np.maximum(ev, 0.0)
+                    in_cache.append((iva_rel, ev, Xc_v @ V, V.T @ (Xc_i.T @ yc_i), mu_y, sq_i))
+
+            best_a = float(R1.RIDGE_ALPHA_MULT_GRID[0])
+            best_mse = float("inf")
+            for a_m in R1.RIDGE_ALPHA_MULT_GRID:
+                in_oof = np.empty(len(y_tr_f), dtype=np.float64)
+                for iva_rel, ev, proj_v, proj_y, mu_y, sq_i in in_cache:
+                    lam = max(1e-12, float(a_m) * max(1e-12, sq_i))
+                    in_oof[iva_rel] = (proj_v @ (proj_y / (ev + lam))) + mu_y
+                mse = float(np.mean((y_tr_f - in_oof) ** 2))
+                if mse < best_mse:
+                    best_mse, best_a = mse, float(a_m)
+            chosen.append(best_a)
+
+            # Outer fold fit & predict
+            mu_yf = float(y_tr_f.mean())
+            yc_f = y_tr_f - mu_yf
+            if len(idx_tr) <= d:
+                if G_full is not None:
+                    K_f, K_e, sq_f = _center_gram_tr_ev(G_full[np.ix_(idx_tr, idx_tr)], G_full[np.ix_(idx_va, idx_tr)])
+                else:
+                    Xf = X64[idx_tr]
+                    mu_x = Xf.mean(axis=0, keepdims=True)
+                    Xc_f, Xc_e = Xf - mu_x, X64[idx_va] - mu_x
+                    sq_f = max(1e-12, float(np.sum(Xc_f * Xc_f) / max(1, len(idx_tr))))
+                    K_f, K_e = Xc_f @ Xc_f.T, Xc_e @ Xc_f.T
+                lam_f = max(1e-12, float(best_a) * max(1e-12, sq_f))
+                M = K_f.copy()
+                M[np.arange(len(idx_tr)), np.arange(len(idx_tr))] += lam_f
+                oof[idx_va] = (K_e @ np.linalg.solve(M, yc_f)) + mu_yf
+            else:
+                Xf = X64[idx_tr]
+                mu_x = Xf.mean(axis=0, keepdims=True)
+                Xc_f, Xc_e = Xf - mu_x, X64[idx_va] - mu_x
+                sq_f = max(1e-12, float(np.sum(Xc_f * Xc_f) / max(1, len(idx_tr))))
+                lam_f = max(1e-12, float(best_a) * max(1e-12, sq_f))
+                Gf = Xc_f.T @ Xc_f
+                Gf[np.arange(d), np.arange(d)] += lam_f
+                oof[idx_va] = (Xc_e @ np.linalg.solve(Gf, Xc_f.T @ yc_f)) + mu_yf
+
+        return R1._score_scalar_predictions(y_vec, oof, problem_ids, n_boot=n_boot, seed=s_tag + 99), float(np.median(chosen))
+
+    true_stats, med_a_t = _run_one(y64, seed + 1)
+    y_perm = np.random.default_rng(seed + 777).permutation(y64)
+    perm_stats, med_a_p = _run_one(y_perm, seed + 2)
+    return {
+        "true_label": {**true_stats, "median_cv_alpha_mult": med_a_t},
+        "permuted_label_control": {**perm_stats, "median_cv_alpha_mult": med_a_p},
+        "r2_gap_true_minus_perm": round(true_stats["r2"] - perm_stats["r2"], 5),
+    }
+
+
 def _probe_with_within_sign(
     X: np.ndarray,
     y: np.ndarray,
@@ -2742,18 +3030,18 @@ def _probe_with_within_sign(
     """Run problem-grouped 5-fold CV linear probe + permuted control on all steps, and (optionally)
     separately on leak-free constant-sign subsets (`val >= 0` and `val < 0`)."""
     res: dict[str, Any] = {
-        "all_steps": R1.run_cv_probe_with_permuted_control(X, y, pids, n_folds=5, seed=seed_base),
+        "all_steps": _run_cv_probe_with_permuted_control_exact(X, y, pids, n_folds=5, seed=seed_base),
     }
     if include_within_sign:
         m_pos = y >= 0.0
         m_neg = y < 0.0
         res["within_sign_nonneg_only"] = (
-            R1.run_cv_probe_with_permuted_control(X[m_pos], y[m_pos], pids[m_pos], n_folds=5, seed=seed_base + 31)
+            _run_cv_probe_with_permuted_control_exact(X[m_pos], y[m_pos], pids[m_pos], n_folds=5, seed=seed_base + 31)
             if int(m_pos.sum()) >= 40
             else None
         )
         res["within_sign_neg_only"] = (
-            R1.run_cv_probe_with_permuted_control(X[m_neg], y[m_neg], pids[m_neg], n_folds=5, seed=seed_base + 67)
+            _run_cv_probe_with_permuted_control_exact(X[m_neg], y[m_neg], pids[m_neg], n_folds=5, seed=seed_base + 67)
             if int(m_neg.sum()) >= 40
             else None
         )
@@ -3294,8 +3582,44 @@ def _self_test() -> None:
         assert r5_rev["meets_single_model_criterion_r2_mean_of_bands_9_12"] is False
         assert r5_rev["meets_single_model_criterion_r2_concat_128d"] is False
 
+    # Exact algebraic parity self-check: spectral / Woodbury / Schur vs naive primal & dual solvers
+    rng_eq = np.random.default_rng(167999)
+    for tag_eq, (n_eq, d_eq) in [("dual", (45, 70)), ("primal", (90, 24))]:
+        X_eq = rng_eq.normal(size=(n_eq, d_eq))
+        O_eq = rng_eq.normal(size=(n_eq, 9))
+        y_eq = X_eq[:, 0] * 2.0 - O_eq[:, 1] * 1.5 + rng_eq.normal(scale=0.3, size=n_eq)
+        pids_eq = np.repeat(np.arange(n_eq // 3, dtype=np.int32), 3)
+        p_ref = R1.run_cv_probe_with_permuted_control(X_eq, y_eq, pids_eq, n_folds=5, seed=167991, n_boot=100)
+        p_fast = _run_cv_probe_with_permuted_control_exact(X_eq, y_eq, pids_eq, n_folds=5, seed=167991, n_boot=100)
+        assert p_ref["true_label"]["r2"] == p_fast["true_label"]["r2"], f"{tag_eq} R1 parity mismatch: {p_ref} vs {p_fast}"
+        assert p_ref["permuted_label_control"]["r2"] == p_fast["permuted_label_control"]["r2"], f"{tag_eq} R1 perm mismatch"
+        tr_eq, ev_eq = slice(0, int(0.75 * n_eq)), slice(int(0.75 * n_eq), n_eq)
+        Str_e, Sev_e, Otr_e, Oev_e, ytr_e = X_eq[tr_eq], X_eq[ev_eq], O_eq[tr_eq], O_eq[ev_eq], y_eq[tr_eq]
+        mu_s, mu_o, mu_y_e = Str_e.mean(0, keepdims=True), Otr_e.mean(0, keepdims=True), float(ytr_e.mean())
+        Sc_tr_e, Sc_ev_e = Str_e - mu_s, Sev_e - mu_s
+        Oc_tr_e, Oc_ev_e = Otr_e - mu_o, Oev_e - mu_o
+        yc_tr_e = ytr_e - mu_y_e
+        sq_s_e = float(np.sum(Sc_tr_e ** 2) / len(Str_e))
+        sq_o_e = float(np.sum(Oc_tr_e ** 2) / len(Otr_e))
+        ev_d, U_d = np.linalg.eigh(Sc_tr_e @ Sc_tr_e.T)
+        ev_d = np.maximum(ev_d, 0.0)
+        ev_p, V_p = np.linalg.eigh(Sc_tr_e.T @ Sc_tr_e)
+        ev_p = np.maximum(ev_p, 0.0)
+        for aS_e in (0.01, 1.0, 100.0, float("inf")):
+            pred_naive = _joint_ridge_primal_fit_predict_exact(Str_e, Otr_e, ytr_e, Sev_e, Oev_e, aS_e, 0.1)
+            pred_wood = _woodbury_dual_predict_from_eig(
+                ev_d, (Sc_ev_e @ Sc_tr_e.T) @ U_d, U_d.T @ Oc_tr_e, Oc_tr_e, Oc_ev_e,
+                U_d.T @ yc_tr_e, yc_tr_e, mu_y_e, aS_e, sq_s_e, 0.1, sq_o_e,
+            )
+            pred_schur = _schur_primal_predict_from_eig(
+                ev_p, Sc_ev_e @ V_p, V_p.T @ (Sc_tr_e.T @ Oc_tr_e), V_p.T @ (Sc_tr_e.T @ yc_tr_e),
+                Oc_tr_e.T @ Oc_tr_e, Oc_tr_e.T @ yc_tr_e, Oc_ev_e, mu_y_e, aS_e, sq_s_e, 0.1, sq_o_e,
+            )
+            assert float(np.max(np.abs(pred_naive - pred_wood))) < 1e-9, f"Woodbury mismatch ({tag_eq}, aS={aS_e})"
+            assert float(np.max(np.abs(pred_naive - pred_schur))) < 1e-9, f"Schur mismatch ({tag_eq}, aS={aS_e})"
+
     print(
-        f"[ITEM167_R1C_SELF_TEST] PASS (5/5 REQUIRED + GT_BASIS + SPREAD_CHECK + FIRST_DEPTH) | e4b_ll={len(e4b_ll)} t31b_ll={len(t31b_ll)} | "
+        f"[ITEM167_R1C_SELF_TEST] PASS (5/5 REQUIRED + GT_BASIS + SPREAD_CHECK + FIRST_DEPTH + SOLVER_PARITY_1E-9) | e4b_ll={len(e4b_ll)} t31b_ll={len(t31b_ll)} | "
         f"band_cka={ck['band_e4b_L14_19_vs_t31b_L29_33']['concat_band_cka']:.4f} "
         f"| T1_pure_noise(main_val=False, main_rec=False, bands_rev=False) "
         f"| T2_planted_prev_only(main_rec=True, main_val=False, b10_dprev={t2_b10_dprev:+.3f}, bands_cond_b=True, bands_cond_a=False) "
