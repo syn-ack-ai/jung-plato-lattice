@@ -22,6 +22,12 @@ Protocol parity with registered Pillar 3 & Deviation 5 (`run_exploratory_pillar3
   - Retains the FULL descending float64 Gram eigenvalue spectrum per depth (`evals_desc_{30,50,70}`)
     and records exact `top256_var_share`, `top384_var_share`, and `top512_var_share` per depth
     (per 07:05 PT point 3) alongside exact G4 wall-clock hours and HF revision SHA.
+  - Amendment (Author's Reply 2026-12-04 ~07:47 PT to 1b9b2cf; item 3 only, ~15s total overhead < 1%):
+      (a) Saves per-coordinate mean absolute activation (`coord_mean_abs_{30,50,70}`) and variance
+          (`coord_var_{30,50,70}`) over all extracted training rows.
+      (b) Saves a second set of 256-d projections (`z256_muted10_{30,50,70}`) from an exact float64
+          PCA fitted with the top-10 coordinates by mean absolute activation set to zero
+          (`muted10_coord_indices_{30,50,70}`), plus its full eigenspectrum (`evals_desc_muted10_{30,50,70}`).
 """
 from __future__ import annotations
 
@@ -115,43 +121,89 @@ def exact_gram_pca_and_spectrum(
     X_in: np.ndarray,
     d_out: int = 256,
     chunk: int = 16384,
-) -> Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, Dict[str, float]]:
-    """Exact float64 Gram-matrix PCA returning 256D projections AND full descending eigenspectrum + variance shares."""
+    n_mute_top_abs: int = 10,
+) -> Dict[str, Any]:
+    """Exact float64 Gram-matrix PCA returning:
+      - Standard 256D projections (`z256`), full descending eigenspectrum (`evals_desc`), variance shares
+      - (a) Per-coordinate mean absolute activation (`coord_mean_abs`) and variance (`coord_var`)
+      - (b) Outlier-muted 256D projections (`z256_muted10`) from exact float64 PCA with the top
+            `n_mute_top_abs` coordinates by mean absolute activation zeroed (`muted10_coord_indices`),
+            plus its full eigenspectrum (`evals_desc_muted10`) and variance shares.
+    """
     N, D = X_in.shape
     d_eff = min(d_out, D)
     mu = np.zeros(D, dtype=np.float64)
+    abs_sum = np.zeros(D, dtype=np.float64)
     for i in range(0, N, chunk):
-        mu += X_in[i : i + chunk].astype(np.float64).sum(axis=0)
+        xb = X_in[i : i + chunk].astype(np.float64)
+        mu += xb.sum(axis=0)
+        abs_sum += np.abs(xb).sum(axis=0)
     mu /= float(N)
+    coord_mean_abs = abs_sum / float(N)
 
     G = np.zeros((D, D), dtype=np.float64)
     for i in range(0, N, chunk):
         xc = X_in[i : i + chunk].astype(np.float64) - mu
         G += xc.T @ xc
     G /= float(N)
+    coord_var = np.maximum(0.0, np.diag(G)).astype(np.float64)
 
-    evals, evecs = np.linalg.eigh(G)
-    desc_idx = np.argsort(evals)[::-1]
-    evals_desc = np.maximum(0.0, evals[desc_idx]).astype(np.float64)
-    tot_var = float(evals_desc.sum())
-    var_shares = {
-        "top256_var_share": round(float(evals_desc[: min(256, D)].sum() / max(1e-12, tot_var)), 6),
-        "top384_var_share": round(float(evals_desc[: min(384, D)].sum() / max(1e-12, tot_var)), 6),
-        "top512_var_share": round(float(evals_desc[: min(512, D)].sum() / max(1e-12, tot_var)), 6),
-        "total_trace": round(tot_var, 4),
+    def _solve_and_project(G_mat: np.ndarray, zero_cols: Optional[np.ndarray]) -> Tuple[np.ndarray, np.ndarray, Dict[str, float]]:
+        evals, evecs = np.linalg.eigh(G_mat)
+        desc_idx = np.argsort(evals)[::-1]
+        evals_desc = np.maximum(0.0, evals[desc_idx]).astype(np.float64)
+        tot_var = float(evals_desc.sum())
+        vsh = {
+            "top256_var_share": round(float(evals_desc[: min(256, D)].sum() / max(1e-12, tot_var)), 6),
+            "top384_var_share": round(float(evals_desc[: min(384, D)].sum() / max(1e-12, tot_var)), 6),
+            "top512_var_share": round(float(evals_desc[: min(512, D)].sum() / max(1e-12, tot_var)), 6),
+            "total_trace": round(tot_var, 4),
+        }
+        order = desc_idx[:d_eff]
+        W = evecs[:, order].astype(np.float32)
+        if zero_cols is not None and len(zero_cols) > 0:
+            W[zero_cols, :] = 0.0
+        mu32 = mu.astype(np.float32)
+        Z32 = np.empty((N, d_eff), dtype=np.float32)
+        for i in range(0, N, chunk):
+            xc = X_in[i : i + chunk].astype(np.float32) - mu32
+            Z32[i : i + chunk] = xc @ W
+        assert np.isfinite(Z32).all(), "Non-finite value detected in PCA output!"
+        Z_out = Z32.astype(np.float16) if float(np.abs(Z32).max()) < 6e4 else Z32
+        return Z_out, evals_desc, vsh
+
+    Z_raw, evals_desc, vsh_raw = _solve_and_project(G, zero_cols=None)
+
+    # (b) Exact zeroing of top-k coordinates by mean absolute activation:
+    # Setting X[:, idx] = 0 zeros both mean and centered columns at `idx`, which is algebraically
+    # identical to zeroing rows & columns `idx` of G (verified to < 1e-6 in --self-test).
+    k_mute = min(int(n_mute_top_abs), D)
+    muted_idx = np.argsort(coord_mean_abs)[::-1][:k_mute].astype(np.int32)
+    G_muted = G.copy()
+    G_muted[muted_idx, :] = 0.0
+    G_muted[:, muted_idx] = 0.0
+    Z_muted, evals_muted, vsh_muted = _solve_and_project(G_muted, zero_cols=muted_idx)
+
+    muted_trace_share = float(coord_var[muted_idx].sum() / max(1e-12, float(coord_var.sum())))
+    vsh_muted["muted10_trace_share_removed"] = round(muted_trace_share, 6)
+
+    return {
+        "z256": Z_raw,
+        "evals_desc": evals_desc,
+        "var_shares": vsh_raw,
+        "coord_mean_abs": coord_mean_abs,
+        "coord_var": coord_var,
+        "muted10_coord_indices": muted_idx,
+        "z256_muted10": Z_muted,
+        "evals_desc_muted10": evals_muted,
+        "var_shares_muted10": vsh_muted,
+        "top10_summary": {
+            "indices": [int(x) for x in muted_idx.tolist()],
+            "mean_abs": [round(float(coord_mean_abs[i]), 6) for i in muted_idx.tolist()],
+            "var": [round(float(coord_var[i]), 6) for i in muted_idx.tolist()],
+            "trace_share_removed": round(muted_trace_share, 6),
+        },
     }
-
-    order = desc_idx[:d_eff]
-    W = evecs[:, order].astype(np.float32)
-    mu32 = mu.astype(np.float32)
-
-    Z32 = np.empty((N, d_eff), dtype=np.float32)
-    for i in range(0, N, chunk):
-        xc = X_in[i : i + chunk].astype(np.float32) - mu32
-        Z32[i : i + chunk] = xc @ W
-    assert np.isfinite(Z32).all(), "Non-finite value detected in PCA output!"
-    Z_out = Z32.astype(np.float16) if float(np.abs(Z32).max()) < 6e4 else Z32
-    return Z_out, mu32, W, evals_desc, var_shares
 
 
 def extract_big_teacher_g4(
@@ -384,7 +436,7 @@ def extract_big_teacher_g4(
     gc.collect()
     torch.cuda.empty_cache()
 
-    # 4. Exact float64 Gram-matrix PCA -> 256D + FULL descending eigenspectrum (top-256/384/512 shares!)
+    # 4. Exact float64 Gram-matrix PCA -> 256D + FULL eigenspectrum + (a) coord stats + (b) top-10 outlier-muted PCA
     t_pca0 = time.time()
     save_d: Dict[str, Any] = {
         "row_ok": row_ok,
@@ -393,16 +445,29 @@ def extract_big_teacher_g4(
         "hf_revision_sha": np.array(rev_sha),
         "precision": np.array("bf16"),
         "d_model": np.array(D_model, dtype=np.int32),
+        "outlier_muted_top_k": np.int32(10),
     }
     var_shares_by_depth: Dict[str, Any] = {}
+    muted10_var_shares_by_depth: Dict[str, Any] = {}
+    top10_outlier_coords_by_depth: Dict[str, Any] = {}
     for d in DEPTHS:
-        Z, _, _, evals_desc, vsh = exact_gram_pca_and_spectrum(X_raw[d], d_out=256)
-        save_d[f"z256_{d}"] = Z
-        save_d[f"evals_desc_{d}"] = evals_desc
+        res_p = exact_gram_pca_and_spectrum(X_raw[d], d_out=256, n_mute_top_abs=10)
+        save_d[f"z256_{d}"] = res_p["z256"]
+        save_d[f"evals_desc_{d}"] = res_p["evals_desc"]
+        save_d[f"coord_mean_abs_{d}"] = res_p["coord_mean_abs"]
+        save_d[f"coord_var_{d}"] = res_p["coord_var"]
+        save_d[f"muted10_coord_indices_{d}"] = res_p["muted10_coord_indices"]
+        save_d[f"z256_muted10_{d}"] = res_p["z256_muted10"]
+        save_d[f"evals_desc_muted10_{d}"] = res_p["evals_desc_muted10"]
+        vsh = res_p["var_shares"]
+        vsh_m = res_p["var_shares_muted10"]
         var_shares_by_depth[f"d{d}"] = vsh
+        muted10_var_shares_by_depth[f"d{d}"] = vsh_m
+        top10_outlier_coords_by_depth[f"d{d}"] = res_p["top10_summary"]
         print(
-            f"[BIG_BF16_G4:{model_key}] Depth {d}%: top256={vsh['top256_var_share']:.4f} "
-            f"top384={vsh['top384_var_share']:.4f} top512={vsh['top512_var_share']:.4f}",
+            f"[BIG_BF16_G4:{model_key}] Depth {d}%: raw(top256={vsh['top256_var_share']:.4f}, top384={vsh['top384_var_share']:.4f}) | "
+            f"muted10(top256={vsh_m['top256_var_share']:.4f}, top384={vsh_m['top384_var_share']:.4f}, "
+            f"removed_trace={vsh_m['muted10_trace_share_removed']:.4f})",
             flush=True,
         )
         del X_raw[d]
@@ -433,6 +498,8 @@ def extract_big_teacher_g4(
         "n_teacher_tokens": int(total_tokens),
         "d_model": int(D_model),
         "variance_shares_by_depth": var_shares_by_depth,
+        "muted10_variance_shares_by_depth": muted10_var_shares_by_depth,
+        "top10_outlier_coords_by_depth": top10_outlier_coords_by_depth,
         "load_sec": round(load_sec, 2),
         "tokenize_sec": round(tok_sec, 2),
         "forward_sec": round(fwd_sec, 2),
@@ -465,14 +532,44 @@ def _self_test() -> None:
 
     rng = np.random.default_rng(7052026)
     X = rng.normal(0.0, 1.0, (400, 48)).astype(np.float32)
-    X[:, :8] *= 5.0
-    Z, _, _, evals, vsh = exact_gram_pca_and_spectrum(X, d_out=16, chunk=100)
-    assert Z.shape == (400, 16) and len(evals) == 48
-    assert np.all(np.diff(evals) <= 1e-9)
-    assert 0.999 <= vsh["top384_var_share"] <= 1.0001
+    # Plant 10 extreme outlier coordinates (mean abs >> 1) + signal in remaining coords
+    outlier_cols = np.array([3, 7, 11, 14, 19, 22, 27, 31, 36, 42], dtype=np.int32)
+    X[:, outlier_cols] = X[:, outlier_cols] * 25.0 + 40.0
+    res = exact_gram_pca_and_spectrum(X, d_out=16, chunk=100, n_mute_top_abs=10)
+    assert res["z256"].shape == (400, 16) and res["z256_muted10"].shape == (400, 16)
+    assert len(res["evals_desc"]) == 48 and len(res["evals_desc_muted10"]) == 48
+    assert np.all(np.diff(res["evals_desc"]) <= 1e-9) and np.all(np.diff(res["evals_desc_muted10"]) <= 1e-9)
+    assert set(res["muted10_coord_indices"].tolist()) == set(outlier_cols.tolist())
+
+    # Brute-force parity check: explicitly zeroing the 10 outlier columns in X_raw MUST match our fast Gram shortcut
+    X_bf = X.astype(np.float64).copy()
+    X_bf[:, outlier_cols] = 0.0
+    Xc_bf = X_bf - X_bf.mean(axis=0, keepdims=True)
+    G_bf = (Xc_bf.T @ Xc_bf) / float(len(X_bf))
+    ev_bf, ec_bf = np.linalg.eigh(G_bf)
+    ord_bf = np.argsort(ev_bf)[::-1]
+    ev_bf_desc = np.maximum(0.0, ev_bf[ord_bf])
+    eval_max_diff = float(np.max(np.abs(ev_bf_desc - res["evals_desc_muted10"])))
+    assert eval_max_diff < 1e-6, f"Muted10 eigval parity failed: {eval_max_diff}"
+    Z_bf = (Xc_bf @ ec_bf[:, ord_bf[:16]]).astype(np.float32)
+    Z_fast = res["z256_muted10"].astype(np.float32)
+    # Compare column-wise up to +/- sign (eigenvector sign invariance) within fp16 rounding
+    col_diffs = [
+        min(float(np.max(np.abs(Z_bf[:, j] - Z_fast[:, j]))), float(np.max(np.abs(Z_bf[:, j] + Z_fast[:, j]))))
+        for j in range(16)
+    ]
+    assert max(col_diffs) < 2e-2, f"Muted10 projection parity failed: max_col_diff={max(col_diffs)}"
+    # Verify coord_mean_abs & coord_var exactness
+    assert float(np.max(np.abs(res["coord_mean_abs"] - np.abs(X.astype(np.float64)).mean(axis=0)))) < 1e-6
+    assert float(np.max(np.abs(res["coord_var"] - X.astype(np.float64).var(axis=0)))) < 1e-6
+
     ids, pts = boundary_token_indices(lambda s: [ord(c) for c in s], ["def f():\n", "    return 1\n"], allow_merge_tie=True)
     assert len(pts) == 2 and pts[-1] == len(ids) - 1
-    print(f"BIG_TEACHERS_G4_SELF_TEST_OK top256={vsh['top256_var_share']:.4f} top384={vsh['top384_var_share']:.4f}", flush=True)
+    print(
+        f"BIG_TEACHERS_G4_SELF_TEST_OK eval_parity={eval_max_diff:.2e} proj_fp16_parity={max(col_diffs):.2e} "
+        f"removed_trace={res['var_shares_muted10']['muted10_trace_share_removed']:.4f}",
+        flush=True,
+    )
 
 
 def main() -> None:
