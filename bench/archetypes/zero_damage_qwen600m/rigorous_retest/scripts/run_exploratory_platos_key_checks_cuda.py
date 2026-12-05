@@ -486,7 +486,7 @@ def run_all(args: argparse.Namespace) -> None:
         },
         "qwen35_9b_base": {
             "hf_id": QWEN35_9B_HF_ID,
-            "batch_size": 32,
+            "batch_size": 16,
             "local_files_only": False,
             "in_5fam_hub": False,              # onboarded to frozen 5-family hub on 14 train_relations!
             "donors": [
@@ -537,7 +537,12 @@ def run_all(args: argparse.Namespace) -> None:
         torch.cuda.reset_peak_memory_stats()
         hf_token = os.environ.get("HF_TOKEN") or os.environ.get("HUGGING_FACE_HUB_TOKEN")
 
-        # Load ONE recipient model at a time in bf16 (TF32 OFF)
+        # Load ONE recipient model at a time in bf16 (TF32 OFF); verify prior recipient freed to ~0 GiB
+        model = layers = emb_layer = _eval_c1_set = None
+        gc.collect()
+        torch.cuda.empty_cache()
+        pre_alloc = torch.cuda.memory_allocated() / (1024 ** 3)
+        assert pre_alloc < 0.5, f"Prior recipient still holds {pre_alloc:.3f} GiB before loading {recip}!"
         if rspec["local_files_only"]:
             from transformers import AutoModelForCausalLM, AutoTokenizer
             tok = AutoTokenizer.from_pretrained(repo_id, trust_remote_code=False, local_files_only=True)
@@ -549,6 +554,7 @@ def run_all(args: argparse.Namespace) -> None:
                 tok.pad_token_id = tok.eos_token_id if tok.eos_token_id is not None else 0
             layers, emb_layer = PB._find_decoder_layers_and_embed(model)
             n_layers, d_recip = len(layers), int(emb_layer.weight.shape[1])
+            emb_layer = None
         else:
             model, tok, layers, n_layers, d_recip, _ = T3._load_one_model_bf16(PB, repo_id, hf_token)
 
@@ -802,14 +808,23 @@ def run_all(args: argparse.Namespace) -> None:
 
                 # ============================================================
                 # CHECK 2: DARK MEMORIES THROUGH THE HUB (A knows, B verified wrong directly)
+                # Evaluated BOTH in_place (X -> X prompt) AND cross_subject (X -> other Y prompt,
+                # zero subject-token prompt leakage, matching Check 1 & mariya.fyi <=1.1% control floor!)
                 # ============================================================
                 dark_idxs = sorted([
                     ri for ri in verified_wrong_B
                     if known_A[ri] and valid_A[ri]
                 ])
-                dark_pairs = [(ri, ri) for ri in dark_idxs]
+                dark_pairs_inplace = [(ri, ri) for ri in dark_idxs]
+                dark_cross_ys = derangement_same_relation(
+                    records, dark_idxs, dark_idxs, valid_pool_by_rel, seed=T3.det_seed(pid + "_c2_cross_y")
+                )
+                dark_pairs_cross = list(zip(dark_idxs, dark_cross_ys))
+
                 lat_mask = np.array([lat_any[ri] == 1 for ri in dark_idxs], dtype=bool)
                 nlat_mask = ~lat_mask
+                lat_gen2_mask = np.array([(lat_para[ri] == 1 or lat_3shot[ri] == 1) for ri in dark_idxs], dtype=bool)
+                nlat_gen2_mask = ~lat_gen2_mask
                 te3_dark_mask = np.array([records[ri]["relation"] in te3_rel_set for ri in dark_idxs], dtype=bool)
 
                 c2_methods = (
@@ -826,7 +841,8 @@ def run_all(args: argparse.Namespace) -> None:
                 X_a_dark_shuf = caches[donor]["fact_keys"][z_shuf_d, di, :]
                 cov_keys_d = sample_cov_matched_keys(B_tr, len(dark_idxs), seed=T3.det_seed(pid + "_c2_cov"))
 
-                c2_hits: dict[str, np.ndarray] = {}
+                c2_hits_in: dict[str, np.ndarray] = {}
+                c2_hits_cross: dict[str, np.ndarray] = {}
                 for mn in c2_methods:
                     if mn == "ctrl_shuffled_key":
                         inj = _map_keys(X_a_dark_shuf, "pairwise_facts_full")
@@ -834,43 +850,66 @@ def run_all(args: argparse.Namespace) -> None:
                         inj = cov_keys_d
                     else:
                         inj = _map_keys(X_a_dark, mn)
-                    c2_hits[mn] = T3._eval_swap_pairs_batched(model, layers, tok, ids_list, subj_pos_r, records, dark_pairs, li_star, inj, bs)
+                    c2_hits_in[mn] = T3._eval_swap_pairs_batched(model, layers, tok, ids_list, subj_pos_r, records, dark_pairs_inplace, li_star, inj, bs)
+                    c2_hits_cross[mn] = T3._eval_swap_pairs_batched(model, layers, tok, ids_list, subj_pos_r, records, dark_pairs_cross, li_star, inj, bs)
+
+                def _pack_c2_splits(hits_map: dict[str, np.ndarray], seed_off: int) -> tuple[dict[str, Any], dict[str, Any]]:
+                    out_9, out_3 = {}, {}
+                    for mi, mn in enumerate(c2_methods):
+                        h = hits_map[mn]
+                        out_9[mn] = {
+                            "all": boot_rate_ci(h, SEED_PK + seed_off + 100 + mi),
+                            "latent_known_any3": boot_rate_ci(h[lat_mask], SEED_PK + seed_off + 200 + mi),
+                            "not_latent_any3": boot_rate_ci(h[nlat_mask], SEED_PK + seed_off + 300 + mi),
+                            "latent_known_gen2": boot_rate_ci(h[lat_gen2_mask], SEED_PK + seed_off + 400 + mi),
+                            "not_latent_gen2": boot_rate_ci(h[nlat_gen2_mask], SEED_PK + seed_off + 500 + mi),
+                        }
+                        out_3[mn] = {
+                            "all": boot_rate_ci(h[te3_dark_mask], SEED_PK + seed_off + 600 + mi),
+                            "latent_known_any3": boot_rate_ci(h[te3_dark_mask & lat_mask], SEED_PK + seed_off + 700 + mi),
+                            "not_latent_any3": boot_rate_ci(h[te3_dark_mask & nlat_mask], SEED_PK + seed_off + 800 + mi),
+                            "latent_known_gen2": boot_rate_ci(h[te3_dark_mask & lat_gen2_mask], SEED_PK + seed_off + 900 + mi),
+                            "not_latent_gen2": boot_rate_ci(h[te3_dark_mask & nlat_gen2_mask], SEED_PK + seed_off + 950 + mi),
+                        }
+                    return out_9, out_3
+
+                in_9, in_3 = _pack_c2_splits(c2_hits_in, 6000)
+                cr_9, cr_3 = _pack_c2_splits(c2_hits_cross, 16000)
 
                 c2_res: dict[str, Any] = {
                     "n_dark_facts_non_trval9": int(len(dark_idxs)),
                     "n_dark_facts_test3": int(te3_dark_mask.sum()),
                     "latent_breakdown": {
-                        "n_latent_known": int(lat_mask.sum()),
-                        "n_not_latent": int(nlat_mask.sum()),
-                        "frac_latent_known": round(float(lat_mask.mean()), 5) if len(lat_mask) else None,
+                        "n_latent_any3": int(lat_mask.sum()),
+                        "n_not_latent_any3": int(nlat_mask.sum()),
+                        "frac_latent_any3": round(float(lat_mask.mean()), 5) if len(lat_mask) else None,
+                        "n_latent_gen2_para_or_3shot": int(lat_gen2_mask.sum()),
+                        "n_not_latent_gen2": int(nlat_gen2_mask.sum()),
+                        "frac_latent_gen2_para_or_3shot": round(float(lat_gen2_mask.mean()), 5) if len(lat_gen2_mask) else None,
                         "frac_paraphrase": round(float(np.mean([lat_para[ri] for ri in dark_idxs])), 5) if dark_idxs else None,
                         "frac_three_shot": round(float(np.mean([lat_3shot[ri] for ri in dark_idxs])), 5) if dark_idxs else None,
                         "frac_cand_rank1": round(float(np.mean([lat_rank1[ri] for ri in dark_idxs])), 5) if dark_idxs else None,
                         "frac_cand_top5": round(float(np.mean([lat_rank5[ri] for ri in dark_idxs])), 5) if dark_idxs else None,
                     },
-                    "by_method_non_trval9": {},
-                    "by_method_test3": {},
+                    "in_place_X_to_X_non_trval9": in_9,
+                    "in_place_X_to_X_test3": in_3,
+                    "cross_subject_X_to_Y_non_trval9": cr_9,
+                    "cross_subject_X_to_Y_test3": cr_3,
                 }
-                for mi, mn in enumerate(c2_methods):
-                    h = c2_hits[mn]
-                    c2_res["by_method_non_trval9"][mn] = {
-                        "all": boot_rate_ci(h, SEED_PK + 6000 + mi),
-                        "latent_known": boot_rate_ci(h[lat_mask], SEED_PK + 7000 + mi),
-                        "not_latent": boot_rate_ci(h[nlat_mask], SEED_PK + 8000 + mi),
-                    }
-                    c2_res["by_method_test3"][mn] = {
-                        "all": boot_rate_ci(h[te3_dark_mask], SEED_PK + 9000 + mi),
-                        "latent_known": boot_rate_ci(h[te3_dark_mask & lat_mask], SEED_PK + 9500 + mi),
-                        "not_latent": boot_rate_ci(h[te3_dark_mask & nlat_mask], SEED_PK + 9800 + mi),
-                    }
 
                 print(
-                    f"  [CHECK2 {pid} n={len(dark_idxs)} latent={lat_mask.mean():.3f} ({int(lat_mask.sum())}/{len(dark_idxs)})] "
-                    f"pf_full: all={c2_hits['pairwise_facts_full'].mean():.3f} (lat={c2_hits['pairwise_facts_full'][lat_mask].mean():.3f}, nlat={c2_hits['pairwise_facts_full'][nlat_mask].mean():.3f}) | "
-                    f"pf_512: all={c2_hits['pairwise_facts_k512'].mean():.3f} | "
-                    f"hub_full: all={c2_hits['hub_facts_5fam_full'].mean():.3f} | "
-                    f"hub_512: all={c2_hits['hub_facts_5fam_k512'].mean():.3f} (lat={c2_hits['hub_facts_5fam_k512'][lat_mask].mean():.3f}, nlat={c2_hits['hub_facts_5fam_k512'][nlat_mask].mean():.3f}) | "
-                    f"ctrls: rot={c2_hits['ctrl_random_rotation'].mean():.3f} shuf={c2_hits['ctrl_shuffled_key'].mean():.3f} cov={c2_hits['ctrl_cov_matched_key'].mean():.3f}",
+                    f"  [CHECK2_INPLACE {pid} n={len(dark_idxs)} lat3={lat_mask.mean():.3f} lat2={lat_gen2_mask.mean():.3f}] "
+                    f"pf_full={c2_hits_in['pairwise_facts_full'].mean():.3f} | hub_full={c2_hits_in['hub_facts_5fam_full'].mean():.3f} | "
+                    f"hub_512={c2_hits_in['hub_facts_5fam_k512'].mean():.3f} (lat2={c2_hits_in['hub_facts_5fam_k512'][lat_gen2_mask].mean():.3f}, nlat2={c2_hits_in['hub_facts_5fam_k512'][nlat_gen2_mask].mean():.3f}) | "
+                    f"ctrls: rot={c2_hits_in['ctrl_random_rotation'].mean():.3f} shuf={c2_hits_in['ctrl_shuffled_key'].mean():.3f} cov={c2_hits_in['ctrl_cov_matched_key'].mean():.3f}",
+                    flush=True,
+                )
+                print(
+                    f"  [CHECK2_CROSSXY {pid} n={len(dark_idxs)}] "
+                    f"pf_full={c2_hits_cross['pairwise_facts_full'].mean():.3f} (lat2={c2_hits_cross['pairwise_facts_full'][lat_gen2_mask].mean():.3f}, nlat2={c2_hits_cross['pairwise_facts_full'][nlat_gen2_mask].mean():.3f}) | "
+                    f"hub_full={c2_hits_cross['hub_facts_5fam_full'].mean():.3f} | "
+                    f"hub_512={c2_hits_cross['hub_facts_5fam_k512'].mean():.3f} (lat2={c2_hits_cross['hub_facts_5fam_k512'][lat_gen2_mask].mean():.3f}, nlat2={c2_hits_cross['hub_facts_5fam_k512'][nlat_gen2_mask].mean():.3f}) | "
+                    f"ctrls: rot={c2_hits_cross['ctrl_random_rotation'].mean():.3f} shuf={c2_hits_cross['ctrl_shuffled_key'].mean():.3f} cov={c2_hits_cross['ctrl_cov_matched_key'].mean():.3f}",
                     flush=True,
                 )
 
@@ -895,9 +934,14 @@ def run_all(args: argparse.Namespace) -> None:
             pk_res = round(float(torch.cuda.max_memory_reserved() / (1024 ** 3)), 4)
             report["recipient_peak_memory_gib"][recip] = {"peak_alloc_gib": pk_alloc, "peak_res_gib": pk_res}
             print(f"  [MEM_PEAK:{recip}] peak_alloc={pk_alloc:.3f} GiB, peak_res={pk_res:.3f} GiB", flush=True)
-            del model
+            _eval_c1_set = None
+            emb_layer = None
+            layers = None
+            model = None
             gc.collect()
             torch.cuda.empty_cache()
+            post_alloc = torch.cuda.memory_allocated() / (1024 ** 3)
+            print(f"  [MEM_AFTER_FREE:{recip}] alloc={post_alloc:.4f} GiB", flush=True)
 
     report["total_elapsed_sec"] = round(time.time() - t0_all, 2)
     args.out_json.parent.mkdir(parents=True, exist_ok=True)
