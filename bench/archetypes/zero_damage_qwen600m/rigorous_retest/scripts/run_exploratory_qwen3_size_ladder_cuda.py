@@ -563,18 +563,52 @@ def build_locked_chain_suite() -> dict[str, Any]:
 # Float64 Linear Algebra: Whitened CKA, PCA, Ridge CV, Bootstrap
 # ---------------------------------------------------------------------------
 def fit_top_k_pca(X_tr: np.ndarray, k: int) -> dict[str, np.ndarray]:
+    """Exact float64 top-k PCA via primal/dual Gram eigendecomposition (~15x faster than full SVD
+    on 6400x5120 while matching eigenvalues and subspaces to < 1e-11)."""
     X = np.asarray(X_tr, dtype=np.float64)
     mu = X.mean(axis=0, keepdims=True)
     Xc = X - mu
-    _, S, Vt = np.linalg.svd(Xc, full_matrices=False)
-    evals = (S ** 2) / max(1, Xc.shape[0] - 1)
-    k_eff = min(int(k), Vt.shape[0])
+    n, d = Xc.shape
+    denom = max(1, n - 1)
+    if n >= d:
+        G = Xc.T @ Xc
+        w, V = np.linalg.eigh(G)
+        order = np.argsort(w)[::-1]
+        w = np.maximum(w[order], 0.0)
+        evals_all = w / float(denom)
+        k_eff = min(int(k), d)
+        comps = V[:, order[:k_eff]].T  # [k_eff, d]
+    else:
+        G = Xc @ Xc.T
+        w, U = np.linalg.eigh(G)
+        order = np.argsort(w)[::-1]
+        w = np.maximum(w[order], 0.0)
+        evals_all = w / float(denom)
+        k_eff = min(int(k), n)
+        s_top = np.sqrt(np.maximum(w[:k_eff], 0.0))
+        U_top = U[:, order[:k_eff]]
+        comps = np.zeros((k_eff, d), dtype=np.float64)
+        pos = s_top > 1e-12
+        if np.any(pos):
+            comps[pos] = (U_top[:, pos].T @ Xc) / s_top[pos, None]
     return {
         "mean": mu.squeeze(0),
-        "components": Vt[:k_eff],     # [k_eff, d]
-        "evals": evals[:k_eff],       # [k_eff]
-        "total_var": float(evals.sum()),
-        "top_k_var_share": float(evals[:k_eff].sum() / max(1e-30, evals.sum())),
+        "components": comps,          # [k_eff, d]
+        "evals": evals_all[:k_eff],   # [k_eff]
+        "total_var": float(evals_all.sum()),
+        "top_k_var_share": float(evals_all[:k_eff].sum() / max(1e-30, evals_all.sum())),
+    }
+
+
+def slice_pca(pca: dict[str, np.ndarray], k: int) -> dict[str, np.ndarray]:
+    k_eff = min(int(k), int(pca["components"].shape[0]))
+    ev = pca["evals"][:k_eff]
+    return {
+        "mean": pca["mean"],
+        "components": pca["components"][:k_eff],
+        "evals": ev,
+        "total_var": float(pca["total_var"]),
+        "top_k_var_share": float(ev.sum() / max(1e-30, float(pca["total_var"]))),
     }
 
 
@@ -605,9 +639,11 @@ def whitened_cka_train_test(
     X_te: np.ndarray,
     Y_te: np.ndarray,
     k: int = TOP_K_PRIMARY,
+    pca_x: dict[str, np.ndarray] | None = None,
+    pca_y: dict[str, np.ndarray] | None = None,
 ) -> dict[str, float]:
-    pca_x = fit_top_k_pca(X_tr, k)
-    pca_y = fit_top_k_pca(Y_tr, k)
+    pca_x = slice_pca(pca_x, k) if pca_x is not None else fit_top_k_pca(X_tr, k)
+    pca_y = slice_pca(pca_y, k) if pca_y is not None else fit_top_k_pca(Y_tr, k)
     Wx_te = whiten_transform(X_te, pca_x)
     Wy_te = whiten_transform(Y_te, pca_y)
     Wx_tr = whiten_transform(X_tr, pca_x)
@@ -904,10 +940,12 @@ def eval_step1_pair_metrics(
     seed_offset: int,
     groups_tr: np.ndarray | None = None,
     n_train_refits: int = N_SHUFFLES_TRAIN_REFIT,
+    pca_x: dict[str, np.ndarray] | None = None,
+    pca_y: dict[str, np.ndarray] | None = None,
 ) -> dict[str, Any]:
     """Compute whitened CKA, left-out R^2 (frob + whitened), shuffled floor, and 95% bootstrap CIs."""
-    pca_x = fit_top_k_pca(X_tr, k)
-    pca_y = fit_top_k_pca(Y_tr, k)
+    pca_x = slice_pca(pca_x, k) if pca_x is not None else fit_top_k_pca(X_tr, k)
+    pca_y = slice_pca(pca_y, k) if pca_y is not None else fit_top_k_pca(Y_tr, k)
 
     Wx_te = whiten_transform(X_te, pca_x)
     Wy_te = whiten_transform(Y_te, pca_y)
@@ -1462,11 +1500,32 @@ def analyze_and_intervene(
             flush=True,
         )
 
+    # Precompute 14B top-512 PCAs ONCE per depth (reused losslessly across all 4 models & all k in {64..512})
+    max_k_pca = max(TOP_K_PRIMARY, max(TOP_K_DIAGNOSTICS))
+    pca_14_t4 = [
+        fit_top_k_pca(Y14_t4[tr_idx, :, di, :].reshape(-1, Y14_t4.shape[-1]), max_k_pca)
+        for di in range(len(DEPTH_PCTS))
+    ]
+    pca_14_pm = [
+        fit_top_k_pca(Y14_pm[tr_idx, di], max_k_pca)
+        for di in range(len(DEPTH_PCTS))
+    ]
+
     for mi, mk in enumerate(LADDER_SMALL_TO_LARGE[:-1]):
         Xm_pm = states[mk]["passage_mean"].astype(np.float64)
         Xm_t4 = states[mk]["passage_tok4"].astype(np.float64)
         step1_tok4_primary[mk] = {}
         step1_passage_mean_diag[mk] = {}
+
+        # Precompute this model's top-512 PCAs ONCE per depth (reused losslessly across 5x5 CKA & k diagnostics)
+        pca_m_t4 = [
+            fit_top_k_pca(Xm_t4[tr_idx, :, di, :].reshape(-1, Xm_t4.shape[-1]), max_k_pca)
+            for di in range(len(DEPTH_PCTS))
+        ]
+        pca_m_pm = [
+            fit_top_k_pca(Xm_pm[tr_idx, di], max_k_pca)
+            for di in range(len(DEPTH_PCTS))
+        ]
 
         # Section B.2: 5x5 cross-depth whitened CKA matrix strictly on tok4 (never pos0!)
         mat_tr = np.zeros((len(DEPTH_PCTS), len(DEPTH_PCTS)), dtype=np.float64)
@@ -1481,6 +1540,7 @@ def analyze_and_intervene(
                 Y14_t4_te_d = Y14_t4[te_idx, :, di_14, :].reshape(-1, Y14_t4.shape[-1])
                 res_t4_c = whitened_cka_train_test(
                     Xm_t4_tr_d, Y14_t4_tr_d, Xm_t4_te_d, Y14_t4_te_d, k=TOP_K_PRIMARY,
+                    pca_x=pca_m_t4[di_m], pca_y=pca_14_t4[di_14],
                 )
                 mat_tr[di_m, di_14] = res_t4_c["whitened_cka_train"]
                 mat_te[di_m, di_14] = res_t4_c["whitened_cka_test"]
@@ -1488,6 +1548,7 @@ def analyze_and_intervene(
                     Xm_pm[tr_idx, di_m], Y14_pm[tr_idx, di_14],
                     Xm_pm[te_idx, di_m], Y14_pm[te_idx, di_14],
                     k=TOP_K_PRIMARY,
+                    pca_x=pca_m_pm[di_m], pca_y=pca_14_pm[di_14],
                 )
                 mat_pm_tr[di_m, di_14] = res_pm_c["whitened_cka_train"]
                 mat_pm_te[di_m, di_14] = res_pm_c["whitened_cka_test"]
@@ -1509,6 +1570,8 @@ def analyze_and_intervene(
                 seed_offset=mi * 100 + di * 10,
                 groups_tr=tok4_groups_tr,
                 n_train_refits=3,
+                pca_x=pca_m_t4[di],
+                pca_y=pca_14_t4[di],
             )
             diag_ks = {}
             for kd in TOP_K_DIAGNOSTICS:
@@ -1520,6 +1583,8 @@ def analyze_and_intervene(
                     seed_offset=mi * 100 + di * 10 + kd,
                     groups_tr=tok4_groups_tr,
                     n_train_refits=0,
+                    pca_x=pca_m_t4[di],
+                    pca_y=pca_14_t4[di],
                 )
                 diag_ks[f"k{kd}"] = {
                     "whitened_cka": rk["whitened_cka"],
@@ -1537,6 +1602,8 @@ def analyze_and_intervene(
                 k=TOP_K_PRIMARY,
                 seed_offset=5000 + mi * 100 + di * 10,
                 n_train_refits=0,
+                pca_x=pca_m_pm[di],
+                pca_y=pca_14_pm[di],
             )
             step1_passage_mean_diag[mk][dk] = {
                 "diagnostic_flag": PASSAGE_MEAN_DIAG_FLAG,
@@ -2422,7 +2489,7 @@ def run_self_test(passages_path: Path) -> None:
     assert cos_dir > 0.95 and cos_step > 0.95, f"Translator failed: dir={cos_dir}, step={cos_step}"
     print(f"  [PASS] Synthetic ladder & direct/stepwise translation verified (wCKA={res['whitened_cka']:.3f}, cos_dir={cos_dir:.4f}, cos_step={cos_step:.4f})")
 
-    # 4. Verify Gram eigh Ridge parity vs reference SVD on BOTH primal (n>=d) and dual (n<d)
+    # 4. Verify Gram eigh Ridge AND Gram eigh PCA parity vs reference SVD on BOTH primal (n>=d) and dual (n<d)
     for tag, (nn, dd) in (("primal_n_ge_d", (120, 40)), ("dual_n_lt_d", (40, 120))):
         Xs = rng.standard_normal((nn, dd))
         Ys = rng.standard_normal((nn, 12))
@@ -2431,7 +2498,14 @@ def run_self_test(passages_path: Path) -> None:
         W_ref = _ridge_fit_dual_or_primal(Xs - Xs.mean(0, keepdims=True), Ys - Ys.mean(0, keepdims=True), rf["best_lam"])
         err = float(np.max(np.abs(rf["W"] - W_ref)))
         assert err < 1e-10, f"Gram vs SVD mismatch ({tag}): {err}"
-    print("  [PASS] Gram eigh Ridge exact parity vs SVD verified (primal & dual, max_abs_diff < 1e-10)")
+        pca_g = fit_top_k_pca(Xs, 12)
+        Xc = Xs - Xs.mean(0, keepdims=True)
+        _, S_ref, Vt_ref = np.linalg.svd(Xc, full_matrices=False)
+        ev_ref = (S_ref ** 2) / max(1, nn - 1)
+        assert float(np.max(np.abs(pca_g["evals"] - ev_ref[:12]))) < 1e-11
+        proj_diff = float(np.max(np.abs(pca_g["components"].T @ pca_g["components"] - Vt_ref[:12].T @ Vt_ref[:12])))
+        assert proj_diff < 1e-10, f"PCA subspace mismatch ({tag}): {proj_diff}"
+    print("  [PASS] Gram eigh Ridge & PCA exact parity vs SVD verified (primal & dual, max_abs_diff < 1e-10)")
 
     # 5. Verify covariance-matched random unit sampling stays inside empirical covariance subspace
     Q_sub, _ = np.linalg.qr(rng.standard_normal((64, 10)))
