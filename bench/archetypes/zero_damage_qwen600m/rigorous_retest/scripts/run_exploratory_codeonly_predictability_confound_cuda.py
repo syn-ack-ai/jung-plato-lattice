@@ -63,7 +63,7 @@ ALL_11_SPECS = VS.ALL_11_SPECS
 T1_HUB_CORE_5 = VS.T1_HUB_CORE_5
 PROSE_HOUSE_5 = VS.PROSE_HOUSE_5
 PURE_CODE_3 = ("codeparrot_1p5b", "santacoder_1p1b", "polycoder_2p7b")
-LEN_PRES_CLASSES = ("op_change", "op_swap", "ctrl_invert_if", "ctrl_shuffle")
+LEN_PRES_CLASSES = ("func_pm_ctrl_shuffle", "func_pm_ctrl_invert_if", "func_pm_op_change", "func_pm_op_swap")
 
 
 def sha256_file(p: Path) -> str:
