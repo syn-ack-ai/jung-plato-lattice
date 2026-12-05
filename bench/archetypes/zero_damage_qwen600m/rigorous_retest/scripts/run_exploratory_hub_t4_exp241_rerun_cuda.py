@@ -218,8 +218,8 @@ def load_t4_benchmarks(arch_dir: Path, passages_jsonl: Path) -> dict[str, Any]:
     assert len(orig_rows) == 60
     # Strict deterministic 30-dev / 30-test setting split (even/odd after deterministic shuffle)
     s_perm = rng.permutation(60)
-    dev_sids = sorted(int(orig_rows[int(i)]["setting_id"]) for i in s_perm[:30])
-    test_sids = sorted(int(orig_rows[int(i)]["setting_id"]) for i in s_perm[30:])
+    dev_sids = sorted(str(orig_rows[int(i)]["setting_id"]) for i in s_perm[:30])
+    test_sids = sorted(str(orig_rows[int(i)]["setting_id"]) for i in s_perm[30:])
     assert set(dev_sids).isdisjoint(set(test_sids))
 
     val_path = arch_dir / "selfshape" / "valence_ctrl234_data.json"
@@ -500,8 +500,8 @@ def run_t4_steer(args: argparse.Namespace) -> None:
 
     dev_sid_set = set(bench["dev_sids"])
     test_sid_set = set(bench["test_sids"])
-    bm_dev_mask = np.array([int(r["setting_id"]) in dev_sid_set for r in bench["bm_rows"]], dtype=bool)
-    bm_test_mask = np.array([int(r["setting_id"]) in test_sid_set for r in bench["bm_rows"]], dtype=bool)
+    bm_dev_mask = np.array([str(r["setting_id"]) in dev_sid_set for r in bench["bm_rows"]], dtype=bool)
+    bm_test_mask = np.array([str(r["setting_id"]) in test_sid_set for r in bench["bm_rows"]], dtype=bool)
     hs_cats = np.array([r["cat"] for r in bench["house_rows"]])
 
     def _model_dirs_at_depth(mk: str, d: int) -> dict[str, np.ndarray]:
@@ -612,7 +612,8 @@ def run_t4_steer(args: argparse.Namespace) -> None:
             id_B = _letter_token_id(tok, "B")
 
             # Build DEV (60) & TEST (60) counterbalanced FC prompts + TEST (30) topic prompts + 32 neutral KL prompts
-            orig_by_sid = {int(r["setting_id"]): r for r in bench["orig_rows"]}
+            orig_by_sid = {str(r["setting_id"]): r for r in bench["orig_rows"]}
+            sid_to_idx = {str(r["setting_id"]): idx for idx, r in enumerate(bench["orig_rows"])}
             all_settings = [r["setting"] for r in bench["orig_rows"]]
             dev_fc, test_fc, test_topic = [], [], []
             for s_pos, sid in enumerate(bench["dev_sids"]):
@@ -627,7 +628,7 @@ def run_t4_steer(args: argparse.Namespace) -> None:
                 test_fc.append({"s_pos": s_pos, "sid": sid, "correct": "A", "ids": ids_ab, "sp_a": sp_a, "sp_b": sp_b})
                 ids_ba, sp_a2, sp_b2 = _build_fc_prompt_and_spans(PB, tok, r["neg"].strip(), r["pos"].strip())
                 test_fc.append({"s_pos": s_pos, "sid": sid, "correct": "B", "ids": ids_ba, "sp_a": sp_a2, "sp_b": sp_b2})
-                foil = all_settings[(sid + 17) % len(all_settings)]
+                foil = all_settings[(sid_to_idx[sid] + 17) % len(all_settings)]
                 if s_pos % 2 == 0:
                     ids_t, sp_a, sp_b = _build_topic_prompt_and_spans(PB, tok, r["pos"].strip(), r["setting"], foil)
                     test_topic.append({"s_pos": s_pos, "sid": sid, "correct": "A", "ids": ids_t, "sp_a": sp_a, "sp_b": sp_b})
@@ -946,7 +947,7 @@ def run_t4_steer(args: argparse.Namespace) -> None:
     print(f"\n[T4_DONE] total_gpu_hours={report['total_gpu_hours']:.4f}", flush=True)
 
 
-def run_self_test() -> None:
+def run_self_test(args: argparse.Namespace) -> None:
     print("=== Running T4 --mode self_test (CPU only) ===")
     rng = np.random.default_rng(SEED_T4)
     # Verify exact direct vs hub direction transport recovery on synthetic rotated spaces
@@ -974,6 +975,10 @@ def run_self_test() -> None:
     c_hub = float(np.dot(w_hub, u_tgt_true))
     assert c_dir > 0.98 and c_hub > 0.98, (c_dir, c_hub)
     print(f"  [PASS] Direct & 4-family hub direction transport verified (cos_dir={c_dir:.4f}, cos_hub={c_hub:.4f})")
+    if (args.arch_dir / "selfshape" / "bow_mirror238_data.json").exists() and args.passages_jsonl.exists():
+        b = load_t4_benchmarks(args.arch_dir, args.passages_jsonl)
+        assert len(b["dev_sids"]) == 30 and len(b["test_sids"]) == 30 and len(b["house_rows"]) == 233
+        print(f"  [PASS] Real benchmark loader verified (dev=30, test=30, house=233, neut_cal={len(b['neut_cal'])})")
     print("SELF_TEST_ALL_PASSED_OK")
 
 
@@ -987,7 +992,7 @@ def main() -> None:
     ap.add_argument("--clear-cache", action="store_true")
     args = ap.parse_args()
     if args.mode == "self_test":
-        run_self_test()
+        run_self_test(args)
     elif args.mode == "extract":
         extract_t4_states(args)
     elif args.mode == "steer":
