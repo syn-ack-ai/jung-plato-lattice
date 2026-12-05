@@ -3303,3 +3303,14 @@ All three gates run **before** any Arm 1–10 training and **never** touch `fres
     3. `"One big model vs consensus"`: `b` vs. `b_prime` on both alignment and loss, paired across seeds; no verdict unless CI excludes `0`.
     4. `"Sharpen beats full sync"`: `c` vs. `b` on held-out loss, paired CI.
     5. `"Protection matters"`: `b` retains more original step-0 shape than `e` at no worse held-out loss. Zero `paper/` edits.
+- **2026-12-04T16:40-08:00 (DATED APPEND-ONLY PRE-COMMIT — AUTHOR'S REPLY `2026-12-04 ~16:40 PT`: CPU-ONLY `bf16` BIG-VS-SMALL & BIG-VS-BIG AGREEMENT ON PILLAR 3 CODE TEXT [REPLACES ~16:30 NOTE; NO TRAINING; REPORTED STRICTLY BEFORE LIVE-SYNC STARTS; ZERO `paper/` EDITS]):**
+  - **Pre-Committed Script:** `scripts/run_exploratory_bf16_big_vs_small_agreement_cpu.py` (`SHA-256: f6bdd12adaf7aa132e18acaafa22d2e851d8f287bc5d65c2c64c7007d5bfd459`, `--mode self_test` PASS: planted big-vs-big detected `0.9954 vs 0.6194` & exact sufficient-stats passage-bootstrap parity verified).
+  - **Inputs (`bf16` base checkpoints on exact same `48,000` Pillar 3 code rows, `80%` train GPA fit / `20%` held-out evaluation, top-256, 10-round equal-weight GPA, matched depths `30%, 50%, 70%`; `85%` not extracted in `1ee204fc`/`2e70f63c`, supplemented by a `$0.00` `sec41` `bf16` base companion at `30/50/70/85%`):**
+    - Big (`~30B`): `gemma4_31b_bf16` (`google/gemma-4-31B`, Item 3A — complete), `olmo3_32b_bf16` (`allenai/Olmo-3-1125-32B`, Item 3B — completing in `r2`).
+    - Small (`7B–8B` available on same rows): `llama31_8b_bf16` (`meta-llama/Llama-3.1-8B`, `f3ff6bb6e644` — complete), `mistral7b_bf16` (`mistralai/Mistral-7B-v0.3` — extracting in `2fam_bf16`).
+  - **Metrics & Locked Readings (Author's `16:40 PT`, verbatim):**
+    1. Agreement score (`tinyarch` style): each model's GPA-rotated state vs. mean of the others, per direction (`j = 0..255`), averaged, held-out rows (`per_dir_pearson_r` primary + `per_dir_r2`, `frob_r2`, `per_point_cos` companions, 10k passage-clustered bootstrap 95% CIs; plus `z256_muted10` sensitivity).
+    2. Big-vs-big: pairwise agreement of `gemma4_31b_bf16` with `olmo3_32b_bf16` in the same GPA frame, beside each big model's agreement with the small-teacher mean and the median pairwise agreement among the small teachers.
+    3. Reading 1 (`"Gemma's outlier status is the quantized path"`): if `bf16` Gemma's agreement is within `0.05` of the small teachers' median at `50–85%` (`50/70%` on code; `50/70/85%` checked on `sec41` `bf16` base).
+    4. Reading 2 (`"big models share their own organization"`): if Gemma–OLMo pairwise agreement exceeds both big models' agreement with the small-teacher mean by `>= 0.05`.
+  - **Hold Gate:** Live-Sync training (`8ee41602...`) is HELD until this CPU diagnostic runs and is reported. Zero `paper/` edits.
