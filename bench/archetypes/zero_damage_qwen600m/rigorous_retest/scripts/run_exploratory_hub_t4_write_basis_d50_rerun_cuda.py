@@ -159,12 +159,15 @@ def extract_vjp_matrix_d50(
         finally:
             hh.remove()
             del logits_g, delta
+            torch.cuda.empty_cache()
 
     J_mat = np.stack(vjp_rows, axis=0).astype(np.float64)
     meta = {
         "n_passages": len(seqs),
         "n_vjp_rows": int(J_mat.shape[0]),
         "elapsed_sec": round(time.time() - t0, 2),
+        "peak_vjp_mem_allocated_gib": round(float(torch.cuda.max_memory_allocated() / (1024 ** 3)), 4),
+        "peak_vjp_mem_reserved_gib": round(float(torch.cuda.max_memory_reserved() / (1024 ** 3)), 4),
     }
     return J_mat, meta
 
@@ -241,9 +244,16 @@ def run_d50_rerun(args: argparse.Namespace) -> None:
     # 2. Load recipient qwen35_9b_base ONCE in bf16 (TF32 OFF, strict bs=1)
     repo_id = T4.MODEL_SPECS[TGT_MODEL]["hf_id"]
     print(f"=== [T4_WB_D50:{pkey}] Loading {repo_id} (bf16, TF32 OFF) ===", flush=True)
+    torch.cuda.reset_peak_memory_stats()
     model, tok, _ = PB._load_model_bf16(repo_id, hf_token=hf_token)
     for p in model.parameters():
         p.requires_grad_(False)
+    print(
+        f"  [MEM_AFTER_LOAD] alloc={torch.cuda.memory_allocated()/(1024**3):.3f} GiB, "
+        f"peak_alloc={torch.cuda.max_memory_allocated()/(1024**3):.3f} GiB, "
+        f"peak_res={torch.cuda.max_memory_reserved()/(1024**3):.3f} GiB",
+        flush=True,
+    )
     layers, emb_layer = PB._find_decoder_layers_and_embed(model)
     n_layers = len(layers)
     d_model = int(emb_layer.weight.shape[1])
@@ -501,6 +511,8 @@ def run_d50_rerun(args: argparse.Namespace) -> None:
         "locked_reading_definition": "'the write basis is the bottleneck' iff a basis beats write_pca256 by paired 95% CI > 0 at matched dose with KL <= 0.05",
         "locked_reading_verdict": "MET" if any_kl05_bottleneck else "NOT_MET",
         "dose_sweep": dose_sweep,
+        "peak_cuda_mem_allocated_gib": round(float(torch.cuda.max_memory_allocated() / (1024 ** 3)), 4),
+        "peak_cuda_mem_reserved_gib": round(float(torch.cuda.max_memory_reserved() / (1024 ** 3)), 4),
         "total_elapsed_sec": round(time.time() - t0_all, 2),
         "total_gpu_hours": round((time.time() - t0_all) / 3600.0, 4),
     }
@@ -510,7 +522,12 @@ def run_d50_rerun(args: argparse.Namespace) -> None:
     flag = out_dir / "HUB_T4_WRITE_BASIS_D50_COMPLETE.flag"
     flag.write_text("OK\n", encoding="utf-8")
     _sync_file(flag, sync_dir)
-    print(f"\n[T4_WB_D50_DONE] verdict={report['locked_reading_verdict']} hours={report['total_gpu_hours']:.4f}", flush=True)
+    print(
+        f"\n[T4_WB_D50_DONE] verdict={report['locked_reading_verdict']} hours={report['total_gpu_hours']:.4f} | "
+        f"peak_alloc={report['peak_cuda_mem_allocated_gib']:.3f} GiB, "
+        f"peak_res={report['peak_cuda_mem_reserved_gib']:.3f} GiB",
+        flush=True,
+    )
 
 
 def run_self_test() -> None:

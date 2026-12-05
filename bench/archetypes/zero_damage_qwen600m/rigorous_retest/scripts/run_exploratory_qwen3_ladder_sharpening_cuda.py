@@ -445,6 +445,7 @@ def run_sharpening(
     # -----------------------------------------------------------------------
     print(f"\n=== Part 2: Causal Intervention Sweep in Qwen3-0.6B-Base L{layer_06_85} (d85%) ===", flush=True)
     SL._configure_cuda_strict()
+    torch.cuda.reset_peak_memory_stats()
     tok, model_06 = SL._load_qwen3_bf16(SL.MODEL_SPECS["qwen3_0p6b_base"]["hf_id"], local_only=local_only)
     wrap = chain_suite["wrap"]
     val_ids = [tok.encode(wrap(r["base"]["body_prefix"]), add_special_tokens=True) for r in chain_suite["val_chains"]]
@@ -737,11 +738,19 @@ def run_sharpening(
         "causal_results_in_0p6b_L23": causal_results,
         "paired_vs_native_0p6b": paired_vs_native,
         "monotonicity_summary": monotonicity_summary,
+        "gpu_name": torch.cuda.get_device_name(0),
+        "peak_cuda_mem_allocated_gib": round(float(torch.cuda.max_memory_allocated() / (1024 ** 3)), 4),
+        "peak_cuda_mem_reserved_gib": round(float(torch.cuda.max_memory_reserved() / (1024 ** 3)), 4),
         "elapsed_seconds": round(time.time() - t0, 2),
     }
     out_json.parent.mkdir(parents=True, exist_ok=True)
     out_json.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
-    print(f"\n[DONE] Wrote {out_json} in {report['elapsed_seconds']}s", flush=True)
+    print(
+        f"\n[DONE] Wrote {out_json} in {report['elapsed_seconds']}s | "
+        f"peak_alloc={report['peak_cuda_mem_allocated_gib']:.3f} GiB, "
+        f"peak_res={report['peak_cuda_mem_reserved_gib']:.3f} GiB",
+        flush=True,
+    )
 
 
 def main() -> None:
