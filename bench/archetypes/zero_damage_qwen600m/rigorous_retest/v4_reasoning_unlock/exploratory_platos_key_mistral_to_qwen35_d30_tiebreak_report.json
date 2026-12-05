@@ -1,0 +1,1857 @@
+{
+  "status": "EXPLORATORY_PLATOS_KEY_CHECKS_COMPLETE",
+  "no_new_bar": true,
+  "authority_ref": "Author's Reply (2026-12-04 ~23:45 PT real time): Plato's Key Checks 1 (Donor-Doesn't-Know) & 2 (Dark Memories Through the Hub)",
+  "post_reference_figures": {
+    "dark_memories_latent_pct": 0.56,
+    "dark_memories_recovered_pct": 0.18,
+    "dark_memories_best_control_max_pct": 0.011
+  },
+  "zero_text_stored": true,
+  "script_sha256": "68c500c1be0c8af7206cb7995fcc85ebf275e4095c54fb7ccde9532e315225e5",
+  "gpu_name": "NVIDIA GeForce RTX 4090",
+  "tf32_matmul": false,
+  "tf32_cudnn": false,
+  "train_relations": [
+    "city_in_country",
+    "country_capital_city",
+    "landmark_in_country",
+    "person_band_lead_singer",
+    "person_father",
+    "person_native_language",
+    "person_occupation",
+    "person_plays_instrument",
+    "person_plays_position_in_sport",
+    "person_university",
+    "presidents_birth_year",
+    "presidents_election_year",
+    "product_by_company",
+    "superhero_archnemesis"
+  ],
+  "val_relations": [
+    "country_language",
+    "country_largest_city",
+    "person_plays_pro_sport"
+  ],
+  "eval_non_trval_relations": [
+    "company_ceo",
+    "company_hq",
+    "country_currency",
+    "food_from_country",
+    "landmark_on_continent",
+    "person_mother",
+    "pokemon_evolutions",
+    "star_constellation",
+    "superhero_person"
+  ],
+  "eval_test3_relations": [
+    "company_hq",
+    "pokemon_evolutions",
+    "superhero_person"
+  ],
+  "n_5fam_hub_train_facts": 1437,
+  "pairs_policy": {
+    "ran_recipients": [
+      "qwen35_9b_base"
+    ],
+    "excluded_as_recipients": {
+      "gemma4_31b_base": "~62 GB bf16 weights exceed 24 GB RTX 4090 VRAM; used strictly as cached donor via t3_cache_gemma4_31b_base.npz",
+      "qwen25_32b_base": "~65 GB bf16 weights exceed 24 GB RTX 4090 VRAM; used strictly as cached donor via t3_cache_qwen25_32b_base.npz",
+      "olmo3_7b_base": "Included inside the 5-family T3b hub; excluded as recipient to prioritize author-preferred mistral7b_base and qwen35_9b_base recipients",
+      "llama31_8b_base": "Included inside the 5-family T3b hub and as cached donor into mistral7b_base; excluded as recipient to prioritize mistral7b_base and qwen35_9b_base"
+    }
+  },
+  "recipient_peak_memory_gib": {
+    "qwen35_9b_base": {
+      "peak_alloc_gib": 17.7811,
+      "peak_res_gib": 17.8145
+    }
+  },
+  "pairs": {
+    "mistral7b_base__to__qwen35_9b_base": {
+      "donor": "mistral7b_base",
+      "recipient": "qwen35_9b_base",
+      "hub_mode": "onboarded_to_5fam_hub",
+      "n_train_facts_pair": 1891,
+      "n_train_facts_hub_core": 1437,
+      "n_train_facts_hub_recip_onboard": 1079,
+      "hub_full_rank_k": 1078,
+      "d_star_pct": 30,
+      "recip_layer_idx": 9,
+      "val_selection_rule": "author_approved_val_tiebreak_override",
+      "val_depth_scan": {},
+      "check1_donor_doesnt_know": {
+        "n_matched_facts_non_trval9": 68,
+        "n_matched_facts_test3": 60,
+        "matched_counts_by_relation": {
+          "company_ceo": 7,
+          "company_hq": 55,
+          "country_currency": 1,
+          "superhero_person": 5
+        },
+        "by_method_non_trval9": {
+          "self_swap": {
+            "donor_doesnt_know_B_only": {
+              "n": 68,
+              "n_hits": 22,
+              "rate": 0.32353,
+              "ci95": [
+                0.22059,
+                0.44118
+              ]
+            },
+            "both_know_matched": {
+              "n": 68,
+              "n_hits": 38,
+              "rate": 0.55882,
+              "ci95": [
+                0.44118,
+                0.67647
+              ]
+            },
+            "b_only_vs_both": {
+              "diff": -0.23529,
+              "ci95": [
+                -0.39706,
+                -0.07353
+              ],
+              "ratio_a_over_b": 0.57895,
+              "ratio_ci95": [
+                0.36842,
+                0.84848
+              ]
+            }
+          },
+          "pairwise_facts_full": {
+            "donor_doesnt_know_B_only": {
+              "n": 68,
+              "n_hits": 14,
+              "rate": 0.20588,
+              "ci95": [
+                0.11765,
+                0.30882
+              ]
+            },
+            "both_know_matched": {
+              "n": 68,
+              "n_hits": 29,
+              "rate": 0.42647,
+              "ci95": [
+                0.30882,
+                0.54412
+              ]
+            },
+            "b_only_vs_both": {
+              "diff": -0.22059,
+              "ci95": [
+                -0.36765,
+                -0.07353
+              ],
+              "ratio_a_over_b": 0.48276,
+              "ratio_ci95": [
+                0.25714,
+                0.80769
+              ]
+            }
+          },
+          "pairwise_facts_k512": {
+            "donor_doesnt_know_B_only": {
+              "n": 68,
+              "n_hits": 13,
+              "rate": 0.19118,
+              "ci95": [
+                0.10294,
+                0.27941
+              ]
+            },
+            "both_know_matched": {
+              "n": 68,
+              "n_hits": 29,
+              "rate": 0.42647,
+              "ci95": [
+                0.30882,
+                0.54412
+              ]
+            },
+            "b_only_vs_both": {
+              "diff": -0.23529,
+              "ci95": [
+                -0.38235,
+                -0.08824
+              ],
+              "ratio_a_over_b": 0.44828,
+              "ratio_ci95": [
+                0.22581,
+                0.76
+              ]
+            }
+          },
+          "hub_facts_5fam_full": {
+            "donor_doesnt_know_B_only": {
+              "n": 68,
+              "n_hits": 16,
+              "rate": 0.23529,
+              "ci95": [
+                0.13235,
+                0.33824
+              ]
+            },
+            "both_know_matched": {
+              "n": 68,
+              "n_hits": 22,
+              "rate": 0.32353,
+              "ci95": [
+                0.20588,
+                0.44118
+              ]
+            },
+            "b_only_vs_both": {
+              "diff": -0.08824,
+              "ci95": [
+                -0.23529,
+                0.05882
+              ],
+              "ratio_a_over_b": 0.72727,
+              "ratio_ci95": [
+                0.4,
+                1.25
+              ]
+            }
+          },
+          "hub_facts_5fam_k512": {
+            "donor_doesnt_know_B_only": {
+              "n": 68,
+              "n_hits": 13,
+              "rate": 0.19118,
+              "ci95": [
+                0.10294,
+                0.29412
+              ]
+            },
+            "both_know_matched": {
+              "n": 68,
+              "n_hits": 22,
+              "rate": 0.32353,
+              "ci95": [
+                0.22059,
+                0.44118
+              ]
+            },
+            "b_only_vs_both": {
+              "diff": -0.13235,
+              "ci95": [
+                -0.27941,
+                0.01471
+              ],
+              "ratio_a_over_b": 0.59091,
+              "ratio_ci95": [
+                0.2963,
+                1.0625
+              ]
+            }
+          },
+          "ctrl_random_rotation": {
+            "donor_doesnt_know_B_only": {
+              "n": 68,
+              "n_hits": 0,
+              "rate": 0.0,
+              "ci95": [
+                0.0,
+                0.0
+              ]
+            },
+            "both_know_matched": {
+              "n": 68,
+              "n_hits": 0,
+              "rate": 0.0,
+              "ci95": [
+                0.0,
+                0.0
+              ]
+            },
+            "b_only_vs_both": {
+              "diff": 0.0,
+              "ci95": [
+                0.0,
+                0.0
+              ],
+              "ratio_a_over_b": null,
+              "ratio_ci95": [
+                null,
+                null
+              ]
+            }
+          },
+          "ctrl_shuffled_key": {
+            "donor_doesnt_know_B_only": {
+              "n": 68,
+              "n_hits": 0,
+              "rate": 0.0,
+              "ci95": [
+                0.0,
+                0.0
+              ]
+            },
+            "both_know_matched": {
+              "n": 68,
+              "n_hits": 1,
+              "rate": 0.01471,
+              "ci95": [
+                0.0,
+                0.04412
+              ]
+            },
+            "b_only_vs_both": {
+              "diff": -0.01471,
+              "ci95": [
+                -0.04412,
+                0.0
+              ],
+              "ratio_a_over_b": 0.0,
+              "ratio_ci95": [
+                null,
+                null
+              ]
+            }
+          },
+          "ctrl_cov_matched_key": {
+            "donor_doesnt_know_B_only": {
+              "n": 68,
+              "n_hits": 0,
+              "rate": 0.0,
+              "ci95": [
+                0.0,
+                0.0
+              ]
+            },
+            "both_know_matched": {
+              "n": 68,
+              "n_hits": 0,
+              "rate": 0.0,
+              "ci95": [
+                0.0,
+                0.0
+              ]
+            },
+            "b_only_vs_both": {
+              "diff": 0.0,
+              "ci95": [
+                0.0,
+                0.0
+              ],
+              "ratio_a_over_b": null,
+              "ratio_ci95": [
+                null,
+                null
+              ]
+            }
+          }
+        },
+        "by_method_test3": {
+          "self_swap": {
+            "donor_doesnt_know_B_only": {
+              "n": 60,
+              "n_hits": 21,
+              "rate": 0.35,
+              "ci95": [
+                0.23333,
+                0.46667
+              ]
+            },
+            "both_know_matched": {
+              "n": 60,
+              "n_hits": 34,
+              "rate": 0.56667,
+              "ci95": [
+                0.43333,
+                0.68333
+              ]
+            }
+          },
+          "pairwise_facts_full": {
+            "donor_doesnt_know_B_only": {
+              "n": 60,
+              "n_hits": 14,
+              "rate": 0.23333,
+              "ci95": [
+                0.13333,
+                0.33333
+              ]
+            },
+            "both_know_matched": {
+              "n": 60,
+              "n_hits": 28,
+              "rate": 0.46667,
+              "ci95": [
+                0.33333,
+                0.6
+              ]
+            }
+          },
+          "pairwise_facts_k512": {
+            "donor_doesnt_know_B_only": {
+              "n": 60,
+              "n_hits": 13,
+              "rate": 0.21667,
+              "ci95": [
+                0.11667,
+                0.31667
+              ]
+            },
+            "both_know_matched": {
+              "n": 60,
+              "n_hits": 29,
+              "rate": 0.48333,
+              "ci95": [
+                0.36667,
+                0.61667
+              ]
+            }
+          },
+          "hub_facts_5fam_full": {
+            "donor_doesnt_know_B_only": {
+              "n": 60,
+              "n_hits": 16,
+              "rate": 0.26667,
+              "ci95": [
+                0.15,
+                0.38333
+              ]
+            },
+            "both_know_matched": {
+              "n": 60,
+              "n_hits": 21,
+              "rate": 0.35,
+              "ci95": [
+                0.23333,
+                0.46667
+              ]
+            }
+          },
+          "hub_facts_5fam_k512": {
+            "donor_doesnt_know_B_only": {
+              "n": 60,
+              "n_hits": 13,
+              "rate": 0.21667,
+              "ci95": [
+                0.11667,
+                0.33333
+              ]
+            },
+            "both_know_matched": {
+              "n": 60,
+              "n_hits": 22,
+              "rate": 0.36667,
+              "ci95": [
+                0.25,
+                0.48333
+              ]
+            }
+          },
+          "ctrl_random_rotation": {
+            "donor_doesnt_know_B_only": {
+              "n": 60,
+              "n_hits": 0,
+              "rate": 0.0,
+              "ci95": [
+                0.0,
+                0.0
+              ]
+            },
+            "both_know_matched": {
+              "n": 60,
+              "n_hits": 0,
+              "rate": 0.0,
+              "ci95": [
+                0.0,
+                0.0
+              ]
+            }
+          },
+          "ctrl_shuffled_key": {
+            "donor_doesnt_know_B_only": {
+              "n": 60,
+              "n_hits": 0,
+              "rate": 0.0,
+              "ci95": [
+                0.0,
+                0.0
+              ]
+            },
+            "both_know_matched": {
+              "n": 60,
+              "n_hits": 1,
+              "rate": 0.01667,
+              "ci95": [
+                0.0,
+                0.05
+              ]
+            }
+          },
+          "ctrl_cov_matched_key": {
+            "donor_doesnt_know_B_only": {
+              "n": 60,
+              "n_hits": 0,
+              "rate": 0.0,
+              "ci95": [
+                0.0,
+                0.0
+              ]
+            },
+            "both_know_matched": {
+              "n": 60,
+              "n_hits": 0,
+              "rate": 0.0,
+              "ci95": [
+                0.0,
+                0.0
+              ]
+            }
+          }
+        }
+      },
+      "check2_dark_memories": {
+        "n_dark_facts_non_trval9": 475,
+        "n_dark_facts_test3": 197,
+        "latent_breakdown": {
+          "n_latent_any3": 363,
+          "n_not_latent_any3": 112,
+          "frac_latent_any3": 0.76421,
+          "n_latent_gen2_para_or_3shot": 234,
+          "n_not_latent_gen2": 241,
+          "frac_latent_gen2_para_or_3shot": 0.49263,
+          "frac_paraphrase": 0.22105,
+          "frac_three_shot": 0.46947,
+          "frac_cand_rank1": 0.72,
+          "frac_cand_top5": 0.91789
+        },
+        "in_place_X_to_X_non_trval9": {
+          "pairwise_facts_full": {
+            "all": {
+              "n": 475,
+              "n_hits": 39,
+              "rate": 0.08211,
+              "ci95": [
+                0.05895,
+                0.10737
+              ]
+            },
+            "latent_known_any3": {
+              "n": 363,
+              "n_hits": 30,
+              "rate": 0.08264,
+              "ci95": [
+                0.0551,
+                0.11295
+              ]
+            },
+            "not_latent_any3": {
+              "n": 112,
+              "n_hits": 9,
+              "rate": 0.08036,
+              "ci95": [
+                0.03571,
+                0.13393
+              ]
+            },
+            "latent_known_gen2": {
+              "n": 234,
+              "n_hits": 14,
+              "rate": 0.05983,
+              "ci95": [
+                0.02991,
+                0.08974
+              ]
+            },
+            "not_latent_gen2": {
+              "n": 241,
+              "n_hits": 25,
+              "rate": 0.10373,
+              "ci95": [
+                0.06639,
+                0.14523
+              ]
+            }
+          },
+          "pairwise_facts_k512": {
+            "all": {
+              "n": 475,
+              "n_hits": 36,
+              "rate": 0.07579,
+              "ci95": [
+                0.05263,
+                0.10105
+              ]
+            },
+            "latent_known_any3": {
+              "n": 363,
+              "n_hits": 25,
+              "rate": 0.06887,
+              "ci95": [
+                0.04408,
+                0.09366
+              ]
+            },
+            "not_latent_any3": {
+              "n": 112,
+              "n_hits": 11,
+              "rate": 0.09821,
+              "ci95": [
+                0.04464,
+                0.16071
+              ]
+            },
+            "latent_known_gen2": {
+              "n": 234,
+              "n_hits": 12,
+              "rate": 0.05128,
+              "ci95": [
+                0.02564,
+                0.0812
+              ]
+            },
+            "not_latent_gen2": {
+              "n": 241,
+              "n_hits": 24,
+              "rate": 0.09959,
+              "ci95": [
+                0.06224,
+                0.13693
+              ]
+            }
+          },
+          "hub_facts_5fam_full": {
+            "all": {
+              "n": 475,
+              "n_hits": 42,
+              "rate": 0.08842,
+              "ci95": [
+                0.06316,
+                0.11579
+              ]
+            },
+            "latent_known_any3": {
+              "n": 363,
+              "n_hits": 31,
+              "rate": 0.0854,
+              "ci95": [
+                0.05785,
+                0.1157
+              ]
+            },
+            "not_latent_any3": {
+              "n": 112,
+              "n_hits": 11,
+              "rate": 0.09821,
+              "ci95": [
+                0.04464,
+                0.16071
+              ]
+            },
+            "latent_known_gen2": {
+              "n": 234,
+              "n_hits": 20,
+              "rate": 0.08547,
+              "ci95": [
+                0.05128,
+                0.12393
+              ]
+            },
+            "not_latent_gen2": {
+              "n": 241,
+              "n_hits": 22,
+              "rate": 0.09129,
+              "ci95": [
+                0.05809,
+                0.12863
+              ]
+            }
+          },
+          "hub_facts_5fam_k512": {
+            "all": {
+              "n": 475,
+              "n_hits": 44,
+              "rate": 0.09263,
+              "ci95": [
+                0.06737,
+                0.12
+              ]
+            },
+            "latent_known_any3": {
+              "n": 363,
+              "n_hits": 35,
+              "rate": 0.09642,
+              "ci95": [
+                0.06612,
+                0.12672
+              ]
+            },
+            "not_latent_any3": {
+              "n": 112,
+              "n_hits": 9,
+              "rate": 0.08036,
+              "ci95": [
+                0.03571,
+                0.13393
+              ]
+            },
+            "latent_known_gen2": {
+              "n": 234,
+              "n_hits": 22,
+              "rate": 0.09402,
+              "ci95": [
+                0.05983,
+                0.13248
+              ]
+            },
+            "not_latent_gen2": {
+              "n": 241,
+              "n_hits": 22,
+              "rate": 0.09129,
+              "ci95": [
+                0.05809,
+                0.12863
+              ]
+            }
+          },
+          "ctrl_random_rotation": {
+            "all": {
+              "n": 475,
+              "n_hits": 13,
+              "rate": 0.02737,
+              "ci95": [
+                0.01263,
+                0.04211
+              ]
+            },
+            "latent_known_any3": {
+              "n": 363,
+              "n_hits": 13,
+              "rate": 0.03581,
+              "ci95": [
+                0.01928,
+                0.0551
+              ]
+            },
+            "not_latent_any3": {
+              "n": 112,
+              "n_hits": 0,
+              "rate": 0.0,
+              "ci95": [
+                0.0,
+                0.0
+              ]
+            },
+            "latent_known_gen2": {
+              "n": 234,
+              "n_hits": 11,
+              "rate": 0.04701,
+              "ci95": [
+                0.02137,
+                0.07692
+              ]
+            },
+            "not_latent_gen2": {
+              "n": 241,
+              "n_hits": 2,
+              "rate": 0.0083,
+              "ci95": [
+                0.0,
+                0.02075
+              ]
+            }
+          },
+          "ctrl_shuffled_key": {
+            "all": {
+              "n": 475,
+              "n_hits": 12,
+              "rate": 0.02526,
+              "ci95": [
+                0.01263,
+                0.04
+              ]
+            },
+            "latent_known_any3": {
+              "n": 363,
+              "n_hits": 11,
+              "rate": 0.0303,
+              "ci95": [
+                0.01377,
+                0.04959
+              ]
+            },
+            "not_latent_any3": {
+              "n": 112,
+              "n_hits": 1,
+              "rate": 0.00893,
+              "ci95": [
+                0.0,
+                0.02679
+              ]
+            },
+            "latent_known_gen2": {
+              "n": 234,
+              "n_hits": 9,
+              "rate": 0.03846,
+              "ci95": [
+                0.01709,
+                0.0641
+              ]
+            },
+            "not_latent_gen2": {
+              "n": 241,
+              "n_hits": 3,
+              "rate": 0.01245,
+              "ci95": [
+                0.0,
+                0.02905
+              ]
+            }
+          },
+          "ctrl_cov_matched_key": {
+            "all": {
+              "n": 475,
+              "n_hits": 8,
+              "rate": 0.01684,
+              "ci95": [
+                0.00632,
+                0.02947
+              ]
+            },
+            "latent_known_any3": {
+              "n": 363,
+              "n_hits": 8,
+              "rate": 0.02204,
+              "ci95": [
+                0.00826,
+                0.03857
+              ]
+            },
+            "not_latent_any3": {
+              "n": 112,
+              "n_hits": 0,
+              "rate": 0.0,
+              "ci95": [
+                0.0,
+                0.0
+              ]
+            },
+            "latent_known_gen2": {
+              "n": 234,
+              "n_hits": 7,
+              "rate": 0.02991,
+              "ci95": [
+                0.01282,
+                0.05128
+              ]
+            },
+            "not_latent_gen2": {
+              "n": 241,
+              "n_hits": 1,
+              "rate": 0.00415,
+              "ci95": [
+                0.0,
+                0.01245
+              ]
+            }
+          }
+        },
+        "in_place_X_to_X_test3": {
+          "pairwise_facts_full": {
+            "all": {
+              "n": 197,
+              "n_hits": 37,
+              "rate": 0.18782,
+              "ci95": [
+                0.13198,
+                0.24365
+              ]
+            },
+            "latent_known_any3": {
+              "n": 144,
+              "n_hits": 28,
+              "rate": 0.19444,
+              "ci95": [
+                0.13194,
+                0.25694
+              ]
+            },
+            "not_latent_any3": {
+              "n": 53,
+              "n_hits": 9,
+              "rate": 0.16981,
+              "ci95": [
+                0.07547,
+                0.28302
+              ]
+            },
+            "latent_known_gen2": {
+              "n": 101,
+              "n_hits": 13,
+              "rate": 0.12871,
+              "ci95": [
+                0.06931,
+                0.19802
+              ]
+            },
+            "not_latent_gen2": {
+              "n": 96,
+              "n_hits": 24,
+              "rate": 0.25,
+              "ci95": [
+                0.16667,
+                0.34375
+              ]
+            }
+          },
+          "pairwise_facts_k512": {
+            "all": {
+              "n": 197,
+              "n_hits": 35,
+              "rate": 0.17766,
+              "ci95": [
+                0.1269,
+                0.2335
+              ]
+            },
+            "latent_known_any3": {
+              "n": 144,
+              "n_hits": 24,
+              "rate": 0.16667,
+              "ci95": [
+                0.11111,
+                0.22917
+              ]
+            },
+            "not_latent_any3": {
+              "n": 53,
+              "n_hits": 11,
+              "rate": 0.20755,
+              "ci95": [
+                0.09434,
+                0.32075
+              ]
+            },
+            "latent_known_gen2": {
+              "n": 101,
+              "n_hits": 11,
+              "rate": 0.10891,
+              "ci95": [
+                0.0495,
+                0.17822
+              ]
+            },
+            "not_latent_gen2": {
+              "n": 96,
+              "n_hits": 24,
+              "rate": 0.25,
+              "ci95": [
+                0.16667,
+                0.34375
+              ]
+            }
+          },
+          "hub_facts_5fam_full": {
+            "all": {
+              "n": 197,
+              "n_hits": 41,
+              "rate": 0.20812,
+              "ci95": [
+                0.15228,
+                0.26904
+              ]
+            },
+            "latent_known_any3": {
+              "n": 144,
+              "n_hits": 30,
+              "rate": 0.20833,
+              "ci95": [
+                0.14583,
+                0.27778
+              ]
+            },
+            "not_latent_any3": {
+              "n": 53,
+              "n_hits": 11,
+              "rate": 0.20755,
+              "ci95": [
+                0.09434,
+                0.32075
+              ]
+            },
+            "latent_known_gen2": {
+              "n": 101,
+              "n_hits": 19,
+              "rate": 0.18812,
+              "ci95": [
+                0.11881,
+                0.26733
+              ]
+            },
+            "not_latent_gen2": {
+              "n": 96,
+              "n_hits": 22,
+              "rate": 0.22917,
+              "ci95": [
+                0.14583,
+                0.3125
+              ]
+            }
+          },
+          "hub_facts_5fam_k512": {
+            "all": {
+              "n": 197,
+              "n_hits": 43,
+              "rate": 0.21827,
+              "ci95": [
+                0.16244,
+                0.27411
+              ]
+            },
+            "latent_known_any3": {
+              "n": 144,
+              "n_hits": 34,
+              "rate": 0.23611,
+              "ci95": [
+                0.16667,
+                0.30556
+              ]
+            },
+            "not_latent_any3": {
+              "n": 53,
+              "n_hits": 9,
+              "rate": 0.16981,
+              "ci95": [
+                0.07547,
+                0.28302
+              ]
+            },
+            "latent_known_gen2": {
+              "n": 101,
+              "n_hits": 21,
+              "rate": 0.20792,
+              "ci95": [
+                0.12871,
+                0.28713
+              ]
+            },
+            "not_latent_gen2": {
+              "n": 96,
+              "n_hits": 22,
+              "rate": 0.22917,
+              "ci95": [
+                0.14583,
+                0.32292
+              ]
+            }
+          },
+          "ctrl_random_rotation": {
+            "all": {
+              "n": 197,
+              "n_hits": 12,
+              "rate": 0.06091,
+              "ci95": [
+                0.03046,
+                0.09645
+              ]
+            },
+            "latent_known_any3": {
+              "n": 144,
+              "n_hits": 12,
+              "rate": 0.08333,
+              "ci95": [
+                0.04167,
+                0.13194
+              ]
+            },
+            "not_latent_any3": {
+              "n": 53,
+              "n_hits": 0,
+              "rate": 0.0,
+              "ci95": [
+                0.0,
+                0.0
+              ]
+            },
+            "latent_known_gen2": {
+              "n": 101,
+              "n_hits": 10,
+              "rate": 0.09901,
+              "ci95": [
+                0.0396,
+                0.15842
+              ]
+            },
+            "not_latent_gen2": {
+              "n": 96,
+              "n_hits": 2,
+              "rate": 0.02083,
+              "ci95": [
+                0.0,
+                0.05208
+              ]
+            }
+          },
+          "ctrl_shuffled_key": {
+            "all": {
+              "n": 197,
+              "n_hits": 12,
+              "rate": 0.06091,
+              "ci95": [
+                0.03046,
+                0.09645
+              ]
+            },
+            "latent_known_any3": {
+              "n": 144,
+              "n_hits": 11,
+              "rate": 0.07639,
+              "ci95": [
+                0.03472,
+                0.11806
+              ]
+            },
+            "not_latent_any3": {
+              "n": 53,
+              "n_hits": 1,
+              "rate": 0.01887,
+              "ci95": [
+                0.0,
+                0.0566
+              ]
+            },
+            "latent_known_gen2": {
+              "n": 101,
+              "n_hits": 9,
+              "rate": 0.08911,
+              "ci95": [
+                0.0396,
+                0.14851
+              ]
+            },
+            "not_latent_gen2": {
+              "n": 96,
+              "n_hits": 3,
+              "rate": 0.03125,
+              "ci95": [
+                0.0,
+                0.07292
+              ]
+            }
+          },
+          "ctrl_cov_matched_key": {
+            "all": {
+              "n": 197,
+              "n_hits": 8,
+              "rate": 0.04061,
+              "ci95": [
+                0.01523,
+                0.07107
+              ]
+            },
+            "latent_known_any3": {
+              "n": 144,
+              "n_hits": 8,
+              "rate": 0.05556,
+              "ci95": [
+                0.02083,
+                0.09722
+              ]
+            },
+            "not_latent_any3": {
+              "n": 53,
+              "n_hits": 0,
+              "rate": 0.0,
+              "ci95": [
+                0.0,
+                0.0
+              ]
+            },
+            "latent_known_gen2": {
+              "n": 101,
+              "n_hits": 7,
+              "rate": 0.06931,
+              "ci95": [
+                0.0198,
+                0.11881
+              ]
+            },
+            "not_latent_gen2": {
+              "n": 96,
+              "n_hits": 1,
+              "rate": 0.01042,
+              "ci95": [
+                0.0,
+                0.03125
+              ]
+            }
+          }
+        },
+        "cross_subject_X_to_Y_non_trval9": {
+          "pairwise_facts_full": {
+            "all": {
+              "n": 475,
+              "n_hits": 29,
+              "rate": 0.06105,
+              "ci95": [
+                0.04,
+                0.08421
+              ]
+            },
+            "latent_known_any3": {
+              "n": 363,
+              "n_hits": 24,
+              "rate": 0.06612,
+              "ci95": [
+                0.04132,
+                0.09366
+              ]
+            },
+            "not_latent_any3": {
+              "n": 112,
+              "n_hits": 5,
+              "rate": 0.04464,
+              "ci95": [
+                0.00893,
+                0.08929
+              ]
+            },
+            "latent_known_gen2": {
+              "n": 234,
+              "n_hits": 14,
+              "rate": 0.05983,
+              "ci95": [
+                0.02991,
+                0.09402
+              ]
+            },
+            "not_latent_gen2": {
+              "n": 241,
+              "n_hits": 15,
+              "rate": 0.06224,
+              "ci95": [
+                0.0332,
+                0.09544
+              ]
+            }
+          },
+          "pairwise_facts_k512": {
+            "all": {
+              "n": 475,
+              "n_hits": 33,
+              "rate": 0.06947,
+              "ci95": [
+                0.04842,
+                0.09263
+              ]
+            },
+            "latent_known_any3": {
+              "n": 363,
+              "n_hits": 24,
+              "rate": 0.06612,
+              "ci95": [
+                0.04132,
+                0.09366
+              ]
+            },
+            "not_latent_any3": {
+              "n": 112,
+              "n_hits": 9,
+              "rate": 0.08036,
+              "ci95": [
+                0.03571,
+                0.13393
+              ]
+            },
+            "latent_known_gen2": {
+              "n": 234,
+              "n_hits": 17,
+              "rate": 0.07265,
+              "ci95": [
+                0.04274,
+                0.10684
+              ]
+            },
+            "not_latent_gen2": {
+              "n": 241,
+              "n_hits": 16,
+              "rate": 0.06639,
+              "ci95": [
+                0.03734,
+                0.09959
+              ]
+            }
+          },
+          "hub_facts_5fam_full": {
+            "all": {
+              "n": 475,
+              "n_hits": 27,
+              "rate": 0.05684,
+              "ci95": [
+                0.03789,
+                0.07789
+              ]
+            },
+            "latent_known_any3": {
+              "n": 363,
+              "n_hits": 21,
+              "rate": 0.05785,
+              "ci95": [
+                0.03581,
+                0.08264
+              ]
+            },
+            "not_latent_any3": {
+              "n": 112,
+              "n_hits": 6,
+              "rate": 0.05357,
+              "ci95": [
+                0.01786,
+                0.09821
+              ]
+            },
+            "latent_known_gen2": {
+              "n": 234,
+              "n_hits": 14,
+              "rate": 0.05983,
+              "ci95": [
+                0.02991,
+                0.09402
+              ]
+            },
+            "not_latent_gen2": {
+              "n": 241,
+              "n_hits": 13,
+              "rate": 0.05394,
+              "ci95": [
+                0.02905,
+                0.08299
+              ]
+            }
+          },
+          "hub_facts_5fam_k512": {
+            "all": {
+              "n": 475,
+              "n_hits": 25,
+              "rate": 0.05263,
+              "ci95": [
+                0.03368,
+                0.07368
+              ]
+            },
+            "latent_known_any3": {
+              "n": 363,
+              "n_hits": 20,
+              "rate": 0.0551,
+              "ci95": [
+                0.03306,
+                0.07989
+              ]
+            },
+            "not_latent_any3": {
+              "n": 112,
+              "n_hits": 5,
+              "rate": 0.04464,
+              "ci95": [
+                0.00893,
+                0.08929
+              ]
+            },
+            "latent_known_gen2": {
+              "n": 234,
+              "n_hits": 13,
+              "rate": 0.05556,
+              "ci95": [
+                0.02564,
+                0.08547
+              ]
+            },
+            "not_latent_gen2": {
+              "n": 241,
+              "n_hits": 12,
+              "rate": 0.04979,
+              "ci95": [
+                0.0249,
+                0.07884
+              ]
+            }
+          },
+          "ctrl_random_rotation": {
+            "all": {
+              "n": 475,
+              "n_hits": 1,
+              "rate": 0.00211,
+              "ci95": [
+                0.0,
+                0.00632
+              ]
+            },
+            "latent_known_any3": {
+              "n": 363,
+              "n_hits": 1,
+              "rate": 0.00275,
+              "ci95": [
+                0.0,
+                0.00826
+              ]
+            },
+            "not_latent_any3": {
+              "n": 112,
+              "n_hits": 0,
+              "rate": 0.0,
+              "ci95": [
+                0.0,
+                0.0
+              ]
+            },
+            "latent_known_gen2": {
+              "n": 234,
+              "n_hits": 1,
+              "rate": 0.00427,
+              "ci95": [
+                0.0,
+                0.01282
+              ]
+            },
+            "not_latent_gen2": {
+              "n": 241,
+              "n_hits": 0,
+              "rate": 0.0,
+              "ci95": [
+                0.0,
+                0.0
+              ]
+            }
+          },
+          "ctrl_shuffled_key": {
+            "all": {
+              "n": 475,
+              "n_hits": 0,
+              "rate": 0.0,
+              "ci95": [
+                0.0,
+                0.0
+              ]
+            },
+            "latent_known_any3": {
+              "n": 363,
+              "n_hits": 0,
+              "rate": 0.0,
+              "ci95": [
+                0.0,
+                0.0
+              ]
+            },
+            "not_latent_any3": {
+              "n": 112,
+              "n_hits": 0,
+              "rate": 0.0,
+              "ci95": [
+                0.0,
+                0.0
+              ]
+            },
+            "latent_known_gen2": {
+              "n": 234,
+              "n_hits": 0,
+              "rate": 0.0,
+              "ci95": [
+                0.0,
+                0.0
+              ]
+            },
+            "not_latent_gen2": {
+              "n": 241,
+              "n_hits": 0,
+              "rate": 0.0,
+              "ci95": [
+                0.0,
+                0.0
+              ]
+            }
+          },
+          "ctrl_cov_matched_key": {
+            "all": {
+              "n": 475,
+              "n_hits": 1,
+              "rate": 0.00211,
+              "ci95": [
+                0.0,
+                0.00632
+              ]
+            },
+            "latent_known_any3": {
+              "n": 363,
+              "n_hits": 1,
+              "rate": 0.00275,
+              "ci95": [
+                0.0,
+                0.00826
+              ]
+            },
+            "not_latent_any3": {
+              "n": 112,
+              "n_hits": 0,
+              "rate": 0.0,
+              "ci95": [
+                0.0,
+                0.0
+              ]
+            },
+            "latent_known_gen2": {
+              "n": 234,
+              "n_hits": 0,
+              "rate": 0.0,
+              "ci95": [
+                0.0,
+                0.0
+              ]
+            },
+            "not_latent_gen2": {
+              "n": 241,
+              "n_hits": 1,
+              "rate": 0.00415,
+              "ci95": [
+                0.0,
+                0.01245
+              ]
+            }
+          }
+        },
+        "cross_subject_X_to_Y_test3": {
+          "pairwise_facts_full": {
+            "all": {
+              "n": 197,
+              "n_hits": 27,
+              "rate": 0.13706,
+              "ci95": [
+                0.09137,
+                0.18782
+              ]
+            },
+            "latent_known_any3": {
+              "n": 144,
+              "n_hits": 22,
+              "rate": 0.15278,
+              "ci95": [
+                0.09722,
+                0.21528
+              ]
+            },
+            "not_latent_any3": {
+              "n": 53,
+              "n_hits": 5,
+              "rate": 0.09434,
+              "ci95": [
+                0.01887,
+                0.16981
+              ]
+            },
+            "latent_known_gen2": {
+              "n": 101,
+              "n_hits": 12,
+              "rate": 0.11881,
+              "ci95": [
+                0.05941,
+                0.18812
+              ]
+            },
+            "not_latent_gen2": {
+              "n": 96,
+              "n_hits": 15,
+              "rate": 0.15625,
+              "ci95": [
+                0.08333,
+                0.22917
+              ]
+            }
+          },
+          "pairwise_facts_k512": {
+            "all": {
+              "n": 197,
+              "n_hits": 32,
+              "rate": 0.16244,
+              "ci95": [
+                0.11168,
+                0.2132
+              ]
+            },
+            "latent_known_any3": {
+              "n": 144,
+              "n_hits": 23,
+              "rate": 0.15972,
+              "ci95": [
+                0.10417,
+                0.22222
+              ]
+            },
+            "not_latent_any3": {
+              "n": 53,
+              "n_hits": 9,
+              "rate": 0.16981,
+              "ci95": [
+                0.07547,
+                0.28302
+              ]
+            },
+            "latent_known_gen2": {
+              "n": 101,
+              "n_hits": 16,
+              "rate": 0.15842,
+              "ci95": [
+                0.08911,
+                0.22772
+              ]
+            },
+            "not_latent_gen2": {
+              "n": 96,
+              "n_hits": 16,
+              "rate": 0.16667,
+              "ci95": [
+                0.09375,
+                0.25
+              ]
+            }
+          },
+          "hub_facts_5fam_full": {
+            "all": {
+              "n": 197,
+              "n_hits": 26,
+              "rate": 0.13198,
+              "ci95": [
+                0.08629,
+                0.17766
+              ]
+            },
+            "latent_known_any3": {
+              "n": 144,
+              "n_hits": 20,
+              "rate": 0.13889,
+              "ci95": [
+                0.08333,
+                0.19444
+              ]
+            },
+            "not_latent_any3": {
+              "n": 53,
+              "n_hits": 6,
+              "rate": 0.11321,
+              "ci95": [
+                0.03774,
+                0.20755
+              ]
+            },
+            "latent_known_gen2": {
+              "n": 101,
+              "n_hits": 13,
+              "rate": 0.12871,
+              "ci95": [
+                0.06931,
+                0.19802
+              ]
+            },
+            "not_latent_gen2": {
+              "n": 96,
+              "n_hits": 13,
+              "rate": 0.13542,
+              "ci95": [
+                0.07292,
+                0.20833
+              ]
+            }
+          },
+          "hub_facts_5fam_k512": {
+            "all": {
+              "n": 197,
+              "n_hits": 25,
+              "rate": 0.1269,
+              "ci95": [
+                0.08122,
+                0.17766
+              ]
+            },
+            "latent_known_any3": {
+              "n": 144,
+              "n_hits": 20,
+              "rate": 0.13889,
+              "ci95": [
+                0.08333,
+                0.19444
+              ]
+            },
+            "not_latent_any3": {
+              "n": 53,
+              "n_hits": 5,
+              "rate": 0.09434,
+              "ci95": [
+                0.01887,
+                0.16981
+              ]
+            },
+            "latent_known_gen2": {
+              "n": 101,
+              "n_hits": 13,
+              "rate": 0.12871,
+              "ci95": [
+                0.06931,
+                0.19802
+              ]
+            },
+            "not_latent_gen2": {
+              "n": 96,
+              "n_hits": 12,
+              "rate": 0.125,
+              "ci95": [
+                0.0625,
+                0.19792
+              ]
+            }
+          },
+          "ctrl_random_rotation": {
+            "all": {
+              "n": 197,
+              "n_hits": 1,
+              "rate": 0.00508,
+              "ci95": [
+                0.0,
+                0.01523
+              ]
+            },
+            "latent_known_any3": {
+              "n": 144,
+              "n_hits": 1,
+              "rate": 0.00694,
+              "ci95": [
+                0.0,
+                0.02083
+              ]
+            },
+            "not_latent_any3": {
+              "n": 53,
+              "n_hits": 0,
+              "rate": 0.0,
+              "ci95": [
+                0.0,
+                0.0
+              ]
+            },
+            "latent_known_gen2": {
+              "n": 101,
+              "n_hits": 1,
+              "rate": 0.0099,
+              "ci95": [
+                0.0,
+                0.0297
+              ]
+            },
+            "not_latent_gen2": {
+              "n": 96,
+              "n_hits": 0,
+              "rate": 0.0,
+              "ci95": [
+                0.0,
+                0.0
+              ]
+            }
+          },
+          "ctrl_shuffled_key": {
+            "all": {
+              "n": 197,
+              "n_hits": 0,
+              "rate": 0.0,
+              "ci95": [
+                0.0,
+                0.0
+              ]
+            },
+            "latent_known_any3": {
+              "n": 144,
+              "n_hits": 0,
+              "rate": 0.0,
+              "ci95": [
+                0.0,
+                0.0
+              ]
+            },
+            "not_latent_any3": {
+              "n": 53,
+              "n_hits": 0,
+              "rate": 0.0,
+              "ci95": [
+                0.0,
+                0.0
+              ]
+            },
+            "latent_known_gen2": {
+              "n": 101,
+              "n_hits": 0,
+              "rate": 0.0,
+              "ci95": [
+                0.0,
+                0.0
+              ]
+            },
+            "not_latent_gen2": {
+              "n": 96,
+              "n_hits": 0,
+              "rate": 0.0,
+              "ci95": [
+                0.0,
+                0.0
+              ]
+            }
+          },
+          "ctrl_cov_matched_key": {
+            "all": {
+              "n": 197,
+              "n_hits": 1,
+              "rate": 0.00508,
+              "ci95": [
+                0.0,
+                0.01523
+              ]
+            },
+            "latent_known_any3": {
+              "n": 144,
+              "n_hits": 1,
+              "rate": 0.00694,
+              "ci95": [
+                0.0,
+                0.02083
+              ]
+            },
+            "not_latent_any3": {
+              "n": 53,
+              "n_hits": 0,
+              "rate": 0.0,
+              "ci95": [
+                0.0,
+                0.0
+              ]
+            },
+            "latent_known_gen2": {
+              "n": 101,
+              "n_hits": 0,
+              "rate": 0.0,
+              "ci95": [
+                0.0,
+                0.0
+              ]
+            },
+            "not_latent_gen2": {
+              "n": 96,
+              "n_hits": 1,
+              "rate": 0.01042,
+              "ci95": [
+                0.0,
+                0.03125
+              ]
+            }
+          }
+        }
+      },
+      "pair_elapsed_sec": 252.99
+    }
+  },
+  "total_elapsed_sec": 699.73
+}

@@ -1,0 +1,161 @@
+{
+  "status": "COMPLETE",
+  "exploratory_only": true,
+  "cpu_only_audit_zero_gpu": true,
+  "zero_passage_text_stored": true,
+  "item": "Item 165 Stage A First Pass Row 3 CPU Diagnostic Audit (Referee Note 2026-12-01 22:15 PT Point 4)",
+  "registered_full_491_passage_row3_vs_row1_reference": {
+    "source_script_sha256": "490283e9c9dff9ebe4f39805725be3b68767fb7d13a7607e5193c7ff5e5d4c0e",
+    "row1_held_491_loss": 2.33356,
+    "row2_pca256_held_491_loss": 3.7652,
+    "row3_registered_frob_held_491_loss": 4.20901,
+    "row3_registered_frob_fit_sample_loss": 4.13302,
+    "row3_vs_row1_passage_wins": "59/491 (12.0%)",
+    "row3_minus_row1_passage_mean_diff": 1.60324,
+    "row3_minus_row1_passage_ci95": [
+      1.49337,
+      1.71194
+    ],
+    "reading1_holds": false,
+    "stageB_status": "OFF by its own rule"
+  },
+  "audit_slice": {
+    "segs_json_name": "item153_4907_public_train_segs.json",
+    "segs_json_sha256": "b74d61a462005beed219cac3f1fa3fa41a4e718a51828a593d7b0ceda73c6285",
+    "canonical_split_seed": 1652026,
+    "canonical_split_sha256": "d9031e4e99087984e0022eea30e847097fa3593c23ac467c83bdc7232a7b7a96",
+    "n_fit_rows_sampled": 25000,
+    "fit_sample_seed": 0,
+    "fit_sub_indices_sha256": "719efea6c3f791180f3f5070eaf899ea3523281f3bbb25ab31e709633332b987",
+    "n_held_passages_sliced": 20,
+    "held_passage_indices": [
+      12,
+      28,
+      35,
+      57,
+      59,
+      79,
+      82,
+      85,
+      99,
+      103,
+      135,
+      147,
+      169,
+      197,
+      201,
+      205,
+      228,
+      237,
+      240,
+      279
+    ],
+    "n_held_next_token_rows": 5600,
+    "head_npz_name": "head_first_qwen3_8b_base.npz",
+    "head_npz_sha256": "814863319dee327c2ec90e8460e5ab189b675b113d3703d15ac98dc64715a91e",
+    "vocab_size": 151936,
+    "d_model": 4096
+  },
+  "passage0_tokenizer_counts": {
+    "llama31_8b_base": {
+      "n_tokens": 407,
+      "passage_chars": 1663,
+      "last_char_end": 1663
+    },
+    "mistral7b_base": {
+      "n_tokens": 455,
+      "passage_chars": 1663,
+      "last_char_end": 1663
+    },
+    "qwen3_8b_base": {
+      "n_tokens": 407,
+      "passage_chars": 1663,
+      "last_char_end": 1663
+    }
+  },
+  "memmap_health": {
+    "llama31_8b_base": {
+      "shape": [
+        1176290,
+        4096
+      ],
+      "dtype": "float16",
+      "storage_bytes": 9636167808,
+      "head20k_nan_count": 0,
+      "head20k_inf_count": 0,
+      "head20k_mean_l2_norm": 146.31821,
+      "head20k_std": 2.286711,
+      "hf_revision_sha": "unknown"
+    },
+    "mistral7b_base": {
+      "shape": [
+        1176290,
+        4096
+      ],
+      "dtype": "float16",
+      "storage_bytes": 9636167808,
+      "head20k_nan_count": 0,
+      "head20k_inf_count": 0,
+      "head20k_mean_l2_norm": 367.17584,
+      "head20k_std": 5.741049,
+      "hf_revision_sha": "unknown"
+    },
+    "qwen3_8b_base": {
+      "shape": [
+        1176290,
+        4096
+      ],
+      "dtype": "float16",
+      "storage_bytes": 9636167808,
+      "head20k_nan_count": 0,
+      "head20k_inf_count": 0,
+      "head20k_mean_l2_norm": 277.54938,
+      "head20k_std": 4.41155,
+      "hf_revision_sha": "unknown"
+    }
+  },
+  "qwen3_own_slice_nll": 2.78747,
+  "per_teacher_to_qwen3_slice": {
+    "llama31_8b_base": {
+      "s_frob": 1.04127,
+      "s_opt": 0.55913,
+      "s_frob_over_s_opt_ratio": 1.8623,
+      "held_cosine": 0.51549,
+      "held_r2_frob": -0.5025,
+      "held_nll_frob": 6.27973,
+      "held_r2_opt": 0.17019,
+      "held_nll_opt": 3.58051
+    },
+    "mistral7b_base": {
+      "s_frob": 0.39562,
+      "s_opt": 0.23247,
+      "s_frob_over_s_opt_ratio": 1.7019,
+      "held_cosine": 0.57531,
+      "held_r2_frob": -0.274,
+      "held_nll_frob": 5.69471,
+      "held_r2_opt": 0.24116,
+      "held_nll_opt": 3.69936
+    }
+  },
+  "llama_alignment_shift_check": {
+    "shift_0_r2_opt": 0.17019,
+    "shift_-1_r2_opt": -0.07387,
+    "shift_+1_r2_opt": -0.06438
+  },
+  "naive_3teacher_avg_in_qwen3_frame": {
+    "frob_maps_nll": 3.7998,
+    "opt_maps_nll": 2.84021,
+    "opt_minus_qwen3_own": 0.05274,
+    "frob_minus_qwen3_own": 1.01233,
+    "avg_frob_deviation_scale_sweep_nll": {
+      "0.70": 3.01731,
+      "0.85": 3.32337,
+      "1.00": 3.7998,
+      "1.15": 4.38209,
+      "1.30": 5.03297
+    }
+  },
+  "diagnosis": "Zero alignment or extraction bug: shift=0 R2_opt (+0.1702) cleanly beats shift=-1 (-0.0739) and shift=+1 (-0.0644), with 0 NaN/Inf. The +1.875-nat jump in registered Row 3 (4.20901 vs Row 1 2.33356) is driven by Frobenius-norm matching (s_frob = ||B||/||AR^T||, ~1.7-1.9x larger than least-squares s_opt when full-4096-D cross-family cos is 0.52-0.58 on diverse open-domain text & 151,936-token full vocab), inflating orthogonal noise into overconfident logits.",
+  "script_sha256": "4542aa1b9dcd60505e26680a7295d269d5d6a5792b62b57b5dae09b64d30f840",
+  "elapsed_sec": 282.64
+}

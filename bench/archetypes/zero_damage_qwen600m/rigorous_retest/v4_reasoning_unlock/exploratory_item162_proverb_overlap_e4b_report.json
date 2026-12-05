@@ -1,0 +1,1423 @@
+{
+  "status": "COMPLETE",
+  "exploratory_only": true,
+  "item": "Item 162 Addendum (Referee Note 2026-12-01 18:30 PT Point 3, CPU-only, NO training): Proverb-Seen vs Proverb-Unseen Split on gemma4_e4b_base_bf16",
+  "student_label": "gemma4_e4b_base_bf16",
+  "seeds": [
+    101,
+    102,
+    103
+  ],
+  "n_seeds": 3,
+  "n_boot": 10000,
+  "zero_arn_text_stored": true,
+  "source_per_item_orders_npz_name": "item162_e4b_per_item_orders_local.npz",
+  "source_per_item_orders_npz_sha256": "6162011d53d3127ecf666cba44d268156422a01c10a4d7a930a1337823c739be",
+  "source_item162_report_sha256": "47757dc53ee7e0ddfe9f084ac6f1e1bfc8579004c7996a3a0d341c8fc5967530",
+  "arn_csv_sha256": "a866fe5341ce4a29f00f24987a12278303b2b8ad788352f549b0fe051ad4a7a8",
+  "strict_3story_split": {
+    "rule": "strict_zero_3story_overlap_between_fit_and_test",
+    "n_total": 1095,
+    "n_fit": 268,
+    "n_test_strict_disjoint": 596,
+    "n_dropped_cross_cut": 231,
+    "fit_by_partition": {
+      "far_vs_far": 61,
+      "far_vs_near": 73,
+      "near_vs_far": 61,
+      "near_vs_near": 73
+    },
+    "test_by_partition": {
+      "far_vs_far": 168,
+      "far_vs_near": 124,
+      "near_vs_far": 178,
+      "near_vs_near": 126
+    },
+    "zero_3story_overlap_verified": true,
+    "zero_item_proverb_overlap_verified": true,
+    "split_sha256": "1af9f98a1d349a3231b2d13aff613662d9d80310f2edaba8c36bd8e93397c153"
+  },
+  "point3a_proverb_overlap_counts": {
+    "n_arn_total_rows": 1095,
+    "unique_proverbs_exact_lower": {
+      "total_1095": 175,
+      "fit_268": 44,
+      "test_596": 124,
+      "fit_intersect_test": 0
+    },
+    "unique_proverbs_alnum_norm": {
+      "total_1095": 175,
+      "fit_268": 44,
+      "test_596": 124,
+      "fit_intersect_test": 0
+    },
+    "test_items_by_item_proverb_seen_exact": {
+      "total": {
+        "n_total": 596,
+        "n_proverb_seen": 0,
+        "n_proverb_unseen": 596
+      },
+      "far_vs_far": {
+        "n_total": 168,
+        "n_proverb_seen": 0,
+        "n_proverb_unseen": 168
+      },
+      "far_vs_near": {
+        "n_total": 124,
+        "n_proverb_seen": 0,
+        "n_proverb_unseen": 124
+      },
+      "near_vs_far": {
+        "n_total": 178,
+        "n_proverb_seen": 0,
+        "n_proverb_unseen": 178
+      },
+      "near_vs_near": {
+        "n_total": 126,
+        "n_proverb_seen": 0,
+        "n_proverb_unseen": 126
+      }
+    },
+    "test_items_by_item_proverb_seen_alnum": {
+      "total": {
+        "n_total": 596,
+        "n_proverb_seen": 0,
+        "n_proverb_unseen": 596
+      },
+      "far_vs_far": {
+        "n_total": 168,
+        "n_proverb_seen": 0,
+        "n_proverb_unseen": 168
+      },
+      "far_vs_near": {
+        "n_total": 124,
+        "n_proverb_seen": 0,
+        "n_proverb_unseen": 124
+      },
+      "near_vs_far": {
+        "n_total": 178,
+        "n_proverb_seen": 0,
+        "n_proverb_unseen": 178
+      },
+      "near_vs_near": {
+        "n_total": 126,
+        "n_proverb_seen": 0,
+        "n_proverb_unseen": 126
+      }
+    },
+    "structural_explanation": "I156.build_strict_3story_disjoint_arn_split partitions the 175 unique proverbs first (44 fit proverbs vs 131 held-out proverbs) and enforces assert len(fit_provs & test_provs) == 0 BEFORE filtering out cross-cut story overlaps. Hence 0/596 test items share an item-level proverb with any fit item (596/596 test items are proverb-unseen under both exact and alnum normalization).",
+    "secondary_diagnostic_distractor_proverb_in_fit_elsewhere": {
+      "note": "Even though 0/596 test items share an item-level proverb OR any of the 3 stories with any fit item, this checks whether a test item's distractor story is associated with a fit proverb elsewhere in the 1,095-row CSV.",
+      "counts": {
+        "total": {
+          "n_total": 596,
+          "n_proverb_seen": 0,
+          "n_proverb_unseen": 596
+        },
+        "far_vs_far": {
+          "n_total": 168,
+          "n_proverb_seen": 0,
+          "n_proverb_unseen": 168
+        },
+        "far_vs_near": {
+          "n_total": 124,
+          "n_proverb_seen": 0,
+          "n_proverb_unseen": 124
+        },
+        "near_vs_far": {
+          "n_total": 178,
+          "n_proverb_seen": 0,
+          "n_proverb_unseen": 178
+        },
+        "near_vs_near": {
+          "n_total": 126,
+          "n_proverb_seen": 0,
+          "n_proverb_unseen": 126
+        }
+      }
+    }
+  },
+  "point3b_proverb_seen_vs_unseen_item_proverb": {
+    "total": {
+      "n_proverb_seen": 0,
+      "n_proverb_unseen": 596,
+      "arms": {
+        "untouched": {
+          "proverb_seen": {
+            "n": 0,
+            "order_avg_acc": null,
+            "pA": null,
+            "content_answered_share": null,
+            "per_prompt_acc": null
+          },
+          "proverb_unseen": {
+            "n": 596,
+            "order_avg_acc": 0.58054,
+            "pA": 0.58138,
+            "content_answered_share": 0.64262,
+            "per_prompt_acc": 0.53104
+          }
+        },
+        "gold": {
+          "proverb_seen": {
+            "n": 0,
+            "order_avg_acc": null,
+            "pA": null,
+            "content_answered_share": null,
+            "per_prompt_acc": null
+          },
+          "proverb_unseen": {
+            "n": 596,
+            "order_avg_acc": 0.87975,
+            "pA": 0.51258,
+            "content_answered_share": 0.91107,
+            "per_prompt_acc": 0.87584
+          }
+        },
+        "teacher_zero": {
+          "proverb_seen": {
+            "n": 0,
+            "order_avg_acc": null,
+            "pA": null,
+            "content_answered_share": null,
+            "per_prompt_acc": null
+          },
+          "proverb_unseen": {
+            "n": 596,
+            "order_avg_acc": 0.69687,
+            "pA": 0.46001,
+            "content_answered_share": 0.86633,
+            "per_prompt_acc": 0.66023
+          }
+        },
+        "shuffled": {
+          "proverb_seen": {
+            "n": 0,
+            "order_avg_acc": null,
+            "pA": null,
+            "content_answered_share": null,
+            "per_prompt_acc": null
+          },
+          "proverb_unseen": {
+            "n": 596,
+            "order_avg_acc": 0.18512,
+            "pA": 0.13451,
+            "content_answered_share": 0.24217,
+            "per_prompt_acc": 0.16191
+          }
+        }
+      },
+      "gold_minus_untouched": {
+        "proverb_seen_order_avg": {
+          "n_items": 0,
+          "obs": null,
+          "se_boot": null,
+          "ci95": null,
+          "sig_gt_0": false,
+          "sig_lt_0": false,
+          "excludes_zero": false
+        },
+        "proverb_unseen_order_avg": {
+          "n_items": 596,
+          "obs": 0.29922,
+          "se_boot": 0.02139,
+          "ci95": [
+            0.25671,
+            0.34116
+          ],
+          "sig_gt_0": true,
+          "sig_lt_0": false,
+          "excludes_zero": true
+        },
+        "seen_minus_unseen_gap_order_avg": {
+          "n_seen": 0,
+          "n_unseen": 596,
+          "obs": null,
+          "se_boot": null,
+          "ci95": null,
+          "sig_gt_0": false,
+          "sig_lt_0": false,
+          "excludes_zero": false
+        },
+        "proverb_seen_per_prompt": {
+          "n_items": 0,
+          "obs": null,
+          "se_boot": null,
+          "ci95": null,
+          "sig_gt_0": false,
+          "sig_lt_0": false,
+          "excludes_zero": false
+        },
+        "proverb_unseen_per_prompt": {
+          "n_items": 596,
+          "obs": 0.3448,
+          "se_boot": 0.01625,
+          "ci95": [
+            0.31264,
+            0.3764
+          ],
+          "sig_gt_0": true,
+          "sig_lt_0": false,
+          "excludes_zero": true
+        }
+      }
+    },
+    "far_vs_far": {
+      "n_proverb_seen": 0,
+      "n_proverb_unseen": 168,
+      "arms": {
+        "untouched": {
+          "proverb_seen": {
+            "n": 0,
+            "order_avg_acc": null,
+            "pA": null,
+            "content_answered_share": null,
+            "per_prompt_acc": null
+          },
+          "proverb_unseen": {
+            "n": 168,
+            "order_avg_acc": 0.39881,
+            "pA": 0.55655,
+            "content_answered_share": 0.52976,
+            "per_prompt_acc": 0.40476
+          }
+        },
+        "gold": {
+          "proverb_seen": {
+            "n": 0,
+            "order_avg_acc": null,
+            "pA": null,
+            "content_answered_share": null,
+            "per_prompt_acc": null
+          },
+          "proverb_unseen": {
+            "n": 168,
+            "order_avg_acc": 0.68452,
+            "pA": 0.5248,
+            "content_answered_share": 0.7877,
+            "per_prompt_acc": 0.68056
+          }
+        },
+        "teacher_zero": {
+          "proverb_seen": {
+            "n": 0,
+            "order_avg_acc": null,
+            "pA": null,
+            "content_answered_share": null,
+            "per_prompt_acc": null
+          },
+          "proverb_unseen": {
+            "n": 168,
+            "order_avg_acc": 0.5377,
+            "pA": 0.43552,
+            "content_answered_share": 0.81548,
+            "per_prompt_acc": 0.49603
+          }
+        },
+        "shuffled": {
+          "proverb_seen": {
+            "n": 0,
+            "order_avg_acc": null,
+            "pA": null,
+            "content_answered_share": null,
+            "per_prompt_acc": null
+          },
+          "proverb_unseen": {
+            "n": 168,
+            "order_avg_acc": 0.13492,
+            "pA": 0.11409,
+            "content_answered_share": 0.20437,
+            "per_prompt_acc": 0.12202
+          }
+        }
+      },
+      "gold_minus_untouched": {
+        "proverb_seen_order_avg": {
+          "n_items": 0,
+          "obs": null,
+          "se_boot": null,
+          "ci95": null,
+          "sig_gt_0": false,
+          "sig_lt_0": false,
+          "excludes_zero": false
+        },
+        "proverb_unseen_order_avg": {
+          "n_items": 168,
+          "obs": 0.28571,
+          "se_boot": 0.04834,
+          "ci95": [
+            0.19048,
+            0.37897
+          ],
+          "sig_gt_0": true,
+          "sig_lt_0": false,
+          "excludes_zero": true
+        },
+        "seen_minus_unseen_gap_order_avg": {
+          "n_seen": 0,
+          "n_unseen": 168,
+          "obs": null,
+          "se_boot": null,
+          "ci95": null,
+          "sig_gt_0": false,
+          "sig_lt_0": false,
+          "excludes_zero": false
+        },
+        "proverb_seen_per_prompt": {
+          "n_items": 0,
+          "obs": null,
+          "se_boot": null,
+          "ci95": null,
+          "sig_gt_0": false,
+          "sig_lt_0": false,
+          "excludes_zero": false
+        },
+        "proverb_unseen_per_prompt": {
+          "n_items": 168,
+          "obs": 0.27579,
+          "se_boot": 0.03475,
+          "ci95": [
+            0.20734,
+            0.34325
+          ],
+          "sig_gt_0": true,
+          "sig_lt_0": false,
+          "excludes_zero": true
+        }
+      }
+    },
+    "far_vs_near": {
+      "n_proverb_seen": 0,
+      "n_proverb_unseen": 124,
+      "arms": {
+        "untouched": {
+          "proverb_seen": {
+            "n": 0,
+            "order_avg_acc": null,
+            "pA": null,
+            "content_answered_share": null,
+            "per_prompt_acc": null
+          },
+          "proverb_unseen": {
+            "n": 124,
+            "order_avg_acc": 0.33065,
+            "pA": 0.58065,
+            "content_answered_share": 0.69355,
+            "per_prompt_acc": 0.31048
+          }
+        },
+        "gold": {
+          "proverb_seen": {
+            "n": 0,
+            "order_avg_acc": null,
+            "pA": null,
+            "content_answered_share": null,
+            "per_prompt_acc": null
+          },
+          "proverb_unseen": {
+            "n": 124,
+            "order_avg_acc": 0.8871,
+            "pA": 0.52957,
+            "content_answered_share": 0.8871,
+            "per_prompt_acc": 0.88172
+          }
+        },
+        "teacher_zero": {
+          "proverb_seen": {
+            "n": 0,
+            "order_avg_acc": null,
+            "pA": null,
+            "content_answered_share": null,
+            "per_prompt_acc": null
+          },
+          "proverb_unseen": {
+            "n": 124,
+            "order_avg_acc": 0.43548,
+            "pA": 0.45296,
+            "content_answered_share": 0.80914,
+            "per_prompt_acc": 0.40726
+          }
+        },
+        "shuffled": {
+          "proverb_seen": {
+            "n": 0,
+            "order_avg_acc": null,
+            "pA": null,
+            "content_answered_share": null,
+            "per_prompt_acc": null
+          },
+          "proverb_unseen": {
+            "n": 124,
+            "order_avg_acc": 0.12903,
+            "pA": 0.11962,
+            "content_answered_share": 0.22312,
+            "per_prompt_acc": 0.10618
+          }
+        }
+      },
+      "gold_minus_untouched": {
+        "proverb_seen_order_avg": {
+          "n_items": 0,
+          "obs": null,
+          "se_boot": null,
+          "ci95": null,
+          "sig_gt_0": false,
+          "sig_lt_0": false,
+          "excludes_zero": false
+        },
+        "proverb_unseen_order_avg": {
+          "n_items": 124,
+          "obs": 0.55645,
+          "se_boot": 0.04434,
+          "ci95": [
+            0.47043,
+            0.64247
+          ],
+          "sig_gt_0": true,
+          "sig_lt_0": false,
+          "excludes_zero": true
+        },
+        "seen_minus_unseen_gap_order_avg": {
+          "n_seen": 0,
+          "n_unseen": 124,
+          "obs": null,
+          "se_boot": null,
+          "ci95": null,
+          "sig_gt_0": false,
+          "sig_lt_0": false,
+          "excludes_zero": false
+        },
+        "proverb_seen_per_prompt": {
+          "n_items": 0,
+          "obs": null,
+          "se_boot": null,
+          "ci95": null,
+          "sig_gt_0": false,
+          "sig_lt_0": false,
+          "excludes_zero": false
+        },
+        "proverb_unseen_per_prompt": {
+          "n_items": 124,
+          "obs": 0.57124,
+          "se_boot": 0.03393,
+          "ci95": [
+            0.50403,
+            0.63575
+          ],
+          "sig_gt_0": true,
+          "sig_lt_0": false,
+          "excludes_zero": true
+        }
+      }
+    },
+    "near_vs_far": {
+      "n_proverb_seen": 0,
+      "n_proverb_unseen": 178,
+      "arms": {
+        "untouched": {
+          "proverb_seen": {
+            "n": 0,
+            "order_avg_acc": null,
+            "pA": null,
+            "content_answered_share": null,
+            "per_prompt_acc": null
+          },
+          "proverb_unseen": {
+            "n": 178,
+            "order_avg_acc": 0.81461,
+            "pA": 0.59831,
+            "content_answered_share": 0.6573,
+            "per_prompt_acc": 0.70787
+          }
+        },
+        "gold": {
+          "proverb_seen": {
+            "n": 0,
+            "order_avg_acc": null,
+            "pA": null,
+            "content_answered_share": null,
+            "per_prompt_acc": null
+          },
+          "proverb_unseen": {
+            "n": 178,
+            "order_avg_acc": 0.98315,
+            "pA": 0.5,
+            "content_answered_share": 0.98502,
+            "per_prompt_acc": 0.9794
+          }
+        },
+        "teacher_zero": {
+          "proverb_seen": {
+            "n": 0,
+            "order_avg_acc": null,
+            "pA": null,
+            "content_answered_share": null,
+            "per_prompt_acc": null
+          },
+          "proverb_unseen": {
+            "n": 178,
+            "order_avg_acc": 0.89326,
+            "pA": 0.46816,
+            "content_answered_share": 0.91386,
+            "per_prompt_acc": 0.86798
+          }
+        },
+        "shuffled": {
+          "proverb_seen": {
+            "n": 0,
+            "order_avg_acc": null,
+            "pA": null,
+            "content_answered_share": null,
+            "per_prompt_acc": null
+          },
+          "proverb_unseen": {
+            "n": 178,
+            "order_avg_acc": 0.23783,
+            "pA": 0.15824,
+            "content_answered_share": 0.27528,
+            "per_prompt_acc": 0.21348
+          }
+        }
+      },
+      "gold_minus_untouched": {
+        "proverb_seen_order_avg": {
+          "n_items": 0,
+          "obs": null,
+          "se_boot": null,
+          "ci95": null,
+          "sig_gt_0": false,
+          "sig_lt_0": false,
+          "excludes_zero": false
+        },
+        "proverb_unseen_order_avg": {
+          "n_items": 178,
+          "obs": 0.16854,
+          "se_boot": 0.03024,
+          "ci95": [
+            0.11049,
+            0.22846
+          ],
+          "sig_gt_0": true,
+          "sig_lt_0": false,
+          "excludes_zero": true
+        },
+        "seen_minus_unseen_gap_order_avg": {
+          "n_seen": 0,
+          "n_unseen": 178,
+          "obs": null,
+          "se_boot": null,
+          "ci95": null,
+          "sig_gt_0": false,
+          "sig_lt_0": false,
+          "excludes_zero": false
+        },
+        "proverb_seen_per_prompt": {
+          "n_items": 0,
+          "obs": null,
+          "se_boot": null,
+          "ci95": null,
+          "sig_gt_0": false,
+          "sig_lt_0": false,
+          "excludes_zero": false
+        },
+        "proverb_unseen_per_prompt": {
+          "n_items": 178,
+          "obs": 0.27154,
+          "se_boot": 0.02413,
+          "ci95": [
+            0.22378,
+            0.31929
+          ],
+          "sig_gt_0": true,
+          "sig_lt_0": false,
+          "excludes_zero": true
+        }
+      }
+    },
+    "near_vs_near": {
+      "n_proverb_seen": 0,
+      "n_proverb_unseen": 126,
+      "arms": {
+        "untouched": {
+          "proverb_seen": {
+            "n": 0,
+            "order_avg_acc": null,
+            "pA": null,
+            "content_answered_share": null,
+            "per_prompt_acc": null
+          },
+          "proverb_unseen": {
+            "n": 126,
+            "order_avg_acc": 0.7381,
+            "pA": 0.59127,
+            "content_answered_share": 0.72222,
+            "per_prompt_acc": 0.66667
+          }
+        },
+        "gold": {
+          "proverb_seen": {
+            "n": 0,
+            "order_avg_acc": null,
+            "pA": null,
+            "content_answered_share": null,
+            "per_prompt_acc": null
+          },
+          "proverb_unseen": {
+            "n": 126,
+            "order_avg_acc": 0.98677,
+            "pA": 0.49735,
+            "content_answered_share": 0.99471,
+            "per_prompt_acc": 0.98413
+          }
+        },
+        "teacher_zero": {
+          "proverb_seen": {
+            "n": 0,
+            "order_avg_acc": null,
+            "pA": null,
+            "content_answered_share": null,
+            "per_prompt_acc": null
+          },
+          "proverb_unseen": {
+            "n": 126,
+            "order_avg_acc": 0.88889,
+            "pA": 0.4881,
+            "content_answered_share": 0.92328,
+            "per_prompt_acc": 0.83466
+          }
+        },
+        "shuffled": {
+          "proverb_seen": {
+            "n": 0,
+            "order_avg_acc": null,
+            "pA": null,
+            "content_answered_share": null,
+            "per_prompt_acc": null
+          },
+          "proverb_unseen": {
+            "n": 126,
+            "order_avg_acc": 0.2328,
+            "pA": 0.14286,
+            "content_answered_share": 0.26455,
+            "per_prompt_acc": 0.19709
+          }
+        }
+      },
+      "gold_minus_untouched": {
+        "proverb_seen_order_avg": {
+          "n_items": 0,
+          "obs": null,
+          "se_boot": null,
+          "ci95": null,
+          "sig_gt_0": false,
+          "sig_lt_0": false,
+          "excludes_zero": false
+        },
+        "proverb_unseen_order_avg": {
+          "n_items": 126,
+          "obs": 0.24868,
+          "se_boot": 0.04093,
+          "ci95": [
+            0.16931,
+            0.33069
+          ],
+          "sig_gt_0": true,
+          "sig_lt_0": false,
+          "excludes_zero": true
+        },
+        "seen_minus_unseen_gap_order_avg": {
+          "n_seen": 0,
+          "n_unseen": 126,
+          "obs": null,
+          "se_boot": null,
+          "ci95": null,
+          "sig_gt_0": false,
+          "sig_lt_0": false,
+          "excludes_zero": false
+        },
+        "proverb_seen_per_prompt": {
+          "n_items": 0,
+          "obs": null,
+          "se_boot": null,
+          "ci95": null,
+          "sig_gt_0": false,
+          "sig_lt_0": false,
+          "excludes_zero": false
+        },
+        "proverb_unseen_per_prompt": {
+          "n_items": 126,
+          "obs": 0.31746,
+          "se_boot": 0.03264,
+          "ci95": [
+            0.25397,
+            0.38095
+          ],
+          "sig_gt_0": true,
+          "sig_lt_0": false,
+          "excludes_zero": true
+        }
+      }
+    }
+  },
+  "point3b_far_vs_near_locked_reading": {
+    "partition": "far_vs_near",
+    "n_proverb_seen": 0,
+    "n_proverb_unseen": 124,
+    "gold_minus_untouched_seen_oa": {
+      "n_items": 0,
+      "obs": null,
+      "se_boot": null,
+      "ci95": null,
+      "sig_gt_0": false,
+      "sig_lt_0": false,
+      "excludes_zero": false
+    },
+    "gold_minus_untouched_unseen_oa": {
+      "n_items": 124,
+      "obs": 0.55645,
+      "se_boot": 0.04434,
+      "ci95": [
+        0.47043,
+        0.64247
+      ],
+      "sig_gt_0": true,
+      "sig_lt_0": false,
+      "excludes_zero": true
+    },
+    "seen_minus_unseen_gap_oa": {
+      "n_seen": 0,
+      "n_unseen": 124,
+      "obs": null,
+      "se_boot": null,
+      "ci95": null,
+      "sig_gt_0": false,
+      "sig_lt_0": false,
+      "excludes_zero": false
+    },
+    "locked_reading": "the gain carries to unseen proverbs"
+  },
+  "secondary_diagnostic_distractor_proverb_overlap_split": {
+    "total": {
+      "n_proverb_seen": 0,
+      "n_proverb_unseen": 596,
+      "arms": {
+        "untouched": {
+          "proverb_seen": {
+            "n": 0,
+            "order_avg_acc": null,
+            "pA": null,
+            "content_answered_share": null,
+            "per_prompt_acc": null
+          },
+          "proverb_unseen": {
+            "n": 596,
+            "order_avg_acc": 0.58054,
+            "pA": 0.58138,
+            "content_answered_share": 0.64262,
+            "per_prompt_acc": 0.53104
+          }
+        },
+        "gold": {
+          "proverb_seen": {
+            "n": 0,
+            "order_avg_acc": null,
+            "pA": null,
+            "content_answered_share": null,
+            "per_prompt_acc": null
+          },
+          "proverb_unseen": {
+            "n": 596,
+            "order_avg_acc": 0.87975,
+            "pA": 0.51258,
+            "content_answered_share": 0.91107,
+            "per_prompt_acc": 0.87584
+          }
+        },
+        "teacher_zero": {
+          "proverb_seen": {
+            "n": 0,
+            "order_avg_acc": null,
+            "pA": null,
+            "content_answered_share": null,
+            "per_prompt_acc": null
+          },
+          "proverb_unseen": {
+            "n": 596,
+            "order_avg_acc": 0.69687,
+            "pA": 0.46001,
+            "content_answered_share": 0.86633,
+            "per_prompt_acc": 0.66023
+          }
+        },
+        "shuffled": {
+          "proverb_seen": {
+            "n": 0,
+            "order_avg_acc": null,
+            "pA": null,
+            "content_answered_share": null,
+            "per_prompt_acc": null
+          },
+          "proverb_unseen": {
+            "n": 596,
+            "order_avg_acc": 0.18512,
+            "pA": 0.13451,
+            "content_answered_share": 0.24217,
+            "per_prompt_acc": 0.16191
+          }
+        }
+      },
+      "gold_minus_untouched": {
+        "proverb_seen_order_avg": {
+          "n_items": 0,
+          "obs": null,
+          "se_boot": null,
+          "ci95": null,
+          "sig_gt_0": false,
+          "sig_lt_0": false,
+          "excludes_zero": false
+        },
+        "proverb_unseen_order_avg": {
+          "n_items": 596,
+          "obs": 0.29922,
+          "se_boot": 0.02109,
+          "ci95": [
+            0.25671,
+            0.3406
+          ],
+          "sig_gt_0": true,
+          "sig_lt_0": false,
+          "excludes_zero": true
+        },
+        "seen_minus_unseen_gap_order_avg": {
+          "n_seen": 0,
+          "n_unseen": 596,
+          "obs": null,
+          "se_boot": null,
+          "ci95": null,
+          "sig_gt_0": false,
+          "sig_lt_0": false,
+          "excludes_zero": false
+        },
+        "proverb_seen_per_prompt": {
+          "n_items": 0,
+          "obs": null,
+          "se_boot": null,
+          "ci95": null,
+          "sig_gt_0": false,
+          "sig_lt_0": false,
+          "excludes_zero": false
+        },
+        "proverb_unseen_per_prompt": {
+          "n_items": 596,
+          "obs": 0.3448,
+          "se_boot": 0.01652,
+          "ci95": [
+            0.31348,
+            0.37752
+          ],
+          "sig_gt_0": true,
+          "sig_lt_0": false,
+          "excludes_zero": true
+        }
+      }
+    },
+    "far_vs_far": {
+      "n_proverb_seen": 0,
+      "n_proverb_unseen": 168,
+      "arms": {
+        "untouched": {
+          "proverb_seen": {
+            "n": 0,
+            "order_avg_acc": null,
+            "pA": null,
+            "content_answered_share": null,
+            "per_prompt_acc": null
+          },
+          "proverb_unseen": {
+            "n": 168,
+            "order_avg_acc": 0.39881,
+            "pA": 0.55655,
+            "content_answered_share": 0.52976,
+            "per_prompt_acc": 0.40476
+          }
+        },
+        "gold": {
+          "proverb_seen": {
+            "n": 0,
+            "order_avg_acc": null,
+            "pA": null,
+            "content_answered_share": null,
+            "per_prompt_acc": null
+          },
+          "proverb_unseen": {
+            "n": 168,
+            "order_avg_acc": 0.68452,
+            "pA": 0.5248,
+            "content_answered_share": 0.7877,
+            "per_prompt_acc": 0.68056
+          }
+        },
+        "teacher_zero": {
+          "proverb_seen": {
+            "n": 0,
+            "order_avg_acc": null,
+            "pA": null,
+            "content_answered_share": null,
+            "per_prompt_acc": null
+          },
+          "proverb_unseen": {
+            "n": 168,
+            "order_avg_acc": 0.5377,
+            "pA": 0.43552,
+            "content_answered_share": 0.81548,
+            "per_prompt_acc": 0.49603
+          }
+        },
+        "shuffled": {
+          "proverb_seen": {
+            "n": 0,
+            "order_avg_acc": null,
+            "pA": null,
+            "content_answered_share": null,
+            "per_prompt_acc": null
+          },
+          "proverb_unseen": {
+            "n": 168,
+            "order_avg_acc": 0.13492,
+            "pA": 0.11409,
+            "content_answered_share": 0.20437,
+            "per_prompt_acc": 0.12202
+          }
+        }
+      },
+      "gold_minus_untouched": {
+        "proverb_seen_order_avg": {
+          "n_items": 0,
+          "obs": null,
+          "se_boot": null,
+          "ci95": null,
+          "sig_gt_0": false,
+          "sig_lt_0": false,
+          "excludes_zero": false
+        },
+        "proverb_unseen_order_avg": {
+          "n_items": 168,
+          "obs": 0.28571,
+          "se_boot": 0.04772,
+          "ci95": [
+            0.19246,
+            0.37897
+          ],
+          "sig_gt_0": true,
+          "sig_lt_0": false,
+          "excludes_zero": true
+        },
+        "seen_minus_unseen_gap_order_avg": {
+          "n_seen": 0,
+          "n_unseen": 168,
+          "obs": null,
+          "se_boot": null,
+          "ci95": null,
+          "sig_gt_0": false,
+          "sig_lt_0": false,
+          "excludes_zero": false
+        },
+        "proverb_seen_per_prompt": {
+          "n_items": 0,
+          "obs": null,
+          "se_boot": null,
+          "ci95": null,
+          "sig_gt_0": false,
+          "sig_lt_0": false,
+          "excludes_zero": false
+        },
+        "proverb_unseen_per_prompt": {
+          "n_items": 168,
+          "obs": 0.27579,
+          "se_boot": 0.03482,
+          "ci95": [
+            0.20734,
+            0.34425
+          ],
+          "sig_gt_0": true,
+          "sig_lt_0": false,
+          "excludes_zero": true
+        }
+      }
+    },
+    "far_vs_near": {
+      "n_proverb_seen": 0,
+      "n_proverb_unseen": 124,
+      "arms": {
+        "untouched": {
+          "proverb_seen": {
+            "n": 0,
+            "order_avg_acc": null,
+            "pA": null,
+            "content_answered_share": null,
+            "per_prompt_acc": null
+          },
+          "proverb_unseen": {
+            "n": 124,
+            "order_avg_acc": 0.33065,
+            "pA": 0.58065,
+            "content_answered_share": 0.69355,
+            "per_prompt_acc": 0.31048
+          }
+        },
+        "gold": {
+          "proverb_seen": {
+            "n": 0,
+            "order_avg_acc": null,
+            "pA": null,
+            "content_answered_share": null,
+            "per_prompt_acc": null
+          },
+          "proverb_unseen": {
+            "n": 124,
+            "order_avg_acc": 0.8871,
+            "pA": 0.52957,
+            "content_answered_share": 0.8871,
+            "per_prompt_acc": 0.88172
+          }
+        },
+        "teacher_zero": {
+          "proverb_seen": {
+            "n": 0,
+            "order_avg_acc": null,
+            "pA": null,
+            "content_answered_share": null,
+            "per_prompt_acc": null
+          },
+          "proverb_unseen": {
+            "n": 124,
+            "order_avg_acc": 0.43548,
+            "pA": 0.45296,
+            "content_answered_share": 0.80914,
+            "per_prompt_acc": 0.40726
+          }
+        },
+        "shuffled": {
+          "proverb_seen": {
+            "n": 0,
+            "order_avg_acc": null,
+            "pA": null,
+            "content_answered_share": null,
+            "per_prompt_acc": null
+          },
+          "proverb_unseen": {
+            "n": 124,
+            "order_avg_acc": 0.12903,
+            "pA": 0.11962,
+            "content_answered_share": 0.22312,
+            "per_prompt_acc": 0.10618
+          }
+        }
+      },
+      "gold_minus_untouched": {
+        "proverb_seen_order_avg": {
+          "n_items": 0,
+          "obs": null,
+          "se_boot": null,
+          "ci95": null,
+          "sig_gt_0": false,
+          "sig_lt_0": false,
+          "excludes_zero": false
+        },
+        "proverb_unseen_order_avg": {
+          "n_items": 124,
+          "obs": 0.55645,
+          "se_boot": 0.04446,
+          "ci95": [
+            0.47043,
+            0.64516
+          ],
+          "sig_gt_0": true,
+          "sig_lt_0": false,
+          "excludes_zero": true
+        },
+        "seen_minus_unseen_gap_order_avg": {
+          "n_seen": 0,
+          "n_unseen": 124,
+          "obs": null,
+          "se_boot": null,
+          "ci95": null,
+          "sig_gt_0": false,
+          "sig_lt_0": false,
+          "excludes_zero": false
+        },
+        "proverb_seen_per_prompt": {
+          "n_items": 0,
+          "obs": null,
+          "se_boot": null,
+          "ci95": null,
+          "sig_gt_0": false,
+          "sig_lt_0": false,
+          "excludes_zero": false
+        },
+        "proverb_unseen_per_prompt": {
+          "n_items": 124,
+          "obs": 0.57124,
+          "se_boot": 0.03383,
+          "ci95": [
+            0.50538,
+            0.63713
+          ],
+          "sig_gt_0": true,
+          "sig_lt_0": false,
+          "excludes_zero": true
+        }
+      }
+    },
+    "near_vs_far": {
+      "n_proverb_seen": 0,
+      "n_proverb_unseen": 178,
+      "arms": {
+        "untouched": {
+          "proverb_seen": {
+            "n": 0,
+            "order_avg_acc": null,
+            "pA": null,
+            "content_answered_share": null,
+            "per_prompt_acc": null
+          },
+          "proverb_unseen": {
+            "n": 178,
+            "order_avg_acc": 0.81461,
+            "pA": 0.59831,
+            "content_answered_share": 0.6573,
+            "per_prompt_acc": 0.70787
+          }
+        },
+        "gold": {
+          "proverb_seen": {
+            "n": 0,
+            "order_avg_acc": null,
+            "pA": null,
+            "content_answered_share": null,
+            "per_prompt_acc": null
+          },
+          "proverb_unseen": {
+            "n": 178,
+            "order_avg_acc": 0.98315,
+            "pA": 0.5,
+            "content_answered_share": 0.98502,
+            "per_prompt_acc": 0.9794
+          }
+        },
+        "teacher_zero": {
+          "proverb_seen": {
+            "n": 0,
+            "order_avg_acc": null,
+            "pA": null,
+            "content_answered_share": null,
+            "per_prompt_acc": null
+          },
+          "proverb_unseen": {
+            "n": 178,
+            "order_avg_acc": 0.89326,
+            "pA": 0.46816,
+            "content_answered_share": 0.91386,
+            "per_prompt_acc": 0.86798
+          }
+        },
+        "shuffled": {
+          "proverb_seen": {
+            "n": 0,
+            "order_avg_acc": null,
+            "pA": null,
+            "content_answered_share": null,
+            "per_prompt_acc": null
+          },
+          "proverb_unseen": {
+            "n": 178,
+            "order_avg_acc": 0.23783,
+            "pA": 0.15824,
+            "content_answered_share": 0.27528,
+            "per_prompt_acc": 0.21348
+          }
+        }
+      },
+      "gold_minus_untouched": {
+        "proverb_seen_order_avg": {
+          "n_items": 0,
+          "obs": null,
+          "se_boot": null,
+          "ci95": null,
+          "sig_gt_0": false,
+          "sig_lt_0": false,
+          "excludes_zero": false
+        },
+        "proverb_unseen_order_avg": {
+          "n_items": 178,
+          "obs": 0.16854,
+          "se_boot": 0.03011,
+          "ci95": [
+            0.11049,
+            0.22846
+          ],
+          "sig_gt_0": true,
+          "sig_lt_0": false,
+          "excludes_zero": true
+        },
+        "seen_minus_unseen_gap_order_avg": {
+          "n_seen": 0,
+          "n_unseen": 178,
+          "obs": null,
+          "se_boot": null,
+          "ci95": null,
+          "sig_gt_0": false,
+          "sig_lt_0": false,
+          "excludes_zero": false
+        },
+        "proverb_seen_per_prompt": {
+          "n_items": 0,
+          "obs": null,
+          "se_boot": null,
+          "ci95": null,
+          "sig_gt_0": false,
+          "sig_lt_0": false,
+          "excludes_zero": false
+        },
+        "proverb_unseen_per_prompt": {
+          "n_items": 178,
+          "obs": 0.27154,
+          "se_boot": 0.02413,
+          "ci95": [
+            0.22378,
+            0.31744
+          ],
+          "sig_gt_0": true,
+          "sig_lt_0": false,
+          "excludes_zero": true
+        }
+      }
+    },
+    "near_vs_near": {
+      "n_proverb_seen": 0,
+      "n_proverb_unseen": 126,
+      "arms": {
+        "untouched": {
+          "proverb_seen": {
+            "n": 0,
+            "order_avg_acc": null,
+            "pA": null,
+            "content_answered_share": null,
+            "per_prompt_acc": null
+          },
+          "proverb_unseen": {
+            "n": 126,
+            "order_avg_acc": 0.7381,
+            "pA": 0.59127,
+            "content_answered_share": 0.72222,
+            "per_prompt_acc": 0.66667
+          }
+        },
+        "gold": {
+          "proverb_seen": {
+            "n": 0,
+            "order_avg_acc": null,
+            "pA": null,
+            "content_answered_share": null,
+            "per_prompt_acc": null
+          },
+          "proverb_unseen": {
+            "n": 126,
+            "order_avg_acc": 0.98677,
+            "pA": 0.49735,
+            "content_answered_share": 0.99471,
+            "per_prompt_acc": 0.98413
+          }
+        },
+        "teacher_zero": {
+          "proverb_seen": {
+            "n": 0,
+            "order_avg_acc": null,
+            "pA": null,
+            "content_answered_share": null,
+            "per_prompt_acc": null
+          },
+          "proverb_unseen": {
+            "n": 126,
+            "order_avg_acc": 0.88889,
+            "pA": 0.4881,
+            "content_answered_share": 0.92328,
+            "per_prompt_acc": 0.83466
+          }
+        },
+        "shuffled": {
+          "proverb_seen": {
+            "n": 0,
+            "order_avg_acc": null,
+            "pA": null,
+            "content_answered_share": null,
+            "per_prompt_acc": null
+          },
+          "proverb_unseen": {
+            "n": 126,
+            "order_avg_acc": 0.2328,
+            "pA": 0.14286,
+            "content_answered_share": 0.26455,
+            "per_prompt_acc": 0.19709
+          }
+        }
+      },
+      "gold_minus_untouched": {
+        "proverb_seen_order_avg": {
+          "n_items": 0,
+          "obs": null,
+          "se_boot": null,
+          "ci95": null,
+          "sig_gt_0": false,
+          "sig_lt_0": false,
+          "excludes_zero": false
+        },
+        "proverb_unseen_order_avg": {
+          "n_items": 126,
+          "obs": 0.24868,
+          "se_boot": 0.0408,
+          "ci95": [
+            0.16931,
+            0.32804
+          ],
+          "sig_gt_0": true,
+          "sig_lt_0": false,
+          "excludes_zero": true
+        },
+        "seen_minus_unseen_gap_order_avg": {
+          "n_seen": 0,
+          "n_unseen": 126,
+          "obs": null,
+          "se_boot": null,
+          "ci95": null,
+          "sig_gt_0": false,
+          "sig_lt_0": false,
+          "excludes_zero": false
+        },
+        "proverb_seen_per_prompt": {
+          "n_items": 0,
+          "obs": null,
+          "se_boot": null,
+          "ci95": null,
+          "sig_gt_0": false,
+          "sig_lt_0": false,
+          "excludes_zero": false
+        },
+        "proverb_unseen_per_prompt": {
+          "n_items": 126,
+          "obs": 0.31746,
+          "se_boot": 0.0329,
+          "ci95": [
+            0.25397,
+            0.38231
+          ],
+          "sig_gt_0": true,
+          "sig_lt_0": false,
+          "excludes_zero": true
+        }
+      }
+    }
+  },
+  "script_sha256": "163b71b775d3a217f35fa39df6bd94632f3858ff32c156c8e0491a2e7a6d8f00",
+  "elapsed_sec": 0.202
+}

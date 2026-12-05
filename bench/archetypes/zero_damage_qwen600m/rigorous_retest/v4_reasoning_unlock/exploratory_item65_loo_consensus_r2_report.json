@@ -1,0 +1,2089 @@
+{
+  "status": "COMPLETE",
+  "exploratory_only": true,
+  "item": "Item 65 (Referee Note \u2014 LOO consensus R^2 predicting each teacher's top-256 on held-out World Myth passages, Inkling at rule visits)",
+  "dataset": "world_myth_spec7d_600tr_380ev",
+  "n_train_passages": 600,
+  "n_train_points": 4417,
+  "n_eval_passages": 380,
+  "n_eval_points": 2750,
+  "k_dim": 256,
+  "inkling_rule_visits": {
+    "15pct": 5,
+    "30pct": 17,
+    "50pct": 29,
+    "70pct": 41,
+    "85pct": 47,
+    "90pct": 47
+  },
+  "prestated_question": {
+    "question": "Is gemma4_31b the least-reproduced teacher by the leave-one-out consensus (other four teachers) at 50-90%?",
+    "primary_depths": [
+      "50pct",
+      "70pct",
+      "85pct",
+      "90pct"
+    ],
+    "gemma_least_point_count_of_4": 4,
+    "gemma_least_point_all_50_90": true,
+    "gemma_below_all_others_ci95_count_of_4": 4,
+    "gemma_below_all_others_ci95_all_50_90": true,
+    "by_primary_depth": {
+      "50pct": {
+        "gemma_r2": 0.47747,
+        "gemma_rank": 5,
+        "least_reproduced_teacher": "gemma4_31b",
+        "lowest_other_teacher": "inkling2_mini",
+        "lowest_other_r2": 0.59183,
+        "gemma_minus_lowest_other": {
+          "mean_a": 0.47747,
+          "mean_b": 0.59183,
+          "delta_a_minus_b": -0.11436,
+          "ci95": [
+            -0.12279,
+            -0.10587
+          ],
+          "excludes_zero": true,
+          "sig_gt_0": false,
+          "sig_lt_0": true
+        },
+        "gemma_is_least_point": true,
+        "gemma_below_all_others_ci95": true
+      },
+      "70pct": {
+        "gemma_r2": 0.30945,
+        "gemma_rank": 5,
+        "least_reproduced_teacher": "gemma4_31b",
+        "lowest_other_teacher": "qwen38_27b",
+        "lowest_other_r2": 0.60552,
+        "gemma_minus_lowest_other": {
+          "mean_a": 0.30945,
+          "mean_b": 0.60552,
+          "delta_a_minus_b": -0.29607,
+          "ci95": [
+            -0.30635,
+            -0.28557
+          ],
+          "excludes_zero": true,
+          "sig_gt_0": false,
+          "sig_lt_0": true
+        },
+        "gemma_is_least_point": true,
+        "gemma_below_all_others_ci95": true
+      },
+      "85pct": {
+        "gemma_r2": 0.18137,
+        "gemma_rank": 5,
+        "least_reproduced_teacher": "gemma4_31b",
+        "lowest_other_teacher": "qwen38_27b",
+        "lowest_other_r2": 0.59876,
+        "gemma_minus_lowest_other": {
+          "mean_a": 0.18137,
+          "mean_b": 0.59876,
+          "delta_a_minus_b": -0.41739,
+          "ci95": [
+            -0.43358,
+            -0.40084
+          ],
+          "excludes_zero": true,
+          "sig_gt_0": false,
+          "sig_lt_0": true
+        },
+        "gemma_is_least_point": true,
+        "gemma_below_all_others_ci95": true
+      },
+      "90pct": {
+        "gemma_r2": 0.12453,
+        "gemma_rank": 5,
+        "least_reproduced_teacher": "gemma4_31b",
+        "lowest_other_teacher": "qwen38_27b",
+        "lowest_other_r2": 0.63265,
+        "gemma_minus_lowest_other": {
+          "mean_a": 0.12453,
+          "mean_b": 0.63265,
+          "delta_a_minus_b": -0.50812,
+          "ci95": [
+            -0.51859,
+            -0.49752
+          ],
+          "excludes_zero": true,
+          "sig_gt_0": false,
+          "sig_lt_0": true
+        },
+        "gemma_is_least_point": true,
+        "gemma_below_all_others_ci95": true
+      }
+    }
+  },
+  "summary_side_by_side_with_census": {
+    "gemma4_31b": {
+      "census_far_vs_near_all": 0.69565,
+      "census_far_vs_near_clean": 0.65306,
+      "loo_r2_by_depth": {
+        "15pct": 0.77641,
+        "30pct": 0.6934,
+        "50pct": 0.47747,
+        "70pct": 0.30945,
+        "85pct": 0.18137,
+        "90pct": 0.12453
+      },
+      "loo_rank_by_depth": {
+        "15pct": 1,
+        "30pct": 2,
+        "50pct": 5,
+        "70pct": 5,
+        "85pct": 5,
+        "90pct": 5
+      },
+      "mean_loo_r2_50_90": 0.27321
+    },
+    "qwen38_27b": {
+      "census_far_vs_near_all": 0.49802,
+      "census_far_vs_near_clean": 0.46939,
+      "loo_r2_by_depth": {
+        "15pct": 0.74342,
+        "30pct": 0.68631,
+        "50pct": 0.65947,
+        "70pct": 0.60552,
+        "85pct": 0.59876,
+        "90pct": 0.63265
+      },
+      "loo_rank_by_depth": {
+        "15pct": 2,
+        "30pct": 3,
+        "50pct": 3,
+        "70pct": 4,
+        "85pct": 4,
+        "90pct": 4
+      },
+      "mean_loo_r2_50_90": 0.6241
+    },
+    "inkling2_mini": {
+      "census_far_vs_near_all": 0.49407,
+      "census_far_vs_near_clean": 0.46939,
+      "loo_r2_by_depth": {
+        "15pct": 0.69104,
+        "30pct": 0.55342,
+        "50pct": 0.59183,
+        "70pct": 0.68233,
+        "85pct": 0.68493,
+        "90pct": 0.69467
+      },
+      "loo_rank_by_depth": {
+        "15pct": 5,
+        "30pct": 5,
+        "50pct": 4,
+        "70pct": 3,
+        "85pct": 3,
+        "90pct": 3
+      },
+      "mean_loo_r2_50_90": 0.66344
+    },
+    "llama31_8b": {
+      "census_far_vs_near_all": 0.43083,
+      "census_far_vs_near_clean": 0.41837,
+      "loo_r2_by_depth": {
+        "15pct": 0.72712,
+        "30pct": 0.68497,
+        "50pct": 0.70556,
+        "70pct": 0.68607,
+        "85pct": 0.69575,
+        "90pct": 0.70003
+      },
+      "loo_rank_by_depth": {
+        "15pct": 4,
+        "30pct": 4,
+        "50pct": 2,
+        "70pct": 2,
+        "85pct": 2,
+        "90pct": 2
+      },
+      "mean_loo_r2_50_90": 0.69685
+    },
+    "mistral7b": {
+      "census_far_vs_near_all": 0.34783,
+      "census_far_vs_near_clean": 0.38776,
+      "loo_r2_by_depth": {
+        "15pct": 0.7355,
+        "30pct": 0.72258,
+        "50pct": 0.71961,
+        "70pct": 0.70399,
+        "85pct": 0.70224,
+        "90pct": 0.70883
+      },
+      "loo_rank_by_depth": {
+        "15pct": 3,
+        "30pct": 1,
+        "50pct": 1,
+        "70pct": 1,
+        "85pct": 1,
+        "90pct": 1
+      },
+      "mean_loo_r2_50_90": 0.70867
+    }
+  },
+  "by_depth": {
+    "15pct": {
+      "depth_pct": 15,
+      "inkling_rule_visit": 5,
+      "rank_desc_primary": [
+        "gemma4_31b",
+        "qwen38_27b",
+        "mistral7b",
+        "llama31_8b",
+        "inkling2_mini"
+      ],
+      "least_reproduced_primary": "inkling2_mini",
+      "gemma_minus_other_primary": {
+        "qwen38_27b": {
+          "mean_a": 0.77641,
+          "mean_b": 0.74342,
+          "delta_a_minus_b": 0.03299,
+          "ci95": [
+            0.02479,
+            0.04115
+          ],
+          "excludes_zero": true,
+          "sig_gt_0": true,
+          "sig_lt_0": false
+        },
+        "inkling2_mini": {
+          "mean_a": 0.77641,
+          "mean_b": 0.69104,
+          "delta_a_minus_b": 0.08537,
+          "ci95": [
+            0.07817,
+            0.09269
+          ],
+          "excludes_zero": true,
+          "sig_gt_0": true,
+          "sig_lt_0": false
+        },
+        "llama31_8b": {
+          "mean_a": 0.77641,
+          "mean_b": 0.72712,
+          "delta_a_minus_b": 0.04929,
+          "ci95": [
+            0.04191,
+            0.05664
+          ],
+          "excludes_zero": true,
+          "sig_gt_0": true,
+          "sig_lt_0": false
+        },
+        "mistral7b": {
+          "mean_a": 0.77641,
+          "mean_b": 0.7355,
+          "delta_a_minus_b": 0.04091,
+          "ci95": [
+            0.03332,
+            0.04836
+          ],
+          "excludes_zero": true,
+          "sig_gt_0": true,
+          "sig_lt_0": false
+        }
+      },
+      "by_teacher": {
+        "gemma4_31b": {
+          "rank_1highest_5lowest_primary": 1,
+          "target_train_var256": 0.93433,
+          "loo_equal_gpa_primary": {
+            "r2_frob": 0.77641,
+            "ci95": [
+              0.76918,
+              0.78371
+            ],
+            "ridge_alpha": 100.0,
+            "train_cv_r2": 0.75989
+          },
+          "loo_agreement_weighted_secondary": {
+            "r2_frob": 0.77626,
+            "ci95": [
+              0.76868,
+              0.78362
+            ],
+            "ridge_alpha": 100.0,
+            "train_cv_r2": 0.75949,
+            "other4_weights": {
+              "qwen38_27b": 0.25408,
+              "inkling2_mini": 0.22054,
+              "llama31_8b": 0.26358,
+              "mistral7b": 0.26181
+            }
+          },
+          "full_5teacher_gpa_self_included_ref": {
+            "r2_frob": 0.84793,
+            "ci95": [
+              0.84371,
+              0.85201
+            ],
+            "ridge_alpha": 100.0
+          },
+          "census_far_vs_near": {
+            "source": "exploratory_item54_arn_census_diagnostics_report.json",
+            "cond1_raw_far_vs_near_all": 0.69565,
+            "cond1_raw_far_vs_near_clean": 0.65306,
+            "ci95_all": [
+              0.64032,
+              0.75099
+            ],
+            "ci95_clean": [
+              0.56122,
+              0.7449
+            ]
+          }
+        },
+        "qwen38_27b": {
+          "rank_1highest_5lowest_primary": 2,
+          "target_train_var256": 0.75249,
+          "loo_equal_gpa_primary": {
+            "r2_frob": 0.74342,
+            "ci95": [
+              0.73745,
+              0.7492
+            ],
+            "ridge_alpha": 100.0,
+            "train_cv_r2": 0.70889
+          },
+          "loo_agreement_weighted_secondary": {
+            "r2_frob": 0.74602,
+            "ci95": [
+              0.74018,
+              0.75176
+            ],
+            "ridge_alpha": 100.0,
+            "train_cv_r2": 0.71111,
+            "other4_weights": {
+              "gemma4_31b": 0.22356,
+              "inkling2_mini": 0.2388,
+              "llama31_8b": 0.27051,
+              "mistral7b": 0.26714
+            }
+          },
+          "full_5teacher_gpa_self_included_ref": {
+            "r2_frob": 0.84716,
+            "ci95": [
+              0.8435,
+              0.85078
+            ],
+            "ridge_alpha": 100.0
+          },
+          "census_far_vs_near": {
+            "source": "exploratory_item54_arn_census_diagnostics_report.json",
+            "cond1_raw_far_vs_near_all": 0.49802,
+            "cond1_raw_far_vs_near_clean": 0.46939,
+            "ci95_all": [
+              0.43874,
+              0.56126
+            ],
+            "ci95_clean": [
+              0.36735,
+              0.57143
+            ]
+          }
+        },
+        "inkling2_mini": {
+          "rank_1highest_5lowest_primary": 5,
+          "target_train_var256": 0.87055,
+          "loo_equal_gpa_primary": {
+            "r2_frob": 0.69104,
+            "ci95": [
+              0.68449,
+              0.69726
+            ],
+            "ridge_alpha": 100.0,
+            "train_cv_r2": 0.67694
+          },
+          "loo_agreement_weighted_secondary": {
+            "r2_frob": 0.6904,
+            "ci95": [
+              0.68397,
+              0.69666
+            ],
+            "ridge_alpha": 100.0,
+            "train_cv_r2": 0.67615,
+            "other4_weights": {
+              "gemma4_31b": 0.21172,
+              "qwen38_27b": 0.25941,
+              "llama31_8b": 0.26508,
+              "mistral7b": 0.26379
+            }
+          },
+          "full_5teacher_gpa_self_included_ref": {
+            "r2_frob": 0.80461,
+            "ci95": [
+              0.80078,
+              0.80836
+            ],
+            "ridge_alpha": 100.0
+          },
+          "census_far_vs_near": {
+            "source": "exploratory_item54_arn_census_diagnostics_report.json",
+            "cond1_raw_far_vs_near_all": 0.49407,
+            "cond1_raw_far_vs_near_clean": 0.46939,
+            "ci95_all": [
+              0.43083,
+              0.55731
+            ],
+            "ci95_clean": [
+              0.36735,
+              0.57143
+            ]
+          }
+        },
+        "llama31_8b": {
+          "rank_1highest_5lowest_primary": 4,
+          "target_train_var256": 0.70081,
+          "loo_equal_gpa_primary": {
+            "r2_frob": 0.72712,
+            "ci95": [
+              0.72312,
+              0.73098
+            ],
+            "ridge_alpha": 100.0,
+            "train_cv_r2": 0.70893
+          },
+          "loo_agreement_weighted_secondary": {
+            "r2_frob": 0.73056,
+            "ci95": [
+              0.72666,
+              0.73434
+            ],
+            "ridge_alpha": 100.0,
+            "train_cv_r2": 0.71167,
+            "other4_weights": {
+              "gemma4_31b": 0.22858,
+              "qwen38_27b": 0.26459,
+              "inkling2_mini": 0.24084,
+              "mistral7b": 0.26599
+            }
+          },
+          "full_5teacher_gpa_self_included_ref": {
+            "r2_frob": 0.83786,
+            "ci95": [
+              0.83562,
+              0.84001
+            ],
+            "ridge_alpha": 100.0
+          },
+          "census_far_vs_near": {
+            "source": "exploratory_item54_arn_census_diagnostics_report.json",
+            "cond1_raw_far_vs_near_all": 0.43083,
+            "cond1_raw_far_vs_near_clean": 0.41837,
+            "ci95_all": [
+              0.37154,
+              0.49022
+            ],
+            "ci95_clean": [
+              0.31633,
+              0.52041
+            ]
+          }
+        },
+        "mistral7b": {
+          "rank_1highest_5lowest_primary": 3,
+          "target_train_var256": 0.70499,
+          "loo_equal_gpa_primary": {
+            "r2_frob": 0.7355,
+            "ci95": [
+              0.73122,
+              0.73977
+            ],
+            "ridge_alpha": 100.0,
+            "train_cv_r2": 0.72457
+          },
+          "loo_agreement_weighted_secondary": {
+            "r2_frob": 0.73981,
+            "ci95": [
+              0.73562,
+              0.74395
+            ],
+            "ridge_alpha": 100.0,
+            "train_cv_r2": 0.72785,
+            "other4_weights": {
+              "gemma4_31b": 0.22902,
+              "qwen38_27b": 0.26259,
+              "inkling2_mini": 0.24083,
+              "llama31_8b": 0.26756
+            }
+          },
+          "full_5teacher_gpa_self_included_ref": {
+            "r2_frob": 0.84005,
+            "ci95": [
+              0.83752,
+              0.84258
+            ],
+            "ridge_alpha": 100.0
+          },
+          "census_far_vs_near": {
+            "source": "exploratory_item54_arn_census_diagnostics_report.json",
+            "cond1_raw_far_vs_near_all": 0.34783,
+            "cond1_raw_far_vs_near_clean": 0.38776,
+            "ci95_all": [
+              0.28854,
+              0.40711
+            ],
+            "ci95_clean": [
+              0.29592,
+              0.4898
+            ]
+          }
+        }
+      },
+      "elapsed_sec": 34.62
+    },
+    "30pct": {
+      "depth_pct": 30,
+      "inkling_rule_visit": 17,
+      "rank_desc_primary": [
+        "mistral7b",
+        "gemma4_31b",
+        "qwen38_27b",
+        "llama31_8b",
+        "inkling2_mini"
+      ],
+      "least_reproduced_primary": "inkling2_mini",
+      "gemma_minus_other_primary": {
+        "qwen38_27b": {
+          "mean_a": 0.6934,
+          "mean_b": 0.68631,
+          "delta_a_minus_b": 0.00709,
+          "ci95": [
+            0.00097,
+            0.01315
+          ],
+          "excludes_zero": true,
+          "sig_gt_0": true,
+          "sig_lt_0": false
+        },
+        "inkling2_mini": {
+          "mean_a": 0.6934,
+          "mean_b": 0.55342,
+          "delta_a_minus_b": 0.13999,
+          "ci95": [
+            0.13197,
+            0.1478
+          ],
+          "excludes_zero": true,
+          "sig_gt_0": true,
+          "sig_lt_0": false
+        },
+        "llama31_8b": {
+          "mean_a": 0.6934,
+          "mean_b": 0.68497,
+          "delta_a_minus_b": 0.00844,
+          "ci95": [
+            0.00224,
+            0.01422
+          ],
+          "excludes_zero": true,
+          "sig_gt_0": true,
+          "sig_lt_0": false
+        },
+        "mistral7b": {
+          "mean_a": 0.6934,
+          "mean_b": 0.72258,
+          "delta_a_minus_b": -0.02918,
+          "ci95": [
+            -0.03476,
+            -0.02375
+          ],
+          "excludes_zero": true,
+          "sig_gt_0": false,
+          "sig_lt_0": true
+        }
+      },
+      "by_teacher": {
+        "gemma4_31b": {
+          "rank_1highest_5lowest_primary": 2,
+          "target_train_var256": 0.78677,
+          "loo_equal_gpa_primary": {
+            "r2_frob": 0.6934,
+            "ci95": [
+              0.68748,
+              0.69917
+            ],
+            "ridge_alpha": 100.0,
+            "train_cv_r2": 0.6835
+          },
+          "loo_agreement_weighted_secondary": {
+            "r2_frob": 0.69421,
+            "ci95": [
+              0.68824,
+              0.7
+            ],
+            "ridge_alpha": 100.0,
+            "train_cv_r2": 0.68462,
+            "other4_weights": {
+              "qwen38_27b": 0.25423,
+              "inkling2_mini": 0.22746,
+              "llama31_8b": 0.25871,
+              "mistral7b": 0.2596
+            }
+          },
+          "full_5teacher_gpa_self_included_ref": {
+            "r2_frob": 0.80434,
+            "ci95": [
+              0.8003,
+              0.80829
+            ],
+            "ridge_alpha": 100.0
+          },
+          "census_far_vs_near": {
+            "source": "exploratory_item54_arn_census_diagnostics_report.json",
+            "cond1_raw_far_vs_near_all": 0.69565,
+            "cond1_raw_far_vs_near_clean": 0.65306,
+            "ci95_all": [
+              0.64032,
+              0.75099
+            ],
+            "ci95_clean": [
+              0.56122,
+              0.7449
+            ]
+          }
+        },
+        "qwen38_27b": {
+          "rank_1highest_5lowest_primary": 3,
+          "target_train_var256": 0.62401,
+          "loo_equal_gpa_primary": {
+            "r2_frob": 0.68631,
+            "ci95": [
+              0.6831,
+              0.68949
+            ],
+            "ridge_alpha": 100.0,
+            "train_cv_r2": 0.66672
+          },
+          "loo_agreement_weighted_secondary": {
+            "r2_frob": 0.68769,
+            "ci95": [
+              0.68455,
+              0.69089
+            ],
+            "ridge_alpha": 100.0,
+            "train_cv_r2": 0.66772,
+            "other4_weights": {
+              "gemma4_31b": 0.22396,
+              "inkling2_mini": 0.24208,
+              "llama31_8b": 0.26623,
+              "mistral7b": 0.26773
+            }
+          },
+          "full_5teacher_gpa_self_included_ref": {
+            "r2_frob": 0.80804,
+            "ci95": [
+              0.80614,
+              0.80995
+            ],
+            "ridge_alpha": 100.0
+          },
+          "census_far_vs_near": {
+            "source": "exploratory_item54_arn_census_diagnostics_report.json",
+            "cond1_raw_far_vs_near_all": 0.49802,
+            "cond1_raw_far_vs_near_clean": 0.46939,
+            "ci95_all": [
+              0.43874,
+              0.56126
+            ],
+            "ci95_clean": [
+              0.36735,
+              0.57143
+            ]
+          }
+        },
+        "inkling2_mini": {
+          "rank_1highest_5lowest_primary": 5,
+          "target_train_var256": 0.72853,
+          "loo_equal_gpa_primary": {
+            "r2_frob": 0.55342,
+            "ci95": [
+              0.54686,
+              0.56037
+            ],
+            "ridge_alpha": 100.0,
+            "train_cv_r2": 0.53517
+          },
+          "loo_agreement_weighted_secondary": {
+            "r2_frob": 0.55368,
+            "ci95": [
+              0.54698,
+              0.56038
+            ],
+            "ridge_alpha": 100.0,
+            "train_cv_r2": 0.53552,
+            "other4_weights": {
+              "gemma4_31b": 0.21856,
+              "qwen38_27b": 0.2587,
+              "llama31_8b": 0.26138,
+              "mistral7b": 0.26136
+            }
+          },
+          "full_5teacher_gpa_self_included_ref": {
+            "r2_frob": 0.72245,
+            "ci95": [
+              0.71748,
+              0.72771
+            ],
+            "ridge_alpha": 100.0
+          },
+          "census_far_vs_near": {
+            "source": "exploratory_item54_arn_census_diagnostics_report.json",
+            "cond1_raw_far_vs_near_all": 0.49407,
+            "cond1_raw_far_vs_near_clean": 0.46939,
+            "ci95_all": [
+              0.43083,
+              0.55731
+            ],
+            "ci95_clean": [
+              0.36735,
+              0.57143
+            ]
+          }
+        },
+        "llama31_8b": {
+          "rank_1highest_5lowest_primary": 4,
+          "target_train_var256": 0.62325,
+          "loo_equal_gpa_primary": {
+            "r2_frob": 0.68497,
+            "ci95": [
+              0.68115,
+              0.68863
+            ],
+            "ridge_alpha": 100.0,
+            "train_cv_r2": 0.66081
+          },
+          "loo_agreement_weighted_secondary": {
+            "r2_frob": 0.68802,
+            "ci95": [
+              0.68423,
+              0.69172
+            ],
+            "ridge_alpha": 100.0,
+            "train_cv_r2": 0.66364,
+            "other4_weights": {
+              "gemma4_31b": 0.22883,
+              "qwen38_27b": 0.26504,
+              "inkling2_mini": 0.2423,
+              "mistral7b": 0.26383
+            }
+          },
+          "full_5teacher_gpa_self_included_ref": {
+            "r2_frob": 0.80362,
+            "ci95": [
+              0.80126,
+              0.80599
+            ],
+            "ridge_alpha": 100.0
+          },
+          "census_far_vs_near": {
+            "source": "exploratory_item54_arn_census_diagnostics_report.json",
+            "cond1_raw_far_vs_near_all": 0.43083,
+            "cond1_raw_far_vs_near_clean": 0.41837,
+            "ci95_all": [
+              0.37154,
+              0.49022
+            ],
+            "ci95_clean": [
+              0.31633,
+              0.52041
+            ]
+          }
+        },
+        "mistral7b": {
+          "rank_1highest_5lowest_primary": 1,
+          "target_train_var256": 0.62666,
+          "loo_equal_gpa_primary": {
+            "r2_frob": 0.72258,
+            "ci95": [
+              0.71963,
+              0.72543
+            ],
+            "ridge_alpha": 100.0,
+            "train_cv_r2": 0.69566
+          },
+          "loo_agreement_weighted_secondary": {
+            "r2_frob": 0.7248,
+            "ci95": [
+              0.72188,
+              0.7277
+            ],
+            "ridge_alpha": 100.0,
+            "train_cv_r2": 0.69776,
+            "other4_weights": {
+              "gemma4_31b": 0.22697,
+              "qwen38_27b": 0.26663,
+              "inkling2_mini": 0.24212,
+              "llama31_8b": 0.26428
+            }
+          },
+          "full_5teacher_gpa_self_included_ref": {
+            "r2_frob": 0.82539,
+            "ci95": [
+              0.82352,
+              0.82722
+            ],
+            "ridge_alpha": 100.0
+          },
+          "census_far_vs_near": {
+            "source": "exploratory_item54_arn_census_diagnostics_report.json",
+            "cond1_raw_far_vs_near_all": 0.34783,
+            "cond1_raw_far_vs_near_clean": 0.38776,
+            "ci95_all": [
+              0.28854,
+              0.40711
+            ],
+            "ci95_clean": [
+              0.29592,
+              0.4898
+            ]
+          }
+        }
+      },
+      "elapsed_sec": 34.54
+    },
+    "50pct": {
+      "depth_pct": 50,
+      "inkling_rule_visit": 29,
+      "rank_desc_primary": [
+        "mistral7b",
+        "llama31_8b",
+        "qwen38_27b",
+        "inkling2_mini",
+        "gemma4_31b"
+      ],
+      "least_reproduced_primary": "gemma4_31b",
+      "gemma_minus_other_primary": {
+        "qwen38_27b": {
+          "mean_a": 0.47747,
+          "mean_b": 0.65947,
+          "delta_a_minus_b": -0.182,
+          "ci95": [
+            -0.19028,
+            -0.17358
+          ],
+          "excludes_zero": true,
+          "sig_gt_0": false,
+          "sig_lt_0": true
+        },
+        "inkling2_mini": {
+          "mean_a": 0.47747,
+          "mean_b": 0.59183,
+          "delta_a_minus_b": -0.11436,
+          "ci95": [
+            -0.12279,
+            -0.10587
+          ],
+          "excludes_zero": true,
+          "sig_gt_0": false,
+          "sig_lt_0": true
+        },
+        "llama31_8b": {
+          "mean_a": 0.47747,
+          "mean_b": 0.70556,
+          "delta_a_minus_b": -0.22809,
+          "ci95": [
+            -0.23697,
+            -0.21928
+          ],
+          "excludes_zero": true,
+          "sig_gt_0": false,
+          "sig_lt_0": true
+        },
+        "mistral7b": {
+          "mean_a": 0.47747,
+          "mean_b": 0.71961,
+          "delta_a_minus_b": -0.24214,
+          "ci95": [
+            -0.25083,
+            -0.23353
+          ],
+          "excludes_zero": true,
+          "sig_gt_0": false,
+          "sig_lt_0": true
+        }
+      },
+      "by_teacher": {
+        "gemma4_31b": {
+          "rank_1highest_5lowest_primary": 5,
+          "target_train_var256": 0.66345,
+          "loo_equal_gpa_primary": {
+            "r2_frob": 0.47747,
+            "ci95": [
+              0.46892,
+              0.4862
+            ],
+            "ridge_alpha": 100.0,
+            "train_cv_r2": 0.45791
+          },
+          "loo_agreement_weighted_secondary": {
+            "r2_frob": 0.47658,
+            "ci95": [
+              0.46786,
+              0.48538
+            ],
+            "ridge_alpha": 100.0,
+            "train_cv_r2": 0.45768,
+            "other4_weights": {
+              "qwen38_27b": 0.24582,
+              "inkling2_mini": 0.23382,
+              "llama31_8b": 0.25942,
+              "mistral7b": 0.26094
+            }
+          },
+          "full_5teacher_gpa_self_included_ref": {
+            "r2_frob": 0.70373,
+            "ci95": [
+              0.69906,
+              0.70856
+            ],
+            "ridge_alpha": 100.0
+          },
+          "census_far_vs_near": {
+            "source": "exploratory_item54_arn_census_diagnostics_report.json",
+            "cond1_raw_far_vs_near_all": 0.69565,
+            "cond1_raw_far_vs_near_clean": 0.65306,
+            "ci95_all": [
+              0.64032,
+              0.75099
+            ],
+            "ci95_clean": [
+              0.56122,
+              0.7449
+            ]
+          }
+        },
+        "qwen38_27b": {
+          "rank_1highest_5lowest_primary": 3,
+          "target_train_var256": 0.58592,
+          "loo_equal_gpa_primary": {
+            "r2_frob": 0.65947,
+            "ci95": [
+              0.65499,
+              0.66379
+            ],
+            "ridge_alpha": 100.0,
+            "train_cv_r2": 0.63109
+          },
+          "loo_agreement_weighted_secondary": {
+            "r2_frob": 0.6596,
+            "ci95": [
+              0.65519,
+              0.66407
+            ],
+            "ridge_alpha": 100.0,
+            "train_cv_r2": 0.63178,
+            "other4_weights": {
+              "gemma4_31b": 0.20915,
+              "inkling2_mini": 0.24853,
+              "llama31_8b": 0.27091,
+              "mistral7b": 0.27141
+            }
+          },
+          "full_5teacher_gpa_self_included_ref": {
+            "r2_frob": 0.78855,
+            "ci95": [
+              0.78585,
+              0.7912
+            ],
+            "ridge_alpha": 100.0
+          },
+          "census_far_vs_near": {
+            "source": "exploratory_item54_arn_census_diagnostics_report.json",
+            "cond1_raw_far_vs_near_all": 0.49802,
+            "cond1_raw_far_vs_near_clean": 0.46939,
+            "ci95_all": [
+              0.43874,
+              0.56126
+            ],
+            "ci95_clean": [
+              0.36735,
+              0.57143
+            ]
+          }
+        },
+        "inkling2_mini": {
+          "rank_1highest_5lowest_primary": 4,
+          "target_train_var256": 0.74125,
+          "loo_equal_gpa_primary": {
+            "r2_frob": 0.59183,
+            "ci95": [
+              0.58714,
+              0.59662
+            ],
+            "ridge_alpha": 100.0,
+            "train_cv_r2": 0.56958
+          },
+          "loo_agreement_weighted_secondary": {
+            "r2_frob": 0.5955,
+            "ci95": [
+              0.59072,
+              0.60031
+            ],
+            "ridge_alpha": 100.0,
+            "train_cv_r2": 0.57272,
+            "other4_weights": {
+              "gemma4_31b": 0.21545,
+              "qwen38_27b": 0.26092,
+              "llama31_8b": 0.2623,
+              "mistral7b": 0.26134
+            }
+          },
+          "full_5teacher_gpa_self_included_ref": {
+            "r2_frob": 0.73917,
+            "ci95": [
+              0.73607,
+              0.74227
+            ],
+            "ridge_alpha": 100.0
+          },
+          "census_far_vs_near": {
+            "source": "exploratory_item54_arn_census_diagnostics_report.json",
+            "cond1_raw_far_vs_near_all": 0.49407,
+            "cond1_raw_far_vs_near_clean": 0.46939,
+            "ci95_all": [
+              0.43083,
+              0.55731
+            ],
+            "ci95_clean": [
+              0.36735,
+              0.57143
+            ]
+          }
+        },
+        "llama31_8b": {
+          "rank_1highest_5lowest_primary": 2,
+          "target_train_var256": 0.71028,
+          "loo_equal_gpa_primary": {
+            "r2_frob": 0.70556,
+            "ci95": [
+              0.70087,
+              0.70998
+            ],
+            "ridge_alpha": 100.0,
+            "train_cv_r2": 0.69509
+          },
+          "loo_agreement_weighted_secondary": {
+            "r2_frob": 0.70956,
+            "ci95": [
+              0.70488,
+              0.714
+            ],
+            "ridge_alpha": 100.0,
+            "train_cv_r2": 0.69914,
+            "other4_weights": {
+              "gemma4_31b": 0.22196,
+              "qwen38_27b": 0.2669,
+              "inkling2_mini": 0.24652,
+              "mistral7b": 0.26463
+            }
+          },
+          "full_5teacher_gpa_self_included_ref": {
+            "r2_frob": 0.81745,
+            "ci95": [
+              0.81479,
+              0.82014
+            ],
+            "ridge_alpha": 100.0
+          },
+          "census_far_vs_near": {
+            "source": "exploratory_item54_arn_census_diagnostics_report.json",
+            "cond1_raw_far_vs_near_all": 0.43083,
+            "cond1_raw_far_vs_near_clean": 0.41837,
+            "ci95_all": [
+              0.37154,
+              0.49022
+            ],
+            "ci95_clean": [
+              0.31633,
+              0.52041
+            ]
+          }
+        },
+        "mistral7b": {
+          "rank_1highest_5lowest_primary": 1,
+          "target_train_var256": 0.68177,
+          "loo_equal_gpa_primary": {
+            "r2_frob": 0.71961,
+            "ci95": [
+              0.71645,
+              0.72277
+            ],
+            "ridge_alpha": 100.0,
+            "train_cv_r2": 0.70083
+          },
+          "loo_agreement_weighted_secondary": {
+            "r2_frob": 0.72362,
+            "ci95": [
+              0.72041,
+              0.72677
+            ],
+            "ridge_alpha": 100.0,
+            "train_cv_r2": 0.70488,
+            "other4_weights": {
+              "gemma4_31b": 0.223,
+              "qwen38_27b": 0.26785,
+              "inkling2_mini": 0.24477,
+              "llama31_8b": 0.26438
+            }
+          },
+          "full_5teacher_gpa_self_included_ref": {
+            "r2_frob": 0.82324,
+            "ci95": [
+              0.82123,
+              0.82523
+            ],
+            "ridge_alpha": 100.0
+          },
+          "census_far_vs_near": {
+            "source": "exploratory_item54_arn_census_diagnostics_report.json",
+            "cond1_raw_far_vs_near_all": 0.34783,
+            "cond1_raw_far_vs_near_clean": 0.38776,
+            "ci95_all": [
+              0.28854,
+              0.40711
+            ],
+            "ci95_clean": [
+              0.29592,
+              0.4898
+            ]
+          }
+        }
+      },
+      "elapsed_sec": 34.67
+    },
+    "70pct": {
+      "depth_pct": 70,
+      "inkling_rule_visit": 41,
+      "rank_desc_primary": [
+        "mistral7b",
+        "llama31_8b",
+        "inkling2_mini",
+        "qwen38_27b",
+        "gemma4_31b"
+      ],
+      "least_reproduced_primary": "gemma4_31b",
+      "gemma_minus_other_primary": {
+        "qwen38_27b": {
+          "mean_a": 0.30945,
+          "mean_b": 0.60552,
+          "delta_a_minus_b": -0.29607,
+          "ci95": [
+            -0.30635,
+            -0.28557
+          ],
+          "excludes_zero": true,
+          "sig_gt_0": false,
+          "sig_lt_0": true
+        },
+        "inkling2_mini": {
+          "mean_a": 0.30945,
+          "mean_b": 0.68233,
+          "delta_a_minus_b": -0.37288,
+          "ci95": [
+            -0.38139,
+            -0.36427
+          ],
+          "excludes_zero": true,
+          "sig_gt_0": false,
+          "sig_lt_0": true
+        },
+        "llama31_8b": {
+          "mean_a": 0.30945,
+          "mean_b": 0.68607,
+          "delta_a_minus_b": -0.37662,
+          "ci95": [
+            -0.38547,
+            -0.36747
+          ],
+          "excludes_zero": true,
+          "sig_gt_0": false,
+          "sig_lt_0": true
+        },
+        "mistral7b": {
+          "mean_a": 0.30945,
+          "mean_b": 0.70399,
+          "delta_a_minus_b": -0.39454,
+          "ci95": [
+            -0.4043,
+            -0.38458
+          ],
+          "excludes_zero": true,
+          "sig_gt_0": false,
+          "sig_lt_0": true
+        }
+      },
+      "by_teacher": {
+        "gemma4_31b": {
+          "rank_1highest_5lowest_primary": 5,
+          "target_train_var256": 0.59643,
+          "loo_equal_gpa_primary": {
+            "r2_frob": 0.30945,
+            "ci95": [
+              0.30109,
+              0.31786
+            ],
+            "ridge_alpha": 1000.0,
+            "train_cv_r2": 0.28097
+          },
+          "loo_agreement_weighted_secondary": {
+            "r2_frob": 0.3093,
+            "ci95": [
+              0.30136,
+              0.31763
+            ],
+            "ridge_alpha": 1000.0,
+            "train_cv_r2": 0.28063,
+            "other4_weights": {
+              "qwen38_27b": 0.24044,
+              "inkling2_mini": 0.24048,
+              "llama31_8b": 0.25926,
+              "mistral7b": 0.25982
+            }
+          },
+          "full_5teacher_gpa_self_included_ref": {
+            "r2_frob": 0.58657,
+            "ci95": [
+              0.58196,
+              0.59115
+            ],
+            "ridge_alpha": 100.0
+          },
+          "census_far_vs_near": {
+            "source": "exploratory_item54_arn_census_diagnostics_report.json",
+            "cond1_raw_far_vs_near_all": 0.69565,
+            "cond1_raw_far_vs_near_clean": 0.65306,
+            "ci95_all": [
+              0.64032,
+              0.75099
+            ],
+            "ci95_clean": [
+              0.56122,
+              0.7449
+            ]
+          }
+        },
+        "qwen38_27b": {
+          "rank_1highest_5lowest_primary": 4,
+          "target_train_var256": 0.67812,
+          "loo_equal_gpa_primary": {
+            "r2_frob": 0.60552,
+            "ci95": [
+              0.59569,
+              0.61547
+            ],
+            "ridge_alpha": 100.0,
+            "train_cv_r2": 0.61799
+          },
+          "loo_agreement_weighted_secondary": {
+            "r2_frob": 0.61012,
+            "ci95": [
+              0.60067,
+              0.61969
+            ],
+            "ridge_alpha": 100.0,
+            "train_cv_r2": 0.62321,
+            "other4_weights": {
+              "gemma4_31b": 0.19459,
+              "inkling2_mini": 0.2543,
+              "llama31_8b": 0.2768,
+              "mistral7b": 0.2743
+            }
+          },
+          "full_5teacher_gpa_self_included_ref": {
+            "r2_frob": 0.7785,
+            "ci95": [
+              0.77436,
+              0.78258
+            ],
+            "ridge_alpha": 100.0
+          },
+          "census_far_vs_near": {
+            "source": "exploratory_item54_arn_census_diagnostics_report.json",
+            "cond1_raw_far_vs_near_all": 0.49802,
+            "cond1_raw_far_vs_near_clean": 0.46939,
+            "ci95_all": [
+              0.43874,
+              0.56126
+            ],
+            "ci95_clean": [
+              0.36735,
+              0.57143
+            ]
+          }
+        },
+        "inkling2_mini": {
+          "rank_1highest_5lowest_primary": 3,
+          "target_train_var256": 0.84733,
+          "loo_equal_gpa_primary": {
+            "r2_frob": 0.68233,
+            "ci95": [
+              0.6773,
+              0.68712
+            ],
+            "ridge_alpha": 100.0,
+            "train_cv_r2": 0.68438
+          },
+          "loo_agreement_weighted_secondary": {
+            "r2_frob": 0.69326,
+            "ci95": [
+              0.68835,
+              0.6981
+            ],
+            "ridge_alpha": 100.0,
+            "train_cv_r2": 0.69454,
+            "other4_weights": {
+              "gemma4_31b": 0.19947,
+              "qwen38_27b": 0.26315,
+              "llama31_8b": 0.27096,
+              "mistral7b": 0.26642
+            }
+          },
+          "full_5teacher_gpa_self_included_ref": {
+            "r2_frob": 0.8019,
+            "ci95": [
+              0.79897,
+              0.80481
+            ],
+            "ridge_alpha": 100.0
+          },
+          "census_far_vs_near": {
+            "source": "exploratory_item54_arn_census_diagnostics_report.json",
+            "cond1_raw_far_vs_near_all": 0.49407,
+            "cond1_raw_far_vs_near_clean": 0.46939,
+            "ci95_all": [
+              0.43083,
+              0.55731
+            ],
+            "ci95_clean": [
+              0.36735,
+              0.57143
+            ]
+          }
+        },
+        "llama31_8b": {
+          "rank_1highest_5lowest_primary": 2,
+          "target_train_var256": 0.78213,
+          "loo_equal_gpa_primary": {
+            "r2_frob": 0.68607,
+            "ci95": [
+              0.67939,
+              0.69268
+            ],
+            "ridge_alpha": 100.0,
+            "train_cv_r2": 0.70004
+          },
+          "loo_agreement_weighted_secondary": {
+            "r2_frob": 0.69568,
+            "ci95": [
+              0.68897,
+              0.7023
+            ],
+            "ridge_alpha": 100.0,
+            "train_cv_r2": 0.70822,
+            "other4_weights": {
+              "gemma4_31b": 0.20483,
+              "qwen38_27b": 0.26943,
+              "inkling2_mini": 0.25433,
+              "mistral7b": 0.27141
+            }
+          },
+          "full_5teacher_gpa_self_included_ref": {
+            "r2_frob": 0.80924,
+            "ci95": [
+              0.80555,
+              0.81276
+            ],
+            "ridge_alpha": 100.0
+          },
+          "census_far_vs_near": {
+            "source": "exploratory_item54_arn_census_diagnostics_report.json",
+            "cond1_raw_far_vs_near_all": 0.43083,
+            "cond1_raw_far_vs_near_clean": 0.41837,
+            "ci95_all": [
+              0.37154,
+              0.49022
+            ],
+            "ci95_clean": [
+              0.31633,
+              0.52041
+            ]
+          }
+        },
+        "mistral7b": {
+          "rank_1highest_5lowest_primary": 1,
+          "target_train_var256": 0.7841,
+          "loo_equal_gpa_primary": {
+            "r2_frob": 0.70399,
+            "ci95": [
+              0.69747,
+              0.71021
+            ],
+            "ridge_alpha": 100.0,
+            "train_cv_r2": 0.73489
+          },
+          "loo_agreement_weighted_secondary": {
+            "r2_frob": 0.71302,
+            "ci95": [
+              0.70646,
+              0.71914
+            ],
+            "ridge_alpha": 100.0,
+            "train_cv_r2": 0.74348,
+            "other4_weights": {
+              "gemma4_31b": 0.20717,
+              "qwen38_27b": 0.26755,
+              "inkling2_mini": 0.25167,
+              "llama31_8b": 0.27361
+            }
+          },
+          "full_5teacher_gpa_self_included_ref": {
+            "r2_frob": 0.81692,
+            "ci95": [
+              0.81327,
+              0.82052
+            ],
+            "ridge_alpha": 100.0
+          },
+          "census_far_vs_near": {
+            "source": "exploratory_item54_arn_census_diagnostics_report.json",
+            "cond1_raw_far_vs_near_all": 0.34783,
+            "cond1_raw_far_vs_near_clean": 0.38776,
+            "ci95_all": [
+              0.28854,
+              0.40711
+            ],
+            "ci95_clean": [
+              0.29592,
+              0.4898
+            ]
+          }
+        }
+      },
+      "elapsed_sec": 34.71
+    },
+    "85pct": {
+      "depth_pct": 85,
+      "inkling_rule_visit": 47,
+      "rank_desc_primary": [
+        "mistral7b",
+        "llama31_8b",
+        "inkling2_mini",
+        "qwen38_27b",
+        "gemma4_31b"
+      ],
+      "least_reproduced_primary": "gemma4_31b",
+      "gemma_minus_other_primary": {
+        "qwen38_27b": {
+          "mean_a": 0.18137,
+          "mean_b": 0.59876,
+          "delta_a_minus_b": -0.41739,
+          "ci95": [
+            -0.43358,
+            -0.40084
+          ],
+          "excludes_zero": true,
+          "sig_gt_0": false,
+          "sig_lt_0": true
+        },
+        "inkling2_mini": {
+          "mean_a": 0.18137,
+          "mean_b": 0.68493,
+          "delta_a_minus_b": -0.50356,
+          "ci95": [
+            -0.51412,
+            -0.49283
+          ],
+          "excludes_zero": true,
+          "sig_gt_0": false,
+          "sig_lt_0": true
+        },
+        "llama31_8b": {
+          "mean_a": 0.18137,
+          "mean_b": 0.69575,
+          "delta_a_minus_b": -0.51438,
+          "ci95": [
+            -0.5242,
+            -0.50443
+          ],
+          "excludes_zero": true,
+          "sig_gt_0": false,
+          "sig_lt_0": true
+        },
+        "mistral7b": {
+          "mean_a": 0.18137,
+          "mean_b": 0.70224,
+          "delta_a_minus_b": -0.52087,
+          "ci95": [
+            -0.53148,
+            -0.51009
+          ],
+          "excludes_zero": true,
+          "sig_gt_0": false,
+          "sig_lt_0": true
+        }
+      },
+      "by_teacher": {
+        "gemma4_31b": {
+          "rank_1highest_5lowest_primary": 5,
+          "target_train_var256": 0.5097,
+          "loo_equal_gpa_primary": {
+            "r2_frob": 0.18137,
+            "ci95": [
+              0.17266,
+              0.18996
+            ],
+            "ridge_alpha": 1000.0,
+            "train_cv_r2": 0.16249
+          },
+          "loo_agreement_weighted_secondary": {
+            "r2_frob": 0.18122,
+            "ci95": [
+              0.17267,
+              0.18963
+            ],
+            "ridge_alpha": 1000.0,
+            "train_cv_r2": 0.16302,
+            "other4_weights": {
+              "qwen38_27b": 0.25693,
+              "inkling2_mini": 0.23543,
+              "llama31_8b": 0.25178,
+              "mistral7b": 0.25585
+            }
+          },
+          "full_5teacher_gpa_self_included_ref": {
+            "r2_frob": 0.50692,
+            "ci95": [
+              0.49993,
+              0.51375
+            ],
+            "ridge_alpha": 100.0
+          },
+          "census_far_vs_near": {
+            "source": "exploratory_item54_arn_census_diagnostics_report.json",
+            "cond1_raw_far_vs_near_all": 0.69565,
+            "cond1_raw_far_vs_near_clean": 0.65306,
+            "ci95_all": [
+              0.64032,
+              0.75099
+            ],
+            "ci95_clean": [
+              0.56122,
+              0.7449
+            ]
+          }
+        },
+        "qwen38_27b": {
+          "rank_1highest_5lowest_primary": 4,
+          "target_train_var256": 0.8449,
+          "loo_equal_gpa_primary": {
+            "r2_frob": 0.59876,
+            "ci95": [
+              0.58433,
+              0.61251
+            ],
+            "ridge_alpha": 100.0,
+            "train_cv_r2": 0.61898
+          },
+          "loo_agreement_weighted_secondary": {
+            "r2_frob": 0.61246,
+            "ci95": [
+              0.59764,
+              0.62693
+            ],
+            "ridge_alpha": 100.0,
+            "train_cv_r2": 0.63427,
+            "other4_weights": {
+              "gemma4_31b": 0.17225,
+              "inkling2_mini": 0.26158,
+              "llama31_8b": 0.28347,
+              "mistral7b": 0.2827
+            }
+          },
+          "full_5teacher_gpa_self_included_ref": {
+            "r2_frob": 0.83463,
+            "ci95": [
+              0.82521,
+              0.84335
+            ],
+            "ridge_alpha": 100.0
+          },
+          "census_far_vs_near": {
+            "source": "exploratory_item54_arn_census_diagnostics_report.json",
+            "cond1_raw_far_vs_near_all": 0.49802,
+            "cond1_raw_far_vs_near_clean": 0.46939,
+            "ci95_all": [
+              0.43874,
+              0.56126
+            ],
+            "ci95_clean": [
+              0.36735,
+              0.57143
+            ]
+          }
+        },
+        "inkling2_mini": {
+          "rank_1highest_5lowest_primary": 3,
+          "target_train_var256": 0.86724,
+          "loo_equal_gpa_primary": {
+            "r2_frob": 0.68493,
+            "ci95": [
+              0.67797,
+              0.69168
+            ],
+            "ridge_alpha": 100.0,
+            "train_cv_r2": 0.69922
+          },
+          "loo_agreement_weighted_secondary": {
+            "r2_frob": 0.70208,
+            "ci95": [
+              0.69516,
+              0.70888
+            ],
+            "ridge_alpha": 100.0,
+            "train_cv_r2": 0.7173,
+            "other4_weights": {
+              "gemma4_31b": 0.17143,
+              "qwen38_27b": 0.27998,
+              "llama31_8b": 0.27363,
+              "mistral7b": 0.27496
+            }
+          },
+          "full_5teacher_gpa_self_included_ref": {
+            "r2_frob": 0.81495,
+            "ci95": [
+              0.81115,
+              0.81867
+            ],
+            "ridge_alpha": 100.0
+          },
+          "census_far_vs_near": {
+            "source": "exploratory_item54_arn_census_diagnostics_report.json",
+            "cond1_raw_far_vs_near_all": 0.49407,
+            "cond1_raw_far_vs_near_clean": 0.46939,
+            "ci95_all": [
+              0.43083,
+              0.55731
+            ],
+            "ci95_clean": [
+              0.36735,
+              0.57143
+            ]
+          }
+        },
+        "llama31_8b": {
+          "rank_1highest_5lowest_primary": 2,
+          "target_train_var256": 0.78304,
+          "loo_equal_gpa_primary": {
+            "r2_frob": 0.69575,
+            "ci95": [
+              0.68807,
+              0.70314
+            ],
+            "ridge_alpha": 100.0,
+            "train_cv_r2": 0.70825
+          },
+          "loo_agreement_weighted_secondary": {
+            "r2_frob": 0.71334,
+            "ci95": [
+              0.7056,
+              0.7207
+            ],
+            "ridge_alpha": 100.0,
+            "train_cv_r2": 0.72776,
+            "other4_weights": {
+              "gemma4_31b": 0.17514,
+              "qwen38_27b": 0.28799,
+              "inkling2_mini": 0.25807,
+              "mistral7b": 0.27881
+            }
+          },
+          "full_5teacher_gpa_self_included_ref": {
+            "r2_frob": 0.81941,
+            "ci95": [
+              0.81533,
+              0.82333
+            ],
+            "ridge_alpha": 100.0
+          },
+          "census_far_vs_near": {
+            "source": "exploratory_item54_arn_census_diagnostics_report.json",
+            "cond1_raw_far_vs_near_all": 0.43083,
+            "cond1_raw_far_vs_near_clean": 0.41837,
+            "ci95_all": [
+              0.37154,
+              0.49022
+            ],
+            "ci95_clean": [
+              0.31633,
+              0.52041
+            ]
+          }
+        },
+        "mistral7b": {
+          "rank_1highest_5lowest_primary": 1,
+          "target_train_var256": 0.7786,
+          "loo_equal_gpa_primary": {
+            "r2_frob": 0.70224,
+            "ci95": [
+              0.69505,
+              0.70923
+            ],
+            "ridge_alpha": 100.0,
+            "train_cv_r2": 0.73814
+          },
+          "loo_agreement_weighted_secondary": {
+            "r2_frob": 0.72018,
+            "ci95": [
+              0.71284,
+              0.72721
+            ],
+            "ridge_alpha": 100.0,
+            "train_cv_r2": 0.75793,
+            "other4_weights": {
+              "gemma4_31b": 0.1789,
+              "qwen38_27b": 0.28728,
+              "inkling2_mini": 0.25636,
+              "llama31_8b": 0.27746
+            }
+          },
+          "full_5teacher_gpa_self_included_ref": {
+            "r2_frob": 0.82189,
+            "ci95": [
+              0.81778,
+              0.82578
+            ],
+            "ridge_alpha": 100.0
+          },
+          "census_far_vs_near": {
+            "source": "exploratory_item54_arn_census_diagnostics_report.json",
+            "cond1_raw_far_vs_near_all": 0.34783,
+            "cond1_raw_far_vs_near_clean": 0.38776,
+            "ci95_all": [
+              0.28854,
+              0.40711
+            ],
+            "ci95_clean": [
+              0.29592,
+              0.4898
+            ]
+          }
+        }
+      },
+      "elapsed_sec": 34.53
+    },
+    "90pct": {
+      "depth_pct": 90,
+      "inkling_rule_visit": 47,
+      "rank_desc_primary": [
+        "mistral7b",
+        "llama31_8b",
+        "inkling2_mini",
+        "qwen38_27b",
+        "gemma4_31b"
+      ],
+      "least_reproduced_primary": "gemma4_31b",
+      "gemma_minus_other_primary": {
+        "qwen38_27b": {
+          "mean_a": 0.12453,
+          "mean_b": 0.63265,
+          "delta_a_minus_b": -0.50812,
+          "ci95": [
+            -0.51859,
+            -0.49752
+          ],
+          "excludes_zero": true,
+          "sig_gt_0": false,
+          "sig_lt_0": true
+        },
+        "inkling2_mini": {
+          "mean_a": 0.12453,
+          "mean_b": 0.69467,
+          "delta_a_minus_b": -0.57014,
+          "ci95": [
+            -0.57815,
+            -0.56185
+          ],
+          "excludes_zero": true,
+          "sig_gt_0": false,
+          "sig_lt_0": true
+        },
+        "llama31_8b": {
+          "mean_a": 0.12453,
+          "mean_b": 0.70003,
+          "delta_a_minus_b": -0.5755,
+          "ci95": [
+            -0.58331,
+            -0.56718
+          ],
+          "excludes_zero": true,
+          "sig_gt_0": false,
+          "sig_lt_0": true
+        },
+        "mistral7b": {
+          "mean_a": 0.12453,
+          "mean_b": 0.70883,
+          "delta_a_minus_b": -0.58431,
+          "ci95": [
+            -0.59202,
+            -0.57663
+          ],
+          "excludes_zero": true,
+          "sig_gt_0": false,
+          "sig_lt_0": true
+        }
+      },
+      "by_teacher": {
+        "gemma4_31b": {
+          "rank_1highest_5lowest_primary": 5,
+          "target_train_var256": 0.43927,
+          "loo_equal_gpa_primary": {
+            "r2_frob": 0.12453,
+            "ci95": [
+              0.11906,
+              0.13014
+            ],
+            "ridge_alpha": 1000.0,
+            "train_cv_r2": 0.11267
+          },
+          "loo_agreement_weighted_secondary": {
+            "r2_frob": 0.12423,
+            "ci95": [
+              0.11881,
+              0.12976
+            ],
+            "ridge_alpha": 1000.0,
+            "train_cv_r2": 0.11261,
+            "other4_weights": {
+              "qwen38_27b": 0.25082,
+              "inkling2_mini": 0.24089,
+              "llama31_8b": 0.25245,
+              "mistral7b": 0.25584
+            }
+          },
+          "full_5teacher_gpa_self_included_ref": {
+            "r2_frob": 0.40608,
+            "ci95": [
+              0.40009,
+              0.41182
+            ],
+            "ridge_alpha": 100.0
+          },
+          "census_far_vs_near": {
+            "source": "exploratory_item54_arn_census_diagnostics_report.json",
+            "cond1_raw_far_vs_near_all": 0.69565,
+            "cond1_raw_far_vs_near_clean": 0.65306,
+            "ci95_all": [
+              0.64032,
+              0.75099
+            ],
+            "ci95_clean": [
+              0.56122,
+              0.7449
+            ]
+          }
+        },
+        "qwen38_27b": {
+          "rank_1highest_5lowest_primary": 4,
+          "target_train_var256": 0.81155,
+          "loo_equal_gpa_primary": {
+            "r2_frob": 0.63265,
+            "ci95": [
+              0.62217,
+              0.64273
+            ],
+            "ridge_alpha": 100.0,
+            "train_cv_r2": 0.68521
+          },
+          "loo_agreement_weighted_secondary": {
+            "r2_frob": 0.65561,
+            "ci95": [
+              0.64483,
+              0.66615
+            ],
+            "ridge_alpha": 100.0,
+            "train_cv_r2": 0.71021,
+            "other4_weights": {
+              "gemma4_31b": 0.15266,
+              "inkling2_mini": 0.27055,
+              "llama31_8b": 0.28838,
+              "mistral7b": 0.2884
+            }
+          },
+          "full_5teacher_gpa_self_included_ref": {
+            "r2_frob": 0.78935,
+            "ci95": [
+              0.78238,
+              0.79611
+            ],
+            "ridge_alpha": 100.0
+          },
+          "census_far_vs_near": {
+            "source": "exploratory_item54_arn_census_diagnostics_report.json",
+            "cond1_raw_far_vs_near_all": 0.49802,
+            "cond1_raw_far_vs_near_clean": 0.46939,
+            "ci95_all": [
+              0.43874,
+              0.56126
+            ],
+            "ci95_clean": [
+              0.36735,
+              0.57143
+            ]
+          }
+        },
+        "inkling2_mini": {
+          "rank_1highest_5lowest_primary": 3,
+          "target_train_var256": 0.86724,
+          "loo_equal_gpa_primary": {
+            "r2_frob": 0.69467,
+            "ci95": [
+              0.68754,
+              0.70144
+            ],
+            "ridge_alpha": 100.0,
+            "train_cv_r2": 0.70859
+          },
+          "loo_agreement_weighted_secondary": {
+            "r2_frob": 0.71794,
+            "ci95": [
+              0.71087,
+              0.72477
+            ],
+            "ridge_alpha": 100.0,
+            "train_cv_r2": 0.73261,
+            "other4_weights": {
+              "gemma4_31b": 0.14957,
+              "qwen38_27b": 0.28116,
+              "llama31_8b": 0.28491,
+              "mistral7b": 0.28436
+            }
+          },
+          "full_5teacher_gpa_self_included_ref": {
+            "r2_frob": 0.81901,
+            "ci95": [
+              0.81512,
+              0.82273
+            ],
+            "ridge_alpha": 100.0
+          },
+          "census_far_vs_near": {
+            "source": "exploratory_item54_arn_census_diagnostics_report.json",
+            "cond1_raw_far_vs_near_all": 0.49407,
+            "cond1_raw_far_vs_near_clean": 0.46939,
+            "ci95_all": [
+              0.43083,
+              0.55731
+            ],
+            "ci95_clean": [
+              0.36735,
+              0.57143
+            ]
+          }
+        },
+        "llama31_8b": {
+          "rank_1highest_5lowest_primary": 2,
+          "target_train_var256": 0.77456,
+          "loo_equal_gpa_primary": {
+            "r2_frob": 0.70003,
+            "ci95": [
+              0.69232,
+              0.70728
+            ],
+            "ridge_alpha": 100.0,
+            "train_cv_r2": 0.70974
+          },
+          "loo_agreement_weighted_secondary": {
+            "r2_frob": 0.72314,
+            "ci95": [
+              0.71537,
+              0.7306
+            ],
+            "ridge_alpha": 100.0,
+            "train_cv_r2": 0.73624,
+            "other4_weights": {
+              "gemma4_31b": 0.15185,
+              "qwen38_27b": 0.28638,
+              "inkling2_mini": 0.27438,
+              "mistral7b": 0.28738
+            }
+          },
+          "full_5teacher_gpa_self_included_ref": {
+            "r2_frob": 0.815,
+            "ci95": [
+              0.81062,
+              0.81923
+            ],
+            "ridge_alpha": 100.0
+          },
+          "census_far_vs_near": {
+            "source": "exploratory_item54_arn_census_diagnostics_report.json",
+            "cond1_raw_far_vs_near_all": 0.43083,
+            "cond1_raw_far_vs_near_clean": 0.41837,
+            "ci95_all": [
+              0.37154,
+              0.49022
+            ],
+            "ci95_clean": [
+              0.31633,
+              0.52041
+            ]
+          }
+        },
+        "mistral7b": {
+          "rank_1highest_5lowest_primary": 1,
+          "target_train_var256": 0.77776,
+          "loo_equal_gpa_primary": {
+            "r2_frob": 0.70883,
+            "ci95": [
+              0.70264,
+              0.71505
+            ],
+            "ridge_alpha": 100.0,
+            "train_cv_r2": 0.73717
+          },
+          "loo_agreement_weighted_secondary": {
+            "r2_frob": 0.73443,
+            "ci95": [
+              0.72778,
+              0.74069
+            ],
+            "ridge_alpha": 100.0,
+            "train_cv_r2": 0.76468,
+            "other4_weights": {
+              "gemma4_31b": 0.156,
+              "qwen38_27b": 0.28583,
+              "inkling2_mini": 0.27154,
+              "llama31_8b": 0.28663
+            }
+          },
+          "full_5teacher_gpa_self_included_ref": {
+            "r2_frob": 0.81949,
+            "ci95": [
+              0.81557,
+              0.82329
+            ],
+            "ridge_alpha": 100.0
+          },
+          "census_far_vs_near": {
+            "source": "exploratory_item54_arn_census_diagnostics_report.json",
+            "cond1_raw_far_vs_near_all": 0.34783,
+            "cond1_raw_far_vs_near_clean": 0.38776,
+            "ci95_all": [
+              0.28854,
+              0.40711
+            ],
+            "ci95_clean": [
+              0.29592,
+              0.4898
+            ]
+          }
+        }
+      },
+      "elapsed_sec": 34.45
+    }
+  },
+  "script_sha256": "d133bbfbb6c1127d8e939cadd5920596a50c50239f10d0d5b1f8a0ebeede1a98",
+  "elapsed_sec": 211.47
+}

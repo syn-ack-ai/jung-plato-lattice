@@ -1,0 +1,143 @@
+{
+  "item": "Item 133 B1 Classic Half Pre-Scoring Report — Dated Addendum: Pre-Registered 133p-2 Acceptance-Rate Check (Referee Note 2026-12-01 13:50 PT Point 2)",
+  "date": "2026-12-01",
+  "refers_to_report": "prereg_item133_b1_prescoring_text_report.json",
+  "refers_to_report_sha256": "8494ae4658051603fcccf401be192ef60d1d9a0afbf2b4d66f23d59ef80c269a",
+  "verified_jsonl_sha256": "5edea5f6dc96653f8bf1296be94dd0506633f9cda2abd1b1c390bb268a765163",
+  "zero_story_text_stored": true,
+  "b1_scoring_held": true,
+  "rule_133p2_as_coded": {
+    "source_script": "build_prereg_item133_b1_disguised_stories.py",
+    "source_lines": "798-809",
+    "definition": "acc_rates[g] = len(accepted_all5_families_in_g) / len(candidate_families_in_g); myth_acc = acc_rates['myth']; ctrl_acc = mean(acc_rates[ck] for ck in 4 CONTROL_KINDS); stop_triggered = abs(myth_acc - ctrl_acc) > 0.10 (stop and report rather than balancing by force)."
+  },
+  "single_pass_repair_rounds_0": {
+    "candidate_denominator_coded_rule": {
+      "myth": {
+        "accepted": 183,
+        "candidates": 552,
+        "rate": 0.33152
+      },
+      "control_mean_of_4_kinds": {
+        "accepted": 100,
+        "candidates": 552,
+        "rate": 0.18116
+      },
+      "myth_minus_control": 0.15036,
+      "rule_133p2_exceeded": true,
+      "by_control_kind_vs_myth": {
+        "technical_mechanisms": {
+          "accepted": 35,
+          "candidates": 138,
+          "rate": 0.25362,
+          "myth_minus_kind": 0.0779,
+          "exceeds_0p10": false
+        },
+        "institutional_business": {
+          "accepted": 29,
+          "candidates": 138,
+          "rate": 0.21014,
+          "myth_minus_kind": 0.12138,
+          "exceeds_0p10": true
+        },
+        "everyday_procedures": {
+          "accepted": 18,
+          "candidates": 138,
+          "rate": 0.13043,
+          "myth_minus_kind": 0.20109,
+          "exceeds_0p10": true
+        },
+        "sports_game_narratives": {
+          "accepted": 18,
+          "candidates": 138,
+          "rate": 0.13043,
+          "myth_minus_kind": 0.20109,
+          "exceeds_0p10": true
+        }
+      }
+    },
+    "det_complete_denominator_secondary": {
+      "myth": {
+        "accepted": 183,
+        "det_complete": 456,
+        "rate": 0.40132
+      },
+      "control_pooled": {
+        "accepted": 100,
+        "det_complete": 359,
+        "rate": 0.27855
+      },
+      "myth_minus_control_pooled": 0.12277,
+      "control_unweighted_mean_of_4_kinds_rate": 0.29815,
+      "myth_minus_control_unweighted_mean": 0.10317,
+      "exceeds_0p10_both_ways": true,
+      "by_control_kind_vs_myth": {
+        "technical_mechanisms": {
+          "accepted": 35,
+          "det_complete": 88,
+          "rate": 0.39773,
+          "myth_minus_kind": 0.00359,
+          "exceeds_0p10": false
+        },
+        "institutional_business": {
+          "accepted": 29,
+          "det_complete": 75,
+          "rate": 0.38667,
+          "myth_minus_kind": 0.01465,
+          "exceeds_0p10": false
+        },
+        "everyday_procedures": {
+          "accepted": 18,
+          "det_complete": 67,
+          "rate": 0.26866,
+          "myth_minus_kind": 0.13266,
+          "exceeds_0p10": true
+        },
+        "sports_game_narratives": {
+          "accepted": 18,
+          "det_complete": 129,
+          "rate": 0.13953,
+          "myth_minus_kind": 0.26179,
+          "exceeds_0p10": true
+        }
+      }
+    },
+    "pre_verifier_det_complete_rates": {
+      "myth": {
+        "det_complete": 456,
+        "candidates": 552,
+        "rate": 0.82609
+      },
+      "control_pooled": {
+        "det_complete": 359,
+        "candidates": 552,
+        "rate": 0.65036
+      },
+      "myth_minus_control": 0.17573,
+      "by_control_kind": {
+        "technical_mechanisms": {
+          "det_complete": 88,
+          "candidates": 138,
+          "rate": 0.63768
+        },
+        "everyday_procedures": {
+          "det_complete": 67,
+          "candidates": 138,
+          "rate": 0.48551
+        },
+        "institutional_business": {
+          "det_complete": 75,
+          "candidates": 138,
+          "rate": 0.54348
+        },
+        "sports_game_narratives": {
+          "det_complete": 129,
+          "candidates": 138,
+          "rate": 0.93478
+        }
+      }
+    }
+  },
+  "plain_status_statement": "The pre-registered 133p-2 rule (> 0.10) IS EXCEEDED at single pass on BOTH denominators (+0.15036 on candidate families; +0.12277 pooled / +0.10317 mean-of-kinds on det-complete families), and the pre-verifier deterministic filter is already uneven (+0.17573: myth 0.82609 vs control 0.65036). The rough repair projection (based on 20 Stage 1 v2 families [11 myth, 9 control] and an assumed per-slot repair rate: myth 366-406/552 vs control 251-292/552) implies a post-repair candidate-denominator disparity of about 0.21 (still > 0.10).",
+  "primary1_vs_133p2_registration_check": "Nothing in the pre-registration ties Primary 1's go to the 133p-2 rule: in prereg_missing_part.md line 1159, 133p-2 is attached specifically to Primary 2 (myth vs four equal control kinds), whereas Primary 1 tests myth-only fusion gain over the 25-member word-only family. Author decides how Primary 2 is handled only after the revised post-repair B1 half report; B1 scoring remains strictly held."
+}

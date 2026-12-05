@@ -1,0 +1,92 @@
+{
+  "deviation_id": "deviation_1_2_2026-12-01_base_teachers_allowlist",
+  "base_teachers_only": true,
+  "observed_hf_cache_snapshots": {
+    "llama31_8b_base": {
+      "model_path": "mlx-community/Meta-Llama-3.1-8B-4bit",
+      "observed_snapshot_sha": "c95a5b8ed0cf27f85f2a25021eeedc5d2266ec8a",
+      "observed_refs_main_sha": "c95a5b8ed0cf27f85f2a25021eeedc5d2266ec8a",
+      "pinned_revision": "c95a5b8ed0cf27f85f2a25021eeedc5d2266ec8a",
+      "verified_equal_to_pinned": true
+    },
+    "mistral7b_base": {
+      "model_path": "mlx-community/Mistral-7B-v0.3-4bit",
+      "observed_snapshot_sha": "5e8b40756eaa1cb5131715937c77107b4421c3a5",
+      "observed_refs_main_sha": "5e8b40756eaa1cb5131715937c77107b4421c3a5",
+      "pinned_revision": "5e8b40756eaa1cb5131715937c77107b4421c3a5",
+      "verified_equal_to_pinned": true
+    },
+    "gemma4_31b_base": {
+      "model_path": "mlx-community/gemma-4-31b-4bit",
+      "observed_snapshot_sha": "e236b3eb2f9567ded5875cfa89f1666afa1acbf1",
+      "observed_refs_main_sha": "e236b3eb2f9567ded5875cfa89f1666afa1acbf1",
+      "pinned_revision": "e236b3eb2f9567ded5875cfa89f1666afa1acbf1",
+      "verified_equal_to_pinned": true
+    }
+  },
+  "pack_filename": "targets_scaleup_48k_base_gpa_and_llama.npz",
+  "pack_sha256": "f831475b8b88b7bb55c6aab7613d46a1e9ba6de4803e38bc4c134b253297b829",
+  "n_aligned_train_fns": 45807,
+  "n_aligned_train_pts": 348704,
+  "n_val_fns": 500,
+  "n_vault_fns": 1000,
+  "gpa_fit_sec": 50.94,
+  "total_pack_sec": 101.99,
+  "pack_size_mb": 1130.69,
+  "teachers": {
+    "llama31_8b_base": {
+      "teacher": "llama31_8b_base",
+      "model_path": "mlx-community/Meta-Llama-3.1-8B-4bit",
+      "batch_size_used": 16,
+      "parity_min_cos": 0.999997,
+      "n_valid_rows": 48000,
+      "n_ast_pts": 366167,
+      "n_teacher_tokens": 14704616,
+      "d_model": 4096,
+      "load_sec": 429.39,
+      "tokenize_sec": 41.16,
+      "forward_sec": 2753.68,
+      "pca_sec": 58.2,
+      "total_sec": 3284.6,
+      "tokens_per_sec": 5340.0,
+      "out_size_mb": 562.67
+    },
+    "mistral7b_base": {
+      "teacher": "mistral7b_base",
+      "model_path": "mlx-community/Mistral-7B-v0.3-4bit",
+      "batch_size_used": 16,
+      "parity_min_cos": 0.999998,
+      "n_valid_rows": 45807,
+      "n_ast_pts": 348704,
+      "n_teacher_tokens": 16350095,
+      "d_model": 4096,
+      "load_sec": 382.56,
+      "tokenize_sec": 42.8,
+      "forward_sec": 3340.88,
+      "pca_sec": 104.19,
+      "total_sec": 3873.0,
+      "tokens_per_sec": 4893.9,
+      "out_size_mb": 535.85
+    },
+    "gemma4_31b_base": {
+      "teacher": "gemma4_31b_base",
+      "model_path": "mlx-community/gemma-4-31b-4bit",
+      "pinned_revision": "e236b3eb2f9567ded5875cfa89f1666afa1acbf1",
+      "batch_size_used": 8,
+      "parity_min_cos": 0.999024,
+      "n_valid_rows": 47522,
+      "n_ast_pts": 362363,
+      "n_teacher_tokens": 16330637,
+      "d_model": 5376,
+      "load_sec": 1999.17,
+      "tokenize_sec": 47.74,
+      "forward_sec": 22642.83,
+      "pca_sec": 164.03,
+      "total_sec": 24869.16,
+      "tokens_per_sec": 721.2,
+      "out_size_mb": 556.83
+    }
+  },
+  "sum_3teacher_extract_sec": 32077.7,
+  "llama_only_extract_sec": 3284.6
+}

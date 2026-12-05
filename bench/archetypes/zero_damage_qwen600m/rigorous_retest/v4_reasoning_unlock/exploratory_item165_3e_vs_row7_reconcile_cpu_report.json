@@ -1,0 +1,640 @@
+{
+  "status": "COMPLETE",
+  "exploratory_only": true,
+  "cpu_only_zero_gpu": true,
+  "zero_passage_text_stored": true,
+  "item": "Item 165 Stage A First Pass \u2014 Point 3 Reconciliation of Row 3e vs. Row 7 (Referee Note 2026-12-02 07:50 PT Points 3a, 3b, 3c)",
+  "precision_comparison_note": "Saved states were extracted in bfloat16 CUDA; reconciliation scored strictly on CPU in float32.",
+  "script_sha256": "e59c486778390853d3e08258010bfb66e80fa5a715ba30d5d38319e1f1d1e0db",
+  "split_sha256": "d9031e4e99087984e0022eea30e847097fa3593c23ac467c83bdc7232a7b7a96",
+  "row3e_spec_reproduced": {
+    "map_family": "sopt_3c_maps",
+    "weights_q_l_m": [
+      0.75,
+      0.23,
+      0.02
+    ]
+  },
+  "parity_check_vs_task_25551_log": {
+    "row1_all_cpu": 2.33354,
+    "row1_all_log": 2.33356,
+    "row3e_all_cpu": 2.26464,
+    "row3e_all_log": 2.26466,
+    "row1_row7_cpu": 1.31708,
+    "row1_row7_log": 1.3171,
+    "row3e_row7_cpu": 1.35702,
+    "row3e_row7_log": 1.35704,
+    "plain_ens_row7_cpu": 1.44784,
+    "plain_ens_row7_log": 1.44784
+  },
+  "point_3a_row3e_vs_row1_shared_vs_remaining": {
+    "all_heldout_positions": {
+      "n_tokens": 117462,
+      "token_share_of_held": 1.0,
+      "n_passages_with_tokens": 491,
+      "a_token_nll": 2.26464,
+      "b_token_nll": 2.33354,
+      "token_diff_a_minus_b": -0.0689,
+      "a_wins_lower_loss": 384,
+      "b_wins_lower_loss": 107,
+      "ties": 0,
+      "a_win_share": 0.78208,
+      "passage_mean_diff_a_minus_b": -0.06478,
+      "passage_diff_ci95": [
+        -0.07677,
+        -0.05306
+      ],
+      "ci_strictly_lt_0": true,
+      "ci_strictly_gt_0": false
+    },
+    "row7_exact_boundary_shared_positions": {
+      "n_tokens": 24778,
+      "token_share_of_held": 0.21094,
+      "n_passages_with_tokens": 491,
+      "a_token_nll": 1.35702,
+      "b_token_nll": 1.31708,
+      "token_diff_a_minus_b": 0.03993,
+      "a_wins_lower_loss": 199,
+      "b_wins_lower_loss": 292,
+      "ties": 0,
+      "a_win_share": 0.4053,
+      "passage_mean_diff_a_minus_b": 0.03309,
+      "passage_diff_ci95": [
+        0.02179,
+        0.04439
+      ],
+      "ci_strictly_lt_0": false,
+      "ci_strictly_gt_0": true
+    },
+    "remaining_positions_non_row7": {
+      "n_tokens": 92684,
+      "token_share_of_held": 0.78906,
+      "n_passages_with_tokens": 491,
+      "a_token_nll": 2.50728,
+      "b_token_nll": 2.60528,
+      "token_diff_a_minus_b": -0.09799,
+      "a_wins_lower_loss": 421,
+      "b_wins_lower_loss": 70,
+      "ties": 0,
+      "a_win_share": 0.85743,
+      "passage_mean_diff_a_minus_b": -0.09001,
+      "passage_diff_ci95": [
+        -0.10301,
+        -0.07732
+      ],
+      "ci_strictly_lt_0": true,
+      "ci_strictly_gt_0": false
+    },
+    "remaining_breakdown": {
+      "exact_boundary_but_nonshared_next_piece": {
+        "n_tokens": 90590,
+        "token_share_of_held": 0.77123,
+        "n_passages_with_tokens": 491,
+        "a_token_nll": 2.53984,
+        "b_token_nll": 2.64007,
+        "token_diff_a_minus_b": -0.10023,
+        "a_wins_lower_loss": 421,
+        "b_wins_lower_loss": 70,
+        "ties": 0,
+        "a_win_share": 0.85743,
+        "passage_mean_diff_a_minus_b": -0.09188,
+        "passage_diff_ci95": [
+          -0.10497,
+          -0.07928
+        ],
+        "ci_strictly_lt_0": true,
+        "ci_strictly_gt_0": false
+      },
+      "lag_boundary_and_shared_next_piece": {
+        "n_tokens": 1841,
+        "token_share_of_held": 0.01567,
+        "n_passages_with_tokens": 335,
+        "a_token_nll": 1.07025,
+        "b_token_nll": 1.07964,
+        "token_diff_a_minus_b": -0.00939,
+        "a_wins_lower_loss": 151,
+        "b_wins_lower_loss": 184,
+        "ties": 0,
+        "a_win_share": 0.45075,
+        "passage_mean_diff_a_minus_b": -0.01575,
+        "passage_diff_ci95": [
+          -0.03555,
+          0.00389
+        ],
+        "ci_strictly_lt_0": false,
+        "ci_strictly_gt_0": false
+      },
+      "lag_boundary_and_nonshared_next_piece": {
+        "n_tokens": 253,
+        "token_share_of_held": 0.00215,
+        "n_passages_with_tokens": 165,
+        "a_token_nll": 1.30651,
+        "b_token_nll": 1.24687,
+        "token_diff_a_minus_b": 0.05964,
+        "a_wins_lower_loss": 38,
+        "b_wins_lower_loss": 127,
+        "ties": 0,
+        "a_win_share": 0.2303,
+        "passage_mean_diff_a_minus_b": 0.04747,
+        "passage_diff_ci95": [
+          0.01227,
+          0.08216
+        ],
+        "ci_strictly_lt_0": false,
+        "ci_strictly_gt_0": true
+      },
+      "passage_start_j_minus1_read_ahead_rows": {
+        "n_tokens": 23,
+        "token_share_of_held": 0.0002,
+        "n_passages_with_tokens": 18,
+        "a_token_nll": 4.86699,
+        "b_token_nll": 3.95026,
+        "token_diff_a_minus_b": 0.91673,
+        "a_wins_lower_loss": 2,
+        "b_wins_lower_loss": 16,
+        "ties": 0,
+        "a_win_share": 0.11111,
+        "passage_mean_diff_a_minus_b": 1.0821,
+        "passage_diff_ci95": [
+          0.54608,
+          1.61881
+        ],
+        "ci_strictly_lt_0": false,
+        "ci_strictly_gt_0": true
+      },
+      "remaining_excluding_passage_start_read_ahead": {
+        "n_tokens": 92661,
+        "token_share_of_held": 0.78886,
+        "n_passages_with_tokens": 491,
+        "a_token_nll": 2.5067,
+        "b_token_nll": 2.60494,
+        "token_diff_a_minus_b": -0.09824,
+        "a_wins_lower_loss": 421,
+        "b_wins_lower_loss": 70,
+        "ties": 0,
+        "a_win_share": 0.85743,
+        "passage_mean_diff_a_minus_b": -0.09024,
+        "passage_diff_ci95": [
+          -0.10325,
+          -0.07783
+        ],
+        "ci_strictly_lt_0": true,
+        "ci_strictly_gt_0": false
+      },
+      "all_heldout_excluding_passage_start_read_ahead": {
+        "n_tokens": 117439,
+        "token_share_of_held": 0.9998,
+        "n_passages_with_tokens": 491,
+        "a_token_nll": 2.26413,
+        "b_token_nll": 2.33322,
+        "token_diff_a_minus_b": -0.06909,
+        "a_wins_lower_loss": 384,
+        "b_wins_lower_loss": 107,
+        "ties": 0,
+        "a_win_share": 0.78208,
+        "passage_mean_diff_a_minus_b": -0.06495,
+        "passage_diff_ci95": [
+          -0.07677,
+          -0.05358
+        ],
+        "ci_strictly_lt_0": true,
+        "ci_strictly_gt_0": false
+      }
+    },
+    "diagnostic_norm_shrinkage_control": {
+      "rms_ratio_dev3e_over_devr1": 0.82197,
+      "row1_shrunk_s_eff_vs_row1_all": {
+        "n_tokens": 117462,
+        "token_share_of_held": 1.0,
+        "n_passages_with_tokens": 491,
+        "a_token_nll": 2.43669,
+        "b_token_nll": 2.33354,
+        "token_diff_a_minus_b": 0.10315,
+        "a_wins_lower_loss": 1,
+        "b_wins_lower_loss": 490,
+        "ties": 0,
+        "a_win_share": 0.00204,
+        "passage_mean_diff_a_minus_b": 0.10476,
+        "passage_diff_ci95": [
+          0.0997,
+          0.10987
+        ],
+        "ci_strictly_lt_0": false,
+        "ci_strictly_gt_0": true
+      },
+      "row1_shrunk_s_eff_vs_row1_row7": {
+        "n_tokens": 24778,
+        "token_share_of_held": 0.21094,
+        "n_passages_with_tokens": 491,
+        "a_token_nll": 1.3768,
+        "b_token_nll": 1.31708,
+        "token_diff_a_minus_b": 0.05971,
+        "a_wins_lower_loss": 75,
+        "b_wins_lower_loss": 416,
+        "ties": 0,
+        "a_win_share": 0.15275,
+        "passage_mean_diff_a_minus_b": 0.05841,
+        "passage_diff_ci95": [
+          0.05273,
+          0.06429
+        ],
+        "ci_strictly_lt_0": false,
+        "ci_strictly_gt_0": true
+      },
+      "row1_shrunk_s_eff_vs_row1_remaining": {
+        "n_tokens": 92684,
+        "token_share_of_held": 0.78906,
+        "n_passages_with_tokens": 491,
+        "a_token_nll": 2.72004,
+        "b_token_nll": 2.60528,
+        "token_diff_a_minus_b": 0.11477,
+        "a_wins_lower_loss": 2,
+        "b_wins_lower_loss": 489,
+        "ties": 0,
+        "a_win_share": 0.00407,
+        "passage_mean_diff_a_minus_b": 0.11516,
+        "passage_diff_ci95": [
+          0.10975,
+          0.12069
+        ],
+        "ci_strictly_lt_0": false,
+        "ci_strictly_gt_0": true
+      },
+      "row3e_vs_row1_shrunk_s_eff_all": {
+        "n_tokens": 117462,
+        "token_share_of_held": 1.0,
+        "n_passages_with_tokens": 491,
+        "a_token_nll": 2.26464,
+        "b_token_nll": 2.43669,
+        "token_diff_a_minus_b": -0.17205,
+        "a_wins_lower_loss": 488,
+        "b_wins_lower_loss": 3,
+        "ties": 0,
+        "a_win_share": 0.99389,
+        "passage_mean_diff_a_minus_b": -0.16953,
+        "passage_diff_ci95": [
+          -0.18031,
+          -0.15942
+        ],
+        "ci_strictly_lt_0": true,
+        "ci_strictly_gt_0": false
+      },
+      "row3e_vs_row1_shrunk_s_eff_row7": {
+        "n_tokens": 24778,
+        "token_share_of_held": 0.21094,
+        "n_passages_with_tokens": 491,
+        "a_token_nll": 1.35702,
+        "b_token_nll": 1.3768,
+        "token_diff_a_minus_b": -0.01978,
+        "a_wins_lower_loss": 310,
+        "b_wins_lower_loss": 181,
+        "ties": 0,
+        "a_win_share": 0.63136,
+        "passage_mean_diff_a_minus_b": -0.02531,
+        "passage_diff_ci95": [
+          -0.03641,
+          -0.01443
+        ],
+        "ci_strictly_lt_0": true,
+        "ci_strictly_gt_0": false
+      },
+      "row3e_vs_row1_shrunk_s_eff_remaining": {
+        "n_tokens": 92684,
+        "token_share_of_held": 0.78906,
+        "n_passages_with_tokens": 491,
+        "a_token_nll": 2.50728,
+        "b_token_nll": 2.72004,
+        "token_diff_a_minus_b": -0.21276,
+        "a_wins_lower_loss": 488,
+        "b_wins_lower_loss": 3,
+        "ties": 0,
+        "a_win_share": 0.99389,
+        "passage_mean_diff_a_minus_b": -0.20517,
+        "passage_diff_ci95": [
+          -0.21716,
+          -0.19391
+        ],
+        "ci_strictly_lt_0": true,
+        "ci_strictly_gt_0": false
+      },
+      "row1_shrunk_s0p75_vs_row1_all": {
+        "n_tokens": 117462,
+        "token_share_of_held": 1.0,
+        "n_passages_with_tokens": 491,
+        "a_token_nll": 2.55464,
+        "b_token_nll": 2.33354,
+        "token_diff_a_minus_b": 0.2211,
+        "a_wins_lower_loss": 0,
+        "b_wins_lower_loss": 491,
+        "ties": 0,
+        "a_win_share": 0.0,
+        "passage_mean_diff_a_minus_b": 0.22482,
+        "passage_diff_ci95": [
+          0.21458,
+          0.23519
+        ],
+        "ci_strictly_lt_0": false,
+        "ci_strictly_gt_0": true
+      },
+      "row3e_vs_row1_shrunk_s0p75_all": {
+        "n_tokens": 117462,
+        "token_share_of_held": 1.0,
+        "n_passages_with_tokens": 491,
+        "a_token_nll": 2.26464,
+        "b_token_nll": 2.55464,
+        "token_diff_a_minus_b": -0.29,
+        "a_wins_lower_loss": 491,
+        "b_wins_lower_loss": 0,
+        "ties": 0,
+        "a_win_share": 1.0,
+        "passage_mean_diff_a_minus_b": -0.28959,
+        "passage_diff_ci95": [
+          -0.30115,
+          -0.27823
+        ],
+        "ci_strictly_lt_0": true,
+        "ci_strictly_gt_0": false
+      }
+    }
+  },
+  "point_3b_row7_softmax_clarification": {
+    "printed_row7_line_uses_full_vocabulary_softmax": true,
+    "vocab_size_full": 151936,
+    "vocab_size_restricted_shared": 17081,
+    "n_row7_positions": 24778,
+    "row1_full_vocab_nll": 1.31708,
+    "row1_restricted_shared_nll": 0.94855,
+    "row3e_full_vocab_nll": 1.35702,
+    "row3e_restricted_shared_nll": 0.93211,
+    "plain_ensemble_full_vocab_nll": 1.44784,
+    "plain_ensemble_restricted_shared_nll": 1.09624,
+    "per_teacher_row7_positions": {
+      "llama31_8b_base": {
+        "full_vocab_nll": 1.25959,
+        "restricted_shared_vocab_nll": 0.87202
+      },
+      "mistral7b_base": {
+        "full_vocab_nll": 14.62643,
+        "restricted_shared_vocab_nll": 12.88844
+      },
+      "qwen3_8b_base": {
+        "full_vocab_nll": 1.31711,
+        "restricted_shared_vocab_nll": 0.94855
+      }
+    }
+  },
+  "point_3c_plain_probability_ensemble_all_positions": {
+    "piece_mapping_rule": "Each teacher k computes its exact full-vocabulary softmax (Qwen3 151,936; Llama 128,256; Mistral 32,768) from its aligned capped final-norm state. Teacher k's probability is mapped to Qwen3 piece y_t when y_t's exact decoded string matches a single non-special token in teacher k's vocabulary.",
+    "held_next_token_piece_match_shares": {
+      "qwen3_8b_base": 1.0,
+      "llama31_8b_base_mapped": 0.95014,
+      "mistral7b_base_mapped": 0.23024,
+      "llama31_exact_and_mapped": 0.94526,
+      "mistral7b_exact_and_mapped": 0.21939,
+      "mean_active_teachers_rule3cA": 2.1646,
+      "mean_active_teachers_rule3cB": 2.1804
+    },
+    "rule_3cA_exact_boundary_and_mapped_active_avg": {
+      "rule": "Equal average of p_k(y_t) across teachers that BOTH align cleanly (exact_end) AND contain y_t as a single token (Qwen3 always active; |A_t| in {1,2,3}).",
+      "all_heldout_vs_row1": {
+        "n_tokens": 117462,
+        "token_share_of_held": 1.0,
+        "n_passages_with_tokens": 491,
+        "a_token_nll": 2.18068,
+        "b_token_nll": 2.33354,
+        "token_diff_a_minus_b": -0.15285,
+        "a_wins_lower_loss": 445,
+        "b_wins_lower_loss": 46,
+        "ties": 0,
+        "a_win_share": 0.90631,
+        "passage_mean_diff_a_minus_b": -0.15082,
+        "passage_diff_ci95": [
+          -0.17087,
+          -0.13161
+        ],
+        "ci_strictly_lt_0": true,
+        "ci_strictly_gt_0": false
+      },
+      "row7_shared_vs_row1": {
+        "n_tokens": 24778,
+        "token_share_of_held": 0.21094,
+        "n_passages_with_tokens": 491,
+        "a_token_nll": 1.44783,
+        "b_token_nll": 1.31708,
+        "token_diff_a_minus_b": 0.13075,
+        "a_wins_lower_loss": 97,
+        "b_wins_lower_loss": 394,
+        "ties": 0,
+        "a_win_share": 0.19756,
+        "passage_mean_diff_a_minus_b": 0.10141,
+        "passage_diff_ci95": [
+          0.07774,
+          0.12422
+        ],
+        "ci_strictly_lt_0": false,
+        "ci_strictly_gt_0": true
+      },
+      "remaining_vs_row1": {
+        "n_tokens": 92684,
+        "token_share_of_held": 0.78906,
+        "n_passages_with_tokens": 491,
+        "a_token_nll": 2.3766,
+        "b_token_nll": 2.60528,
+        "token_diff_a_minus_b": -0.22867,
+        "a_wins_lower_loss": 480,
+        "b_wins_lower_loss": 11,
+        "ties": 0,
+        "a_win_share": 0.9776,
+        "passage_mean_diff_a_minus_b": -0.21791,
+        "passage_diff_ci95": [
+          -0.24041,
+          -0.19654
+        ],
+        "ci_strictly_lt_0": true,
+        "ci_strictly_gt_0": false
+      }
+    },
+    "rule_3cB_all_mapped_ignoring_boundary_lag": {
+      "rule": "Equal average of p_k(y_t) across teachers containing y_t as a single token at their aligned state row (even when lagging the Qwen3 boundary, matching state-space Row 3e's alignment).",
+      "all_heldout_vs_row1": {
+        "n_tokens": 117462,
+        "token_share_of_held": 1.0,
+        "n_passages_with_tokens": 491,
+        "a_token_nll": 2.18651,
+        "b_token_nll": 2.33354,
+        "token_diff_a_minus_b": -0.14703,
+        "a_wins_lower_loss": 436,
+        "b_wins_lower_loss": 55,
+        "ties": 0,
+        "a_win_share": 0.88798,
+        "passage_mean_diff_a_minus_b": -0.14588,
+        "passage_diff_ci95": [
+          -0.16566,
+          -0.12684
+        ],
+        "ci_strictly_lt_0": true,
+        "ci_strictly_gt_0": false
+      },
+      "row7_shared_vs_row1": {
+        "n_tokens": 24778,
+        "token_share_of_held": 0.21094,
+        "n_passages_with_tokens": 491,
+        "a_token_nll": 1.44783,
+        "b_token_nll": 1.31708,
+        "token_diff_a_minus_b": 0.13075,
+        "a_wins_lower_loss": 97,
+        "b_wins_lower_loss": 394,
+        "ties": 0,
+        "a_win_share": 0.19756,
+        "passage_mean_diff_a_minus_b": 0.10141,
+        "passage_diff_ci95": [
+          0.07814,
+          0.12359
+        ],
+        "ci_strictly_lt_0": false,
+        "ci_strictly_gt_0": true
+      },
+      "remaining_vs_row1": {
+        "n_tokens": 92684,
+        "token_share_of_held": 0.78906,
+        "n_passages_with_tokens": 491,
+        "a_token_nll": 2.38398,
+        "b_token_nll": 2.60528,
+        "token_diff_a_minus_b": -0.22129,
+        "a_wins_lower_loss": 479,
+        "b_wins_lower_loss": 12,
+        "ties": 0,
+        "a_win_share": 0.97556,
+        "passage_mean_diff_a_minus_b": -0.21108,
+        "passage_diff_ci95": [
+          -0.23299,
+          -0.19057
+        ],
+        "ci_strictly_lt_0": true,
+        "ci_strictly_gt_0": false
+      }
+    },
+    "rule_3cC_strict_equal_one_third_unmapped_zero": {
+      "rule": "Equal 1/3 average (p_q + p_l + p_m)/3 over all held-out positions setting unmapped pieces to 0.0.",
+      "all_heldout_vs_row1": {
+        "n_tokens": 117462,
+        "token_share_of_held": 1.0,
+        "n_passages_with_tokens": 491,
+        "a_token_nll": 2.53212,
+        "b_token_nll": 2.33354,
+        "token_diff_a_minus_b": 0.19858,
+        "a_wins_lower_loss": 52,
+        "b_wins_lower_loss": 439,
+        "ties": 0,
+        "a_win_share": 0.10591,
+        "passage_mean_diff_a_minus_b": 0.23291,
+        "passage_diff_ci95": [
+          0.20677,
+          0.25945
+        ],
+        "ci_strictly_lt_0": false,
+        "ci_strictly_gt_0": true
+      },
+      "row7_shared_vs_row1": {
+        "n_tokens": 24778,
+        "token_share_of_held": 0.21094,
+        "n_passages_with_tokens": 491,
+        "a_token_nll": 1.44783,
+        "b_token_nll": 1.31708,
+        "token_diff_a_minus_b": 0.13075,
+        "a_wins_lower_loss": 97,
+        "b_wins_lower_loss": 394,
+        "ties": 0,
+        "a_win_share": 0.19756,
+        "passage_mean_diff_a_minus_b": 0.10141,
+        "passage_diff_ci95": [
+          0.07771,
+          0.12332
+        ],
+        "ci_strictly_lt_0": false,
+        "ci_strictly_gt_0": true
+      },
+      "remaining_vs_row1": {
+        "n_tokens": 92684,
+        "token_share_of_held": 0.78906,
+        "n_passages_with_tokens": 491,
+        "a_token_nll": 2.82199,
+        "b_token_nll": 2.60528,
+        "token_diff_a_minus_b": 0.21671,
+        "a_wins_lower_loss": 60,
+        "b_wins_lower_loss": 431,
+        "ties": 0,
+        "a_win_share": 0.1222,
+        "passage_mean_diff_a_minus_b": 0.25132,
+        "passage_diff_ci95": [
+          0.22164,
+          0.28102
+        ],
+        "ci_strictly_lt_0": false,
+        "ci_strictly_gt_0": true
+      }
+    },
+    "companion_weighted_prob_mixture_w3e_ruleA": {
+      "rule": "Probability mixture using Row 3e's exact weights (0.75 Qwen3, 0.23 Llama, 0.02 Mistral), renormalized over exact-boundary mapped active teachers.",
+      "all_heldout_vs_row1": {
+        "n_tokens": 117462,
+        "token_share_of_held": 1.0,
+        "n_passages_with_tokens": 491,
+        "a_token_nll": 2.18407,
+        "b_token_nll": 2.33354,
+        "token_diff_a_minus_b": -0.14947,
+        "a_wins_lower_loss": 486,
+        "b_wins_lower_loss": 5,
+        "ties": 0,
+        "a_win_share": 0.98982,
+        "passage_mean_diff_a_minus_b": -0.14457,
+        "passage_diff_ci95": [
+          -0.15935,
+          -0.13097
+        ],
+        "ci_strictly_lt_0": true,
+        "ci_strictly_gt_0": false
+      },
+      "row7_shared_vs_row1": {
+        "n_tokens": 24778,
+        "token_share_of_held": 0.21094,
+        "n_passages_with_tokens": 491,
+        "a_token_nll": 1.23666,
+        "b_token_nll": 1.31708,
+        "token_diff_a_minus_b": -0.08043,
+        "a_wins_lower_loss": 401,
+        "b_wins_lower_loss": 90,
+        "ties": 0,
+        "a_win_share": 0.8167,
+        "passage_mean_diff_a_minus_b": -0.09515,
+        "passage_diff_ci95": [
+          -0.10912,
+          -0.08247
+        ],
+        "ci_strictly_lt_0": true,
+        "ci_strictly_gt_0": false
+      },
+      "remaining_vs_row1": {
+        "n_tokens": 92684,
+        "token_share_of_held": 0.78906,
+        "n_passages_with_tokens": 491,
+        "a_token_nll": 2.43735,
+        "b_token_nll": 2.60528,
+        "token_diff_a_minus_b": -0.16793,
+        "a_wins_lower_loss": 485,
+        "b_wins_lower_loss": 6,
+        "ties": 0,
+        "a_win_share": 0.98778,
+        "passage_mean_diff_a_minus_b": -0.15985,
+        "passage_diff_ci95": [
+          -0.17621,
+          -0.14466
+        ],
+        "ci_strictly_lt_0": true,
+        "ci_strictly_gt_0": false
+      }
+    }
+  },
+  "stageB_auto_opened": false,
+  "elapsed_sec": 902.1
+}

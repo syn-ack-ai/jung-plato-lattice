@@ -1,0 +1,2468 @@
+{
+  "status": "EXPLORATORY_UNREGISTERED",
+  "exploratory_only": true,
+  "descriptive_only": true,
+  "no_claim_changes_before_review": true,
+  "test": "ITEM_52C_WM_RULE_VISITS_UPGMA_BRANCH_SUPPORT_1000_RESAMPLES",
+  "primary_tree_note_52b": "Average linkage (UPGMA) is the primary tree; Ward is a sensitivity check only, because Ward assumes Euclidean distances and d(i, j) = 1 - mean R^2 is not guaranteed to be Euclidean.",
+  "join_distance_vs_branch_length_note_52d": "In UPGMA, merge join distance h equals the full inter-cluster average distance (e.g. 0.581, 0.696, 0.801, 0.857 at 50-90%), while ultrametric Newick root-to-tip branch length equals h / 2 (0.291, 0.348, 0.401, 0.428).",
+  "n_train_passages": 600,
+  "n_eval_passages": 380,
+  "n_eval_points": 2750,
+  "n_bootstrap_resamples": 1000,
+  "fitted_maps_held_fixed_no_refits": true,
+  "pre_stated_check_52c": {
+    "rule": "gemma4_31b joins last in >= 95% of 1,000 eval-passage resamples at each of 50, 70, 85, and 90%",
+    "gemma4_31b_joins_last_share_50_70_85_90": {
+      "depth_50": 1.0,
+      "depth_70": 1.0,
+      "depth_85": 1.0,
+      "depth_90": 1.0
+    },
+    "all_4_depths_ge_95pct": true,
+    "verdict": "PASSES_GE_95PCT_ALL_4_DEPTHS_50_TO_90"
+  },
+  "by_depth": {
+    "depth_15": {
+      "depth_pct": 15,
+      "inkling_rule_visit": 5,
+      "spec7d_max_abs_r2_parity_diff": 5e-06,
+      "full_data_upgma": {
+        "cophenetic_r": 0.80778,
+        "top_level_split": [
+          [
+            "inkling2_mini"
+          ],
+          [
+            "gemma4_31b",
+            "llama31_8b",
+            "mistral7b",
+            "olmo3_7b",
+            "phi4_mini",
+            "qwen38_27b"
+          ]
+        ],
+        "root_singleton_joining_last": "inkling2_mini",
+        "root_join_distance_h": 0.3693,
+        "root_ultrametric_half_height_h_over_2": 0.18465,
+        "merges": [
+          {
+            "step": 1,
+            "left": [
+              "gemma4_31b"
+            ],
+            "right": [
+              "phi4_mini"
+            ],
+            "clade": [
+              "gemma4_31b",
+              "phi4_mini"
+            ],
+            "join_distance_h": 0.2868,
+            "ultrametric_half_height_h_over_2": 0.1434,
+            "left_branch_length_half_height": 0.1434,
+            "right_branch_length_half_height": 0.1434,
+            "size": 2
+          },
+          {
+            "step": 2,
+            "left": [
+              "llama31_8b"
+            ],
+            "right": [
+              "mistral7b"
+            ],
+            "clade": [
+              "llama31_8b",
+              "mistral7b"
+            ],
+            "join_distance_h": 0.28989,
+            "ultrametric_half_height_h_over_2": 0.14494,
+            "left_branch_length_half_height": 0.14494,
+            "right_branch_length_half_height": 0.14494,
+            "size": 2
+          },
+          {
+            "step": 3,
+            "left": [
+              "gemma4_31b",
+              "phi4_mini"
+            ],
+            "right": [
+              "olmo3_7b"
+            ],
+            "clade": [
+              "gemma4_31b",
+              "olmo3_7b",
+              "phi4_mini"
+            ],
+            "join_distance_h": 0.29312,
+            "ultrametric_half_height_h_over_2": 0.14656,
+            "left_branch_length_half_height": 0.00316,
+            "right_branch_length_half_height": 0.14656,
+            "size": 3
+          },
+          {
+            "step": 4,
+            "left": [
+              "llama31_8b",
+              "mistral7b"
+            ],
+            "right": [
+              "qwen38_27b"
+            ],
+            "clade": [
+              "llama31_8b",
+              "mistral7b",
+              "qwen38_27b"
+            ],
+            "join_distance_h": 0.30808,
+            "ultrametric_half_height_h_over_2": 0.15404,
+            "left_branch_length_half_height": 0.0091,
+            "right_branch_length_half_height": 0.15404,
+            "size": 3
+          },
+          {
+            "step": 5,
+            "left": [
+              "gemma4_31b",
+              "olmo3_7b",
+              "phi4_mini"
+            ],
+            "right": [
+              "llama31_8b",
+              "mistral7b",
+              "qwen38_27b"
+            ],
+            "clade": [
+              "gemma4_31b",
+              "llama31_8b",
+              "mistral7b",
+              "olmo3_7b",
+              "phi4_mini",
+              "qwen38_27b"
+            ],
+            "join_distance_h": 0.33354,
+            "ultrametric_half_height_h_over_2": 0.16677,
+            "left_branch_length_half_height": 0.02021,
+            "right_branch_length_half_height": 0.01273,
+            "size": 6
+          },
+          {
+            "step": 6,
+            "left": [
+              "gemma4_31b",
+              "llama31_8b",
+              "mistral7b",
+              "olmo3_7b",
+              "phi4_mini",
+              "qwen38_27b"
+            ],
+            "right": [
+              "inkling2_mini"
+            ],
+            "clade": [
+              "gemma4_31b",
+              "inkling2_mini",
+              "llama31_8b",
+              "mistral7b",
+              "olmo3_7b",
+              "phi4_mini",
+              "qwen38_27b"
+            ],
+            "join_distance_h": 0.3693,
+            "ultrametric_half_height_h_over_2": 0.18465,
+            "left_branch_length_half_height": 0.01788,
+            "right_branch_length_half_height": 0.18465,
+            "size": 7
+          }
+        ]
+      },
+      "bootstrap_1000_eval_passages_recentered_primary": {
+        "n_boot": 1000,
+        "recenter_each_resample": true,
+        "gemma4_31b_joins_last_count": 0,
+        "gemma4_31b_joins_last_share": 0.0,
+        "passes_ge_95pct_gemma_last": false,
+        "full_root_split_support": 1.0,
+        "exact_full_topology_support": 0.781,
+        "root_singleton_distribution": {
+          "inkling2_mini": 1.0
+        },
+        "top_level_splits_top5": [
+          {
+            "split": [
+              [
+                "inkling2_mini"
+              ],
+              [
+                "gemma4_31b",
+                "llama31_8b",
+                "mistral7b",
+                "olmo3_7b",
+                "phi4_mini",
+                "qwen38_27b"
+              ]
+            ],
+            "count": 1000,
+            "share": 1.0
+          }
+        ],
+        "full_tree_clade_support": [
+          {
+            "merge_step": 1,
+            "clade": [
+              "gemma4_31b",
+              "phi4_mini"
+            ],
+            "join_distance_h": 0.2868,
+            "ultrametric_half_height_h_over_2": 0.1434,
+            "bootstrap_count": 781,
+            "bootstrap_support": 0.781
+          },
+          {
+            "merge_step": 2,
+            "clade": [
+              "llama31_8b",
+              "mistral7b"
+            ],
+            "join_distance_h": 0.28989,
+            "ultrametric_half_height_h_over_2": 0.14494,
+            "bootstrap_count": 1000,
+            "bootstrap_support": 1.0
+          },
+          {
+            "merge_step": 3,
+            "clade": [
+              "gemma4_31b",
+              "olmo3_7b",
+              "phi4_mini"
+            ],
+            "join_distance_h": 0.29312,
+            "ultrametric_half_height_h_over_2": 0.14656,
+            "bootstrap_count": 1000,
+            "bootstrap_support": 1.0
+          },
+          {
+            "merge_step": 4,
+            "clade": [
+              "llama31_8b",
+              "mistral7b",
+              "qwen38_27b"
+            ],
+            "join_distance_h": 0.30808,
+            "ultrametric_half_height_h_over_2": 0.15404,
+            "bootstrap_count": 1000,
+            "bootstrap_support": 1.0
+          },
+          {
+            "merge_step": 5,
+            "clade": [
+              "gemma4_31b",
+              "llama31_8b",
+              "mistral7b",
+              "olmo3_7b",
+              "phi4_mini",
+              "qwen38_27b"
+            ],
+            "join_distance_h": 0.33354,
+            "ultrametric_half_height_h_over_2": 0.16677,
+            "bootstrap_count": 1000,
+            "bootstrap_support": 1.0
+          }
+        ],
+        "top_clades_across_resamples": [
+          {
+            "clade": [
+              "gemma4_31b",
+              "olmo3_7b",
+              "phi4_mini"
+            ],
+            "in_full_tree": true,
+            "count": 1000,
+            "share": 1.0
+          },
+          {
+            "clade": [
+              "llama31_8b",
+              "mistral7b",
+              "qwen38_27b"
+            ],
+            "in_full_tree": true,
+            "count": 1000,
+            "share": 1.0
+          },
+          {
+            "clade": [
+              "gemma4_31b",
+              "llama31_8b",
+              "mistral7b",
+              "olmo3_7b",
+              "phi4_mini",
+              "qwen38_27b"
+            ],
+            "in_full_tree": true,
+            "count": 1000,
+            "share": 1.0
+          },
+          {
+            "clade": [
+              "llama31_8b",
+              "mistral7b"
+            ],
+            "in_full_tree": true,
+            "count": 1000,
+            "share": 1.0
+          },
+          {
+            "clade": [
+              "gemma4_31b",
+              "phi4_mini"
+            ],
+            "in_full_tree": true,
+            "count": 781,
+            "share": 0.781
+          },
+          {
+            "clade": [
+              "olmo3_7b",
+              "phi4_mini"
+            ],
+            "in_full_tree": false,
+            "count": 219,
+            "share": 0.219
+          }
+        ],
+        "root_join_distance_boot_mean_ci95": [
+          0.36947,
+          0.36357,
+          0.37529
+        ],
+        "cophenetic_r_boot_mean_ci95": [
+          0.80726,
+          0.79083,
+          0.82313
+        ]
+      },
+      "bootstrap_1000_eval_passages_fixed_mean_sensitivity": {
+        "gemma4_31b_joins_last_share": 0.0,
+        "full_root_split_support": 1.0,
+        "exact_full_topology_support": 0.778,
+        "full_tree_clade_support": [
+          {
+            "merge_step": 1,
+            "clade": [
+              "gemma4_31b",
+              "phi4_mini"
+            ],
+            "join_distance_h": 0.2868,
+            "ultrametric_half_height_h_over_2": 0.1434,
+            "bootstrap_count": 778,
+            "bootstrap_support": 0.778
+          },
+          {
+            "merge_step": 2,
+            "clade": [
+              "llama31_8b",
+              "mistral7b"
+            ],
+            "join_distance_h": 0.28989,
+            "ultrametric_half_height_h_over_2": 0.14494,
+            "bootstrap_count": 1000,
+            "bootstrap_support": 1.0
+          },
+          {
+            "merge_step": 3,
+            "clade": [
+              "gemma4_31b",
+              "olmo3_7b",
+              "phi4_mini"
+            ],
+            "join_distance_h": 0.29312,
+            "ultrametric_half_height_h_over_2": 0.14656,
+            "bootstrap_count": 1000,
+            "bootstrap_support": 1.0
+          },
+          {
+            "merge_step": 4,
+            "clade": [
+              "llama31_8b",
+              "mistral7b",
+              "qwen38_27b"
+            ],
+            "join_distance_h": 0.30808,
+            "ultrametric_half_height_h_over_2": 0.15404,
+            "bootstrap_count": 1000,
+            "bootstrap_support": 1.0
+          },
+          {
+            "merge_step": 5,
+            "clade": [
+              "gemma4_31b",
+              "llama31_8b",
+              "mistral7b",
+              "olmo3_7b",
+              "phi4_mini",
+              "qwen38_27b"
+            ],
+            "join_distance_h": 0.33354,
+            "ultrametric_half_height_h_over_2": 0.16677,
+            "bootstrap_count": 1000,
+            "bootstrap_support": 1.0
+          }
+        ]
+      },
+      "elapsed_sec": 35.41
+    },
+    "depth_30": {
+      "depth_pct": 30,
+      "inkling_rule_visit": 17,
+      "spec7d_max_abs_r2_parity_diff": 5e-06,
+      "full_data_upgma": {
+        "cophenetic_r": 0.95275,
+        "top_level_split": [
+          [
+            "inkling2_mini"
+          ],
+          [
+            "gemma4_31b",
+            "llama31_8b",
+            "mistral7b",
+            "olmo3_7b",
+            "phi4_mini",
+            "qwen38_27b"
+          ]
+        ],
+        "root_singleton_joining_last": "inkling2_mini",
+        "root_join_distance_h": 0.49401,
+        "root_ultrametric_half_height_h_over_2": 0.24701,
+        "merges": [
+          {
+            "step": 1,
+            "left": [
+              "llama31_8b"
+            ],
+            "right": [
+              "mistral7b"
+            ],
+            "clade": [
+              "llama31_8b",
+              "mistral7b"
+            ],
+            "join_distance_h": 0.33376,
+            "ultrametric_half_height_h_over_2": 0.16688,
+            "left_branch_length_half_height": 0.16688,
+            "right_branch_length_half_height": 0.16688,
+            "size": 2
+          },
+          {
+            "step": 2,
+            "left": [
+              "olmo3_7b"
+            ],
+            "right": [
+              "phi4_mini"
+            ],
+            "clade": [
+              "olmo3_7b",
+              "phi4_mini"
+            ],
+            "join_distance_h": 0.36468,
+            "ultrametric_half_height_h_over_2": 0.18234,
+            "left_branch_length_half_height": 0.18234,
+            "right_branch_length_half_height": 0.18234,
+            "size": 2
+          },
+          {
+            "step": 3,
+            "left": [
+              "llama31_8b",
+              "mistral7b"
+            ],
+            "right": [
+              "qwen38_27b"
+            ],
+            "clade": [
+              "llama31_8b",
+              "mistral7b",
+              "qwen38_27b"
+            ],
+            "join_distance_h": 0.37107,
+            "ultrametric_half_height_h_over_2": 0.18553,
+            "left_branch_length_half_height": 0.01865,
+            "right_branch_length_half_height": 0.18553,
+            "size": 3
+          },
+          {
+            "step": 4,
+            "left": [
+              "gemma4_31b"
+            ],
+            "right": [
+              "olmo3_7b",
+              "phi4_mini"
+            ],
+            "clade": [
+              "gemma4_31b",
+              "olmo3_7b",
+              "phi4_mini"
+            ],
+            "join_distance_h": 0.39138,
+            "ultrametric_half_height_h_over_2": 0.19569,
+            "left_branch_length_half_height": 0.19569,
+            "right_branch_length_half_height": 0.01335,
+            "size": 3
+          },
+          {
+            "step": 5,
+            "left": [
+              "gemma4_31b",
+              "olmo3_7b",
+              "phi4_mini"
+            ],
+            "right": [
+              "llama31_8b",
+              "mistral7b",
+              "qwen38_27b"
+            ],
+            "clade": [
+              "gemma4_31b",
+              "llama31_8b",
+              "mistral7b",
+              "olmo3_7b",
+              "phi4_mini",
+              "qwen38_27b"
+            ],
+            "join_distance_h": 0.40401,
+            "ultrametric_half_height_h_over_2": 0.202,
+            "left_branch_length_half_height": 0.00631,
+            "right_branch_length_half_height": 0.01647,
+            "size": 6
+          },
+          {
+            "step": 6,
+            "left": [
+              "gemma4_31b",
+              "llama31_8b",
+              "mistral7b",
+              "olmo3_7b",
+              "phi4_mini",
+              "qwen38_27b"
+            ],
+            "right": [
+              "inkling2_mini"
+            ],
+            "clade": [
+              "gemma4_31b",
+              "inkling2_mini",
+              "llama31_8b",
+              "mistral7b",
+              "olmo3_7b",
+              "phi4_mini",
+              "qwen38_27b"
+            ],
+            "join_distance_h": 0.49401,
+            "ultrametric_half_height_h_over_2": 0.24701,
+            "left_branch_length_half_height": 0.045,
+            "right_branch_length_half_height": 0.24701,
+            "size": 7
+          }
+        ]
+      },
+      "bootstrap_1000_eval_passages_recentered_primary": {
+        "n_boot": 1000,
+        "recenter_each_resample": true,
+        "gemma4_31b_joins_last_count": 0,
+        "gemma4_31b_joins_last_share": 0.0,
+        "passes_ge_95pct_gemma_last": false,
+        "full_root_split_support": 1.0,
+        "exact_full_topology_support": 1.0,
+        "root_singleton_distribution": {
+          "inkling2_mini": 1.0
+        },
+        "top_level_splits_top5": [
+          {
+            "split": [
+              [
+                "inkling2_mini"
+              ],
+              [
+                "gemma4_31b",
+                "llama31_8b",
+                "mistral7b",
+                "olmo3_7b",
+                "phi4_mini",
+                "qwen38_27b"
+              ]
+            ],
+            "count": 1000,
+            "share": 1.0
+          }
+        ],
+        "full_tree_clade_support": [
+          {
+            "merge_step": 1,
+            "clade": [
+              "llama31_8b",
+              "mistral7b"
+            ],
+            "join_distance_h": 0.33376,
+            "ultrametric_half_height_h_over_2": 0.16688,
+            "bootstrap_count": 1000,
+            "bootstrap_support": 1.0
+          },
+          {
+            "merge_step": 2,
+            "clade": [
+              "olmo3_7b",
+              "phi4_mini"
+            ],
+            "join_distance_h": 0.36468,
+            "ultrametric_half_height_h_over_2": 0.18234,
+            "bootstrap_count": 1000,
+            "bootstrap_support": 1.0
+          },
+          {
+            "merge_step": 3,
+            "clade": [
+              "llama31_8b",
+              "mistral7b",
+              "qwen38_27b"
+            ],
+            "join_distance_h": 0.37107,
+            "ultrametric_half_height_h_over_2": 0.18553,
+            "bootstrap_count": 1000,
+            "bootstrap_support": 1.0
+          },
+          {
+            "merge_step": 4,
+            "clade": [
+              "gemma4_31b",
+              "olmo3_7b",
+              "phi4_mini"
+            ],
+            "join_distance_h": 0.39138,
+            "ultrametric_half_height_h_over_2": 0.19569,
+            "bootstrap_count": 1000,
+            "bootstrap_support": 1.0
+          },
+          {
+            "merge_step": 5,
+            "clade": [
+              "gemma4_31b",
+              "llama31_8b",
+              "mistral7b",
+              "olmo3_7b",
+              "phi4_mini",
+              "qwen38_27b"
+            ],
+            "join_distance_h": 0.40401,
+            "ultrametric_half_height_h_over_2": 0.202,
+            "bootstrap_count": 1000,
+            "bootstrap_support": 1.0
+          }
+        ],
+        "top_clades_across_resamples": [
+          {
+            "clade": [
+              "gemma4_31b",
+              "olmo3_7b",
+              "phi4_mini"
+            ],
+            "in_full_tree": true,
+            "count": 1000,
+            "share": 1.0
+          },
+          {
+            "clade": [
+              "olmo3_7b",
+              "phi4_mini"
+            ],
+            "in_full_tree": true,
+            "count": 1000,
+            "share": 1.0
+          },
+          {
+            "clade": [
+              "llama31_8b",
+              "mistral7b",
+              "qwen38_27b"
+            ],
+            "in_full_tree": true,
+            "count": 1000,
+            "share": 1.0
+          },
+          {
+            "clade": [
+              "gemma4_31b",
+              "llama31_8b",
+              "mistral7b",
+              "olmo3_7b",
+              "phi4_mini",
+              "qwen38_27b"
+            ],
+            "in_full_tree": true,
+            "count": 1000,
+            "share": 1.0
+          },
+          {
+            "clade": [
+              "llama31_8b",
+              "mistral7b"
+            ],
+            "in_full_tree": true,
+            "count": 1000,
+            "share": 1.0
+          }
+        ],
+        "root_join_distance_boot_mean_ci95": [
+          0.49439,
+          0.4887,
+          0.49976
+        ],
+        "cophenetic_r_boot_mean_ci95": [
+          0.9524,
+          0.9464,
+          0.95747
+        ]
+      },
+      "bootstrap_1000_eval_passages_fixed_mean_sensitivity": {
+        "gemma4_31b_joins_last_share": 0.0,
+        "full_root_split_support": 1.0,
+        "exact_full_topology_support": 1.0,
+        "full_tree_clade_support": [
+          {
+            "merge_step": 1,
+            "clade": [
+              "llama31_8b",
+              "mistral7b"
+            ],
+            "join_distance_h": 0.33376,
+            "ultrametric_half_height_h_over_2": 0.16688,
+            "bootstrap_count": 1000,
+            "bootstrap_support": 1.0
+          },
+          {
+            "merge_step": 2,
+            "clade": [
+              "olmo3_7b",
+              "phi4_mini"
+            ],
+            "join_distance_h": 0.36468,
+            "ultrametric_half_height_h_over_2": 0.18234,
+            "bootstrap_count": 1000,
+            "bootstrap_support": 1.0
+          },
+          {
+            "merge_step": 3,
+            "clade": [
+              "llama31_8b",
+              "mistral7b",
+              "qwen38_27b"
+            ],
+            "join_distance_h": 0.37107,
+            "ultrametric_half_height_h_over_2": 0.18553,
+            "bootstrap_count": 1000,
+            "bootstrap_support": 1.0
+          },
+          {
+            "merge_step": 4,
+            "clade": [
+              "gemma4_31b",
+              "olmo3_7b",
+              "phi4_mini"
+            ],
+            "join_distance_h": 0.39138,
+            "ultrametric_half_height_h_over_2": 0.19569,
+            "bootstrap_count": 1000,
+            "bootstrap_support": 1.0
+          },
+          {
+            "merge_step": 5,
+            "clade": [
+              "gemma4_31b",
+              "llama31_8b",
+              "mistral7b",
+              "olmo3_7b",
+              "phi4_mini",
+              "qwen38_27b"
+            ],
+            "join_distance_h": 0.40401,
+            "ultrametric_half_height_h_over_2": 0.202,
+            "bootstrap_count": 1000,
+            "bootstrap_support": 1.0
+          }
+        ]
+      },
+      "elapsed_sec": 35.48
+    },
+    "depth_50": {
+      "depth_pct": 50,
+      "inkling_rule_visit": 29,
+      "spec7d_max_abs_r2_parity_diff": 5e-06,
+      "full_data_upgma": {
+        "cophenetic_r": 0.96001,
+        "top_level_split": [
+          [
+            "gemma4_31b"
+          ],
+          [
+            "inkling2_mini",
+            "llama31_8b",
+            "mistral7b",
+            "olmo3_7b",
+            "phi4_mini",
+            "qwen38_27b"
+          ]
+        ],
+        "root_singleton_joining_last": "gemma4_31b",
+        "root_join_distance_h": 0.58138,
+        "root_ultrametric_half_height_h_over_2": 0.29069,
+        "merges": [
+          {
+            "step": 1,
+            "left": [
+              "llama31_8b"
+            ],
+            "right": [
+              "mistral7b"
+            ],
+            "clade": [
+              "llama31_8b",
+              "mistral7b"
+            ],
+            "join_distance_h": 0.30167,
+            "ultrametric_half_height_h_over_2": 0.15084,
+            "left_branch_length_half_height": 0.15084,
+            "right_branch_length_half_height": 0.15084,
+            "size": 2
+          },
+          {
+            "step": 2,
+            "left": [
+              "llama31_8b",
+              "mistral7b"
+            ],
+            "right": [
+              "phi4_mini"
+            ],
+            "clade": [
+              "llama31_8b",
+              "mistral7b",
+              "phi4_mini"
+            ],
+            "join_distance_h": 0.35056,
+            "ultrametric_half_height_h_over_2": 0.17528,
+            "left_branch_length_half_height": 0.02444,
+            "right_branch_length_half_height": 0.17528,
+            "size": 3
+          },
+          {
+            "step": 3,
+            "left": [
+              "llama31_8b",
+              "mistral7b",
+              "phi4_mini"
+            ],
+            "right": [
+              "olmo3_7b"
+            ],
+            "clade": [
+              "llama31_8b",
+              "mistral7b",
+              "olmo3_7b",
+              "phi4_mini"
+            ],
+            "join_distance_h": 0.3781,
+            "ultrametric_half_height_h_over_2": 0.18905,
+            "left_branch_length_half_height": 0.01377,
+            "right_branch_length_half_height": 0.18905,
+            "size": 4
+          },
+          {
+            "step": 4,
+            "left": [
+              "llama31_8b",
+              "mistral7b",
+              "olmo3_7b",
+              "phi4_mini"
+            ],
+            "right": [
+              "qwen38_27b"
+            ],
+            "clade": [
+              "llama31_8b",
+              "mistral7b",
+              "olmo3_7b",
+              "phi4_mini",
+              "qwen38_27b"
+            ],
+            "join_distance_h": 0.42272,
+            "ultrametric_half_height_h_over_2": 0.21136,
+            "left_branch_length_half_height": 0.02231,
+            "right_branch_length_half_height": 0.21136,
+            "size": 5
+          },
+          {
+            "step": 5,
+            "left": [
+              "inkling2_mini"
+            ],
+            "right": [
+              "llama31_8b",
+              "mistral7b",
+              "olmo3_7b",
+              "phi4_mini",
+              "qwen38_27b"
+            ],
+            "clade": [
+              "inkling2_mini",
+              "llama31_8b",
+              "mistral7b",
+              "olmo3_7b",
+              "phi4_mini",
+              "qwen38_27b"
+            ],
+            "join_distance_h": 0.45771,
+            "ultrametric_half_height_h_over_2": 0.22886,
+            "left_branch_length_half_height": 0.22886,
+            "right_branch_length_half_height": 0.0175,
+            "size": 6
+          },
+          {
+            "step": 6,
+            "left": [
+              "gemma4_31b"
+            ],
+            "right": [
+              "inkling2_mini",
+              "llama31_8b",
+              "mistral7b",
+              "olmo3_7b",
+              "phi4_mini",
+              "qwen38_27b"
+            ],
+            "clade": [
+              "gemma4_31b",
+              "inkling2_mini",
+              "llama31_8b",
+              "mistral7b",
+              "olmo3_7b",
+              "phi4_mini",
+              "qwen38_27b"
+            ],
+            "join_distance_h": 0.58138,
+            "ultrametric_half_height_h_over_2": 0.29069,
+            "left_branch_length_half_height": 0.29069,
+            "right_branch_length_half_height": 0.06183,
+            "size": 7
+          }
+        ]
+      },
+      "bootstrap_1000_eval_passages_recentered_primary": {
+        "n_boot": 1000,
+        "recenter_each_resample": true,
+        "gemma4_31b_joins_last_count": 1000,
+        "gemma4_31b_joins_last_share": 1.0,
+        "passes_ge_95pct_gemma_last": true,
+        "full_root_split_support": 1.0,
+        "exact_full_topology_support": 1.0,
+        "root_singleton_distribution": {
+          "gemma4_31b": 1.0
+        },
+        "top_level_splits_top5": [
+          {
+            "split": [
+              [
+                "gemma4_31b"
+              ],
+              [
+                "inkling2_mini",
+                "llama31_8b",
+                "mistral7b",
+                "olmo3_7b",
+                "phi4_mini",
+                "qwen38_27b"
+              ]
+            ],
+            "count": 1000,
+            "share": 1.0
+          }
+        ],
+        "full_tree_clade_support": [
+          {
+            "merge_step": 1,
+            "clade": [
+              "llama31_8b",
+              "mistral7b"
+            ],
+            "join_distance_h": 0.30167,
+            "ultrametric_half_height_h_over_2": 0.15084,
+            "bootstrap_count": 1000,
+            "bootstrap_support": 1.0
+          },
+          {
+            "merge_step": 2,
+            "clade": [
+              "llama31_8b",
+              "mistral7b",
+              "phi4_mini"
+            ],
+            "join_distance_h": 0.35056,
+            "ultrametric_half_height_h_over_2": 0.17528,
+            "bootstrap_count": 1000,
+            "bootstrap_support": 1.0
+          },
+          {
+            "merge_step": 3,
+            "clade": [
+              "llama31_8b",
+              "mistral7b",
+              "olmo3_7b",
+              "phi4_mini"
+            ],
+            "join_distance_h": 0.3781,
+            "ultrametric_half_height_h_over_2": 0.18905,
+            "bootstrap_count": 1000,
+            "bootstrap_support": 1.0
+          },
+          {
+            "merge_step": 4,
+            "clade": [
+              "llama31_8b",
+              "mistral7b",
+              "olmo3_7b",
+              "phi4_mini",
+              "qwen38_27b"
+            ],
+            "join_distance_h": 0.42272,
+            "ultrametric_half_height_h_over_2": 0.21136,
+            "bootstrap_count": 1000,
+            "bootstrap_support": 1.0
+          },
+          {
+            "merge_step": 5,
+            "clade": [
+              "inkling2_mini",
+              "llama31_8b",
+              "mistral7b",
+              "olmo3_7b",
+              "phi4_mini",
+              "qwen38_27b"
+            ],
+            "join_distance_h": 0.45771,
+            "ultrametric_half_height_h_over_2": 0.22886,
+            "bootstrap_count": 1000,
+            "bootstrap_support": 1.0
+          }
+        ],
+        "top_clades_across_resamples": [
+          {
+            "clade": [
+              "llama31_8b",
+              "mistral7b",
+              "phi4_mini"
+            ],
+            "in_full_tree": true,
+            "count": 1000,
+            "share": 1.0
+          },
+          {
+            "clade": [
+              "inkling2_mini",
+              "llama31_8b",
+              "mistral7b",
+              "olmo3_7b",
+              "phi4_mini",
+              "qwen38_27b"
+            ],
+            "in_full_tree": true,
+            "count": 1000,
+            "share": 1.0
+          },
+          {
+            "clade": [
+              "llama31_8b",
+              "mistral7b",
+              "olmo3_7b",
+              "phi4_mini",
+              "qwen38_27b"
+            ],
+            "in_full_tree": true,
+            "count": 1000,
+            "share": 1.0
+          },
+          {
+            "clade": [
+              "llama31_8b",
+              "mistral7b"
+            ],
+            "in_full_tree": true,
+            "count": 1000,
+            "share": 1.0
+          },
+          {
+            "clade": [
+              "llama31_8b",
+              "mistral7b",
+              "olmo3_7b",
+              "phi4_mini"
+            ],
+            "in_full_tree": true,
+            "count": 1000,
+            "share": 1.0
+          }
+        ],
+        "root_join_distance_boot_mean_ci95": [
+          0.58169,
+          0.57613,
+          0.58755
+        ],
+        "cophenetic_r_boot_mean_ci95": [
+          0.95984,
+          0.95687,
+          0.96285
+        ]
+      },
+      "bootstrap_1000_eval_passages_fixed_mean_sensitivity": {
+        "gemma4_31b_joins_last_share": 1.0,
+        "full_root_split_support": 1.0,
+        "exact_full_topology_support": 1.0,
+        "full_tree_clade_support": [
+          {
+            "merge_step": 1,
+            "clade": [
+              "llama31_8b",
+              "mistral7b"
+            ],
+            "join_distance_h": 0.30167,
+            "ultrametric_half_height_h_over_2": 0.15084,
+            "bootstrap_count": 1000,
+            "bootstrap_support": 1.0
+          },
+          {
+            "merge_step": 2,
+            "clade": [
+              "llama31_8b",
+              "mistral7b",
+              "phi4_mini"
+            ],
+            "join_distance_h": 0.35056,
+            "ultrametric_half_height_h_over_2": 0.17528,
+            "bootstrap_count": 1000,
+            "bootstrap_support": 1.0
+          },
+          {
+            "merge_step": 3,
+            "clade": [
+              "llama31_8b",
+              "mistral7b",
+              "olmo3_7b",
+              "phi4_mini"
+            ],
+            "join_distance_h": 0.3781,
+            "ultrametric_half_height_h_over_2": 0.18905,
+            "bootstrap_count": 1000,
+            "bootstrap_support": 1.0
+          },
+          {
+            "merge_step": 4,
+            "clade": [
+              "llama31_8b",
+              "mistral7b",
+              "olmo3_7b",
+              "phi4_mini",
+              "qwen38_27b"
+            ],
+            "join_distance_h": 0.42272,
+            "ultrametric_half_height_h_over_2": 0.21136,
+            "bootstrap_count": 1000,
+            "bootstrap_support": 1.0
+          },
+          {
+            "merge_step": 5,
+            "clade": [
+              "inkling2_mini",
+              "llama31_8b",
+              "mistral7b",
+              "olmo3_7b",
+              "phi4_mini",
+              "qwen38_27b"
+            ],
+            "join_distance_h": 0.45771,
+            "ultrametric_half_height_h_over_2": 0.22886,
+            "bootstrap_count": 1000,
+            "bootstrap_support": 1.0
+          }
+        ]
+      },
+      "elapsed_sec": 35.63
+    },
+    "depth_70": {
+      "depth_pct": 70,
+      "inkling_rule_visit": 41,
+      "spec7d_max_abs_r2_parity_diff": 5e-06,
+      "full_data_upgma": {
+        "cophenetic_r": 0.99321,
+        "top_level_split": [
+          [
+            "gemma4_31b"
+          ],
+          [
+            "inkling2_mini",
+            "llama31_8b",
+            "mistral7b",
+            "olmo3_7b",
+            "phi4_mini",
+            "qwen38_27b"
+          ]
+        ],
+        "root_singleton_joining_last": "gemma4_31b",
+        "root_join_distance_h": 0.69633,
+        "root_ultrametric_half_height_h_over_2": 0.34817,
+        "merges": [
+          {
+            "step": 1,
+            "left": [
+              "llama31_8b"
+            ],
+            "right": [
+              "mistral7b"
+            ],
+            "clade": [
+              "llama31_8b",
+              "mistral7b"
+            ],
+            "join_distance_h": 0.30946,
+            "ultrametric_half_height_h_over_2": 0.15473,
+            "left_branch_length_half_height": 0.15473,
+            "right_branch_length_half_height": 0.15473,
+            "size": 2
+          },
+          {
+            "step": 2,
+            "left": [
+              "llama31_8b",
+              "mistral7b"
+            ],
+            "right": [
+              "phi4_mini"
+            ],
+            "clade": [
+              "llama31_8b",
+              "mistral7b",
+              "phi4_mini"
+            ],
+            "join_distance_h": 0.33043,
+            "ultrametric_half_height_h_over_2": 0.16522,
+            "left_branch_length_half_height": 0.01049,
+            "right_branch_length_half_height": 0.16522,
+            "size": 3
+          },
+          {
+            "step": 3,
+            "left": [
+              "inkling2_mini"
+            ],
+            "right": [
+              "llama31_8b",
+              "mistral7b",
+              "phi4_mini"
+            ],
+            "clade": [
+              "inkling2_mini",
+              "llama31_8b",
+              "mistral7b",
+              "phi4_mini"
+            ],
+            "join_distance_h": 0.35108,
+            "ultrametric_half_height_h_over_2": 0.17554,
+            "left_branch_length_half_height": 0.17554,
+            "right_branch_length_half_height": 0.01032,
+            "size": 4
+          },
+          {
+            "step": 4,
+            "left": [
+              "inkling2_mini",
+              "llama31_8b",
+              "mistral7b",
+              "phi4_mini"
+            ],
+            "right": [
+              "olmo3_7b"
+            ],
+            "clade": [
+              "inkling2_mini",
+              "llama31_8b",
+              "mistral7b",
+              "olmo3_7b",
+              "phi4_mini"
+            ],
+            "join_distance_h": 0.37048,
+            "ultrametric_half_height_h_over_2": 0.18524,
+            "left_branch_length_half_height": 0.0097,
+            "right_branch_length_half_height": 0.18524,
+            "size": 5
+          },
+          {
+            "step": 5,
+            "left": [
+              "inkling2_mini",
+              "llama31_8b",
+              "mistral7b",
+              "olmo3_7b",
+              "phi4_mini"
+            ],
+            "right": [
+              "qwen38_27b"
+            ],
+            "clade": [
+              "inkling2_mini",
+              "llama31_8b",
+              "mistral7b",
+              "olmo3_7b",
+              "phi4_mini",
+              "qwen38_27b"
+            ],
+            "join_distance_h": 0.4536,
+            "ultrametric_half_height_h_over_2": 0.2268,
+            "left_branch_length_half_height": 0.04156,
+            "right_branch_length_half_height": 0.2268,
+            "size": 6
+          },
+          {
+            "step": 6,
+            "left": [
+              "gemma4_31b"
+            ],
+            "right": [
+              "inkling2_mini",
+              "llama31_8b",
+              "mistral7b",
+              "olmo3_7b",
+              "phi4_mini",
+              "qwen38_27b"
+            ],
+            "clade": [
+              "gemma4_31b",
+              "inkling2_mini",
+              "llama31_8b",
+              "mistral7b",
+              "olmo3_7b",
+              "phi4_mini",
+              "qwen38_27b"
+            ],
+            "join_distance_h": 0.69633,
+            "ultrametric_half_height_h_over_2": 0.34817,
+            "left_branch_length_half_height": 0.34817,
+            "right_branch_length_half_height": 0.12137,
+            "size": 7
+          }
+        ]
+      },
+      "bootstrap_1000_eval_passages_recentered_primary": {
+        "n_boot": 1000,
+        "recenter_each_resample": true,
+        "gemma4_31b_joins_last_count": 1000,
+        "gemma4_31b_joins_last_share": 1.0,
+        "passes_ge_95pct_gemma_last": true,
+        "full_root_split_support": 1.0,
+        "exact_full_topology_support": 0.999,
+        "root_singleton_distribution": {
+          "gemma4_31b": 1.0
+        },
+        "top_level_splits_top5": [
+          {
+            "split": [
+              [
+                "gemma4_31b"
+              ],
+              [
+                "inkling2_mini",
+                "llama31_8b",
+                "mistral7b",
+                "olmo3_7b",
+                "phi4_mini",
+                "qwen38_27b"
+              ]
+            ],
+            "count": 1000,
+            "share": 1.0
+          }
+        ],
+        "full_tree_clade_support": [
+          {
+            "merge_step": 1,
+            "clade": [
+              "llama31_8b",
+              "mistral7b"
+            ],
+            "join_distance_h": 0.30946,
+            "ultrametric_half_height_h_over_2": 0.15473,
+            "bootstrap_count": 999,
+            "bootstrap_support": 0.999
+          },
+          {
+            "merge_step": 2,
+            "clade": [
+              "llama31_8b",
+              "mistral7b",
+              "phi4_mini"
+            ],
+            "join_distance_h": 0.33043,
+            "ultrametric_half_height_h_over_2": 0.16522,
+            "bootstrap_count": 1000,
+            "bootstrap_support": 1.0
+          },
+          {
+            "merge_step": 3,
+            "clade": [
+              "inkling2_mini",
+              "llama31_8b",
+              "mistral7b",
+              "phi4_mini"
+            ],
+            "join_distance_h": 0.35108,
+            "ultrametric_half_height_h_over_2": 0.17554,
+            "bootstrap_count": 1000,
+            "bootstrap_support": 1.0
+          },
+          {
+            "merge_step": 4,
+            "clade": [
+              "inkling2_mini",
+              "llama31_8b",
+              "mistral7b",
+              "olmo3_7b",
+              "phi4_mini"
+            ],
+            "join_distance_h": 0.37048,
+            "ultrametric_half_height_h_over_2": 0.18524,
+            "bootstrap_count": 1000,
+            "bootstrap_support": 1.0
+          },
+          {
+            "merge_step": 5,
+            "clade": [
+              "inkling2_mini",
+              "llama31_8b",
+              "mistral7b",
+              "olmo3_7b",
+              "phi4_mini",
+              "qwen38_27b"
+            ],
+            "join_distance_h": 0.4536,
+            "ultrametric_half_height_h_over_2": 0.2268,
+            "bootstrap_count": 1000,
+            "bootstrap_support": 1.0
+          }
+        ],
+        "top_clades_across_resamples": [
+          {
+            "clade": [
+              "llama31_8b",
+              "mistral7b",
+              "phi4_mini"
+            ],
+            "in_full_tree": true,
+            "count": 1000,
+            "share": 1.0
+          },
+          {
+            "clade": [
+              "inkling2_mini",
+              "llama31_8b",
+              "mistral7b",
+              "olmo3_7b",
+              "phi4_mini"
+            ],
+            "in_full_tree": true,
+            "count": 1000,
+            "share": 1.0
+          },
+          {
+            "clade": [
+              "inkling2_mini",
+              "llama31_8b",
+              "mistral7b",
+              "olmo3_7b",
+              "phi4_mini",
+              "qwen38_27b"
+            ],
+            "in_full_tree": true,
+            "count": 1000,
+            "share": 1.0
+          },
+          {
+            "clade": [
+              "inkling2_mini",
+              "llama31_8b",
+              "mistral7b",
+              "phi4_mini"
+            ],
+            "in_full_tree": true,
+            "count": 1000,
+            "share": 1.0
+          },
+          {
+            "clade": [
+              "llama31_8b",
+              "mistral7b"
+            ],
+            "in_full_tree": true,
+            "count": 999,
+            "share": 0.999
+          },
+          {
+            "clade": [
+              "mistral7b",
+              "phi4_mini"
+            ],
+            "in_full_tree": false,
+            "count": 1,
+            "share": 0.001
+          }
+        ],
+        "root_join_distance_boot_mean_ci95": [
+          0.6969,
+          0.68937,
+          0.70489
+        ],
+        "cophenetic_r_boot_mean_ci95": [
+          0.99311,
+          0.9922,
+          0.99397
+        ]
+      },
+      "bootstrap_1000_eval_passages_fixed_mean_sensitivity": {
+        "gemma4_31b_joins_last_share": 1.0,
+        "full_root_split_support": 1.0,
+        "exact_full_topology_support": 0.999,
+        "full_tree_clade_support": [
+          {
+            "merge_step": 1,
+            "clade": [
+              "llama31_8b",
+              "mistral7b"
+            ],
+            "join_distance_h": 0.30946,
+            "ultrametric_half_height_h_over_2": 0.15473,
+            "bootstrap_count": 999,
+            "bootstrap_support": 0.999
+          },
+          {
+            "merge_step": 2,
+            "clade": [
+              "llama31_8b",
+              "mistral7b",
+              "phi4_mini"
+            ],
+            "join_distance_h": 0.33043,
+            "ultrametric_half_height_h_over_2": 0.16522,
+            "bootstrap_count": 1000,
+            "bootstrap_support": 1.0
+          },
+          {
+            "merge_step": 3,
+            "clade": [
+              "inkling2_mini",
+              "llama31_8b",
+              "mistral7b",
+              "phi4_mini"
+            ],
+            "join_distance_h": 0.35108,
+            "ultrametric_half_height_h_over_2": 0.17554,
+            "bootstrap_count": 1000,
+            "bootstrap_support": 1.0
+          },
+          {
+            "merge_step": 4,
+            "clade": [
+              "inkling2_mini",
+              "llama31_8b",
+              "mistral7b",
+              "olmo3_7b",
+              "phi4_mini"
+            ],
+            "join_distance_h": 0.37048,
+            "ultrametric_half_height_h_over_2": 0.18524,
+            "bootstrap_count": 1000,
+            "bootstrap_support": 1.0
+          },
+          {
+            "merge_step": 5,
+            "clade": [
+              "inkling2_mini",
+              "llama31_8b",
+              "mistral7b",
+              "olmo3_7b",
+              "phi4_mini",
+              "qwen38_27b"
+            ],
+            "join_distance_h": 0.4536,
+            "ultrametric_half_height_h_over_2": 0.2268,
+            "bootstrap_count": 1000,
+            "bootstrap_support": 1.0
+          }
+        ]
+      },
+      "elapsed_sec": 35.47
+    },
+    "depth_85": {
+      "depth_pct": 85,
+      "inkling_rule_visit": 47,
+      "spec7d_max_abs_r2_parity_diff": 5e-06,
+      "full_data_upgma": {
+        "cophenetic_r": 0.99583,
+        "top_level_split": [
+          [
+            "gemma4_31b"
+          ],
+          [
+            "inkling2_mini",
+            "llama31_8b",
+            "mistral7b",
+            "olmo3_7b",
+            "phi4_mini",
+            "qwen38_27b"
+          ]
+        ],
+        "root_singleton_joining_last": "gemma4_31b",
+        "root_join_distance_h": 0.80107,
+        "root_ultrametric_half_height_h_over_2": 0.40053,
+        "merges": [
+          {
+            "step": 1,
+            "left": [
+              "llama31_8b"
+            ],
+            "right": [
+              "mistral7b"
+            ],
+            "clade": [
+              "llama31_8b",
+              "mistral7b"
+            ],
+            "join_distance_h": 0.31096,
+            "ultrametric_half_height_h_over_2": 0.15548,
+            "left_branch_length_half_height": 0.15548,
+            "right_branch_length_half_height": 0.15548,
+            "size": 2
+          },
+          {
+            "step": 2,
+            "left": [
+              "inkling2_mini"
+            ],
+            "right": [
+              "phi4_mini"
+            ],
+            "clade": [
+              "inkling2_mini",
+              "phi4_mini"
+            ],
+            "join_distance_h": 0.32637,
+            "ultrametric_half_height_h_over_2": 0.16318,
+            "left_branch_length_half_height": 0.16318,
+            "right_branch_length_half_height": 0.16318,
+            "size": 2
+          },
+          {
+            "step": 3,
+            "left": [
+              "inkling2_mini",
+              "phi4_mini"
+            ],
+            "right": [
+              "llama31_8b",
+              "mistral7b"
+            ],
+            "clade": [
+              "inkling2_mini",
+              "llama31_8b",
+              "mistral7b",
+              "phi4_mini"
+            ],
+            "join_distance_h": 0.33819,
+            "ultrametric_half_height_h_over_2": 0.1691,
+            "left_branch_length_half_height": 0.00591,
+            "right_branch_length_half_height": 0.01362,
+            "size": 4
+          },
+          {
+            "step": 4,
+            "left": [
+              "inkling2_mini",
+              "llama31_8b",
+              "mistral7b",
+              "phi4_mini"
+            ],
+            "right": [
+              "olmo3_7b"
+            ],
+            "clade": [
+              "inkling2_mini",
+              "llama31_8b",
+              "mistral7b",
+              "olmo3_7b",
+              "phi4_mini"
+            ],
+            "join_distance_h": 0.3759,
+            "ultrametric_half_height_h_over_2": 0.18795,
+            "left_branch_length_half_height": 0.01885,
+            "right_branch_length_half_height": 0.18795,
+            "size": 5
+          },
+          {
+            "step": 5,
+            "left": [
+              "inkling2_mini",
+              "llama31_8b",
+              "mistral7b",
+              "olmo3_7b",
+              "phi4_mini"
+            ],
+            "right": [
+              "qwen38_27b"
+            ],
+            "clade": [
+              "inkling2_mini",
+              "llama31_8b",
+              "mistral7b",
+              "olmo3_7b",
+              "phi4_mini",
+              "qwen38_27b"
+            ],
+            "join_distance_h": 0.41734,
+            "ultrametric_half_height_h_over_2": 0.20867,
+            "left_branch_length_half_height": 0.02072,
+            "right_branch_length_half_height": 0.20867,
+            "size": 6
+          },
+          {
+            "step": 6,
+            "left": [
+              "gemma4_31b"
+            ],
+            "right": [
+              "inkling2_mini",
+              "llama31_8b",
+              "mistral7b",
+              "olmo3_7b",
+              "phi4_mini",
+              "qwen38_27b"
+            ],
+            "clade": [
+              "gemma4_31b",
+              "inkling2_mini",
+              "llama31_8b",
+              "mistral7b",
+              "olmo3_7b",
+              "phi4_mini",
+              "qwen38_27b"
+            ],
+            "join_distance_h": 0.80107,
+            "ultrametric_half_height_h_over_2": 0.40053,
+            "left_branch_length_half_height": 0.40053,
+            "right_branch_length_half_height": 0.19186,
+            "size": 7
+          }
+        ]
+      },
+      "bootstrap_1000_eval_passages_recentered_primary": {
+        "n_boot": 1000,
+        "recenter_each_resample": true,
+        "gemma4_31b_joins_last_count": 1000,
+        "gemma4_31b_joins_last_share": 1.0,
+        "passes_ge_95pct_gemma_last": true,
+        "full_root_split_support": 1.0,
+        "exact_full_topology_support": 0.505,
+        "root_singleton_distribution": {
+          "gemma4_31b": 1.0
+        },
+        "top_level_splits_top5": [
+          {
+            "split": [
+              [
+                "gemma4_31b"
+              ],
+              [
+                "inkling2_mini",
+                "llama31_8b",
+                "mistral7b",
+                "olmo3_7b",
+                "phi4_mini",
+                "qwen38_27b"
+              ]
+            ],
+            "count": 1000,
+            "share": 1.0
+          }
+        ],
+        "full_tree_clade_support": [
+          {
+            "merge_step": 1,
+            "clade": [
+              "llama31_8b",
+              "mistral7b"
+            ],
+            "join_distance_h": 0.31096,
+            "ultrametric_half_height_h_over_2": 0.15548,
+            "bootstrap_count": 997,
+            "bootstrap_support": 0.997
+          },
+          {
+            "merge_step": 2,
+            "clade": [
+              "inkling2_mini",
+              "phi4_mini"
+            ],
+            "join_distance_h": 0.32637,
+            "ultrametric_half_height_h_over_2": 0.16318,
+            "bootstrap_count": 505,
+            "bootstrap_support": 0.505
+          },
+          {
+            "merge_step": 3,
+            "clade": [
+              "inkling2_mini",
+              "llama31_8b",
+              "mistral7b",
+              "phi4_mini"
+            ],
+            "join_distance_h": 0.33819,
+            "ultrametric_half_height_h_over_2": 0.1691,
+            "bootstrap_count": 1000,
+            "bootstrap_support": 1.0
+          },
+          {
+            "merge_step": 4,
+            "clade": [
+              "inkling2_mini",
+              "llama31_8b",
+              "mistral7b",
+              "olmo3_7b",
+              "phi4_mini"
+            ],
+            "join_distance_h": 0.3759,
+            "ultrametric_half_height_h_over_2": 0.18795,
+            "bootstrap_count": 1000,
+            "bootstrap_support": 1.0
+          },
+          {
+            "merge_step": 5,
+            "clade": [
+              "inkling2_mini",
+              "llama31_8b",
+              "mistral7b",
+              "olmo3_7b",
+              "phi4_mini",
+              "qwen38_27b"
+            ],
+            "join_distance_h": 0.41734,
+            "ultrametric_half_height_h_over_2": 0.20867,
+            "bootstrap_count": 1000,
+            "bootstrap_support": 1.0
+          }
+        ],
+        "top_clades_across_resamples": [
+          {
+            "clade": [
+              "inkling2_mini",
+              "llama31_8b",
+              "mistral7b",
+              "olmo3_7b",
+              "phi4_mini"
+            ],
+            "in_full_tree": true,
+            "count": 1000,
+            "share": 1.0
+          },
+          {
+            "clade": [
+              "inkling2_mini",
+              "llama31_8b",
+              "mistral7b",
+              "olmo3_7b",
+              "phi4_mini",
+              "qwen38_27b"
+            ],
+            "in_full_tree": true,
+            "count": 1000,
+            "share": 1.0
+          },
+          {
+            "clade": [
+              "inkling2_mini",
+              "llama31_8b",
+              "mistral7b",
+              "phi4_mini"
+            ],
+            "in_full_tree": true,
+            "count": 1000,
+            "share": 1.0
+          },
+          {
+            "clade": [
+              "llama31_8b",
+              "mistral7b"
+            ],
+            "in_full_tree": true,
+            "count": 997,
+            "share": 0.997
+          },
+          {
+            "clade": [
+              "inkling2_mini",
+              "phi4_mini"
+            ],
+            "in_full_tree": true,
+            "count": 505,
+            "share": 0.505
+          },
+          {
+            "clade": [
+              "llama31_8b",
+              "mistral7b",
+              "phi4_mini"
+            ],
+            "in_full_tree": false,
+            "count": 495,
+            "share": 0.495
+          },
+          {
+            "clade": [
+              "mistral7b",
+              "phi4_mini"
+            ],
+            "in_full_tree": false,
+            "count": 3,
+            "share": 0.003
+          }
+        ],
+        "root_join_distance_boot_mean_ci95": [
+          0.8017,
+          0.79465,
+          0.80926
+        ],
+        "cophenetic_r_boot_mean_ci95": [
+          0.99585,
+          0.99529,
+          0.99637
+        ]
+      },
+      "bootstrap_1000_eval_passages_fixed_mean_sensitivity": {
+        "gemma4_31b_joins_last_share": 1.0,
+        "full_root_split_support": 1.0,
+        "exact_full_topology_support": 0.503,
+        "full_tree_clade_support": [
+          {
+            "merge_step": 1,
+            "clade": [
+              "llama31_8b",
+              "mistral7b"
+            ],
+            "join_distance_h": 0.31096,
+            "ultrametric_half_height_h_over_2": 0.15548,
+            "bootstrap_count": 997,
+            "bootstrap_support": 0.997
+          },
+          {
+            "merge_step": 2,
+            "clade": [
+              "inkling2_mini",
+              "phi4_mini"
+            ],
+            "join_distance_h": 0.32637,
+            "ultrametric_half_height_h_over_2": 0.16318,
+            "bootstrap_count": 503,
+            "bootstrap_support": 0.503
+          },
+          {
+            "merge_step": 3,
+            "clade": [
+              "inkling2_mini",
+              "llama31_8b",
+              "mistral7b",
+              "phi4_mini"
+            ],
+            "join_distance_h": 0.33819,
+            "ultrametric_half_height_h_over_2": 0.1691,
+            "bootstrap_count": 1000,
+            "bootstrap_support": 1.0
+          },
+          {
+            "merge_step": 4,
+            "clade": [
+              "inkling2_mini",
+              "llama31_8b",
+              "mistral7b",
+              "olmo3_7b",
+              "phi4_mini"
+            ],
+            "join_distance_h": 0.3759,
+            "ultrametric_half_height_h_over_2": 0.18795,
+            "bootstrap_count": 1000,
+            "bootstrap_support": 1.0
+          },
+          {
+            "merge_step": 5,
+            "clade": [
+              "inkling2_mini",
+              "llama31_8b",
+              "mistral7b",
+              "olmo3_7b",
+              "phi4_mini",
+              "qwen38_27b"
+            ],
+            "join_distance_h": 0.41734,
+            "ultrametric_half_height_h_over_2": 0.20867,
+            "bootstrap_count": 1000,
+            "bootstrap_support": 1.0
+          }
+        ]
+      },
+      "elapsed_sec": 35.51
+    },
+    "depth_90": {
+      "depth_pct": 90,
+      "inkling_rule_visit": 47,
+      "spec7d_max_abs_r2_parity_diff": 5e-06,
+      "full_data_upgma": {
+        "cophenetic_r": 0.99594,
+        "top_level_split": [
+          [
+            "gemma4_31b"
+          ],
+          [
+            "inkling2_mini",
+            "llama31_8b",
+            "mistral7b",
+            "olmo3_7b",
+            "phi4_mini",
+            "qwen38_27b"
+          ]
+        ],
+        "root_singleton_joining_last": "gemma4_31b",
+        "root_join_distance_h": 0.85661,
+        "root_ultrametric_half_height_h_over_2": 0.4283,
+        "merges": [
+          {
+            "step": 1,
+            "left": [
+              "llama31_8b"
+            ],
+            "right": [
+              "mistral7b"
+            ],
+            "clade": [
+              "llama31_8b",
+              "mistral7b"
+            ],
+            "join_distance_h": 0.30404,
+            "ultrametric_half_height_h_over_2": 0.15202,
+            "left_branch_length_half_height": 0.15202,
+            "right_branch_length_half_height": 0.15202,
+            "size": 2
+          },
+          {
+            "step": 2,
+            "left": [
+              "inkling2_mini"
+            ],
+            "right": [
+              "phi4_mini"
+            ],
+            "clade": [
+              "inkling2_mini",
+              "phi4_mini"
+            ],
+            "join_distance_h": 0.30886,
+            "ultrametric_half_height_h_over_2": 0.15443,
+            "left_branch_length_half_height": 0.15443,
+            "right_branch_length_half_height": 0.15443,
+            "size": 2
+          },
+          {
+            "step": 3,
+            "left": [
+              "inkling2_mini",
+              "phi4_mini"
+            ],
+            "right": [
+              "llama31_8b",
+              "mistral7b"
+            ],
+            "clade": [
+              "inkling2_mini",
+              "llama31_8b",
+              "mistral7b",
+              "phi4_mini"
+            ],
+            "join_distance_h": 0.32515,
+            "ultrametric_half_height_h_over_2": 0.16258,
+            "left_branch_length_half_height": 0.00815,
+            "right_branch_length_half_height": 0.01056,
+            "size": 4
+          },
+          {
+            "step": 4,
+            "left": [
+              "inkling2_mini",
+              "llama31_8b",
+              "mistral7b",
+              "phi4_mini"
+            ],
+            "right": [
+              "olmo3_7b"
+            ],
+            "clade": [
+              "inkling2_mini",
+              "llama31_8b",
+              "mistral7b",
+              "olmo3_7b",
+              "phi4_mini"
+            ],
+            "join_distance_h": 0.37057,
+            "ultrametric_half_height_h_over_2": 0.18529,
+            "left_branch_length_half_height": 0.02271,
+            "right_branch_length_half_height": 0.18529,
+            "size": 5
+          },
+          {
+            "step": 5,
+            "left": [
+              "inkling2_mini",
+              "llama31_8b",
+              "mistral7b",
+              "olmo3_7b",
+              "phi4_mini"
+            ],
+            "right": [
+              "qwen38_27b"
+            ],
+            "clade": [
+              "inkling2_mini",
+              "llama31_8b",
+              "mistral7b",
+              "olmo3_7b",
+              "phi4_mini",
+              "qwen38_27b"
+            ],
+            "join_distance_h": 0.39558,
+            "ultrametric_half_height_h_over_2": 0.19779,
+            "left_branch_length_half_height": 0.01251,
+            "right_branch_length_half_height": 0.19779,
+            "size": 6
+          },
+          {
+            "step": 6,
+            "left": [
+              "gemma4_31b"
+            ],
+            "right": [
+              "inkling2_mini",
+              "llama31_8b",
+              "mistral7b",
+              "olmo3_7b",
+              "phi4_mini",
+              "qwen38_27b"
+            ],
+            "clade": [
+              "gemma4_31b",
+              "inkling2_mini",
+              "llama31_8b",
+              "mistral7b",
+              "olmo3_7b",
+              "phi4_mini",
+              "qwen38_27b"
+            ],
+            "join_distance_h": 0.85661,
+            "ultrametric_half_height_h_over_2": 0.4283,
+            "left_branch_length_half_height": 0.4283,
+            "right_branch_length_half_height": 0.23051,
+            "size": 7
+          }
+        ]
+      },
+      "bootstrap_1000_eval_passages_recentered_primary": {
+        "n_boot": 1000,
+        "recenter_each_resample": true,
+        "gemma4_31b_joins_last_count": 1000,
+        "gemma4_31b_joins_last_share": 1.0,
+        "passes_ge_95pct_gemma_last": true,
+        "full_root_split_support": 1.0,
+        "exact_full_topology_support": 0.982,
+        "root_singleton_distribution": {
+          "gemma4_31b": 1.0
+        },
+        "top_level_splits_top5": [
+          {
+            "split": [
+              [
+                "gemma4_31b"
+              ],
+              [
+                "inkling2_mini",
+                "llama31_8b",
+                "mistral7b",
+                "olmo3_7b",
+                "phi4_mini",
+                "qwen38_27b"
+              ]
+            ],
+            "count": 1000,
+            "share": 1.0
+          }
+        ],
+        "full_tree_clade_support": [
+          {
+            "merge_step": 1,
+            "clade": [
+              "llama31_8b",
+              "mistral7b"
+            ],
+            "join_distance_h": 0.30404,
+            "ultrametric_half_height_h_over_2": 0.15202,
+            "bootstrap_count": 991,
+            "bootstrap_support": 0.991
+          },
+          {
+            "merge_step": 2,
+            "clade": [
+              "inkling2_mini",
+              "phi4_mini"
+            ],
+            "join_distance_h": 0.30886,
+            "ultrametric_half_height_h_over_2": 0.15443,
+            "bootstrap_count": 991,
+            "bootstrap_support": 0.991
+          },
+          {
+            "merge_step": 3,
+            "clade": [
+              "inkling2_mini",
+              "llama31_8b",
+              "mistral7b",
+              "phi4_mini"
+            ],
+            "join_distance_h": 0.32515,
+            "ultrametric_half_height_h_over_2": 0.16258,
+            "bootstrap_count": 1000,
+            "bootstrap_support": 1.0
+          },
+          {
+            "merge_step": 4,
+            "clade": [
+              "inkling2_mini",
+              "llama31_8b",
+              "mistral7b",
+              "olmo3_7b",
+              "phi4_mini"
+            ],
+            "join_distance_h": 0.37057,
+            "ultrametric_half_height_h_over_2": 0.18529,
+            "bootstrap_count": 991,
+            "bootstrap_support": 0.991
+          },
+          {
+            "merge_step": 5,
+            "clade": [
+              "inkling2_mini",
+              "llama31_8b",
+              "mistral7b",
+              "olmo3_7b",
+              "phi4_mini",
+              "qwen38_27b"
+            ],
+            "join_distance_h": 0.39558,
+            "ultrametric_half_height_h_over_2": 0.19779,
+            "bootstrap_count": 1000,
+            "bootstrap_support": 1.0
+          }
+        ],
+        "top_clades_across_resamples": [
+          {
+            "clade": [
+              "inkling2_mini",
+              "llama31_8b",
+              "mistral7b",
+              "olmo3_7b",
+              "phi4_mini",
+              "qwen38_27b"
+            ],
+            "in_full_tree": true,
+            "count": 1000,
+            "share": 1.0
+          },
+          {
+            "clade": [
+              "inkling2_mini",
+              "llama31_8b",
+              "mistral7b",
+              "phi4_mini"
+            ],
+            "in_full_tree": true,
+            "count": 1000,
+            "share": 1.0
+          },
+          {
+            "clade": [
+              "inkling2_mini",
+              "phi4_mini"
+            ],
+            "in_full_tree": true,
+            "count": 991,
+            "share": 0.991
+          },
+          {
+            "clade": [
+              "inkling2_mini",
+              "llama31_8b",
+              "mistral7b",
+              "olmo3_7b",
+              "phi4_mini"
+            ],
+            "in_full_tree": true,
+            "count": 991,
+            "share": 0.991
+          },
+          {
+            "clade": [
+              "llama31_8b",
+              "mistral7b"
+            ],
+            "in_full_tree": true,
+            "count": 991,
+            "share": 0.991
+          },
+          {
+            "clade": [
+              "mistral7b",
+              "phi4_mini"
+            ],
+            "in_full_tree": false,
+            "count": 9,
+            "share": 0.009
+          },
+          {
+            "clade": [
+              "inkling2_mini",
+              "llama31_8b",
+              "mistral7b",
+              "phi4_mini",
+              "qwen38_27b"
+            ],
+            "in_full_tree": false,
+            "count": 9,
+            "share": 0.009
+          },
+          {
+            "clade": [
+              "inkling2_mini",
+              "mistral7b",
+              "phi4_mini"
+            ],
+            "in_full_tree": false,
+            "count": 8,
+            "share": 0.008
+          },
+          {
+            "clade": [
+              "llama31_8b",
+              "mistral7b",
+              "phi4_mini"
+            ],
+            "in_full_tree": false,
+            "count": 1,
+            "share": 0.001
+          }
+        ],
+        "root_join_distance_boot_mean_ci95": [
+          0.85724,
+          0.85034,
+          0.86384
+        ],
+        "cophenetic_r_boot_mean_ci95": [
+          0.9959,
+          0.99548,
+          0.99625
+        ]
+      },
+      "bootstrap_1000_eval_passages_fixed_mean_sensitivity": {
+        "gemma4_31b_joins_last_share": 1.0,
+        "full_root_split_support": 1.0,
+        "exact_full_topology_support": 0.981,
+        "full_tree_clade_support": [
+          {
+            "merge_step": 1,
+            "clade": [
+              "llama31_8b",
+              "mistral7b"
+            ],
+            "join_distance_h": 0.30404,
+            "ultrametric_half_height_h_over_2": 0.15202,
+            "bootstrap_count": 990,
+            "bootstrap_support": 0.99
+          },
+          {
+            "merge_step": 2,
+            "clade": [
+              "inkling2_mini",
+              "phi4_mini"
+            ],
+            "join_distance_h": 0.30886,
+            "ultrametric_half_height_h_over_2": 0.15443,
+            "bootstrap_count": 990,
+            "bootstrap_support": 0.99
+          },
+          {
+            "merge_step": 3,
+            "clade": [
+              "inkling2_mini",
+              "llama31_8b",
+              "mistral7b",
+              "phi4_mini"
+            ],
+            "join_distance_h": 0.32515,
+            "ultrametric_half_height_h_over_2": 0.16258,
+            "bootstrap_count": 1000,
+            "bootstrap_support": 1.0
+          },
+          {
+            "merge_step": 4,
+            "clade": [
+              "inkling2_mini",
+              "llama31_8b",
+              "mistral7b",
+              "olmo3_7b",
+              "phi4_mini"
+            ],
+            "join_distance_h": 0.37057,
+            "ultrametric_half_height_h_over_2": 0.18529,
+            "bootstrap_count": 991,
+            "bootstrap_support": 0.991
+          },
+          {
+            "merge_step": 5,
+            "clade": [
+              "inkling2_mini",
+              "llama31_8b",
+              "mistral7b",
+              "olmo3_7b",
+              "phi4_mini",
+              "qwen38_27b"
+            ],
+            "join_distance_h": 0.39558,
+            "ultrametric_half_height_h_over_2": 0.19779,
+            "bootstrap_count": 1000,
+            "bootstrap_support": 1.0
+          }
+        ]
+      },
+      "elapsed_sec": 35.46
+    }
+  },
+  "elapsed_sec": 216.78
+}

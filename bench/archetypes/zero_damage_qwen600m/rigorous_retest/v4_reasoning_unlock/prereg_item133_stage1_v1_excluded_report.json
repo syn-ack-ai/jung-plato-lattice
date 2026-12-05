@@ -1,0 +1,1221 @@
+{
+  "item": "133_stage1_v1_excluded_checkpoint",
+  "date": "2026-11-30",
+  "status": "STOPPED_POINT_G_ALL_STAGE1_V1_STORIES_EXCLUDED_FROM_CONFIRMATORY_SET",
+  "zero_story_text_stored": true,
+  "deviation_reference": "Deviation 5 (2026-11-30): B3 like-for-like redesign, B1 classic mechanics, B1 novel diagnosis",
+  "writer": "deepseek/deepseek-v4.1-flash-1017 @ deepinfra/fp8 (allow_fallbacks=false, reasoning=false)",
+  "verifier": "Qwen3.8-27B-MLX-8bit (local, max_tokens=600, verdict before note)",
+  "openrouter_spend_at_stage1_v1_stop": {
+    "cap_usd": 12.0,
+    "total_cost_usd": 0.21104547,
+    "total_calls": 3788,
+    "total_prompt_tokens": 1203769,
+    "total_completion_tokens": 465126,
+    "total_reasoning_tokens": 0,
+    "by_tag": {
+      "b1_classic": {
+        "calls": 730,
+        "cost_usd": 0.04032147,
+        "in_tok": 314960,
+        "out_tok": 96519
+      },
+      "b1_novel_outline": {
+        "calls": 80,
+        "cost_usd": 0.00258867,
+        "in_tok": 15822,
+        "out_tok": 3531
+      },
+      "b3_story": {
+        "calls": 2274,
+        "cost_usd": 0.12793702,
+        "in_tok": 558791,
+        "out_tok": 271163
+      },
+      "b1_novel_story": {
+        "calls": 704,
+        "cost_usd": 0.04019831,
+        "in_tok": 314196,
+        "out_tok": 93913
+      }
+    }
+  },
+  "excluded_stage1_v1_files": {
+    "part_b1_disguised_stories/b1_raw.jsonl": {
+      "n_rows": 148,
+      "bytes": 274410,
+      "sha256": "70579d0cd80fab61372d22a71b899ec82e306bfce5bbf62f2522aceee19528d1",
+      "excluded_from_confirmatory_set": true
+    },
+    "part_b1_disguised_stories/b1_classic_det_fail_log.jsonl": {
+      "n_rows": 52,
+      "bytes": 11883,
+      "sha256": "e7e5f22b6c098f58307dde9e43db1ec3c0fa25312117fb8f910b98a5782c2f9c",
+      "excluded_from_confirmatory_set": true
+    },
+    "part_b1_disguised_stories/b1_verified.jsonl": {
+      "n_rows": 5,
+      "bytes": 1833,
+      "sha256": "25bffafc2f218355482b68c35fc963a45099c1d81f7439aa35a6a12146f40335",
+      "excluded_from_confirmatory_set": true
+    },
+    "part_b1_novel_arm/b1_novel_outlines.jsonl": {
+      "n_rows": 80,
+      "bytes": 57858,
+      "sha256": "f2da4eb716489c48a807c765404ced6b57a624975bf3307eafa3538811a3012f",
+      "excluded_from_confirmatory_set": true
+    },
+    "part_b1_novel_arm/b1_novel_novelty_check.jsonl": {
+      "n_rows": 80,
+      "bytes": 14592,
+      "sha256": "8e0faedc50b66f5c190e858048e25691bf119daed013d17e2995f03fc0aca695",
+      "excluded_from_confirmatory_set": true
+    },
+    "part_b1_novel_arm/b1_novel_raw.jsonl": {
+      "n_rows": 139,
+      "bytes": 267826,
+      "sha256": "9290a202c883a0ccbdbd06db5c5222e5495238809ca762beda4339c4ef1cab99",
+      "excluded_from_confirmatory_set": true
+    },
+    "part_b1_novel_arm/b1_novel_det_fail_log.jsonl": {
+      "n_rows": 61,
+      "bytes": 12867,
+      "sha256": "ea5124f999169c184002da7112be5050b6c3e2827f21138f20716a412542f883",
+      "excluded_from_confirmatory_set": true
+    },
+    "part_b1_novel_arm/b1_novel_verified.jsonl": {
+      "n_rows": 4,
+      "bytes": 789,
+      "sha256": "500e0c514d4d8d1a3029cebae94eaba1d5dfb340f9cec9afc9b367ac3fe45442",
+      "excluded_from_confirmatory_set": true
+    },
+    "part_b3_role_figures/b3_raw.jsonl": {
+      "n_rows": 490,
+      "bytes": 512830,
+      "sha256": "fd355c3ea8736fb9c7f778fe518ed57a7b6857b29268604c4bb8d11ed77290c4",
+      "excluded_from_confirmatory_set": true
+    },
+    "part_b3_role_figures/b3_det_fail_log.jsonl": {
+      "n_rows": 214,
+      "bytes": 47878,
+      "sha256": "a6799496cd1f927694fbcaeacf8971a733b52c1bf9d84d66bfa5fd2b04b13c7d",
+      "excluded_from_confirmatory_set": true
+    },
+    "part_b3_role_figures/b3_verified.jsonl": {
+      "n_rows": 30,
+      "bytes": 5629,
+      "sha256": "492ffe1c097f0c01ca468bbab9f48ae6bf8ca7ea47dd6a3be6fbd942ca81840d",
+      "excluded_from_confirmatory_set": true
+    }
+  },
+  "b1_classic": {
+    "fams_attempted": 40,
+    "det_ok_stories": 148,
+    "det_fail_slots": 52,
+    "complete_5story_fams": 5,
+    "det_fail_causes": {
+      "sibling_shared_stems": 27,
+      "sentences": 12,
+      "word_count": 11,
+      "fam_ban": 2
+    },
+    "by_class": {
+      "myth": {
+        "fams_attempted": 20,
+        "slots_attempted": 100,
+        "det_stories_passed": 77,
+        "det_slot_pass_rate": 0.77,
+        "det_complete_5story_fams": 2,
+        "det_complete_fam_rate": 0.1,
+        "ver_fams_judged": 2,
+        "ver_fams_all5_pass": 1,
+        "ver_fam_pass_rate": 0.5,
+        "ver_stories_judged": 10,
+        "ver_stories_passed": 9,
+        "ver_story_pass_rate": 0.9,
+        "tries_per_accepted_only": 2.519,
+        "total_calls_per_accepted_story": 4.61,
+        "mean_words": 114.31,
+        "within_fam_stem_overlap": 3.872
+      },
+      "control_ALL": {
+        "fams_attempted": 20,
+        "slots_attempted": 100,
+        "det_stories_passed": 71,
+        "det_slot_pass_rate": 0.71,
+        "det_complete_5story_fams": 3,
+        "det_complete_fam_rate": 0.15,
+        "ver_fams_judged": 3,
+        "ver_fams_all5_pass": 2,
+        "ver_fam_pass_rate": 0.6667,
+        "ver_stories_judged": 15,
+        "ver_stories_passed": 11,
+        "ver_story_pass_rate": 0.7333,
+        "tries_per_accepted_only": 2.423,
+        "total_calls_per_accepted_story": 5.282,
+        "mean_words": 115.46,
+        "within_fam_stem_overlap": 3.613
+      },
+      "technical_mechanisms": {
+        "fams_attempted": 5,
+        "slots_attempted": 25,
+        "det_stories_passed": 20,
+        "det_slot_pass_rate": 0.8,
+        "det_complete_5story_fams": 1,
+        "det_complete_fam_rate": 0.2,
+        "ver_fams_judged": 1,
+        "ver_fams_all5_pass": 1,
+        "ver_fam_pass_rate": 1.0,
+        "ver_stories_judged": 5,
+        "ver_stories_passed": 5,
+        "ver_story_pass_rate": 1.0,
+        "tries_per_accepted_only": 2.2,
+        "total_calls_per_accepted_story": 3.95,
+        "mean_words": 115.05,
+        "within_fam_stem_overlap": 3.793
+      },
+      "everyday_procedures": {
+        "fams_attempted": 5,
+        "slots_attempted": 25,
+        "det_stories_passed": 16,
+        "det_slot_pass_rate": 0.64,
+        "det_complete_5story_fams": 0,
+        "det_complete_fam_rate": 0.0,
+        "ver_fams_judged": 0,
+        "ver_fams_all5_pass": 0,
+        "ver_fam_pass_rate": null,
+        "ver_stories_judged": 0,
+        "ver_stories_passed": 0,
+        "ver_story_pass_rate": null,
+        "tries_per_accepted_only": 2.75,
+        "total_calls_per_accepted_story": 6.688,
+        "mean_words": 113.44,
+        "within_fam_stem_overlap": 4.2
+      },
+      "institutional_business": {
+        "fams_attempted": 5,
+        "slots_attempted": 25,
+        "det_stories_passed": 15,
+        "det_slot_pass_rate": 0.6,
+        "det_complete_5story_fams": 0,
+        "det_complete_fam_rate": 0.0,
+        "ver_fams_judged": 0,
+        "ver_fams_all5_pass": 0,
+        "ver_fam_pass_rate": null,
+        "ver_stories_judged": 0,
+        "ver_stories_passed": 0,
+        "ver_story_pass_rate": null,
+        "tries_per_accepted_only": 2.6,
+        "total_calls_per_accepted_story": 7.267,
+        "mean_words": 116.47,
+        "within_fam_stem_overlap": 3.133
+      },
+      "sports_game_narratives": {
+        "fams_attempted": 5,
+        "slots_attempted": 25,
+        "det_stories_passed": 20,
+        "det_slot_pass_rate": 0.8,
+        "det_complete_5story_fams": 2,
+        "det_complete_fam_rate": 0.4,
+        "ver_fams_judged": 2,
+        "ver_fams_all5_pass": 1,
+        "ver_fam_pass_rate": 0.5,
+        "ver_stories_judged": 10,
+        "ver_stories_passed": 6,
+        "ver_story_pass_rate": 0.6,
+        "tries_per_accepted_only": 2.25,
+        "total_calls_per_accepted_story": 4.0,
+        "mean_words": 116.75,
+        "within_fam_stem_overlap": 3.327
+      }
+    },
+    "by_setting_kind": {
+      "craft_workshop_repair": {
+        "det_ok": 26,
+        "att": 37,
+        "det_pass_rate": 0.7027,
+        "myth_det": [
+          12,
+          18
+        ],
+        "ctrl_det": [
+          14,
+          19
+        ],
+        "ver_ok": 5,
+        "ver_judged": 6,
+        "ver_story_pass_rate": 0.8333,
+        "tries_acc": 2.154,
+        "mean_wc": 112.81
+      },
+      "food_culinary_ag": {
+        "det_ok": 15,
+        "att": 20,
+        "det_pass_rate": 0.75,
+        "myth_det": [
+          7,
+          8
+        ],
+        "ctrl_det": [
+          8,
+          12
+        ],
+        "ver_ok": 3,
+        "ver_judged": 3,
+        "ver_story_pass_rate": 1.0,
+        "tries_acc": 2.8,
+        "mean_wc": 114.93
+      },
+      "healthcare_emergency": {
+        "det_ok": 19,
+        "att": 29,
+        "det_pass_rate": 0.6552,
+        "myth_det": [
+          11,
+          16
+        ],
+        "ctrl_det": [
+          8,
+          13
+        ],
+        "ver_ok": 0,
+        "ver_judged": 0,
+        "ver_story_pass_rate": null,
+        "tries_acc": 3.316,
+        "mean_wc": 119.37
+      },
+      "office_civic_media_arts": {
+        "det_ok": 29,
+        "att": 32,
+        "det_pass_rate": 0.9062,
+        "myth_det": [
+          11,
+          12
+        ],
+        "ctrl_det": [
+          18,
+          20
+        ],
+        "ver_ok": 5,
+        "ver_judged": 6,
+        "ver_story_pass_rate": 0.8333,
+        "tries_acc": 1.759,
+        "mean_wc": 115.55
+      },
+      "science_lab_env": {
+        "det_ok": 16,
+        "att": 28,
+        "det_pass_rate": 0.5714,
+        "myth_det": [
+          9,
+          15
+        ],
+        "ctrl_det": [
+          7,
+          13
+        ],
+        "ver_ok": 2,
+        "ver_judged": 2,
+        "ver_story_pass_rate": 1.0,
+        "tries_acc": 2.0,
+        "mean_wc": 116.44
+      },
+      "sports_recreation": {
+        "det_ok": 8,
+        "att": 9,
+        "det_pass_rate": 0.8889,
+        "myth_det": [
+          5,
+          5
+        ],
+        "ctrl_det": [
+          3,
+          4
+        ],
+        "ver_ok": 1,
+        "ver_judged": 1,
+        "ver_story_pass_rate": 1.0,
+        "tries_acc": 2.875,
+        "mean_wc": 114.75
+      },
+      "transit_utilities_infra": {
+        "det_ok": 35,
+        "att": 45,
+        "det_pass_rate": 0.7778,
+        "myth_det": [
+          22,
+          26
+        ],
+        "ctrl_det": [
+          13,
+          19
+        ],
+        "ver_ok": 4,
+        "ver_judged": 7,
+        "ver_story_pass_rate": 0.5714,
+        "tries_acc": 2.829,
+        "mean_wc": 112.66
+      }
+    },
+    "by_retelling_slot": {
+      "r0": {
+        "det_ok": 39,
+        "att": 40,
+        "det_pass_rate": 0.975,
+        "fail_causes": {
+          "sentences": 1
+        }
+      },
+      "r1": {
+        "det_ok": 37,
+        "att": 40,
+        "det_pass_rate": 0.925,
+        "fail_causes": {
+          "sentences": 3
+        }
+      },
+      "r2": {
+        "det_ok": 31,
+        "att": 40,
+        "det_pass_rate": 0.775,
+        "fail_causes": {
+          "word_count": 2,
+          "sibling_shared_stems": 5,
+          "sentences": 1,
+          "fam_ban": 1
+        }
+      },
+      "r3": {
+        "det_ok": 25,
+        "att": 40,
+        "det_pass_rate": 0.625,
+        "fail_causes": {
+          "sentences": 1,
+          "sibling_shared_stems": 11,
+          "word_count": 3
+        }
+      },
+      "r4": {
+        "det_ok": 16,
+        "att": 40,
+        "det_pass_rate": 0.4,
+        "fail_causes": {
+          "word_count": 6,
+          "sentences": 6,
+          "sibling_shared_stems": 11,
+          "fam_ban": 1
+        }
+      }
+    }
+  },
+  "b1_novel": {
+    "a4_3_novelty_check": {
+      "myth": {
+        "accepted": 39,
+        "total": 40,
+        "rate": 0.975
+      },
+      "control_ALL": {
+        "accepted": 36,
+        "total": 40,
+        "rate": 0.9
+      },
+      "technical_mechanisms": {
+        "accepted": 10,
+        "total": 10,
+        "rate": 1.0
+      },
+      "everyday_procedures": {
+        "accepted": 10,
+        "total": 10,
+        "rate": 1.0
+      },
+      "institutional_business": {
+        "accepted": 10,
+        "total": 10,
+        "rate": 1.0
+      },
+      "sports_game_narratives": {
+        "accepted": 6,
+        "total": 10,
+        "rate": 0.6
+      }
+    },
+    "fams_attempted": 40,
+    "det_ok_stories": 139,
+    "det_fail_slots": 61,
+    "complete_5story_fams": 4,
+    "det_fail_causes": {
+      "sibling_shared_stems": 28,
+      "sentences": 13,
+      "word_count": 19,
+      "archaic_ban": 1
+    },
+    "by_class": {
+      "myth": {
+        "fams_attempted": 20,
+        "slots_attempted": 100,
+        "det_stories_passed": 66,
+        "det_slot_pass_rate": 0.66,
+        "det_complete_5story_fams": 0,
+        "det_complete_fam_rate": 0.0,
+        "ver_fams_judged": 0,
+        "ver_fams_all5_pass": 0,
+        "ver_fam_pass_rate": null,
+        "ver_stories_judged": 0,
+        "ver_stories_passed": 0,
+        "ver_story_pass_rate": null,
+        "tries_per_accepted_only": 1.939,
+        "total_calls_per_accepted_story": 5.545,
+        "mean_words": 116.45,
+        "within_fam_stem_overlap": 3.758
+      },
+      "control_ALL": {
+        "fams_attempted": 20,
+        "slots_attempted": 100,
+        "det_stories_passed": 73,
+        "det_slot_pass_rate": 0.73,
+        "det_complete_5story_fams": 4,
+        "det_complete_fam_rate": 0.2,
+        "ver_fams_judged": 4,
+        "ver_fams_all5_pass": 0,
+        "ver_fam_pass_rate": 0.0,
+        "ver_stories_judged": 20,
+        "ver_stories_passed": 7,
+        "ver_story_pass_rate": 0.35,
+        "tries_per_accepted_only": 2.041,
+        "total_calls_per_accepted_story": 4.63,
+        "mean_words": 113.75,
+        "within_fam_stem_overlap": 3.188
+      },
+      "technical_mechanisms": {
+        "fams_attempted": 5,
+        "slots_attempted": 25,
+        "det_stories_passed": 16,
+        "det_slot_pass_rate": 0.64,
+        "det_complete_5story_fams": 0,
+        "det_complete_fam_rate": 0.0,
+        "ver_fams_judged": 0,
+        "ver_fams_all5_pass": 0,
+        "ver_fam_pass_rate": null,
+        "ver_stories_judged": 0,
+        "ver_stories_passed": 0,
+        "ver_story_pass_rate": null,
+        "tries_per_accepted_only": 2.062,
+        "total_calls_per_accepted_story": 6.0,
+        "mean_words": 111.62,
+        "within_fam_stem_overlap": 3.067
+      },
+      "everyday_procedures": {
+        "fams_attempted": 5,
+        "slots_attempted": 25,
+        "det_stories_passed": 18,
+        "det_slot_pass_rate": 0.72,
+        "det_complete_5story_fams": 1,
+        "det_complete_fam_rate": 0.2,
+        "ver_fams_judged": 1,
+        "ver_fams_all5_pass": 0,
+        "ver_fam_pass_rate": 0.0,
+        "ver_stories_judged": 5,
+        "ver_stories_passed": 1,
+        "ver_story_pass_rate": 0.2,
+        "tries_per_accepted_only": 1.667,
+        "total_calls_per_accepted_story": 4.389,
+        "mean_words": 115.22,
+        "within_fam_stem_overlap": 3.613
+      },
+      "institutional_business": {
+        "fams_attempted": 5,
+        "slots_attempted": 25,
+        "det_stories_passed": 18,
+        "det_slot_pass_rate": 0.72,
+        "det_complete_5story_fams": 1,
+        "det_complete_fam_rate": 0.2,
+        "ver_fams_judged": 1,
+        "ver_fams_all5_pass": 0,
+        "ver_fam_pass_rate": 0.0,
+        "ver_stories_judged": 5,
+        "ver_stories_passed": 1,
+        "ver_story_pass_rate": 0.2,
+        "tries_per_accepted_only": 2.278,
+        "total_calls_per_accepted_story": 5.0,
+        "mean_words": 113.67,
+        "within_fam_stem_overlap": 3.013
+      },
+      "sports_game_narratives": {
+        "fams_attempted": 5,
+        "slots_attempted": 25,
+        "det_stories_passed": 21,
+        "det_slot_pass_rate": 0.84,
+        "det_complete_5story_fams": 2,
+        "det_complete_fam_rate": 0.4,
+        "ver_fams_judged": 2,
+        "ver_fams_all5_pass": 0,
+        "ver_fam_pass_rate": 0.0,
+        "ver_stories_judged": 10,
+        "ver_stories_passed": 5,
+        "ver_story_pass_rate": 0.5,
+        "tries_per_accepted_only": 2.143,
+        "total_calls_per_accepted_story": 3.476,
+        "mean_words": 114.19,
+        "within_fam_stem_overlap": 3.06
+      }
+    },
+    "by_setting_kind": {
+      "craft_workshop_repair": {
+        "det_ok": 25,
+        "att": 36,
+        "det_pass_rate": 0.6944,
+        "myth_det": [
+          10,
+          17
+        ],
+        "ctrl_det": [
+          15,
+          19
+        ],
+        "ver_ok": 2,
+        "ver_judged": 5,
+        "ver_story_pass_rate": 0.4,
+        "tries_acc": 2.28,
+        "mean_wc": 115.0
+      },
+      "food_culinary_ag": {
+        "det_ok": 16,
+        "att": 21,
+        "det_pass_rate": 0.7619,
+        "myth_det": [
+          6,
+          7
+        ],
+        "ctrl_det": [
+          10,
+          14
+        ],
+        "ver_ok": 1,
+        "ver_judged": 3,
+        "ver_story_pass_rate": 0.3333,
+        "tries_acc": 2.312,
+        "mean_wc": 110.69
+      },
+      "healthcare_emergency": {
+        "det_ok": 25,
+        "att": 40,
+        "det_pass_rate": 0.625,
+        "myth_det": [
+          11,
+          19
+        ],
+        "ctrl_det": [
+          14,
+          21
+        ],
+        "ver_ok": 1,
+        "ver_judged": 3,
+        "ver_story_pass_rate": 0.3333,
+        "tries_acc": 2.4,
+        "mean_wc": 116.44
+      },
+      "office_civic_media_arts": {
+        "det_ok": 23,
+        "att": 24,
+        "det_pass_rate": 0.9583,
+        "myth_det": [
+          11,
+          12
+        ],
+        "ctrl_det": [
+          12,
+          12
+        ],
+        "ver_ok": 0,
+        "ver_judged": 2,
+        "ver_story_pass_rate": 0.0,
+        "tries_acc": 1.652,
+        "mean_wc": 116.83
+      },
+      "science_lab_env": {
+        "det_ok": 14,
+        "att": 27,
+        "det_pass_rate": 0.5185,
+        "myth_det": [
+          7,
+          14
+        ],
+        "ctrl_det": [
+          7,
+          13
+        ],
+        "ver_ok": 2,
+        "ver_judged": 3,
+        "ver_story_pass_rate": 0.6667,
+        "tries_acc": 1.643,
+        "mean_wc": 114.71
+      },
+      "sports_recreation": {
+        "det_ok": 6,
+        "att": 10,
+        "det_pass_rate": 0.6,
+        "myth_det": [
+          4,
+          5
+        ],
+        "ctrl_det": [
+          2,
+          5
+        ],
+        "ver_ok": 0,
+        "ver_judged": 1,
+        "ver_story_pass_rate": 0.0,
+        "tries_acc": 1.667,
+        "mean_wc": 119.17
+      },
+      "transit_utilities_infra": {
+        "det_ok": 30,
+        "att": 42,
+        "det_pass_rate": 0.7143,
+        "myth_det": [
+          17,
+          26
+        ],
+        "ctrl_det": [
+          13,
+          16
+        ],
+        "ver_ok": 1,
+        "ver_judged": 3,
+        "ver_story_pass_rate": 0.3333,
+        "tries_acc": 1.733,
+        "mean_wc": 114.17
+      }
+    },
+    "by_retelling_slot": {
+      "r0": {
+        "det_ok": 40,
+        "att": 40,
+        "det_pass_rate": 1.0,
+        "fail_causes": {}
+      },
+      "r1": {
+        "det_ok": 32,
+        "att": 40,
+        "det_pass_rate": 0.8,
+        "fail_causes": {
+          "sentences": 3,
+          "word_count": 5
+        }
+      },
+      "r2": {
+        "det_ok": 32,
+        "att": 40,
+        "det_pass_rate": 0.8,
+        "fail_causes": {
+          "sentences": 3,
+          "word_count": 3,
+          "sibling_shared_stems": 2
+        }
+      },
+      "r3": {
+        "det_ok": 20,
+        "att": 40,
+        "det_pass_rate": 0.5,
+        "fail_causes": {
+          "sibling_shared_stems": 9,
+          "sentences": 4,
+          "word_count": 6,
+          "archaic_ban": 1
+        }
+      },
+      "r4": {
+        "det_ok": 15,
+        "att": 40,
+        "det_pass_rate": 0.375,
+        "fail_causes": {
+          "sibling_shared_stems": 17,
+          "word_count": 5,
+          "sentences": 3
+        }
+      }
+    }
+  },
+  "b3_roles": {
+    "det_fail_causes": {
+      "role_ban": 196,
+      "sentences": 13,
+      "same_role_jaccard": 5
+    },
+    "by_family": {
+      "jung_figures": {
+        "det_slots_passed": 176,
+        "det_slots_attempted": 176,
+        "det_slot_pass_rate": 1.0,
+        "det_complete_8role_groups": 22,
+        "groups_attempted": 22,
+        "det_group_pass_rate": 1.0,
+        "ver_groups_judged": 22,
+        "ver_groups_all8_pass": 22,
+        "ver_group_pass_rate": 1.0,
+        "ver_stories_judged": 176,
+        "ver_stories_passed": 176,
+        "ver_story_pass_rate": 1.0,
+        "tries_per_accepted_only": 1.335,
+        "total_calls_per_accepted_story": 1.335,
+        "mean_words": 95.23,
+        "within_setting_stem_overlap": 5.586
+      },
+      "office_workplace": {
+        "det_slots_passed": 152,
+        "det_slots_attempted": 176,
+        "det_slot_pass_rate": 0.8636,
+        "det_complete_8role_groups": 7,
+        "groups_attempted": 22,
+        "det_group_pass_rate": 0.3182,
+        "ver_groups_judged": 7,
+        "ver_groups_all8_pass": 6,
+        "ver_group_pass_rate": 0.8571,
+        "ver_stories_judged": 56,
+        "ver_stories_passed": 55,
+        "ver_story_pass_rate": 0.9821,
+        "tries_per_accepted_only": 2.066,
+        "total_calls_per_accepted_story": 3.013,
+        "mean_words": 96.37,
+        "within_setting_stem_overlap": 4.688
+      },
+      "hospital_staff": {
+        "det_slots_passed": 82,
+        "det_slots_attempted": 176,
+        "det_slot_pass_rate": 0.4659,
+        "det_complete_8role_groups": 1,
+        "groups_attempted": 22,
+        "det_group_pass_rate": 0.0455,
+        "ver_groups_judged": 1,
+        "ver_groups_all8_pass": 0,
+        "ver_group_pass_rate": 0.0,
+        "ver_stories_judged": 8,
+        "ver_stories_passed": 7,
+        "ver_story_pass_rate": 0.875,
+        "tries_per_accepted_only": 2.585,
+        "total_calls_per_accepted_story": 9.463,
+        "mean_words": 96.3,
+        "within_setting_stem_overlap": 4.048
+      },
+      "ship_crew": {
+        "det_slots_passed": 80,
+        "det_slots_attempted": 176,
+        "det_slot_pass_rate": 0.4545,
+        "det_complete_8role_groups": 0,
+        "groups_attempted": 22,
+        "det_group_pass_rate": 0.0,
+        "ver_groups_judged": 0,
+        "ver_groups_all8_pass": 0,
+        "ver_group_pass_rate": null,
+        "ver_stories_judged": 0,
+        "ver_stories_passed": 0,
+        "ver_story_pass_rate": null,
+        "tries_per_accepted_only": 2.862,
+        "total_calls_per_accepted_story": 10.062,
+        "mean_words": 96.75,
+        "within_setting_stem_overlap": 3.902
+      }
+    },
+    "by_role": {
+      "jung_figures": {
+        "Hero": {
+          "det_passed": 22,
+          "det_attempted": 22,
+          "det_pass_rate": 1.0,
+          "ver_judged": 22,
+          "ver_passed": 22,
+          "ver_pass_rate": 1.0,
+          "tries_per_accepted_only": 1.455,
+          "total_calls_per_accepted_story": 1.455,
+          "mean_words": 91.14,
+          "within_role_stem_overlap": 2.355
+        },
+        "Shadow": {
+          "det_passed": 22,
+          "det_attempted": 22,
+          "det_pass_rate": 1.0,
+          "ver_judged": 22,
+          "ver_passed": 22,
+          "ver_pass_rate": 1.0,
+          "tries_per_accepted_only": 1.636,
+          "total_calls_per_accepted_story": 1.636,
+          "mean_words": 92.55,
+          "within_role_stem_overlap": 2.437
+        },
+        "Trickster": {
+          "det_passed": 22,
+          "det_attempted": 22,
+          "det_pass_rate": 1.0,
+          "ver_judged": 22,
+          "ver_passed": 22,
+          "ver_pass_rate": 1.0,
+          "tries_per_accepted_only": 1.364,
+          "total_calls_per_accepted_story": 1.364,
+          "mean_words": 99.77,
+          "within_role_stem_overlap": 2.494
+        },
+        "Wise_Old_Man": {
+          "det_passed": 22,
+          "det_attempted": 22,
+          "det_pass_rate": 1.0,
+          "ver_judged": 22,
+          "ver_passed": 22,
+          "ver_pass_rate": 1.0,
+          "tries_per_accepted_only": 1.273,
+          "total_calls_per_accepted_story": 1.273,
+          "mean_words": 92.77,
+          "within_role_stem_overlap": 2.385
+        },
+        "Great_Mother": {
+          "det_passed": 22,
+          "det_attempted": 22,
+          "det_pass_rate": 1.0,
+          "ver_judged": 22,
+          "ver_passed": 22,
+          "ver_pass_rate": 1.0,
+          "tries_per_accepted_only": 1.091,
+          "total_calls_per_accepted_story": 1.091,
+          "mean_words": 101.68,
+          "within_role_stem_overlap": 3.524
+        },
+        "Persona": {
+          "det_passed": 22,
+          "det_attempted": 22,
+          "det_pass_rate": 1.0,
+          "ver_judged": 22,
+          "ver_passed": 22,
+          "ver_pass_rate": 1.0,
+          "tries_per_accepted_only": 1.091,
+          "total_calls_per_accepted_story": 1.091,
+          "mean_words": 97.64,
+          "within_role_stem_overlap": 3.082
+        },
+        "Anima_Animus": {
+          "det_passed": 22,
+          "det_attempted": 22,
+          "det_pass_rate": 1.0,
+          "ver_judged": 22,
+          "ver_passed": 22,
+          "ver_pass_rate": 1.0,
+          "tries_per_accepted_only": 1.227,
+          "total_calls_per_accepted_story": 1.227,
+          "mean_words": 99.0,
+          "within_role_stem_overlap": 3.169
+        },
+        "Threshold_Guardian": {
+          "det_passed": 22,
+          "det_attempted": 22,
+          "det_pass_rate": 1.0,
+          "ver_judged": 22,
+          "ver_passed": 22,
+          "ver_pass_rate": 1.0,
+          "tries_per_accepted_only": 1.545,
+          "total_calls_per_accepted_story": 1.545,
+          "mean_words": 87.27,
+          "within_role_stem_overlap": 2.97
+        }
+      },
+      "office_workplace": {
+        "Auditor": {
+          "det_passed": 18,
+          "det_attempted": 22,
+          "det_pass_rate": 0.8182,
+          "ver_judged": 7,
+          "ver_passed": 7,
+          "ver_pass_rate": 1.0,
+          "tries_per_accepted_only": 2.389,
+          "total_calls_per_accepted_story": 3.722,
+          "mean_words": 95.33,
+          "within_role_stem_overlap": 4.915
+        },
+        "Negotiator": {
+          "det_passed": 21,
+          "det_attempted": 22,
+          "det_pass_rate": 0.9545,
+          "ver_judged": 7,
+          "ver_passed": 7,
+          "ver_pass_rate": 1.0,
+          "tries_per_accepted_only": 1.714,
+          "total_calls_per_accepted_story": 2.0,
+          "mean_words": 99.62,
+          "within_role_stem_overlap": 2.79
+        },
+        "Scheduler": {
+          "det_passed": 18,
+          "det_attempted": 22,
+          "det_pass_rate": 0.8182,
+          "ver_judged": 7,
+          "ver_passed": 7,
+          "ver_pass_rate": 1.0,
+          "tries_per_accepted_only": 2.222,
+          "total_calls_per_accepted_story": 3.556,
+          "mean_words": 102.61,
+          "within_role_stem_overlap": 4.693
+        },
+        "Trainer": {
+          "det_passed": 22,
+          "det_attempted": 22,
+          "det_pass_rate": 1.0,
+          "ver_judged": 7,
+          "ver_passed": 7,
+          "ver_pass_rate": 1.0,
+          "tries_per_accepted_only": 1.818,
+          "total_calls_per_accepted_story": 1.818,
+          "mean_words": 94.73,
+          "within_role_stem_overlap": 3.814
+        },
+        "Procurement_Buyer": {
+          "det_passed": 12,
+          "det_attempted": 22,
+          "det_pass_rate": 0.5455,
+          "ver_judged": 7,
+          "ver_passed": 7,
+          "ver_pass_rate": 1.0,
+          "tries_per_accepted_only": 3.333,
+          "total_calls_per_accepted_story": 8.333,
+          "mean_words": 95.25,
+          "within_role_stem_overlap": 4.742
+        },
+        "Compliance_Officer": {
+          "det_passed": 22,
+          "det_attempted": 22,
+          "det_pass_rate": 1.0,
+          "ver_judged": 7,
+          "ver_passed": 7,
+          "ver_pass_rate": 1.0,
+          "tries_per_accepted_only": 1.773,
+          "total_calls_per_accepted_story": 1.773,
+          "mean_words": 92.95,
+          "within_role_stem_overlap": 3.087
+        },
+        "Data_Archivist": {
+          "det_passed": 17,
+          "det_attempted": 22,
+          "det_pass_rate": 0.7727,
+          "ver_judged": 7,
+          "ver_passed": 7,
+          "ver_pass_rate": 1.0,
+          "tries_per_accepted_only": 2.118,
+          "total_calls_per_accepted_story": 3.882,
+          "mean_words": 93.65,
+          "within_role_stem_overlap": 5.61
+        },
+        "Facilities_Repair": {
+          "det_passed": 22,
+          "det_attempted": 22,
+          "det_pass_rate": 1.0,
+          "ver_judged": 7,
+          "ver_passed": 6,
+          "ver_pass_rate": 0.8571,
+          "tries_per_accepted_only": 1.818,
+          "total_calls_per_accepted_story": 1.818,
+          "mean_words": 96.77,
+          "within_role_stem_overlap": 5.056
+        }
+      },
+      "hospital_staff": {
+        "Triage_Nurse": {
+          "det_passed": 13,
+          "det_attempted": 22,
+          "det_pass_rate": 0.5909,
+          "ver_judged": 1,
+          "ver_passed": 1,
+          "ver_pass_rate": 1.0,
+          "tries_per_accepted_only": 2.615,
+          "total_calls_per_accepted_story": 6.769,
+          "mean_words": 98.92,
+          "within_role_stem_overlap": 5.538
+        },
+        "Surgeon": {
+          "det_passed": 17,
+          "det_attempted": 22,
+          "det_pass_rate": 0.7727,
+          "ver_judged": 1,
+          "ver_passed": 1,
+          "ver_pass_rate": 1.0,
+          "tries_per_accepted_only": 2.765,
+          "total_calls_per_accepted_story": 4.529,
+          "mean_words": 91.24,
+          "within_role_stem_overlap": 4.022
+        },
+        "Anesthesiologist": {
+          "det_passed": 12,
+          "det_attempted": 22,
+          "det_pass_rate": 0.5455,
+          "ver_judged": 1,
+          "ver_passed": 1,
+          "ver_pass_rate": 1.0,
+          "tries_per_accepted_only": 3.083,
+          "total_calls_per_accepted_story": 8.083,
+          "mean_words": 98.92,
+          "within_role_stem_overlap": 5.667
+        },
+        "Pharmacist": {
+          "det_passed": 5,
+          "det_attempted": 22,
+          "det_pass_rate": 0.2273,
+          "ver_judged": 1,
+          "ver_passed": 1,
+          "ver_pass_rate": 1.0,
+          "tries_per_accepted_only": 2.8,
+          "total_calls_per_accepted_story": 23.2,
+          "mean_words": 98.2,
+          "within_role_stem_overlap": 4.1
+        },
+        "Radiologist": {
+          "det_passed": 2,
+          "det_attempted": 22,
+          "det_pass_rate": 0.0909,
+          "ver_judged": 1,
+          "ver_passed": 1,
+          "ver_pass_rate": 1.0,
+          "tries_per_accepted_only": 3.0,
+          "total_calls_per_accepted_story": 63.0,
+          "mean_words": 102.0,
+          "within_role_stem_overlap": 14.0
+        },
+        "Physical_Therapist": {
+          "det_passed": 16,
+          "det_attempted": 22,
+          "det_pass_rate": 0.7273,
+          "ver_judged": 1,
+          "ver_passed": 1,
+          "ver_pass_rate": 1.0,
+          "tries_per_accepted_only": 2.375,
+          "total_calls_per_accepted_story": 4.625,
+          "mean_words": 90.88,
+          "within_role_stem_overlap": 5.075
+        },
+        "Discharge_Coordinator": {
+          "det_passed": 6,
+          "det_attempted": 22,
+          "det_pass_rate": 0.2727,
+          "ver_judged": 1,
+          "ver_passed": 1,
+          "ver_pass_rate": 1.0,
+          "tries_per_accepted_only": 1.333,
+          "total_calls_per_accepted_story": 17.333,
+          "mean_words": 106.17,
+          "within_role_stem_overlap": 6.267
+        },
+        "Hospital_Orderly": {
+          "det_passed": 11,
+          "det_attempted": 22,
+          "det_pass_rate": 0.5,
+          "ver_judged": 1,
+          "ver_passed": 0,
+          "ver_pass_rate": 0.0,
+          "tries_per_accepted_only": 2.545,
+          "total_calls_per_accepted_story": 8.545,
+          "mean_words": 98.82,
+          "within_role_stem_overlap": 6.727
+        }
+      },
+      "ship_crew": {
+        "Navigator": {
+          "det_passed": 7,
+          "det_attempted": 22,
+          "det_pass_rate": 0.3182,
+          "ver_judged": 0,
+          "ver_passed": 0,
+          "ver_pass_rate": null,
+          "tries_per_accepted_only": 3.571,
+          "total_calls_per_accepted_story": 16.429,
+          "mean_words": 91.0,
+          "within_role_stem_overlap": 6.476
+        },
+        "Helmsman": {
+          "det_passed": 6,
+          "det_attempted": 22,
+          "det_pass_rate": 0.2727,
+          "ver_judged": 0,
+          "ver_passed": 0,
+          "ver_pass_rate": null,
+          "tries_per_accepted_only": 4.5,
+          "total_calls_per_accepted_story": 20.5,
+          "mean_words": 91.33,
+          "within_role_stem_overlap": 6.333
+        },
+        "Lookout": {
+          "det_passed": 1,
+          "det_attempted": 22,
+          "det_pass_rate": 0.0455,
+          "ver_judged": 0,
+          "ver_passed": 0,
+          "ver_pass_rate": null,
+          "tries_per_accepted_only": 2.0,
+          "total_calls_per_accepted_story": 128.0,
+          "mean_words": 90.0,
+          "within_role_stem_overlap": null
+        },
+        "Quartermaster": {
+          "det_passed": 13,
+          "det_attempted": 22,
+          "det_pass_rate": 0.5909,
+          "ver_judged": 0,
+          "ver_passed": 0,
+          "ver_pass_rate": null,
+          "tries_per_accepted_only": 2.923,
+          "total_calls_per_accepted_story": 7.077,
+          "mean_words": 99.62,
+          "within_role_stem_overlap": 4.423
+        },
+        "Bosun": {
+          "det_passed": 21,
+          "det_attempted": 22,
+          "det_pass_rate": 0.9545,
+          "ver_judged": 0,
+          "ver_passed": 0,
+          "ver_pass_rate": null,
+          "tries_per_accepted_only": 1.762,
+          "total_calls_per_accepted_story": 2.048,
+          "mean_words": 102.24,
+          "within_role_stem_overlap": 6.614
+        },
+        "Chief_Engineer": {
+          "det_passed": 14,
+          "det_attempted": 22,
+          "det_pass_rate": 0.6364,
+          "ver_judged": 0,
+          "ver_passed": 0,
+          "ver_pass_rate": null,
+          "tries_per_accepted_only": 2.929,
+          "total_calls_per_accepted_story": 6.357,
+          "mean_words": 92.5,
+          "within_role_stem_overlap": 6.407
+        },
+        "Ship_Cook": {
+          "det_passed": 9,
+          "det_attempted": 22,
+          "det_pass_rate": 0.4091,
+          "ver_judged": 0,
+          "ver_passed": 0,
+          "ver_pass_rate": null,
+          "tries_per_accepted_only": 3.0,
+          "total_calls_per_accepted_story": 11.667,
+          "mean_words": 95.67,
+          "within_role_stem_overlap": 5.333
+        },
+        "Radio_Operator": {
+          "det_passed": 9,
+          "det_attempted": 22,
+          "det_pass_rate": 0.4091,
+          "ver_judged": 0,
+          "ver_passed": 0,
+          "ver_pass_rate": null,
+          "tries_per_accepted_only": 3.556,
+          "total_calls_per_accepted_story": 12.222,
+          "mean_words": 96.33,
+          "within_role_stem_overlap": 6.333
+        }
+      }
+    }
+  },
+  "recorded_causes_deviation_5": {
+    "b3": "jung_figures used abstract behavioural descriptions in mixed everyday settings with title-only bans; the three control families used occupational task descriptions in their native settings with tool and object nouns banned and not shown to the writer. The families were not comparable in wording, setting, or gate difficulty.",
+    "b1_classic": "65-word sibling ban display truncation + 105-138w prompt target caused r0->r4 sibling-stem cascade (97.5%->40.0%) and 12.5% complete 5-story families; no per-slot verifier repair or setting rotation.",
+    "b1_novel": "0/4 complete control families passed verifier (7/20 stories); note field was not persisted in b1_novel_verified.jsonl; held for diagnosis (Point 10) before any change."
+  }
+}

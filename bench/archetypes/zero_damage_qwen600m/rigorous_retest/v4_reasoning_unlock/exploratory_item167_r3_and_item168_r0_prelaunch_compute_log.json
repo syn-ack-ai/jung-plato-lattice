@@ -1,0 +1,93 @@
+{
+  "status": "EXPLORATORY_UNREGISTERED",
+  "item": "item167_r3_and_item168_r0_prelaunch_compute_log",
+  "logged_at_pt": "2026-12-03T00:05:00-08:00",
+  "source_directive": "BENJAMIN APPROVAL + REFEREE NOTE 2026-12-02 20:40 PT — Continuous-Thought Reasoning Transfer (Coconut, arXiv 2412.06769; CODI, EMNLP 2025)",
+  "authorization_scope": {
+    "item167_r3_training": "APPROVED for arms e0, e1, e2, e3 ONLY at next G4 session after R1c and R2 (base models ONLY: google/gemma-4-E4B student, google/gemma-4-31B R0 pack states).",
+    "item168_r0_no_training": "APPROVED for R0 ONLY (NO training) at next G4 session. Any training on Item 168 strictly requires separate author approval AFTER reviewing the Item 168 R0 report."
+  },
+  "next_g4_session_priority_order": [
+    "1. Item 165 second-pass rescore (resume, a6921c5)",
+    "2. Item 167 R1c 31B part + R1b",
+    "3. Item 167 R2 (arms a/b/c/d ONLY)",
+    "4. B3 remaining 6 chat twins",
+    "5. Item 168 R0 (G1 branching DAG, NO training)",
+    "6. Item 167 R3 (continuous thoughts on T1c, arms e0-e3 ONLY)"
+  ],
+  "rollover_policy": "Anything not reached rolls to the following G4 session in that exact order. B1 Primary 1 extraction and scoring remain as already released (63f8ca7).",
+  "precommitted_scripts": {
+    "item167_t1c_R3_continuous_thought": {
+      "path": "bench/archetypes/zero_damage_qwen600m/rigorous_retest/scripts/run_exploratory_item167_r3_continuous_thought_transfer_cuda.py",
+      "sha256": "1a85b08b700df51f163da8a49165d1e1943bdb1843a4a042e46a1287791390ed",
+      "training_performed_yet": false,
+      "approved_arms_only": [
+        "e0_coconut_curriculum_only",
+        "e1_coconut_plus_step_align",
+        "e2_coconut_plus_step_align_deranged",
+        "e3_codi_single_point_answer"
+      ],
+      "gemma4_input_path_stated_and_selftested": {
+        "thought_source": "E4B post-final-norm last_hidden_state (lm.norm output)",
+        "norm_rescaling": "Differentiably rescaled to empirical mean L2 norm of E4B scaled input embeddings (embed_tokens) across all 48,849 fit trace tokens; target norm and empirical rescale factor recorded at runtime.",
+        "ple_placeholder_token": "<pad> (id=0, matching Gemma4Model.forward native multimodal continuous-embedding placeholder)",
+        "thoughts_per_written_line_c": 1,
+        "t1c_written_lines_formula": "2 * (L - 1) computed trace lines per problem (L=2->2, 3->4, 4->6, 6->10, 8->14, 12->22, 16->30), matching curriculum stages s=0, 2, 4, all with optimizer reset at each stage.",
+        "cpu_selftest_gemma4_ple_kvshare_equivalence": {
+          "full_seq_max_abs_diff": 0.0,
+          "incremental_kv_cache_max_abs_diff": 1.01e-06,
+          "differentiable_coconut_backward_verified": true,
+          "real_r0_pack_dry_run_fit_kept": 985
+        }
+      }
+    },
+    "item168_g1_generator": {
+      "path": "bench/archetypes/zero_damage_qwen600m/rigorous_retest/scripts/item168_g1_branching_dag.py",
+      "sha256": "ba67d6c0e820d791dde0f830e5cef3623465e7f65a0bca8de953f7b36196f14e",
+      "name_pool_size": 96,
+      "all_96_names_verified_single_token_in_gemma4": true,
+      "preval_tokens_verified_zero_leakage": {
+        "hop_preval_tok": "' a' (100% constant across all 1,500 fit+test items)",
+        "ans_preval_tok": "':' (100% constant across all 1,500 fit+test items)"
+      },
+      "seeds": {
+        "fewshot": 168000,
+        "fit": 168100,
+        "test_base": 168200,
+        "audit_1k_base": 168500
+      },
+      "dataset_sha256_zero_text": {
+        "fit_1000": "5b2fc485030a",
+        "test_500_base_x2_orders": "8227cc6c4205"
+      }
+    },
+    "item168_g1_R0": {
+      "path": "bench/archetypes/zero_damage_qwen600m/rigorous_retest/scripts/run_exploratory_item168_r0_g1_teacher_traces_cuda.py",
+      "sha256": "32a25d18739cbd4c69786d0c9fe37e72760d6b35ffca73f01c81bcb4b18d5b7c",
+      "training_performed": false,
+      "training_authorized": false
+    }
+  },
+  "pre_run_item168_g1_surface_cue_audit_1000_per_d": {
+    "D3": {"nodes": 16.0, "edges": 15.0, "word_freq": 0.4985, "first_in_rules": 0.4920, "closer_to_start": 0.5130, "parent_earlier": 0.5120, "alphabetical": 0.5080, "first_option_ab": 0.5000},
+    "D4": {"nodes": 22.0, "edges": 21.0, "word_freq": 0.4950, "first_in_rules": 0.4890, "closer_to_start": 0.5185, "parent_earlier": 0.4810, "alphabetical": 0.5210, "first_option_ab": 0.5000},
+    "D5": {"nodes": 24.4, "edges": 23.4, "word_freq": 0.4925, "first_in_rules": 0.5050, "closer_to_start": 0.5225, "parent_earlier": 0.4790, "alphabetical": 0.4970, "first_option_ab": 0.5000},
+    "D7": {"nodes": 28.5, "edges": 27.5, "word_freq": 0.4940, "first_in_rules": 0.5140, "closer_to_start": 0.5135, "parent_earlier": 0.4900, "alphabetical": 0.4940, "first_option_ab": 0.5000},
+    "D9": {"nodes": 32.9, "edges": 31.9, "word_freq": 0.4965, "first_in_rules": 0.5140, "closer_to_start": 0.4960, "parent_earlier": 0.4820, "alphabetical": 0.5210, "first_option_ab": 0.5000}
+  },
+  "locked_readings_before_launch": {
+    "item167_r3_primary_length_rule": "Longest test length where e0's 3-seed mean latent accuracy >= 0.10, else L = 4.",
+    "item167_r3_locked_reading": {
+      "The teacher's reasoning trajectory transfers into latent steps": "ONLY IF e1 beats BOTH e0 and e2 at primary length, 95% CIs > 0, statement-swap gap >= 0.15, no NLL damage (and not tied by e3).",
+      "One aligned point is enough": "if e3 = e1 > e0",
+      "Extra state loss helps, content does not matter": "if e1 = e2 > e0",
+      "The curriculum does the work": "if e1 = e0",
+      "e1_vs_r2_arm_a_written": "Report e1 against R2 arm (a) written accuracy without a label."
+    },
+    "item168_r0_difficulty_gate": "Usable if 31B worked (order-averaged) >= 0.85 AND E4B direct (order-averaged) <= 0.65 (chance 0.50) at D=7, else read D=9. Report the gate; do NOT train on Item 168 before separate author approval."
+  },
+  "estimated_g4_compute_minutes": {
+    "item168_r0_31b_plus_e4b_order_balanced_and_pack": 22,
+    "item167_r3_4arms_3seeds_400steps_coconut_eval": 75
+  }
+}
