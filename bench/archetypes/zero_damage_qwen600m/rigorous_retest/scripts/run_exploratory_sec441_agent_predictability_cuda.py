@@ -678,7 +678,7 @@ def run_score(args: argparse.Namespace) -> None:
                 xs.append(float(o_new[i]))
                 ys.append(ons_map[(s["task"], s["seg"], s["k"])])
         if xs:
-            parity["onset8_nll_vs_saved_onset_pearson_r"] = round(PC._pearson(np.array(xs), np.array(ys)), 5)
+            parity["onset8_nll_vs_saved_onset_pearson_r"] = round(PC._pearson_vec(np.array(xs), np.array(ys)), 5)
             parity["onset8_nll_vs_saved_onset_mae"] = round(float(np.mean(np.abs(np.array(xs) - np.array(ys)))), 5)
 
     house7_cats = ref_z["house7_cats"].astype(str)
