@@ -626,12 +626,12 @@ def run_score(args: argparse.Namespace) -> None:
     if args.nll_json is not None and args.nll_json.exists():
         nll_d = json.loads(args.nll_json.read_text(encoding="utf-8"))
         q17 = nll_d["models"].get("qwen3_1p7b_base", {})
-        q17_b3_bpb = q17.get("b3_stories", {}).get("overall", {}).get("bits_per_byte")
-        q17_b1_bpb = q17.get("b1_stories", {}).get("overall", {}).get("bits_per_byte")
+        q17_b3_bpb = q17.get("b3_all_6848", {}).get("bits_per_byte")
+        q17_b1_bpb = q17.get("b1_all_2615", {}).get("bits_per_byte")
         for mk, md in nll_d["models"].items():
-            b3_bpb = md["b3_stories"]["overall"]["bits_per_byte"]
-            b1_bpb = md["b1_stories"]["overall"]["bits_per_byte"]
-            s41_bpb = md["sec41_neutral"]["overall"]["bits_per_byte"]
+            b3_bpb = md["b3_all_6848"]["bits_per_byte"]
+            b1_bpb = md["b1_all_2615"]["bits_per_byte"]
+            s41_bpb = md["sec41_neutral_prose_3598"]["bits_per_byte"]
             bpb_table[mk] = {
                 "bpb_b3": round(float(b3_bpb), 4),
                 "bpb_b1": round(float(b1_bpb), 4),
