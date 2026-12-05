@@ -651,7 +651,7 @@ def run_t0_cpu(args: argparse.Namespace) -> None:
                 riso_h, rpca_h = compute_random_direction_baselines(V_h, Zh_ev, dec_h["Y_sh_ev"], dec_h["Y_own_ev"], SEED_T0 + 30000 + d * 10 + k)
                 cats = hz["cats"]
                 is_house = np.array([str(c) != "self2" for c in cats])
-                diff_h = (hz[f"done_word_mean_{d}"].astype(np.float64) - hz[f"neg_word_mean_{d}"].astype(np.float64))[is_house]
+                diff_h = (hz[f"done_word_d{d}"].astype(np.float64) - hz[f"neg_word_d{d}"].astype(np.float64))[is_house]
                 u_h = unit(diff_h.mean(axis=0))
                 house_base_out[hmk] = score_direction_in_shared_own(u_h, V_h, Zh_ev, dec_h["Y_sh_ev"], dec_h["Y_own_ev"], boot_ev, riso_h, rpca_h)
 
