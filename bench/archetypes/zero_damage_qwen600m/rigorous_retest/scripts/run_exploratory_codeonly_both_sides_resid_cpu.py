@@ -352,14 +352,14 @@ def run_both_sides(args: argparse.Namespace) -> None:
 
             # Exact parity check vs Item 4 (`282a5a3e`)
             if ref_item4 is not None:
-                r4_mk = ref_item4["by_depth"][f"d{d}"]["per_model_swesmith"][mk]
+                r4_mk = ref_item4["by_depth"][f"d{d}"]["part_ab_swesmith_per_model"][mk]
                 for sub_k, cur_sub in (("LP120", lp_res), ("ALL240", all_res)):
                     for c_our, c_r4 in (
-                        ("unres_code__unres_house", "unresidualized"),
-                        ("dnll_code__unres_house", "residualized_dnll"),
-                        ("dnll_len_code__unres_house", "residualized_dnll_plus_len"),
+                        ("unres_code__unres_house", "part_b_unresidualised"),
+                        ("dnll_code__unres_house", "part_b_residualised_dnll"),
+                        ("dnll_len_code__unres_house", "part_b_residualised_dnll_plus_len"),
                     ):
-                        err = abs(float(cur_sub[c_our]["cos"]) - float(r4_mk[sub_k]["part_b_alignment"][c_r4]["cos"]))
+                        err = abs(float(cur_sub[c_our]["cos"]) - float(r4_mk[sub_k][c_r4]["cos"]))
                         max_item4_parity_err = max(max_item4_parity_err, err)
 
             per_model_out[mk] = {
