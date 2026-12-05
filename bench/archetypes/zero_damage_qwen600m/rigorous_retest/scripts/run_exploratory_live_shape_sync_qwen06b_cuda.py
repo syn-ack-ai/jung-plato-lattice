@@ -99,6 +99,7 @@ SEEDS_3 = (101, 102, 103)
 ALL_7_ARMS = ("a", "b", "b_prime", "c", "d", "d_prime", "e")
 ALL_9_ARMS = ("a", "b", "b_prime", "b_dprime", "c", "d", "d_prime", "d_dprime", "e")
 ALL_10_ARMS = ALL_9_ARMS + ("b_prime_lam01",)
+ALL_11_ARMS = ALL_10_ARMS + ("a_kl",)
 SEED_SPLIT = 202612047
 N_BOOT = 10000
 
@@ -1145,7 +1146,7 @@ def mode_train(args: argparse.Namespace) -> None:
         row_stream = row_stream[:total_passages_needed]
 
         for arm in arms_to_run:
-            assert arm in ALL_10_ARMS, f"Unknown arm: {arm}"
+            assert arm in ALL_11_ARMS, f"Unknown arm: {arm}"
             run_json = out_dir / f"live_sync_{arm}_s{seed}.json"
             run_npz = out_dir / f"live_sync_{arm}_s{seed}_vecs.npz"
             if run_json.exists() or (sync_dir is not None and (sync_dir / run_json.name).exists()):
@@ -1158,8 +1159,8 @@ def mode_train(args: argparse.Namespace) -> None:
             np.random.seed(seed)
             random.seed(seed)
 
-            use_sync = arm != "a"
-            use_kl = arm in ("b", "b_prime", "b_prime_lam01", "b_dprime", "c", "d", "d_prime", "d_dprime")
+            use_sync = arm not in ("a", "a_kl")
+            use_kl = arm in ("a_kl", "b", "b_prime", "b_prime_lam01", "b_dprime", "c", "d", "d_prime", "d_dprime")
             frame_num = 3 if arm in ("b_dprime", "d_dprime") else (2 if arm in ("b_prime", "b_prime_lam01", "d_prime") else 1)
             use_shuf = arm in ("d", "d_prime", "d_dprime")
             use_sharpen = arm == "c"
@@ -1541,6 +1542,20 @@ def evaluate_author_readings(arm_runs: dict[str, list[dict[str, Any]]], arm_vecs
     dp_vs_bp01_loss = _contrast("d_prime", "b_prime_lam01", lambda r: r["fresh_code_vault_nll"], "vault_nll", 8007)
     bp01_vs_dp_al2 = _contrast("b_prime_lam01", "d_prime", lambda r: r["alignment"]["frame_ii_mean_wcka"], "f2_mean_cos", 8008)
 
+    # 9 (Author's 2026-12-05 ~06:15 PT Point 2a): Pure KL-anchor control a_kl (LAMBDA_SHAPE=0.0, kl=True)
+    #   Separates the KL-to-step0 term from variance-shape sync (0.1 and 0.5)!
+    akl_vs_a_loss = _contrast("a_kl", "a", lambda r: r["fresh_code_vault_nll"], "vault_nll", 9001)
+    akl_vs_a_wt2 = _contrast("a_kl", "a", lambda r: r["wikitext2_nll"], "wt2_nll", 9002)
+    akl_vs_a_al2 = _contrast("a_kl", "a", lambda r: r["alignment"]["frame_ii_mean_wcka"], "f2_mean_cos", 9003)
+    bp01_vs_akl_loss = _contrast("b_prime_lam01", "a_kl", lambda r: r["fresh_code_vault_nll"], "vault_nll", 9004)
+    bp01_vs_akl_wt2 = _contrast("b_prime_lam01", "a_kl", lambda r: r["wikitext2_nll"], "wt2_nll", 9005)
+    bp01_vs_akl_al2 = _contrast("b_prime_lam01", "a_kl", lambda r: r["alignment"]["frame_ii_mean_wcka"], "f2_mean_cos", 9006)
+    bp_vs_akl_loss = _contrast("b_prime", "a_kl", lambda r: r["fresh_code_vault_nll"], "vault_nll", 9007)
+    bp_vs_akl_wt2 = _contrast("b_prime", "a_kl", lambda r: r["wikitext2_nll"], "wt2_nll", 9008)
+    bp_vs_akl_al2 = _contrast("b_prime", "a_kl", lambda r: r["alignment"]["frame_ii_mean_wcka"], "f2_mean_cos", 9009)
+    dp_vs_akl_loss = _contrast("d_prime", "a_kl", lambda r: r["fresh_code_vault_nll"], "vault_nll", 9010)
+    dp_vs_akl_wt2 = _contrast("d_prime", "a_kl", lambda r: r["wikitext2_nll"], "wt2_nll", 9011)
+
     transplanted_b = _ci_pos(b_vs_a_al) and _ci_pos(b_vs_d_al)
     transplanted_bp = _ci_pos(bp_vs_a_al) and _ci_pos(bp_vs_dp_al)
     transplanted_b2 = _ci_pos(b2_vs_d2_al)
@@ -1602,6 +1617,19 @@ def evaluate_author_readings(arm_runs: dict[str, list[dict[str, Any]]], arm_vecs
             "d_prime_minus_b_prime_lam01_vault_gain": dp_vs_bp01_loss,
             "b_prime_lam01_minus_d_prime_frame_ii_align": bp01_vs_dp_al2,
         },
+        "reading_9_kl_control_a_kl": {
+            "a_kl_minus_a_vault_nll": akl_vs_a_loss,
+            "a_kl_minus_a_wikitext2_nll": akl_vs_a_wt2,
+            "a_kl_minus_a_frame_ii_align": akl_vs_a_al2,
+            "b_prime_lam01_minus_a_kl_vault_nll": bp01_vs_akl_loss,
+            "b_prime_lam01_minus_a_kl_wikitext2_nll": bp01_vs_akl_wt2,
+            "b_prime_lam01_minus_a_kl_frame_ii_align": bp01_vs_akl_al2,
+            "b_prime_minus_a_kl_vault_nll": bp_vs_akl_loss,
+            "b_prime_minus_a_kl_wikitext2_nll": bp_vs_akl_wt2,
+            "b_prime_minus_a_kl_frame_ii_align": bp_vs_akl_al2,
+            "d_prime_minus_a_kl_vault_nll": dp_vs_akl_loss,
+            "d_prime_minus_a_kl_wikitext2_nll": dp_vs_akl_wt2,
+        },
     }
 
 
@@ -1610,7 +1638,7 @@ def mode_readout(args: argparse.Namespace) -> None:
     base_rec = json.loads((out_dir / "live_sync_step0_baseline.json").read_text(encoding="utf-8"))
     arm_runs: dict[str, list[dict[str, Any]]] = defaultdict(list)
     arm_vecs: dict[str, list[dict[str, Any]]] = defaultdict(list)
-    for arm in ALL_10_ARMS:
+    for arm in ALL_11_ARMS:
         for sd in SEEDS_3:
             jp = out_dir / f"live_sync_{arm}_s{sd}.json"
             np_p = out_dir / f"live_sync_{arm}_s{sd}_vecs.npz"

@@ -568,9 +568,19 @@ def run_all(args: argparse.Namespace) -> None:
             d2li_r = {d: PB._depth_to_layer_idx(n_layers, d) for d in DEPTHS_8}
             ids_list, subj_pos_r, _ = T3._tokenize_facts_with_bos(records, tok)
             if recip not in caches:
-                caches[recip] = _extract_recipient_fact_cache(
-                    PB, model, tok, layers, n_layers, d_recip, records, bs, args.out_dir / f"t3_cache_{recip}.npz"
-                )
+                recip_cache_p = args.out_dir / f"t3_cache_{recip}.npz"
+                if recip_cache_p.exists():
+                    rz = np.load(recip_cache_p, allow_pickle=True)
+                    caches[recip] = {
+                        "known_mask": rz["known_mask"].astype(bool),
+                        "subj_pos": rz["subj_pos"].astype(np.int32),
+                        "fact_keys": rz["fact_keys"],
+                    }
+                    print(f"  [CACHE_REUSE:{recip}] Loaded existing {recip_cache_p.name} (known={int(caches[recip]['known_mask'].sum())}/{len(records)})", flush=True)
+                else:
+                    caches[recip] = _extract_recipient_fact_cache(
+                        PB, model, tok, layers, n_layers, d_recip, records, bs, recip_cache_p
+                    )
 
             known_B = caches[recip]["known_mask"]
             valid_B = caches[recip]["subj_pos"] >= 1
@@ -587,9 +597,17 @@ def run_all(args: argparse.Namespace) -> None:
                     verified_wrong_B.add(ri)
             print(f"  [RECHECK:{recip}] Verified {len(verified_wrong_B)}/{len(b_wrong_non_trval)} B-wrong facts (flipped={n_flipped_on_recheck})", flush=True)
 
+            # Optional donor filter and explicit depth override (e.g. validation tie-break d=30% L9)
+            donor_filter = {x.strip() for x in getattr(args, "donors", "").split(",") if x.strip()}
+            override_d_map: dict[str, int] = {}
+            for tok_ov in [x.strip() for x in getattr(args, "override_d_star", "").split(",") if x.strip()]:
+                k_ov, v_ov = tok_ov.split(":", 1)
+                override_d_map[k_ov.strip()] = int(v_ov.strip())
+            active_donors = [(dn, fd) for dn, fd in rspec["donors"] if (not donor_filter or dn in donor_filter)]
+
             # Pre-compute B's 3-probe latent knowledge ONCE across union of donor-known B-wrong facts for this recipient!
             union_dark_idxs = sorted({
-                ri for donor, _ in rspec["donors"]
+                ri for donor, _ in active_donors
                 for ri in verified_wrong_B
                 if caches[donor]["known_mask"][ri] and caches[donor]["subj_pos"][ri] >= 1
             })
@@ -645,7 +663,7 @@ def run_all(args: argparse.Namespace) -> None:
             )
 
             # Evaluate each cached donor into THIS resident recipient!
-            for donor, fixed_d in rspec["donors"]:
+            for donor, fixed_d in active_donors:
                 pid = f"{donor}__to__{recip}"
                 t_pair = time.time()
                 known_A = caches[donor]["known_mask"]
@@ -655,9 +673,13 @@ def run_all(args: argparse.Namespace) -> None:
                 tr_pair_idx = np.flatnonzero(is_train_rel & valid_both & known_A & known_B)[: T3.MAX_TRAIN_FACTS]
                 val_pair_idx = np.flatnonzero(is_val_rel & valid_both & known_A & known_B)
 
-                # Depth selection (T3b rule: fixed d* if locked by T3b, else strictly selected on val_relations by pairwise_facts_full!)
+                # Depth selection (override if explicitly passed, else T3b locked d*, else selected on val_relations!)
                 val_scan: dict[str, float] = {}
-                if fixed_d is not None:
+                if pid in override_d_map:
+                    d_star = int(override_d_map[pid])
+                    assert d_star in DEPTHS_8, f"Override d*={d_star} not in {DEPTHS_8}"
+                    val_rule = "author_approved_val_tiebreak_override"
+                elif fixed_d is not None:
                     d_star = int(fixed_d)
                     val_rule = "T3b_locked_val_pairwise_facts_full"
                 else:
@@ -1024,6 +1046,8 @@ def main() -> None:
     ap.add_argument("--t3-cache-dir", type=Path, default=Path("/dev/shm/plato_key_stage/t3_cache"))
     ap.add_argument("--relations-dir", type=Path, default=Path("/dev/shm/plato_key_stage/relations"))
     ap.add_argument("--recipients", type=str, default="mistral7b_base,qwen35_9b_base")
+    ap.add_argument("--donors", type=str, default="", help="Optional comma-separated donor filter (default: all configured donors)")
+    ap.add_argument("--override-d-star", type=str, default="", help="Optional comma-separated pair_id:depth_pct overrides (e.g. mistral7b_base__to__qwen35_9b_base:30)")
     ap.add_argument("--out-dir", type=Path, default=Path("/tmp/plato_key_out"))
     ap.add_argument("--out-json", type=Path, default=Path("/tmp/plato_key_out/exploratory_platos_key_checks_report.json"))
     args = ap.parse_args()
