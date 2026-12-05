@@ -155,6 +155,17 @@ def paired_ratio_boot_ci95(a_per_p: np.ndarray, b_per_p: np.ndarray, boot_idx: n
     a = np.asarray(a_per_p, dtype=np.float64)
     b = np.asarray(b_per_p, dtype=np.float64)
     ma, mb = float(a.mean()), float(b.mean())
+    if ma < 1e-12 and mb < 1e-12:
+        return {
+            "in_mean": round(ma, 9),
+            "orth_mean": round(mb, 9),
+            "zero_causal_effect_both_arms": True,
+            "ratio_in_over_orth": None,
+            "ratio_ci95": None,
+            "geom_mean_ratio": None,
+            "clears_1p5x_point": False,
+            "clears_1p5x_ci95_lower": False,
+        }
     obs = ma / max(1e-15, mb)
     ba = a[boot_idx].mean(axis=1)
     bb = b[boot_idx].mean(axis=1)
@@ -162,8 +173,9 @@ def paired_ratio_boot_ci95(a_per_p: np.ndarray, b_per_p: np.ndarray, boot_idx: n
     lo, hi = float(np.quantile(br, 0.025)), float(np.quantile(br, 0.975))
     gm = float(np.exp(np.mean(np.log(np.maximum(1e-15, a) / np.maximum(1e-15, b)))))
     return {
-        "in_mean": round(ma, 7),
-        "orth_mean": round(mb, 7),
+        "in_mean": round(ma, 9),
+        "orth_mean": round(mb, 9),
+        "zero_causal_effect_both_arms": False,
         "ratio_in_over_orth": round(obs, 4),
         "ratio_ci95": [round(lo, 4), round(hi, 4)],
         "geom_mean_ratio": round(gm, 4),
@@ -295,16 +307,20 @@ def run_eval(args: argparse.Namespace) -> None:
             boot_idx = rng_b.integers(0, N_EVAL_PASSAGES, size=(N_BOOT, N_EVAL_PASSAGES))
 
             # Precompute untouched baseline log-probs & probs at positions `t_pos .. t_pos + 16` (17 positions!)
+            # CRITICAL: run baseline at the EXACT SAME batch size `N_DIRS_PER_ARM` as the pushed forward passes
+            # (with zero-push hook parity verified below) so cuBLAS bf16 kernel selection matches bit-for-bit
+            # and zero-push KL is identically 0.0000000 at every offset h=0..16!
             base_cache = []
             with torch.inference_mode():
                 for ids in eval_seqs:
-                    inp = torch.tensor([ids], dtype=torch.long, device="cuda:0")
+                    inp_1 = torch.tensor([ids], dtype=torch.long, device="cuda:0")
+                    inp_b = inp_1.expand(N_DIRS_PER_ARM, -1).contiguous()
                     t_pos = len(ids) - (MAX_OFFSET_H + 2)  # guarantees t_pos + 16 < len(ids)
-                    lg = model(input_ids=inp, use_cache=False).logits[0, t_pos : t_pos + MAX_OFFSET_H + 1, :].float()
+                    lg = model(input_ids=inp_b, use_cache=False).logits[0, t_pos : t_pos + MAX_OFFSET_H + 1, :].float()
                     lp = F.log_softmax(lg, dim=-1)
                     p = lp.exp()
                     top64 = torch.topk(lg, k=64, dim=-1).indices  # [17, 64]
-                    base_cache.append((inp, t_pos, p.cpu(), lp.cpu(), lg.gather(-1, top64).cpu(), top64.cpu()))
+                    base_cache.append((inp_1, t_pos, p.cpu(), lp.cpu(), lg.gather(-1, top64).cpu(), top64.cpu()))
 
             # 3. For each depth, inject equal-L2 perturbations strictly at `t_pos` and measure KL across h = 0..16!
             by_depth: dict[str, Any] = {}
@@ -320,12 +336,33 @@ def run_eval(args: argparse.Namespace) -> None:
                     "inside_pca256_varw": torch.tensor(U_vw * eps, dtype=torch.float32, device="cuda:0"),
                 }
 
+                # Mandatory zero-push parity guard at this depth on passage 0 (must have KL == 0.0 across h=0..16!)
+                inp0_b = base_cache[0][0].expand(N_DIRS_PER_ARM, -1).contiguous()
+                t0_pos = base_cache[0][1]
+                p0_b = base_cache[0][2].to("cuda:0")
+                lp0_b = base_cache[0][3].to("cuda:0")
+                Z_zero = torch.zeros((N_DIRS_PER_ARM, d_model), dtype=torch.float32, device="cuda:0")
+                def _inj_zero(_m, _i, out):
+                    is_t = isinstance(out, tuple)
+                    h = (out[0] if is_t else out).clone()
+                    h[:, t0_pos, :] = (h[:, t0_pos, :].float() + Z_zero).to(h.dtype)
+                    return (h,) + out[1:] if is_t else h
+                hh_z = layers[li].register_forward_hook(_inj_zero)
+                try:
+                    with torch.inference_mode():
+                        lg_z = model(input_ids=inp0_b, use_cache=False).logits[:, t0_pos : t0_pos + MAX_OFFSET_H + 1, :].float()
+                        lp_z = F.log_softmax(lg_z, dim=-1)
+                        zero_kl_max = float(torch.clamp((p0_b.unsqueeze(0) * (lp0_b.unsqueeze(0) - lp_z)).sum(dim=-1), min=0.0).max().item())
+                finally:
+                    hh_z.remove()
+                assert zero_kl_max < 1e-8, f"Zero-push KL parity failed on {mk} d{d}: max_kl={zero_kl_max:.3e}"
+
                 # Shape [N_EVAL_PASSAGES, 17] per arm: mean over M=8 directions of KL(p_base || p_push) at offset h=0..16
                 kl_by_arm = {k: np.zeros((N_EVAL_PASSAGES, MAX_OFFSET_H + 1), dtype=np.float64) for k in arms_U}
                 l2_by_arm = {k: np.zeros((N_EVAL_PASSAGES, MAX_OFFSET_H + 1), dtype=np.float64) for k in arms_U}
 
                 for pi, (inp_1, t_pos, p_base_cpu, lp_base_cpu, lg64_base_cpu, top64_cpu) in enumerate(base_cache):
-                    inp_b = inp_1.expand(N_DIRS_PER_ARM, -1)
+                    inp_b = inp_1.expand(N_DIRS_PER_ARM, -1).contiguous()
                     p_b = p_base_cpu.to("cuda:0")        # [17, V]
                     lp_b = lp_base_cpu.to("cuda:0")      # [17, V]
                     lg64_b = lg64_base_cpu.to("cuda:0")  # [17, 64]
@@ -376,14 +413,17 @@ def run_eval(args: argparse.Namespace) -> None:
 
                 per_offset = {}
                 for h in range(MAX_OFFSET_H + 1):
-                    r_h = float(kl_by_arm["inside_pca256_iso"][:, h].mean() / max(1e-15, kl_by_arm["orth_pca256_iso"][:, h].mean()))
-                    r_vw = float(kl_by_arm["inside_pca256_varw"][:, h].mean() / max(1e-15, kl_by_arm["orth_pca256_iso"][:, h].mean()))
+                    m_in = float(kl_by_arm["inside_pca256_iso"][:, h].mean())
+                    m_or = float(kl_by_arm["orth_pca256_iso"][:, h].mean())
+                    m_vw = float(kl_by_arm["inside_pca256_varw"][:, h].mean())
+                    r_h = None if (m_in < 1e-12 and m_or < 1e-12) else round(m_in / max(1e-15, m_or), 4)
+                    r_vw = None if (m_vw < 1e-12 and m_or < 1e-12) else round(m_vw / max(1e-15, m_or), 4)
                     per_offset[f"h{h}"] = {
-                        "in_iso_kl": round(float(kl_by_arm["inside_pca256_iso"][:, h].mean()), 7),
-                        "orth_iso_kl": round(float(kl_by_arm["orth_pca256_iso"][:, h].mean()), 7),
-                        "in_varw_kl": round(float(kl_by_arm["inside_pca256_varw"][:, h].mean()), 7),
-                        "ratio_iso": round(r_h, 4),
-                        "ratio_varw": round(r_vw, 4),
+                        "in_iso_kl": round(m_in, 9),
+                        "orth_iso_kl": round(m_or, 9),
+                        "in_varw_kl": round(m_vw, 9),
+                        "ratio_iso": r_h,
+                        "ratio_varw": r_vw,
                     }
 
                 triggers_4_16_iso = any(ahead_iso[f"next_{H}_ahead"]["clears_1p5x_point"] for H in (4, 8, 16))
@@ -394,6 +434,7 @@ def run_eval(args: argparse.Namespace) -> None:
                     "layer_idx": int(li),
                     "rms_h": round(rms_h, 4),
                     "eps_l2": round(eps, 5),
+                    "zero_push_kl_max": float(zero_kl_max),
                     "same_pos_h0_iso": same_pos_iso,
                     "same_pos_h0_varw": same_pos_vw,
                     "PRIMARY_sum_kl_strictly_ahead_iso": ahead_iso,
@@ -405,13 +446,16 @@ def run_eval(args: argparse.Namespace) -> None:
                     "reading_forward_carry_triggered_iso_ci95_4_16": triggers_4_16_ci95,
                     "reading_forward_carry_triggered_varw_point_4_16": triggers_4_16_vw,
                 }
+                def _fr(rec: dict[str, Any]) -> str:
+                    v = rec["ratio_in_over_orth"]
+                    return "ZERO" if v is None else f"{v:.2f}x"
                 print(
-                    f"  [T0b_MP:{mk:16s}:d{d:02d}] KL ratio in/orth (iso): h0={same_pos_iso['ratio_in_over_orth']:.2f}x | "
-                    f"+1={ahead_iso['next_1_ahead']['ratio_in_over_orth']:.2f}x "
-                    f"+4={ahead_iso['next_4_ahead']['ratio_in_over_orth']:.2f}x "
-                    f"+8={ahead_iso['next_8_ahead']['ratio_in_over_orth']:.2f}x "
-                    f"+16={ahead_iso['next_16_ahead']['ratio_in_over_orth']:.2f}x "
-                    f"(varw +16={ahead_vw['next_16_ahead']['ratio_in_over_orth']:.2f}x) [{time.time()-td:.1f}s]",
+                    f"  [T0b_MP:{mk:16s}:d{d:02d}] zeroKL={zero_kl_max:.1e} | KL ratio in/orth (iso): h0={_fr(same_pos_iso)} | "
+                    f"+1={_fr(ahead_iso['next_1_ahead'])} "
+                    f"+4={_fr(ahead_iso['next_4_ahead'])} "
+                    f"+8={_fr(ahead_iso['next_8_ahead'])} "
+                    f"+16={_fr(ahead_iso['next_16_ahead'])} "
+                    f"(varw +16={_fr(ahead_vw['next_16_ahead'])}) [{time.time()-td:.1f}s]",
                     flush=True,
                 )
 
