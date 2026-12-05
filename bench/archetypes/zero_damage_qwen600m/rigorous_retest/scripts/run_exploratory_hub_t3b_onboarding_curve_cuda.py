@@ -358,10 +358,20 @@ def run_all(args: argparse.Namespace) -> None:
         "cases": {},
     }
     out_json = out_dir / "exploratory_hub_t3b_onboarding_curve_report.json"
+    if args.resume_json is not None and args.resume_json.exists():
+        prev = json.loads(args.resume_json.read_text(encoding="utf-8"))
+        prev_cases = prev.get("cases", {})
+        if isinstance(prev_cases, dict) and prev_cases:
+            report["cases"].update(prev_cases)
+            report["resumed_from_script_sha256"] = prev.get("script_sha256")
+            print(f"[RESUME] Loaded {len(prev_cases)} completed cases from {args.resume_json.name}: {sorted(prev_cases.keys())}", flush=True)
     t0_all = time.time()
 
     by_recip: dict[str, list[dict[str, Any]]] = defaultdict(list)
     for cs in cases:
+        if cs["case_id"] in report["cases"]:
+            print(f"[SKIP] Case already completed: {cs['case_id']}", flush=True)
+            continue
         by_recip[cs["recip"]].append(cs)
 
     for recip, c_list in by_recip.items():
@@ -670,6 +680,7 @@ def main() -> None:
     ap.add_argument("--relations-dir", type=Path, default=Path("/tmp/mit_relations"))
     ap.add_argument("--out-dir", type=Path, default=Path("/tmp/hub_t3b_curve_out"))
     ap.add_argument("--sync-dir", type=Path, default=None)
+    ap.add_argument("--resume-json", type=Path, default=None)
     ap.add_argument("--clear-cache", action="store_true")
     args = ap.parse_args()
     if args.mode == "self_test":
