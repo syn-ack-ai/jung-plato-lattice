@@ -224,7 +224,8 @@ def load_ref_corpora(ref_dir: Path, passages_jsonl: Path, val_json: Path) -> dic
         for it in self_d[cat]:
             house7_pairs.append((it["done"], it["neglected"]))
             house7_cats.append(cat)
-    self2_pairs = [(it["done"], it["neglected"]) for it in self2_l]
+    self2_items = self2_l["self2"] if isinstance(self2_l, dict) else self2_l
+    self2_pairs = [(it["done"], it["neglected"]) for it in self2_items]
 
     # 5. VAL2 (sentiment_gen + outcome_valence)
     vd = json.loads(val_json.read_text(encoding="utf-8"))
