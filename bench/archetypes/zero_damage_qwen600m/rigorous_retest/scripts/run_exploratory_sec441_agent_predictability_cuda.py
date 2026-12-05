@@ -607,11 +607,15 @@ def _eval_cov_null_and_boot(
     f = unit(D.mean(axis=0))
     obs = float(np.dot(f, u))
 
-    # 10k paired run bootstrap 95% CI
+    # 10k paired run bootstrap 95% CI (chunked to avoid 70 GB RAM spike on d=2560!)
     n = D.shape[0]
-    b_means = D[boot_idx].mean(axis=1)  # [N_BOOT, d]
-    b_norms = np.maximum(1e-12, np.linalg.norm(b_means, axis=1))
-    b_cos = (b_means @ u) / b_norms
+    nb = boot_idx.shape[0]
+    b_cos = np.empty(nb, dtype=np.float64)
+    for st in range(0, nb, 200):
+        en = min(st + 200, nb)
+        b_means = D[boot_idx[st:en]].mean(axis=1)  # [<=200, d]
+        b_norms = np.maximum(1e-12, np.linalg.norm(b_means, axis=1))
+        b_cos[st:en] = (b_means @ u) / b_norms
     ci_lo, ci_hi = float(np.quantile(b_cos, 0.025)), float(np.quantile(b_cos, 0.975))
 
     # M=2,000 covariance-matched random directions (exact VS.eval_fix_cos_vs_target formula!)
