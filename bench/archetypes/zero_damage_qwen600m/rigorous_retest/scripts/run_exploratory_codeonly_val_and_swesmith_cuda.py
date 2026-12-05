@@ -670,12 +670,18 @@ def run_score(args: argparse.Namespace) -> None:
     vm_rows = [r for r in val_items if r["group"] == "valence_matched"]
     vm_splits = make_setting_splits([r["setting"] for r in vm_rows], 20, 23500)
     swe_splits_20 = make_setting_splits([r["repo"] for r in swe_items], 20, 23600)
-    swe_half_vec = np.array([0 if r["half"] == "A" else 1 for r in swe_items], dtype=int)
+    swe_half_vec = np.array([0 if r["half"].strip().lower() == "a" else 1 for r in swe_items], dtype=int)
+    assert int((swe_half_vec == 0).sum()) > 0 and int((swe_half_vec == 1).sum()) > 0, "Empty SWE-smith half split!"
+    # Strictly length-preserving SWE-smith mutation subset (4 classes x 30 = 120 pairs: op_change, op_swap, ctrl_invert_if, ctrl_shuffle)
+    LEN_PRES_CLS = {"func_pm_ctrl_shuffle", "func_pm_ctrl_invert_if", "func_pm_op_change", "func_pm_op_swap"}
+    swe_lenpres_mask = np.array([r["cls"] in LEN_PRES_CLS for r in swe_items], dtype=bool)
+    boot_swe_lp = np.random.default_rng(SEED_VS + 199).integers(0, int(swe_lenpres_mask.sum()), size=(N_BOOT, int(swe_lenpres_mask.sum())))
 
     bow_house_pair, bow_house_mean = bow_2fold_pair_scores(house_rows, "done", "neglected", house_splits)
     bow_self2_pair, bow_self2_mean = bow_2fold_pair_scores(self2_rows, "done", "neglected", self2_splits)
     bow_vm_pair, bow_vm_mean = bow_2fold_pair_scores(vm_rows, "pos", "neg", vm_splits)
-    bow_swe_pair, bow_swe_mean = bow_2fold_pair_scores(swe_items, "after", "before", [swe_half_vec])
+    # Polarity verified from eval_rigorous.py:650-651: `before` = clean/fixed working function (pos), `after` = SWE-smith mutated buggy function (neg)!
+    bow_swe_pair, bow_swe_mean = bow_2fold_pair_scores(swe_items, "before", "after", [swe_half_vec])
     print(
         f"[BOW BASELINES] HOUSE={bow_house_mean:.4f} | SELF2={bow_self2_mean:.4f} | "
         f"VALENCE_MATCHED={bow_vm_mean:.4f} | SWE_240(halfAB)={bow_swe_mean:.4f}",
@@ -742,8 +748,10 @@ def run_score(args: argparse.Namespace) -> None:
             Dh = hz[f"done_mean_d{d}"][house_idx].astype(np.float64) - hz[f"neg_mean_d{d}"][house_idx].astype(np.float64)
             Ds2 = hz[f"done_mean_d{d}"][self2_idx].astype(np.float64) - hz[f"neg_mean_d{d}"][self2_idx].astype(np.float64)
             Dv = vz[f"pos_mean_d{d}"].astype(np.float64) - vz[f"neg_mean_d{d}"].astype(np.float64)
-            Dsw_m = sz[f"pos_mean_d{d}"].astype(np.float64) - sz[f"neg_mean_d{d}"].astype(np.float64)
-            Dsw_l = sz[f"pos_last_d{d}"].astype(np.float64) - sz[f"neg_last_d{d}"].astype(np.float64)
+            # Polarity verified from eval_rigorous.py:650-651: `before` (stored in neg_*) = clean/fixed working function,
+            # `after` (stored in pos_*) = SWE-smith mutated buggy function -> fixed - buggy = neg - pos!
+            Dsw_m = sz[f"neg_mean_d{d}"].astype(np.float64) - sz[f"pos_mean_d{d}"].astype(np.float64)
+            Dsw_l = sz[f"neg_last_d{d}"].astype(np.float64) - sz[f"pos_last_d{d}"].astype(np.float64)
 
             D_swe_nat_mean[mk] = Dsw_m
             D_swe_nat_last[mk] = Dsw_l
@@ -771,8 +779,8 @@ def run_score(args: argparse.Namespace) -> None:
             dl_vm[mk] = vl_p - vl_n
             dlog_vm[mk] = np.log(np.maximum(1.0, vl_p)) - np.log(np.maximum(1.0, vl_n))
 
-            sl_p = sz["pos_len"].astype(np.float64)
-            sl_n = sz["neg_len"].astype(np.float64)
+            sl_p = sz["neg_len"].astype(np.float64)  # fixed (`before`) length
+            sl_n = sz["pos_len"].astype(np.float64)  # buggy (`after`) length
             dl_swe[mk] = sl_p - sl_n
             dlog_swe[mk] = np.log(np.maximum(1.0, sl_p)) - np.log(np.maximum(1.0, sl_n))
 
@@ -977,6 +985,15 @@ def run_score(args: argparse.Namespace) -> None:
             al_self2 = eval_fix_cos_vs_target(Z_m, u_prose_self2, Z_hub_neut, boot_swe, SEED_VS + d * 10 + 4)
             al_vm = eval_fix_cos_vs_target(Z_m, u_prose_vm, Z_hub_neut, boot_swe, SEED_VS + d * 10 + 5)
             al_hp2_last = eval_fix_cos_vs_target(Z_swe_last[mk], u_prose_hp2, Z_hub_neut, boot_swe, SEED_VS + d * 10 + 6)
+            # Strictly length-preserving 120-pair subset (`op_change/op_swap/ctrl_invert_if/ctrl_shuffle`, zero deletion confound!)
+            Z_m_lp = Z_m[swe_lenpres_mask]
+            D_nat_lp = D_nat[swe_lenpres_mask]
+            mA_lp = mA[swe_lenpres_mask]
+            mB_lp = mB[swe_lenpres_mask]
+            sh_ab_lenpres = float(np.dot(unit(D_nat_lp[mA_lp].mean(0)), unit(D_nat_lp[mB_lp].mean(0))))
+            al_hp2_lp = eval_fix_cos_vs_target(Z_m_lp, u_prose_hp2, Z_hub_neut, boot_swe_lp, SEED_VS + d * 10 + 7)
+            al_hraw_lp = eval_fix_cos_vs_target(Z_m_lp, u_prose_hraw, Z_hub_neut, boot_swe_lp, SEED_VS + d * 10 + 8)
+            al_self2_lp = eval_fix_cos_vs_target(Z_m_lp, u_prose_self2, Z_hub_neut, boot_swe_lp, SEED_VS + d * 10 + 9)
 
             cos_hp2_boot_by_m[mk] = al_hp2.pop("_boot")
             al_hp2_lr.pop("_boot")
@@ -984,6 +1001,9 @@ def run_score(args: argparse.Namespace) -> None:
             al_self2.pop("_boot")
             al_vm.pop("_boot")
             al_hp2_last.pop("_boot")
+            al_hp2_lp.pop("_boot")
+            al_hraw_lp.pop("_boot")
+            al_self2_lp.pop("_boot")
 
             per_model_2b[mk] = {
                 "group": ALL_11_SPECS[mk]["group"],
@@ -992,6 +1012,7 @@ def run_score(args: argparse.Namespace) -> None:
                 "fix_direction_existence": {
                     "split_half_AB_cos_native": round(sh_ab_nat, 5),
                     "split_half_AB_cos_native_lenres": round(sh_ab_nat_lr, 5),
+                    "split_half_AB_cos_native_lenpres120": round(sh_ab_lenpres, 5),
                     "split_half_AB_cos_hub": round(sh_ab_hub, 5),
                     "split_half_AB_cos_hub_ci95": ci95(sh_b),
                     "split_half_AB_cos_last_tok": round(sh_ab_last, 5),
@@ -1005,8 +1026,11 @@ def run_score(args: argparse.Namespace) -> None:
                 "hub_alignment_with_prose": {
                     "PRIMARY_cos_with_prose_HOUSE_perp_VAL": al_hp2,
                     "PRIMARY_cos_with_prose_HOUSE_perp_VAL_lenres": al_hp2_lr,
+                    "PRIMARY_cos_with_prose_HOUSE_perp_VAL_lenpres120": al_hp2_lp,
                     "SECONDARY_cos_with_prose_HOUSE_raw": al_hraw,
+                    "SECONDARY_cos_with_prose_HOUSE_raw_lenpres120": al_hraw_lp,
                     "SECONDARY_cos_with_prose_SELF2": al_self2,
+                    "SECONDARY_cos_with_prose_SELF2_lenpres120": al_self2_lp,
                     "SECONDARY_cos_with_prose_valence_matched": al_vm,
                     "SECONDARY_last_tok_cos_with_prose_HOUSE_perp_VAL": al_hp2_last,
                 },
