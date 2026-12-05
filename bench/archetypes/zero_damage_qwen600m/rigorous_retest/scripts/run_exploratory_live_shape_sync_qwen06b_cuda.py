@@ -87,6 +87,7 @@ LR = 2e-5
 WEIGHT_DECAY = 0.01
 WARMUP_STEPS = 50
 LAMBDA_SHAPE = 0.50
+LAMBDA_SHAPE_DOSE_01 = 0.10
 LAMBDA_KL = 1.00
 KL_TOP_K = 32
 MAX_SEQ_LEN = 576
@@ -97,6 +98,7 @@ SHARED_R2_THRESH = 0.25
 SEEDS_3 = (101, 102, 103)
 ALL_7_ARMS = ("a", "b", "b_prime", "c", "d", "d_prime", "e")
 ALL_9_ARMS = ("a", "b", "b_prime", "b_dprime", "c", "d", "d_prime", "d_dprime", "e")
+ALL_10_ARMS = ALL_9_ARMS + ("b_prime_lam01",)
 SEED_SPLIT = 202612047
 N_BOOT = 10000
 
@@ -944,7 +946,8 @@ def mode_train(args: argparse.Namespace) -> None:
     layer_to_depth = {v: k for k, v in depth_to_layer.items()}
 
     # Load held-out evaluation benchmarks
-    tok = AutoTokenizer.from_pretrained(STUDENT_HF_ID, trust_remote_code=False)
+    lfo = bool(getattr(args, "local_files_only", False))
+    tok = AutoTokenizer.from_pretrained(STUDENT_HF_ID, trust_remote_code=False, local_files_only=lfo)
     pad_id = tok.pad_token_id if tok.pad_token_id is not None else tok.eos_token_id
     vault_rows = [json.loads(l) for l in args.vault_jsonl.read_text(encoding="utf-8").splitlines() if l.strip()]
     vault_texts = [str(r["text"]) for r in vault_rows]
@@ -958,8 +961,8 @@ def mode_train(args: argparse.Namespace) -> None:
         mbpp_rows = json.loads(args.mbpp_json.read_text(encoding="utf-8"))
 
     # Load frozen step-0 reference model ONCE (1.2 GB bf16 in VRAM -> exact do-no-harm top-32 KL + step-0 baselines!)
-    print(f"[TRAIN] Loading frozen step-0 reference {STUDENT_HF_ID} (bf16, TF32 OFF)...", flush=True)
-    ref_model = AutoModelForCausalLM.from_pretrained(STUDENT_HF_ID, dtype=torch.bfloat16, device_map={"": 0})
+    print(f"[TRAIN] Loading frozen step-0 reference {STUDENT_HF_ID} (bf16, TF32 OFF, local_only={lfo})...", flush=True)
+    ref_model = AutoModelForCausalLM.from_pretrained(STUDENT_HF_ID, dtype=torch.bfloat16, device_map={"": 0}, local_files_only=lfo)
     ref_model.eval()
     for p in ref_model.parameters():
         p.requires_grad_(False)
@@ -1108,6 +1111,27 @@ def mode_train(args: argparse.Namespace) -> None:
     pts_f, pts_o = pack["pts_flat"], pack["pts_off"]
     train_local = pack["train_local"]
     cal_local = pack["cal_local"]
+    save_ckpt_dir: Path | None = getattr(args, "save_ckpt_dir", None)
+    if save_ckpt_dir is not None:
+        save_ckpt_dir.mkdir(parents=True, exist_ok=True)
+        step0_bridge_p = save_ckpt_dir / "live_sync_step0_bridge.npz"
+        if not step0_bridge_p.exists():
+            H_s0_cal = _extract_student_states_on_rows(ref_model, ref_layers, pack, cal_local, sel_layers, pad_id, batch_size=16)
+            s0_bd: dict[str, Any] = {"read_layers": np.array(sel_layers, dtype=np.int32)}
+            for d in DEPTHS_3:
+                li = depth_to_layer[d]
+                mu_0, V_0, rms_0, Z_0 = fit_pca_256(H_s0_cal[li], PCA_K)
+                m2_d = pack[f"frame2_mu_{d}"].astype(np.float64).reshape(1, -1)
+                s2_d = pack[f"frame2_std_{d}"].astype(np.float64).reshape(1, -1)
+                proc_0 = fit_procrustes(Z_0, T2_cal[d])
+                A_0, b_0 = compose_bridge_affine((mu_0, V_0, rms_0), proc_0, m2_d, s2_d)
+                s0_bd[f"mu_s_{d}"] = mu_0.astype(np.float32)
+                s0_bd[f"V_s_{d}"] = V_0.astype(np.float32)
+                s0_bd[f"rms_s_{d}"] = np.array([rms_0], dtype=np.float64)
+                s0_bd[f"bridge_A_{d}"] = A_0.astype(np.float32)
+                s0_bd[f"bridge_b_{d}"] = b_0.astype(np.float32)
+            np.savez_compressed(step0_bridge_p, **s0_bd)
+            print(f"[SAVE_CKPT] Wrote step0 bridge subspace -> {step0_bridge_p}", flush=True)
 
     for seed in seeds_to_run:
         # EXACT IDENTICAL text order for all arms within each seed!
@@ -1121,7 +1145,7 @@ def mode_train(args: argparse.Namespace) -> None:
         row_stream = row_stream[:total_passages_needed]
 
         for arm in arms_to_run:
-            assert arm in ALL_9_ARMS, f"Unknown arm: {arm}"
+            assert arm in ALL_10_ARMS, f"Unknown arm: {arm}"
             run_json = out_dir / f"live_sync_{arm}_s{seed}.json"
             run_npz = out_dir / f"live_sync_{arm}_s{seed}_vecs.npz"
             if run_json.exists() or (sync_dir is not None and (sync_dir / run_json.name).exists()):
@@ -1129,15 +1153,17 @@ def mode_train(args: argparse.Namespace) -> None:
                 continue
 
             tr_t0 = time.time()
+            torch.cuda.reset_peak_memory_stats()
             torch.manual_seed(seed)
             np.random.seed(seed)
             random.seed(seed)
 
             use_sync = arm != "a"
-            use_kl = arm in ("b", "b_prime", "b_dprime", "c", "d", "d_prime", "d_dprime")
-            frame_num = 3 if arm in ("b_dprime", "d_dprime") else (2 if arm in ("b_prime", "d_prime") else 1)
+            use_kl = arm in ("b", "b_prime", "b_prime_lam01", "b_dprime", "c", "d", "d_prime", "d_dprime")
+            frame_num = 3 if arm in ("b_dprime", "d_dprime") else (2 if arm in ("b_prime", "b_prime_lam01", "d_prime") else 1)
             use_shuf = arm in ("d", "d_prime", "d_dprime")
             use_sharpen = arm == "c"
+            arm_lambda_shape = LAMBDA_SHAPE_DOSE_01 if arm == "b_prime_lam01" else (LAMBDA_SHAPE if use_sync else 0.0)
             if frame_num == 3:
                 assert has_frame3, f"Arm {arm} requires --frame3-npz (OLMo-3-32B bf16)!"
 
@@ -1163,13 +1189,13 @@ def mode_train(args: argparse.Namespace) -> None:
 
             frame_lbl = {1: "i", 2: "ii", 3: "iii"}[frame_num]
             print(
-                f"\n=== [LIVE_SYNC] arm={arm:8s} seed={seed} steps={steps} "
-                f"(sync={use_sync} frame={frame_lbl} shuf={use_shuf} sharpen={use_sharpen} kl={use_kl}) ===",
+                f"\n=== [LIVE_SYNC] arm={arm:13s} seed={seed} steps={steps} "
+                f"(sync={use_sync} lam={arm_lambda_shape:.2f} frame={frame_lbl} shuf={use_shuf} sharpen={use_sharpen} kl={use_kl}) ===",
                 flush=True,
             )
 
             # Fresh trainable student in bf16 with explicit fp32 master parameters & fp32 AdamW state!
-            stu = AutoModelForCausalLM.from_pretrained(STUDENT_HF_ID, dtype=torch.bfloat16, device_map={"": 0})
+            stu = AutoModelForCausalLM.from_pretrained(STUDENT_HF_ID, dtype=torch.bfloat16, device_map={"": 0}, local_files_only=lfo)
             stu.train()
             for p in stu.parameters():
                 p.requires_grad_(True)
@@ -1180,9 +1206,11 @@ def mode_train(args: argparse.Namespace) -> None:
             stu_layers = stu.model.layers
             bridge_A: dict[int, Any] = {}
             bridge_b: dict[int, Any] = {}
+            last_bridge_np: dict[str, Any] = {}
 
             def _resolve_bridge(cur_step: int) -> None:
                 H_cur = _extract_student_states_on_rows(stu, stu_layers, pack, cal_local, sel_layers, pad_id, batch_size=16)
+                last_bridge_np["resolve_step"] = np.array([cur_step], dtype=np.int32)
                 for d in DEPTHS_3:
                     li = depth_to_layer[d]
                     mu_s, V_s, rms_s, Z_cal = fit_pca_256(H_cur[li], PCA_K)
@@ -1190,6 +1218,13 @@ def mode_train(args: argparse.Namespace) -> None:
                     A_np, b_np = compose_bridge_affine((mu_s, V_s, rms_s), proc, t_mu_map[d], t_std_map[d])
                     bridge_A[d] = torch.from_numpy(A_np).to("cuda:0")
                     bridge_b[d] = torch.from_numpy(b_np).to("cuda:0")
+                    last_bridge_np[f"train_last_mu_s_{d}"] = mu_s.astype(np.float32)
+                    last_bridge_np[f"train_last_V_s_{d}"] = V_s.astype(np.float32)
+                    last_bridge_np[f"train_last_rms_s_{d}"] = np.array([rms_s], dtype=np.float64)
+                    last_bridge_np[f"train_last_bridge_A_{d}"] = A_np.astype(np.float32)
+                    last_bridge_np[f"train_last_bridge_b_{d}"] = b_np.astype(np.float32)
+                    last_bridge_np[f"train_last_proc_R_{d}"] = proc[2].astype(np.float32)
+                    last_bridge_np[f"train_last_proc_scale_{d}"] = np.array([proc[3]], dtype=np.float64)
 
             # Live forward hooks capturing trainable hidden states at the 3 synced student layers
             live_cap: dict[int, Any] = {}
@@ -1271,7 +1306,7 @@ def mode_train(args: argparse.Namespace) -> None:
                                     sh_d = diff_sq.mean()
                                 sh_terms.append(sh_d)
                             loss_sh = sum(sh_terms) / float(len(DEPTHS_3))
-                            loss = loss + LAMBDA_SHAPE * loss_sh
+                            loss = loss + arm_lambda_shape * loss_sh
                             loss_sh_val = float(loss_sh.item())
 
                         loss_kl_val = 0.0
@@ -1306,6 +1341,33 @@ def mode_train(args: argparse.Namespace) -> None:
                 for hh in live_hooks:
                     hh.remove()
 
+            # Save final bf16 weights & final student-side bridge subspace to local disk (NEVER HF bucket!)
+            if save_ckpt_dir is not None:
+                ckpt_pt = save_ckpt_dir / f"live_sync_{arm}_s{seed}_bf16_state_dict.pt"
+                torch.save({k: v.detach().to("cpu", dtype=torch.bfloat16) for k, v in stu.state_dict().items()}, ckpt_pt)
+                H_post = _extract_student_states_on_rows(stu, stu_layers, pack, cal_local, sel_layers, pad_id, batch_size=16)
+                bd_save: dict[str, Any] = {"read_layers": np.array(sel_layers, dtype=np.int32), **last_bridge_np}
+                for d in DEPTHS_3:
+                    li = depth_to_layer[d]
+                    mu_p, V_p, rms_p, Z_p = fit_pca_256(H_post[li], PCA_K)
+                    m2_d = pack[f"frame2_mu_{d}"].astype(np.float64).reshape(1, -1)
+                    s2_d = pack[f"frame2_std_{d}"].astype(np.float64).reshape(1, -1)
+                    proc_p = fit_procrustes(Z_p, T2_cal[d])
+                    A_p, b_p = compose_bridge_affine((mu_p, V_p, rms_p), proc_p, m2_d, s2_d)
+                    bd_save[f"post_mu_s_{d}"] = mu_p.astype(np.float32)
+                    bd_save[f"post_V_s_{d}"] = V_p.astype(np.float32)
+                    bd_save[f"post_rms_s_{d}"] = np.array([rms_p], dtype=np.float64)
+                    bd_save[f"post_f2_bridge_A_{d}"] = A_p.astype(np.float32)
+                    bd_save[f"post_f2_bridge_b_{d}"] = b_p.astype(np.float32)
+                    bd_save[f"post_f2_proc_R_{d}"] = proc_p[2].astype(np.float32)
+                    bd_save[f"post_f2_proc_scale_{d}"] = np.array([proc_p[3]], dtype=np.float64)
+                ckpt_br = save_ckpt_dir / f"live_sync_{arm}_s{seed}_bridge.npz"
+                np.savez_compressed(ckpt_br, **bd_save)
+                print(
+                    f"  [SAVE_CKPT] {ckpt_pt.name} ({ckpt_pt.stat().st_size/1e6:.1f} MB) + {ckpt_br.name} ({ckpt_br.stat().st_size/1e6:.1f} MB)",
+                    flush=True,
+                )
+
             # Held-out evaluation (NEVER trained on!)
             t_ev = time.time()
             vault_nll, vault_vec = _eval_lm_nll_per_item(stu, tok, vault_texts)
@@ -1318,11 +1380,17 @@ def mode_train(args: argparse.Namespace) -> None:
                 exec_vecs[f"{ck}_hits"] = cv.pop("_hits")
                 code_clean[ck] = cv
 
+            peak_alloc_gib = round(float(torch.cuda.max_memory_allocated() / (1024 ** 3)), 4)
+            peak_res_gib = round(float(torch.cuda.max_memory_reserved() / (1024 ** 3)), 4)
             rec = {
                 "arm": arm,
                 "seed": int(seed),
                 "steps": int(steps),
+                "lambda_shape": float(arm_lambda_shape),
                 "read_layers": depth_to_layer,
+                "gpu_name": torch.cuda.get_device_name(0),
+                "peak_cuda_mem_allocated_gib": peak_alloc_gib,
+                "peak_cuda_mem_reserved_gib": peak_res_gib,
                 "fresh_code_vault_nll": round(vault_nll, 5),
                 "fresh_code_vault_delta_vs_step0": round(vault_nll - base_vault_nll, 5),
                 "wikitext2_nll": round(wt2_nll, 5),
@@ -1332,16 +1400,18 @@ def mode_train(args: argparse.Namespace) -> None:
                 "loss_history": loss_hist,
                 "train_elapsed_sec": round(t_ev - tr_t0, 2),
                 "eval_elapsed_sec": round(time.time() - t_ev, 2),
+                "total_wall_clock_sec": round(time.time() - tr_t0, 2),
             }
             run_json.write_text(json.dumps(rec, indent=2) + "\n", encoding="utf-8")
             np.savez_compressed(run_npz, vault_nll=vault_vec, wt2_nll=wt2_vec, **align_vecs, **exec_vecs)
             _sync_file(run_json, sync_dir)
             _sync_file(run_npz, sync_dir)
             print(
-                f"  [DONE {arm:7s}:s{seed}] vault={vault_nll:.5f} (d0={vault_nll-base_vault_nll:+.4f}) "
+                f"  [DONE {arm:13s}:s{seed}] vault={vault_nll:.5f} (d0={vault_nll-base_vault_nll:+.4f}) "
                 f"wt2={wt2_nll:.5f} (forg={wt2_nll-base_wt2_nll:+.4f}) | "
                 f"f1_wCKA={align_res['frame_i_mean_wcka']:.4f} f2_wCKA={align_res['frame_ii_mean_wcka']:.4f} "
-                f"ret0={align_res['step0_retention_synced_mean_cka']:.4f} | exec={code_clean}",
+                f"ret0={align_res['step0_retention_synced_mean_cka']:.4f} | "
+                f"peak_alloc={peak_alloc_gib:.2f}GiB peak_res={peak_res_gib:.2f}GiB wall={rec['total_wall_clock_sec']:.0f}s | exec={code_clean}",
                 flush=True,
             )
 
@@ -1444,6 +1514,17 @@ def evaluate_author_readings(arm_runs: dict[str, list[dict[str, Any]]], arm_vecs
     b2_vs_bp_wt2 = _contrast("b_dprime", "b_prime", lambda r: r["wikitext2_nll"], "wt2_nll", 7002)
     b2_vs_bp_al2 = _contrast("b_dprime", "b_prime", lambda r: r["alignment"]["frame_ii_mean_wcka"], "f2_mean_cos", 7003)
 
+    # 8 (Author's 2026-12-04 ~21:50 PT Point 1): Dose arm b_prime_lam01 (Frame ii, LAMBDA_SHAPE=0.1)
+    #   vs plain LM a, full-dose b_prime (0.5), and shuffled d_prime!
+    bp01_vs_a_loss = _contrast("b_prime_lam01", "a", lambda r: r["fresh_code_vault_nll"], "vault_nll", 8001)
+    bp01_vs_a_wt2 = _contrast("b_prime_lam01", "a", lambda r: r["wikitext2_nll"], "wt2_nll", 8002)
+    bp01_vs_a_al2 = _contrast("b_prime_lam01", "a", lambda r: r["alignment"]["frame_ii_mean_wcka"], "f2_mean_cos", 8003)
+    bp01_vs_bp_loss = _contrast("b_prime_lam01", "b_prime", lambda r: r["fresh_code_vault_nll"], "vault_nll", 8004)
+    bp01_vs_bp_wt2 = _contrast("b_prime_lam01", "b_prime", lambda r: r["wikitext2_nll"], "wt2_nll", 8005)
+    bp01_vs_bp_al2 = _contrast("b_prime_lam01", "b_prime", lambda r: r["alignment"]["frame_ii_mean_wcka"], "f2_mean_cos", 8006)
+    dp_vs_bp01_loss = _contrast("d_prime", "b_prime_lam01", lambda r: r["fresh_code_vault_nll"], "vault_nll", 8007)
+    bp01_vs_dp_al2 = _contrast("b_prime_lam01", "d_prime", lambda r: r["alignment"]["frame_ii_mean_wcka"], "f2_mean_cos", 8008)
+
     transplanted_b = _ci_pos(b_vs_a_al) and _ci_pos(b_vs_d_al)
     transplanted_bp = _ci_pos(bp_vs_a_al) and _ci_pos(bp_vs_dp_al)
     transplanted_b2 = _ci_pos(b2_vs_d2_al)
@@ -1495,6 +1576,16 @@ def evaluate_author_readings(arm_runs: dict[str, list[dict[str, Any]]], arm_vecs
             "b_dprime_minus_b_prime_wikitext2_nll": b2_vs_bp_wt2,
             "b_dprime_minus_b_prime_frame_ii_align": b2_vs_bp_al2,
         },
+        "reading_8_dose_arm_b_prime_lam01": {
+            "b_prime_lam01_minus_a_vault_nll": bp01_vs_a_loss,
+            "b_prime_lam01_minus_a_wikitext2_nll": bp01_vs_a_wt2,
+            "b_prime_lam01_minus_a_frame_ii_align": bp01_vs_a_al2,
+            "b_prime_lam01_minus_b_prime_vault_nll": bp01_vs_bp_loss,
+            "b_prime_lam01_minus_b_prime_wikitext2_nll": bp01_vs_bp_wt2,
+            "b_prime_lam01_minus_b_prime_frame_ii_align": bp01_vs_bp_al2,
+            "d_prime_minus_b_prime_lam01_vault_gain": dp_vs_bp01_loss,
+            "b_prime_lam01_minus_d_prime_frame_ii_align": bp01_vs_dp_al2,
+        },
     }
 
 
@@ -1503,7 +1594,7 @@ def mode_readout(args: argparse.Namespace) -> None:
     base_rec = json.loads((out_dir / "live_sync_step0_baseline.json").read_text(encoding="utf-8"))
     arm_runs: dict[str, list[dict[str, Any]]] = defaultdict(list)
     arm_vecs: dict[str, list[dict[str, Any]]] = defaultdict(list)
-    for arm in ALL_9_ARMS:
+    for arm in ALL_10_ARMS:
         for sd in SEEDS_3:
             jp = out_dir / f"live_sync_{arm}_s{sd}.json"
             np_p = out_dir / f"live_sync_{arm}_s{sd}_vecs.npz"
@@ -1620,6 +1711,8 @@ def main() -> None:
     ap.add_argument("--steps", type=int, default=DEFAULT_STEPS)
     ap.add_argument("--out-dir", type=Path, default=Path("/tmp/live_sync_out"))
     ap.add_argument("--sync-dir", type=Path, default=None)
+    ap.add_argument("--save-ckpt-dir", type=Path, default=None)
+    ap.add_argument("--local-files-only", action="store_true")
     ap.add_argument("--out-json", type=Path, default=Path("/tmp/live_sync_out/exploratory_live_shape_sync_qwen06b_report.json"))
     args = ap.parse_args()
 
