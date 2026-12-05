@@ -117,16 +117,28 @@ def fit_rect_procrustes(X: np.ndarray, Y: np.ndarray) -> tuple[np.ndarray, np.nd
     my = Y.mean(axis=0)
     Xc = X - mx
     Yc = Y - my
-    U, S, Vt = np.linalg.svd(Xc.T @ Yc, full_matrices=False)
+    U, _, Vt = np.linalg.svd(Xc.T @ Yc, full_matrices=False)
     R = U @ Vt  # [dx, dy], partial isometry!
-    denom = float(np.sum(Xc ** 2))
-    scale = float(np.sum(S) / max(denom, 1e-12))
+    P = Xc @ R
+    scale = float(np.sum(P * Yc) / max(1e-12, float(np.sum(P ** 2))))
     return mx, my, R, scale
 
 
 def apply_linear_map(X: np.ndarray, mp: tuple[np.ndarray, np.ndarray, np.ndarray, float]) -> np.ndarray:
     mx, my, W, scale = mp
     return my + scale * ((np.asarray(X, dtype=np.float64) - mx) @ W)
+
+
+def invert_core_procrustes_to_native(
+    Y_hub: np.ndarray,
+    hmap_recip: tuple[np.ndarray, np.ndarray, np.ndarray, float],
+    pca_recip: tuple[np.ndarray, np.ndarray, float],
+) -> np.ndarray:
+    """Invert `T3.apply_procrustes` (`Z_h = mb + s * (Z_r - ma) @ R.T`) -> `Z_r = ma + ((Z_h - mb) / s) @ R`,
+    matching `T3.map_states_via_hub` identically, then unproject via `pca_recip`."""
+    ma_r, mb_r, R_r, s_r = hmap_recip
+    Z_r = ma_r + ((np.asarray(Y_hub, dtype=np.float64) - mb_r) / max(1e-12, float(s_r))) @ R_r
+    return unproject_pca_safe(Z_r, *pca_recip)
 
 
 def fit_ridge_cv(
@@ -469,10 +481,7 @@ def run_all(args: argparse.Namespace) -> None:
                             def _to_recip_keys(mp_use: tuple[np.ndarray, np.ndarray, np.ndarray, float]) -> np.ndarray:
                                 Y_te = apply_linear_map(X_in_te, mp_use)
                                 if role == "donor":
-                                    # Y_te is in hub space C; invert core recip's Procrustes -> PCA -> native!
-                                    ma_r, mb_r, R_r, s_r = hmaps_c[recip]
-                                    Z_r = ((Y_te - mb_r) / max(s_r, 1e-12)) @ R_r.T + ma_r
-                                    return unproject_pca_safe(Z_r, *pcas_c[recip])
+                                    return invert_core_procrustes_to_native(Y_te, hmaps_c[recip], pcas_c[recip])
                                 return unproject_pca_safe(Y_te, mu_o, V_o, rms_o)
 
                             hits_v = {}
@@ -601,6 +610,56 @@ def run_self_test() -> None:
         c = float(np.mean(np.sum(yh * yt, axis=1) / (np.linalg.norm(yh, axis=1) * np.linalg.norm(yt, axis=1))))
         assert c > 0.99, (nm, c)
     print("  [PASS] Exact high-n recovery (>0.99 cosine) verified for all 3 variants")
+
+    # 3. Full end-to-end 5-model synthetic GPA hub onboarding test (BOTH role=='donor' AND role=='recip',
+    #    explicitly exercising `T3.fit_gpa_hub`, `T3.apply_procrustes`, AND `invert_core_procrustes_to_native`!)
+    n_c, n_o, n_e, k3, d_nat = 300, 200, 60, 32, 48
+    L_all = rng.standard_normal((n_c + n_o + n_e, k3))
+    sl_c, sl_o, sl_e = slice(0, n_c), slice(n_c, n_c + n_o), slice(n_c + n_o, n_c + n_o + n_e)
+    syn_models = {}
+    for m_i in range(5):
+        Q_m, _ = np.linalg.qr(rng.standard_normal((d_nat, k3)))
+        shift_m = rng.standard_normal((1, d_nat)) * 2.0
+        scale_m = 0.5 + 0.4 * m_i
+        syn_models[f"m{m_i}"] = scale_m * (L_all @ Q_m.T) + shift_m
+    core_names = ("m0", "m1", "m2", "m3")
+    pcas_s, Zs_s = {}, {}
+    for m in core_names:
+        mu, V, rms, Z = fit_pca_safe(syn_models[m][sl_c], k3)
+        pcas_s[m] = (mu, V, rms)
+        Zs_s[m] = Z
+    _, hmaps_s = T3.fit_gpa_hub(Zs_s)
+    C_onb_s = np.mean([T3.apply_procrustes(apply_pca_safe(syn_models[m][sl_o], *pcas_s[m]), hmaps_s[m]) for m in core_names], axis=0)
+    mu_4, V_4, rms_4, Z_4_onb = fit_pca_safe(syn_models["m4"][sl_o], k3)
+
+    # Case A: heldout DONOR (m4 -> m1)
+    mp_d = fit_rect_procrustes(Z_4_onb, C_onb_s)
+    Y_h_d = apply_linear_map(apply_pca_safe(syn_models["m4"][sl_e], mu_4, V_4, rms_4), mp_d)
+    K_hat_d = invert_core_procrustes_to_native(Y_h_d, hmaps_s["m1"], pcas_s["m1"])
+    K_true_d = syn_models["m1"][sl_e]
+    rel_err_d = float(np.linalg.norm(K_hat_d - K_true_d) / np.linalg.norm(K_true_d))
+    assert rel_err_d < 1e-6, f"Held-out DONOR hub inversion failed! rel_err={rel_err_d}"
+
+    # Case B: heldout RECIP (m1 -> m4)
+    mp_r_e2e = fit_rect_procrustes(C_onb_s, Z_4_onb)
+    X_in_e = T3.apply_procrustes(apply_pca_safe(syn_models["m1"][sl_e], *pcas_s["m1"]), hmaps_s["m1"])
+    K_hat_r = unproject_pca_safe(apply_linear_map(X_in_e, mp_r_e2e), mu_4, V_4, rms_4)
+    K_true_r = syn_models["m4"][sl_e]
+    rel_err_r = float(np.linalg.norm(K_hat_r - K_true_r) / np.linalg.norm(K_true_r))
+    assert rel_err_r < 1e-6, f"Held-out RECIP hub onboarding failed! rel_err={rel_err_r}"
+
+    # Case C: dx > dy rectangular Procrustes exact recovery & optimal least-squares scale check (dx=64, dy=20)
+    X_w, _ = np.linalg.qr(rng.standard_normal((120, 64)))
+    X_w = X_w - X_w.mean(axis=0, keepdims=True)
+    # Re-orthonormalize centered columns
+    X_w, _ = np.linalg.qr(X_w)
+    P_sub, _ = np.linalg.qr(rng.standard_normal((64, 20)))
+    Y_n = 3.5 * (X_w @ P_sub) + 1.2
+    mp_w = fit_rect_procrustes(X_w, Y_n)
+    err_w = float(np.linalg.norm(apply_linear_map(X_w, mp_w) - Y_n) / np.linalg.norm(Y_n))
+    assert err_w < 1e-10 and abs(mp_w[3] - 3.5) < 1e-10, f"Rectangular dx>dy Procrustes error={err_w}, s={mp_w[3]}"
+
+    print(f"  [PASS] End-to-end 5-model GPA hub onboarding verified: donor_rel_err={rel_err_d:.2e}, recip_rel_err={rel_err_r:.2e}, rect_dx_gt_dy_err={err_w:.2e}")
     print("SELF_TEST_ALL_PASSED_OK")
 
 
