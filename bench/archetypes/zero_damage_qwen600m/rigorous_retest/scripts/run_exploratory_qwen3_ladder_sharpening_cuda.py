@@ -278,7 +278,7 @@ def run_sharpening(
         provs[mk] = json.loads(prov_path.read_text(encoding="utf-8"))
         with np.load(npz_path) as z:
             states[mk] = {k: z[k] for k in z.files}
-        assert provs[mk]["manifest_sha256"] == passages_bundle["manifest_sha256"], f"Manifest mismatch on {mk}"
+        assert provs[mk]["passage_manifest_sha256"] == passages_bundle["manifest_sha256"], f"Manifest mismatch on {mk}"
         assert provs[mk]["chain_suite_sha256"] == chain_suite["suite_sha256"], f"Chain suite mismatch on {mk}"
 
     ref_tok_sha = provs["qwen3_14b_base"]["fit_chain_allpos_tok_sha256"]
