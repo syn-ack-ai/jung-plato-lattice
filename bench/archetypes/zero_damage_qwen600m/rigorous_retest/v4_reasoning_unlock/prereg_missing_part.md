@@ -3427,3 +3427,20 @@ All three gates run **before** any Arm 1–10 training and **never** touch `fres
     - Baseline forward pass now runs at the **exact same `batch_size = N_DIRS_PER_ARM = 8` (`.contiguous()`)** as every pushed arm.
     - Mandatory **`zero_push_kl_max < 1e-8`** parity assertion runs on every `(model, depth)` before scoring and is logged in JSON (`by_depth[dk]["zero_push_kl_max"]`).
     - Exact zero-causal-effect handling (`ma < 1e-12 and mb < 1e-12` $\to$ `zero_causal_effect_both_arms = True, ratio = None`) cleanly flags KV-shared late layers without division artifacts; KL means logged to 9 decimal places. Relaunching clean `jpl-hub-t0b-multipos-r3` (`l40sx1`, `~$0.39`) immediately. Zero `paper/` edits.
+- **2026-12-04T17:43-08:00 (DATED APPEND-ONLY PRE-TRAINING GATE LOG — EXPLORATORY LIVE SHAPE SYNC [`99011ae` / `8ee41602`] FRAME (i)/(ii) SHAs, DEV-SELECTED READ DEPTHS, SHARED-SUBSPACE COUNTS & `S = 2,000`, LOGGED STRICTLY BEFORE ANY TRAINING RUN LAUNCHES; PLUS HF LEDGER UPDATES [ZERO `paper/` EDITS]):**
+  - **Live-Sync Prep Completed (`6b1369cddccc34da94505080`, `jpl-livesync-prep-r3`, `l40sx1`, `running_secs = 523s` = `0.1453h` = `$0.26`; ZERO training run yet; Item 1 `bf16` agreement hold already released at `0b97b5b`):**
+    - Saved metadata: `live_sync_frames_meta.json` & `live_sync_dev_depth_selection.json` (committed strictly before launching any training arm).
+    - **Dataset split (`scaleup_train_48000.jsonl`):** `45,807` aligned rows (`43,807` train, `1,000` `dev_depth`, `1,000` `eval_geom`, `2,000` `bridge_cal`; `348,704` read points; `min_pt_index = 11`, position 0 strictly excluded).
+    - **Frame (i) (Single Big Teacher `bf16`):** `google/gemma-4-31B` (`rev = 5bbc2fb1c1b2c611d06e3d9f23c170ba21659d89`, NPZ `SHA-256: ebf497906ebd487b747e9eb9b4bb3567f5a85df2150e2551bd716156257b6d32`).
+    - **Frame (ii) (4-Family `bf16` Consensus on Exact Same `45,807` Rows):**
+      1. `google/gemma-4-31B` (`rev = 5bbc2fb1c1b2c611d06e3d9f23c170ba21659d89`, NPZ `SHA-256: ebf497906ebd487b747e9eb9b4bb3567f5a85df2150e2551bd716156257b6d32`)
+      2. `allenai/Olmo-3-1125-32B` (`rev = c2b61dae89a1ad10e4ad5653d0e46b590902607b`, NPZ `SHA-256: ecf9d74c8668cb01e2e0637eb78bcbff141def08bf1d8559aa30cacc7f9d1f03`)
+      3. `meta-llama/Llama-3.1-8B` (`rev = d04e592bb4f6aa9cfee91e2e20afa771667e1d4b`, NPZ `SHA-256: f3ff6bb6e6441f11e43a7991f9f92189a0eab05b458b245233b4bbde172efa9f`)
+      4. `mistralai/Mistral-7B-v0.3` (`rev = caa1feb0e54d415e2df31207e5f4e273e33509b1`, NPZ `SHA-256: 3d6f80a2d2923652bcc766585faf4e66d9d5b816cef569165870753078b76b8b`)
+    - **Dev-Selected Student Read Depths (`Qwen/Qwen3-0.6B-Base`, `L = 28`, strictly monotone minimum held-out `DEV_DEPTH` z-scored shape MSE):**
+      - **`L_30* = 5`** (`18.5%`, `dev_z_shape_mse = 1.16343`, `dev_wCKA = 0.49868`)
+      - **`L_50* = 15`** (`55.6%`, `dev_z_shape_mse = 1.18955`, `dev_wCKA = 0.35742`)
+      - **`L_70* = 22`** (`81.5%`, `dev_z_shape_mse = 1.27145`, `dev_wCKA = 0.33019`)
+    - **Step-0 Shared Subspace Counts for `arm c` (`R^2 >= 0.25` threshold, fixed strictly before training):** `d30 = 185/256` (`mean_r2_kept = 0.48515`, `median_all = 0.37129`), `d50 = 128/256` (`mean_r2_kept = 0.42120`, `median_all = 0.24491`), `d70 = 84/256` (`mean_r2_kept = 0.40113`, `median_all = 0.17838`).
+    - **Locked Step Budget & Training Schedule (Approved by Author's `16:25 / 16:50 PT` Replies):** `S = 2,000` optimizer steps (`bs = 16`, `lr = 1e-4`, `lambda_shape = 0.5`, bridge re-solved every `200` steps), `7` arms (`a, b, b', c, d, d', e`) × `3` seeds `{101, 102, 103}` = `21` runs, split by seed across 3 parallel HF `rtx-pro-6000` jobs (after this commit & `verify_repro.py` pass).
+  - **HF Ledger Updates:** `6b136bfd5f905d9800583720` (`jpl-hub-t0b-multipos-r3`, `l40sx1`, `256215a8`) launched; `6b135f7d5f905d98005805ab` (`jpl-hub-t2-analyze-dec04`, `l40sx1`, `deaae625`) timed out at `2,689s` (`0.7469h` = `$1.34`, CPU-bound redundant `Y14` SVD recomputations inside Part 1 `tok4` cross-depth CKA — will apply exact lossless PCA caching and run `--mode analyze` locally on `dreamer` RTX 4090 for `$0.00`). Zero `paper/` edits.
