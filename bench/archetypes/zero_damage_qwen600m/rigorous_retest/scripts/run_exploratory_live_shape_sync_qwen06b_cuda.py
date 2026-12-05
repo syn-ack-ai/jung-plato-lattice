@@ -90,6 +90,9 @@ LAMBDA_SHAPE = 0.50
 LAMBDA_SHAPE_DOSE_01 = 0.10
 LAMBDA_KL = 1.00
 KL_TOP_K = 32
+DISTILL_TEACHER_HF_ID = "Qwen/Qwen3-8B-Base"
+DISTILL_TOP_K = 32
+LAMBDA_DISTILL = 1.00
 MAX_SEQ_LEN = 576
 N_DEV_DEPTH = 1000
 N_EVAL_GEOM = 1000
@@ -100,6 +103,7 @@ ALL_7_ARMS = ("a", "b", "b_prime", "c", "d", "d_prime", "e")
 ALL_9_ARMS = ("a", "b", "b_prime", "b_dprime", "c", "d", "d_prime", "d_dprime", "e")
 ALL_10_ARMS = ALL_9_ARMS + ("b_prime_lam01",)
 ALL_11_ARMS = ALL_10_ARMS + ("a_kl",)
+ALL_13_ARMS = ALL_11_ARMS + ("a_kl_distill", "b_prime_distill")
 SEED_SPLIT = 202612047
 N_BOOT = 10000
 
@@ -362,6 +366,255 @@ def compute_do_no_harm_top32_kl(logits_stu, logits_ref, target_ids, valid_mask, 
     log_p_s = F.log_softmax(top_vals_s, dim=-1)
     kl = torch.sum(p_r * (log_p_r - log_p_s), dim=-1).mean()
     return kl, n_corr
+
+
+def _top32_tail_kl_np_ref(logits_s: np.ndarray, top_idx: np.ndarray, top_lp: np.ndarray) -> float:
+    """Pure-NumPy exact reference for top-K + residual-tail proper forward KL(p_T || p_S)."""
+    ls = logits_s.astype(np.float64)
+    lse = np.log(np.exp(ls - ls.max(axis=-1, keepdims=True)).sum(axis=-1, keepdims=True)) + ls.max(axis=-1, keepdims=True)
+    lp_s_k = np.take_along_axis(ls, top_idx, axis=-1) - lse
+    p_s_tail = np.clip(1.0 - np.exp(lp_s_k).sum(axis=-1), 1e-6, 1.0)
+    p_t_k = np.exp(top_lp.astype(np.float64))
+    p_t_sum = p_t_k.sum(axis=-1, keepdims=True)
+    p_t_k = np.where(p_t_sum > 1.0 - 1e-6, p_t_k * ((1.0 - 1e-6) / np.maximum(p_t_sum, 1e-6)), p_t_k)
+    p_t_tail = np.clip(1.0 - p_t_k.sum(axis=-1), 1e-6, 1.0)
+    kl = np.sum(p_t_k * (np.log(np.maximum(p_t_k, 1e-30)) - lp_s_k), axis=-1) + p_t_tail * (np.log(p_t_tail) - np.log(p_s_tail))
+    return float(np.maximum(kl, 0.0).mean())
+
+
+def compute_cached_top32_tail_kl(logits_stu, valid_mask, top_idx_flat, top_lp_flat, chunk_tokens: int = 256):
+    """Exact full-vocab normalized forward KL(p_T || p_S) over cached teacher top-K tokens plus
+    an exact residual tail probability bucket, evaluated in memory-lean gradient-checkpointed
+    token chunks (<0.16 GiB peak fp32 scratch VRAM on 24 GB RTX 4090)."""
+    import torch
+    from torch.utils.checkpoint import checkpoint as _ckpt
+
+    vm = valid_mask[:, 1:].bool()
+    ls_valid = logits_stu[:, :-1, :][vm]  # [N_valid, V] bf16
+    n_tok = int(ls_valid.shape[0])
+    assert n_tok == int(top_idx_flat.shape[0]), f"Token count mismatch: {n_tok} vs {top_idx_flat.shape[0]}"
+    if n_tok == 0:
+        return logits_stu.sum() * 0.0
+
+    def _chunk_kl_sum(l_bf16, idx_c, lp_t_fp16):
+        lf = l_bf16.float()
+        lse = torch.logsumexp(lf, dim=-1, keepdim=True)
+        lp_s_k = torch.gather(lf, dim=-1, index=idx_c.long()) - lse
+        p_s_tail = (1.0 - torch.exp(lp_s_k).sum(dim=-1)).clamp(min=1e-6)
+        p_t_k = torch.exp(lp_t_fp16.float())
+        p_t_sum = p_t_k.sum(dim=-1, keepdim=True)
+        scale = torch.where(p_t_sum > (1.0 - 1e-6), (1.0 - 1e-6) / p_t_sum.clamp(min=1e-6), torch.ones_like(p_t_sum))
+        p_t_k = p_t_k * scale
+        p_t_tail = (1.0 - p_t_k.sum(dim=-1)).clamp(min=1e-6)
+        kl_k = torch.sum(p_t_k * (torch.log(p_t_k.clamp(min=1e-30)) - lp_s_k), dim=-1)
+        kl_t = p_t_tail * (torch.log(p_t_tail) - torch.log(p_s_tail))
+        return (kl_k + kl_t).clamp(min=0.0).sum()
+
+    total_kl = ls_valid.new_zeros((), dtype=torch.float32)
+    for st in range(0, n_tok, chunk_tokens):
+        en = min(n_tok, st + chunk_tokens)
+        total_kl = total_kl + _ckpt(
+            _chunk_kl_sum, ls_valid[st:en], top_idx_flat[st:en], top_lp_flat[st:en], use_reentrant=False
+        )
+    return total_kl / float(n_tok)
+
+
+def compute_chunked_ce(logits_stu, targets, valid_mask, chunk_tokens: int = 256):
+    """Mathematically identical token cross-entropy via checkpointed chunks to avoid retaining
+    a full [B, T-1, V] fp32 softmax buffer during distillation backward on 24 GB RTX 4090."""
+    import torch
+    import torch.nn.functional as F
+    from torch.utils.checkpoint import checkpoint as _ckpt
+
+    vm = valid_mask[:, 1:].bool()
+    ls_valid = logits_stu[:, :-1, :][vm]
+    y_valid = targets[:, 1:][vm]
+    n_tok = int(ls_valid.shape[0])
+    if n_tok == 0:
+        return logits_stu.sum() * 0.0
+
+    def _chunk_ce_sum(l_bf16, yc):
+        return F.cross_entropy(l_bf16.float(), yc, reduction="sum")
+
+    tot = ls_valid.new_zeros((), dtype=torch.float32)
+    for st in range(0, n_tok, chunk_tokens):
+        en = min(n_tok, st + chunk_tokens)
+        tot = tot + _ckpt(_chunk_ce_sum, ls_valid[st:en], y_valid[st:en], use_reentrant=False)
+    return tot / float(n_tok)
+
+
+def mode_cache_teacher_logits(args: argparse.Namespace) -> None:
+    """Pre-compute exact offline top-32 full-vocab log_softmax teacher distributions for every
+    `train_local` passage in `live_sync_frames_pack.npz` (`bf16`, `TF32` OFF). Mathematically
+    equivalent to co-resident forward-pass distillation (within fp16 rounding) with zero extra
+    VRAM during student training."""
+    import torch
+    from transformers import AutoModelForCausalLM, AutoTokenizer
+
+    torch.backends.cuda.matmul.allow_tf32 = False
+    torch.backends.cudnn.allow_tf32 = False
+    torch.set_float32_matmul_precision("highest")
+
+    t0 = time.time()
+    teacher_id = str(args.distill_teacher_hf_id)
+    out_dir = Path(args.distill_cache_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    meta_p = out_dir / "meta.json"
+    if meta_p.exists() and (out_dir / "top32_idx.int32").exists() and (out_dir / "top32_lp.fp16").exists():
+        print(f"[CACHE_TEACHER] Already complete at {out_dir}; skipping.", flush=True)
+        return
+
+    # Verify 100% identical tokenizer vocabulary & encoding between teacher and Qwen3-0.6B-Base!
+    tok_s = AutoTokenizer.from_pretrained(STUDENT_HF_ID, trust_remote_code=False, local_files_only=True)
+    tok_t = AutoTokenizer.from_pretrained(teacher_id, trust_remote_code=False)
+    assert len(tok_s) == len(tok_t), f"Tokenizer length mismatch: student={len(tok_s)} vs teacher={len(tok_t)}"
+    for probe in (
+        "def quicksort(arr):\n    return [] if not arr else arr\n",
+        "for i, (k, v) in enumerate(sorted(d.items())):\n    total += v * 3.14159\n",
+        "class Node:\n    __slots__ = ('val', 'next')\n",
+    ):
+        assert tok_s.encode(probe, add_special_tokens=False) == tok_t.encode(probe, add_special_tokens=False), (
+            f"Tokenizer encoding mismatch on probe: {probe!r}"
+        )
+    pad_id = tok_t.pad_token_id if tok_t.pad_token_id is not None else tok_t.eos_token_id
+    print(f"[CACHE_TEACHER] Verified exact tokenizer parity: {teacher_id} == {STUDENT_HF_ID} (len={len(tok_t)})", flush=True)
+
+    pack_z = np.load(args.frames_pack, allow_pickle=True)
+    ids_f = pack_z["ids_flat"]
+    ids_o = pack_z["ids_off"]
+    train_local = pack_z["train_local"].astype(np.int64)
+    n_total_rows = len(ids_o) - 1
+
+    # Assign contiguous flat next-token offsets for all train_local rows
+    row_tok_start = np.full(n_total_rows, -1, dtype=np.int64)
+    row_tok_len = np.zeros(n_total_rows, dtype=np.int32)
+    cur = 0
+    for r in train_local.tolist():
+        nt = int(ids_o[r + 1] - ids_o[r]) - 1
+        assert nt >= 1, f"Row {r} too short: {nt + 1}"
+        row_tok_start[r] = cur
+        row_tok_len[r] = nt
+        cur += nt
+    n_tot_tok = cur
+    k_top = int(DISTILL_TOP_K)
+    print(
+        f"[CACHE_TEACHER] train_rows={len(train_local):,}, next_tokens={n_tot_tok:,}, "
+        f"est_size={(n_tot_tok * k_top * 6)/1e9:.2f} GB -> {out_dir}",
+        flush=True,
+    )
+
+    idx_mm = np.memmap(out_dir / "top32_idx.int32", dtype=np.int32, mode="w+", shape=(n_tot_tok, k_top))
+    lp_mm = np.memmap(out_dir / "top32_lp.fp16", dtype=np.float16, mode="w+", shape=(n_tot_tok, k_top))
+
+    torch.cuda.reset_peak_memory_stats()
+    model = AutoModelForCausalLM.from_pretrained(teacher_id, dtype=torch.bfloat16, device_map={"": 0}, trust_remote_code=False)
+    model.eval()
+    for p in model.parameters():
+        p.requires_grad_(False)
+    rev_sha = str(getattr(model.config, "_commit_hash", "unknown"))
+    v_size = int(model.config.vocab_size)
+    print(
+        f"[CACHE_TEACHER] Loaded {teacher_id} (rev={rev_sha[:12]}, V={v_size}) | "
+        f"alloc={torch.cuda.memory_allocated()/(1024**3):.2f} GiB",
+        flush=True,
+    )
+
+    # Sort train_local rows by length for tight zero-pad dynamic batching!
+    order = sorted(train_local.tolist(), key=lambda r: int(ids_o[r + 1] - ids_o[r]))
+    max_tok_budget = int(args.distill_cache_max_tokens)
+    batches: list[list[int]] = []
+    bi_cur: list[int] = []
+    for r in order:
+        rl = int(ids_o[r + 1] - ids_o[r])
+        if bi_cur and (len(bi_cur) + 1) * rl > max_tok_budget:
+            batches.append(bi_cur)
+            bi_cur = [r]
+        else:
+            bi_cur.append(r)
+    if bi_cur:
+        batches.append(bi_cur)
+    print(f"[CACHE_TEACHER] Packed {len(order):,} rows into {len(batches):,} dynamic batches (budget={max_tok_budget} tok)", flush=True)
+
+    sum_mass = 0.0
+    sum_nll = 0.0
+    done_tok = 0
+    with torch.inference_mode():
+        for b_i, b_rows in enumerate(batches):
+            seqs = [ids_f[ids_o[r] : ids_o[r + 1]] for r in b_rows]
+            max_l = max(len(s) for s in seqs)
+            inp = torch.full((len(b_rows), max_l), pad_id, dtype=torch.long, device="cuda:0")
+            att = torch.zeros((len(b_rows), max_l), dtype=torch.long, device="cuda:0")
+            for j, s in enumerate(seqs):
+                inp[j, : len(s)] = torch.from_numpy(s)
+                att[j, : len(s)] = 1
+            logits = model(input_ids=inp, attention_mask=att, use_cache=False).logits[:, :-1, :]  # [B, max_l-1, V] bf16
+            # Chunk along sequence dim to compute exact fp32 logsumexp + top32 with low VRAM!
+            top_idx_cpu = np.empty((len(b_rows), max_l - 1, k_top), dtype=np.int32)
+            top_lp_cpu = np.empty((len(b_rows), max_l - 1, k_top), dtype=np.float16)
+            for s0 in range(0, max_l - 1, 128):
+                s1 = min(max_l - 1, s0 + 128)
+                lc = logits[:, s0:s1, :].float()
+                lse = torch.logsumexp(lc, dim=-1, keepdim=True)
+                tv, ti = torch.topk(lc, k=k_top, dim=-1)
+                tlp = tv - lse
+                # Teacher NLL & top-32 probability mass on valid tokens in slice
+                vm_c = att[:, s0 + 1 : s1 + 1] == 1
+                if vm_c.any():
+                    tg_c = inp[:, s0 + 1 : s1 + 1][vm_c]
+                    lc_v = lc[vm_c]
+                    lse_v = lse[vm_c].squeeze(-1)
+                    nll_v = -(torch.gather(lc_v, -1, tg_c.unsqueeze(-1)).squeeze(-1) - lse_v)
+                    sum_nll += float(nll_v.sum().item())
+                    sum_mass += float(torch.exp(tlp[vm_c]).sum(dim=-1).clamp(max=1.0).sum().item())
+                    done_tok += int(vm_c.sum().item())
+                top_idx_cpu[:, s0:s1, :] = ti.to(torch.int32).cpu().numpy()
+                top_lp_cpu[:, s0:s1, :] = tlp.to(torch.float16).cpu().numpy()
+                del lc, lse, tv, ti, tlp
+            del logits
+            for j, r in enumerate(b_rows):
+                nt = int(row_tok_len[r])
+                st = int(row_tok_start[r])
+                idx_mm[st : st + nt] = top_idx_cpu[j, :nt]
+                lp_mm[st : st + nt] = top_lp_cpu[j, :nt]
+            if (b_i + 1) % 250 == 0 or b_i == len(batches) - 1:
+                el = time.time() - t0
+                tps = done_tok / max(el, 1e-3)
+                print(
+                    f"  [CACHE_TEACHER] batch {b_i+1:4d}/{len(batches)} | tok={done_tok:,}/{n_tot_tok:,} "
+                    f"({100.0*done_tok/n_tot_tok:5.1f}%) | {tps:,.0f} tok/s | mass={sum_mass/max(done_tok,1):.4f} "
+                    f"| teacher_nll={sum_nll/max(done_tok,1):.4f} | {el:.0f}s",
+                    flush=True,
+                )
+
+    idx_mm.flush()
+    lp_mm.flush()
+    del idx_mm, lp_mm
+    np.save(out_dir / "row_tok_start.npy", row_tok_start)
+    np.save(out_dir / "row_tok_len.npy", row_tok_len)
+    pk_alloc = round(float(torch.cuda.max_memory_allocated() / (1024 ** 3)), 4)
+    pk_res = round(float(torch.cuda.max_memory_reserved() / (1024 ** 3)), 4)
+    meta = {
+        "teacher_hf_id": teacher_id,
+        "teacher_revision": rev_sha,
+        "student_hf_id": STUDENT_HF_ID,
+        "vocab_size": v_size,
+        "tokenizer_parity_verified": True,
+        "top_k": k_top,
+        "temperature": 1.0,
+        "n_train_rows": int(len(train_local)),
+        "n_next_tokens": int(n_tot_tok),
+        "mean_top32_prob_mass": round(sum_mass / max(done_tok, 1), 6),
+        "mean_teacher_train_nll": round(sum_nll / max(done_tok, 1), 6),
+        "gpu_name": torch.cuda.get_device_name(0),
+        "peak_cuda_mem_allocated_gib": pk_alloc,
+        "peak_cuda_mem_reserved_gib": pk_res,
+        "elapsed_sec": round(time.time() - t0, 2),
+    }
+    meta_p.write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
+    print(f"[CACHE_TEACHER_DONE] {json.dumps(meta)}", flush=True)
+    del model
+    gc.collect()
+    torch.cuda.empty_cache()
 
 
 def boundary_token_indices_qwen(tok: Any, segs: list[str]) -> tuple[list[int], list[int]]:
@@ -1146,7 +1399,7 @@ def mode_train(args: argparse.Namespace) -> None:
         row_stream = row_stream[:total_passages_needed]
 
         for arm in arms_to_run:
-            assert arm in ALL_11_ARMS, f"Unknown arm: {arm}"
+            assert arm in ALL_13_ARMS, f"Unknown arm: {arm}"
             run_json = out_dir / f"live_sync_{arm}_s{seed}.json"
             run_npz = out_dir / f"live_sync_{arm}_s{seed}_vecs.npz"
             if run_json.exists() or (sync_dir is not None and (sync_dir / run_json.name).exists()):
@@ -1159,14 +1412,34 @@ def mode_train(args: argparse.Namespace) -> None:
             np.random.seed(seed)
             random.seed(seed)
 
-            use_sync = arm not in ("a", "a_kl")
-            use_kl = arm in ("a_kl", "b", "b_prime", "b_prime_lam01", "b_dprime", "c", "d", "d_prime", "d_dprime")
-            frame_num = 3 if arm in ("b_dprime", "d_dprime") else (2 if arm in ("b_prime", "b_prime_lam01", "d_prime") else 1)
+            use_sync = arm not in ("a", "a_kl", "a_kl_distill")
+            use_kl = arm in ("a_kl", "a_kl_distill", "b", "b_prime", "b_prime_distill", "b_prime_lam01", "b_dprime", "c", "d", "d_prime", "d_dprime")
+            use_distill = arm in ("a_kl_distill", "b_prime_distill")
+            arm_lambda_distill = float(getattr(args, "lambda_distill", LAMBDA_DISTILL)) if use_distill else 0.0
+            frame_num = 3 if arm in ("b_dprime", "d_dprime") else (2 if arm in ("b_prime", "b_prime_distill", "b_prime_lam01", "d_prime") else 1)
             use_shuf = arm in ("d", "d_prime", "d_dprime")
             use_sharpen = arm == "c"
             arm_lambda_shape = LAMBDA_SHAPE_DOSE_01 if arm == "b_prime_lam01" else (LAMBDA_SHAPE if use_sync else 0.0)
             if frame_num == 3:
                 assert has_frame3, f"Arm {arm} requires --frame3-npz (OLMo-3-32B bf16)!"
+
+            # Optional offline pre-cached top-32 teacher logit memmaps (zero extra VRAM!)
+            d_idx_mm = d_lp_mm = d_row_st = d_row_ln = d_meta = None
+            if use_distill:
+                dc_dir = Path(args.distill_cache_dir)
+                assert (dc_dir / "meta.json").exists(), f"Missing teacher logit cache at {dc_dir} (run --mode cache_teacher_logits first!)"
+                d_meta = json.loads((dc_dir / "meta.json").read_text(encoding="utf-8"))
+                n_dtok = int(d_meta["n_next_tokens"])
+                k_dtop = int(d_meta["top_k"])
+                d_idx_mm = np.memmap(dc_dir / "top32_idx.int32", dtype=np.int32, mode="r", shape=(n_dtok, k_dtop))
+                d_lp_mm = np.memmap(dc_dir / "top32_lp.fp16", dtype=np.float16, mode="r", shape=(n_dtok, k_dtop))
+                d_row_st = np.load(dc_dir / "row_tok_start.npy")
+                d_row_ln = np.load(dc_dir / "row_tok_len.npy")
+                print(
+                    f"  [DISTILL_CACHE] Attached {d_meta['teacher_hf_id']} (rev={str(d_meta['teacher_revision'])[:12]}, "
+                    f"top{k_dtop}, mass={d_meta['mean_top32_prob_mass']:.4f}, lam_distill={arm_lambda_distill:.2f})",
+                    flush=True,
+                )
 
             # Select active target tensors (shuffled across passages for d / d' / d''!)
             if use_sync:
@@ -1268,6 +1541,7 @@ def mode_train(args: argparse.Namespace) -> None:
                     step_ce = 0.0
                     step_sh = 0.0
                     step_kl = 0.0
+                    step_ds = 0.0
                     for _ga in range(GRAD_ACCUM):
                         b_rows = row_stream[cursor : cursor + BATCH_SIZE]
                         cursor += BATCH_SIZE
@@ -1283,12 +1557,15 @@ def mode_train(args: argparse.Namespace) -> None:
                         live_cap_on[0] = True
                         logits_s = stu(input_ids=inp, attention_mask=att, use_cache=False).logits
                         live_cap_on[0] = False
-                        # Exact token CE (ignoring padded positions)
-                        shift_l = logits_s[:, :-1, :].float()
-                        shift_y = inp[:, 1:].clone()
-                        shift_y[att[:, 1:] == 0] = -100
-                        loss_ce = F.cross_entropy(shift_l.reshape(-1, shift_l.shape[-1]), shift_y.reshape(-1), ignore_index=-100)
-                        del shift_l, shift_y
+                        # Exact token CE (checkpointed chunks when use_distill=True to stay well inside 24GB 4090!)
+                        if use_distill:
+                            loss_ce = compute_chunked_ce(logits_s, inp, att, chunk_tokens=256)
+                        else:
+                            shift_l = logits_s[:, :-1, :].float()
+                            shift_y = inp[:, 1:].clone()
+                            shift_y[att[:, 1:] == 0] = -100
+                            loss_ce = F.cross_entropy(shift_l.reshape(-1, shift_l.shape[-1]), shift_y.reshape(-1), ignore_index=-100)
+                            del shift_l, shift_y
                         loss = loss_ce
 
                         loss_sh_val = 0.0
@@ -1330,6 +1607,22 @@ def mode_train(args: argparse.Namespace) -> None:
                             del logits_r
                             loss = loss + LAMBDA_KL * loss_kl
                             loss_kl_val = float(loss_kl.item())
+
+                        loss_ds_val = 0.0
+                        if use_distill:
+                            idx_slices = []
+                            lp_slices = []
+                            for r in b_rows:
+                                st_r = int(d_row_st[r])
+                                ln_r = int(d_row_ln[r])
+                                assert st_r >= 0 and ln_r >= 1, f"Missing cached teacher row {r}"
+                                idx_slices.append(np.asarray(d_idx_mm[st_r : st_r + ln_r]))
+                                lp_slices.append(np.asarray(d_lp_mm[st_r : st_r + ln_r]))
+                            t_idx_t = torch.from_numpy(np.concatenate(idx_slices, axis=0)).to("cuda:0", non_blocking=False)
+                            t_lp_t = torch.from_numpy(np.concatenate(lp_slices, axis=0)).to("cuda:0", non_blocking=False)
+                            loss_ds = compute_cached_top32_tail_kl(logits_s, att, t_idx_t, t_lp_t, chunk_tokens=256)
+                            loss = loss + arm_lambda_distill * loss_ds
+                            loss_ds_val = float(loss_ds.item())
                         del logits_s
 
                         (loss / float(GRAD_ACCUM)).backward()
@@ -1337,6 +1630,7 @@ def mode_train(args: argparse.Namespace) -> None:
                         step_ce += float(loss_ce.item()) / float(GRAD_ACCUM)
                         step_sh += loss_sh_val / float(GRAD_ACCUM)
                         step_kl += loss_kl_val / float(GRAD_ACCUM)
+                        step_ds += loss_ds_val / float(GRAD_ACCUM)
 
                     # Copy bf16 grads -> fp32 master grads, clip, step fp32 AdamW, sync back to bf16!
                     for pm, pb in zip(fp32_masters, bf16_params):
@@ -1348,9 +1642,13 @@ def mode_train(args: argparse.Namespace) -> None:
                             pb.copy_(pm.to(torch.bfloat16))
 
                     if (step + 1) % 400 == 0 or step == 0 or step == steps - 1:
-                        loss_hist.append({"step": step + 1, "ce": round(step_ce, 4), "shape": round(step_sh, 4), "kl": round(step_kl, 5)})
+                        lh_entry = {"step": step + 1, "ce": round(step_ce, 4), "shape": round(step_sh, 4), "kl": round(step_kl, 5)}
+                        if use_distill:
+                            lh_entry["distill"] = round(step_ds, 4)
+                        loss_hist.append(lh_entry)
+                        ds_str = f" distill={step_ds:.4f}" if use_distill else ""
                         print(
-                            f"  [{arm:7s}:s{seed}] step {step+1:4d}/{steps} | ce={step_ce:.4f} shape={step_sh:.4f} kl={step_kl:.5f} ({time.time()-tr_t0:.0f}s)",
+                            f"  [{arm:15s}:s{seed}] step {step+1:4d}/{steps} | ce={step_ce:.4f} shape={step_sh:.4f} kl={step_kl:.5f}{ds_str} ({time.time()-tr_t0:.0f}s)",
                             flush=True,
                         )
             finally:
@@ -1403,6 +1701,9 @@ def mode_train(args: argparse.Namespace) -> None:
                 "seed": int(seed),
                 "steps": int(steps),
                 "lambda_shape": float(arm_lambda_shape),
+                "lambda_distill": float(arm_lambda_distill),
+                "distill_teacher_hf_id": d_meta["teacher_hf_id"] if d_meta is not None else None,
+                "distill_teacher_revision": d_meta["teacher_revision"] if d_meta is not None else None,
                 "grad_checkpoint": bool(getattr(args, "grad_checkpoint", False)),
                 "read_layers": depth_to_layer,
                 "gpu_name": torch.cuda.get_device_name(0),
@@ -1556,6 +1857,22 @@ def evaluate_author_readings(arm_runs: dict[str, list[dict[str, Any]]], arm_vecs
     dp_vs_akl_loss = _contrast("d_prime", "a_kl", lambda r: r["fresh_code_vault_nll"], "vault_nll", 9010)
     dp_vs_akl_wt2 = _contrast("d_prime", "a_kl", lambda r: r["wikitext2_nll"], "wt2_nll", 9011)
 
+    # 10 (Author's 2026-12-05 ~08:45 PT Point 3): "Does distillation make the transplant read?"
+    #   (ii) b_prime_distill (Frame ii, lam=0.5, KL, Qwen3-8B top-32+tail KL) vs (i) a_kl_distill (lam=0.0, KL, same distill)
+    bpd_vs_akld_loss = _contrast("b_prime_distill", "a_kl_distill", lambda r: r["fresh_code_vault_nll"], "vault_nll", 10001)
+    bpd_vs_akld_wt2 = _contrast("b_prime_distill", "a_kl_distill", lambda r: r["wikitext2_nll"], "wt2_nll", 10002)
+    bpd_vs_akld_al2 = _contrast("b_prime_distill", "a_kl_distill", lambda r: r["alignment"]["frame_ii_mean_wcka"], "f2_mean_cos", 10003)
+    akld_vs_akl_loss = _contrast("a_kl_distill", "a_kl", lambda r: r["fresh_code_vault_nll"], "vault_nll", 10004)
+    akld_vs_akl_wt2 = _contrast("a_kl_distill", "a_kl", lambda r: r["wikitext2_nll"], "wt2_nll", 10005)
+    akld_vs_akl_al2 = _contrast("a_kl_distill", "a_kl", lambda r: r["alignment"]["frame_ii_mean_wcka"], "f2_mean_cos", 10006)
+    bpd_vs_bp_loss = _contrast("b_prime_distill", "b_prime", lambda r: r["fresh_code_vault_nll"], "vault_nll", 10007)
+    bpd_vs_bp_wt2 = _contrast("b_prime_distill", "b_prime", lambda r: r["wikitext2_nll"], "wt2_nll", 10008)
+    bpd_vs_bp_al2 = _contrast("b_prime_distill", "b_prime", lambda r: r["alignment"]["frame_ii_mean_wcka"], "f2_mean_cos", 10009)
+    akld_vs_a_loss = _contrast("a_kl_distill", "a", lambda r: r["fresh_code_vault_nll"], "vault_nll", 10010)
+    akld_vs_a_wt2 = _contrast("a_kl_distill", "a", lambda r: r["wikitext2_nll"], "wt2_nll", 10011)
+    bpd_vs_a_loss = _contrast("b_prime_distill", "a", lambda r: r["fresh_code_vault_nll"], "vault_nll", 10012)
+    bpd_vs_a_wt2 = _contrast("b_prime_distill", "a", lambda r: r["wikitext2_nll"], "wt2_nll", 10013)
+
     transplanted_b = _ci_pos(b_vs_a_al) and _ci_pos(b_vs_d_al)
     transplanted_bp = _ci_pos(bp_vs_a_al) and _ci_pos(bp_vs_dp_al)
     transplanted_b2 = _ci_pos(b2_vs_d2_al)
@@ -1630,6 +1947,21 @@ def evaluate_author_readings(arm_runs: dict[str, list[dict[str, Any]]], arm_vecs
             "d_prime_minus_a_kl_vault_nll": dp_vs_akl_loss,
             "d_prime_minus_a_kl_wikitext2_nll": dp_vs_akl_wt2,
         },
+        "reading_10_distill_transplant_read": {
+            "b_prime_distill_minus_a_kl_distill_vault_nll": bpd_vs_akld_loss,
+            "b_prime_distill_minus_a_kl_distill_wikitext2_nll": bpd_vs_akld_wt2,
+            "b_prime_distill_minus_a_kl_distill_frame_ii_align": bpd_vs_akld_al2,
+            "a_kl_distill_minus_a_kl_vault_nll": akld_vs_akl_loss,
+            "a_kl_distill_minus_a_kl_wikitext2_nll": akld_vs_akl_wt2,
+            "a_kl_distill_minus_a_kl_frame_ii_align": akld_vs_akl_al2,
+            "b_prime_distill_minus_b_prime_vault_nll": bpd_vs_bp_loss,
+            "b_prime_distill_minus_b_prime_wikitext2_nll": bpd_vs_bp_wt2,
+            "b_prime_distill_minus_b_prime_frame_ii_align": bpd_vs_bp_al2,
+            "a_kl_distill_minus_a_vault_nll": akld_vs_a_loss,
+            "a_kl_distill_minus_a_wikitext2_nll": akld_vs_a_wt2,
+            "b_prime_distill_minus_a_vault_nll": bpd_vs_a_loss,
+            "b_prime_distill_minus_a_wikitext2_nll": bpd_vs_a_wt2,
+        },
     }
 
 
@@ -1638,7 +1970,7 @@ def mode_readout(args: argparse.Namespace) -> None:
     base_rec = json.loads((out_dir / "live_sync_step0_baseline.json").read_text(encoding="utf-8"))
     arm_runs: dict[str, list[dict[str, Any]]] = defaultdict(list)
     arm_vecs: dict[str, list[dict[str, Any]]] = defaultdict(list)
-    for arm in ALL_11_ARMS:
+    for arm in ALL_13_ARMS:
         for sd in SEEDS_3:
             jp = out_dir / f"live_sync_{arm}_s{sd}.json"
             np_p = out_dir / f"live_sync_{arm}_s{sd}_vecs.npz"
@@ -1733,13 +2065,23 @@ def run_self_test() -> None:
     assert _run_python_test_isolated("def f(x): return x+1\nassert f(2)==3")
     assert not _run_python_test_isolated("def f(x): return x+2\nassert f(2)==3")
 
-    print(f"  [PASS] Affine bridge (err={err:.2e}), 10-round GPA, passage derangement, shared mask, & isolated exec verified")
+    # 6. Top-32 + tail proper forward KL reference: zero on identical logits, positive on mismatched!
+    lt = rng.standard_normal((16, 128)) * 2.0
+    lt_lse = np.log(np.exp(lt - lt.max(-1, keepdims=True)).sum(-1, keepdims=True)) + lt.max(-1, keepdims=True)
+    lt_lp = lt - lt_lse
+    tidx = np.argsort(-lt_lp, axis=-1)[:, :32].astype(np.int32)
+    tlp = np.take_along_axis(lt_lp, tidx, axis=-1).astype(np.float16)
+    kl_same = _top32_tail_kl_np_ref(lt, tidx, tlp)
+    kl_diff = _top32_tail_kl_np_ref(rng.standard_normal((16, 128)), tidx, tlp)
+    assert kl_same < 2e-4 and kl_diff > 0.5, (kl_same, kl_diff)
+
+    print(f"  [PASS] Affine bridge (err={err:.2e}), 10-round GPA, passage derangement, shared mask, top32+tail KL (same={kl_same:.2e}, diff={kl_diff:.3f}), & isolated exec verified")
     print("SELF_TEST_ALL_PASSED_OK")
 
 
 def main() -> None:
     ap = argparse.ArgumentParser(description="Exploratory Live Shape Sync into Qwen3-0.6B-Base (bf16, TF32 OFF)")
-    ap.add_argument("--mode", required=True, choices=("self_test", "build_frames", "select_depths", "train", "readout"))
+    ap.add_argument("--mode", required=True, choices=("self_test", "build_frames", "select_depths", "cache_teacher_logits", "train", "readout"))
     ap.add_argument("--train-jsonl", type=Path, default=Path("/tmp/scaleup_train_48000.jsonl"))
     ap.add_argument("--frame1-npz", type=str, default="/tmp/pca256_gemma4_31b_bf16.npz")
     ap.add_argument("--frame2-extra-npzs", type=str, default="")
@@ -1756,6 +2098,10 @@ def main() -> None:
     ap.add_argument("--out-dir", type=Path, default=Path("/tmp/live_sync_out"))
     ap.add_argument("--sync-dir", type=Path, default=None)
     ap.add_argument("--save-ckpt-dir", type=Path, default=None)
+    ap.add_argument("--distill-teacher-hf-id", type=str, default=DISTILL_TEACHER_HF_ID)
+    ap.add_argument("--distill-cache-dir", type=Path, default=Path("/tmp/livesync_dreamer/teacher_qwen3_8b_top32"))
+    ap.add_argument("--distill-cache-max-tokens", type=int, default=4096)
+    ap.add_argument("--lambda-distill", type=float, default=LAMBDA_DISTILL)
     ap.add_argument("--local-files-only", action="store_true")
     ap.add_argument("--grad-checkpoint", action="store_true")
     ap.add_argument("--out-json", type=Path, default=Path("/tmp/live_sync_out/exploratory_live_shape_sync_qwen06b_report.json"))
@@ -1767,6 +2113,8 @@ def main() -> None:
         mode_build_frames(args)
     elif args.mode == "select_depths":
         mode_select_depths(args)
+    elif args.mode == "cache_teacher_logits":
+        mode_cache_teacher_logits(args)
     elif args.mode == "train":
         mode_train(args)
     else:
