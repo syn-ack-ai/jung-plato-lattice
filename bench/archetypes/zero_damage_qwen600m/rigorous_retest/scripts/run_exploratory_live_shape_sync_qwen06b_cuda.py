@@ -1196,6 +1196,9 @@ def mode_train(args: argparse.Namespace) -> None:
 
             # Fresh trainable student in bf16 with explicit fp32 master parameters & fp32 AdamW state!
             stu = AutoModelForCausalLM.from_pretrained(STUDENT_HF_ID, dtype=torch.bfloat16, device_map={"": 0}, local_files_only=lfo)
+            if bool(getattr(args, "grad_checkpoint", False)):
+                stu.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
+                stu.config.use_cache = False
             stu.train()
             for p in stu.parameters():
                 p.requires_grad_(True)
@@ -1228,12 +1231,17 @@ def mode_train(args: argparse.Namespace) -> None:
 
             # Live forward hooks capturing trainable hidden states at the 3 synced student layers
             live_cap: dict[int, Any] = {}
+            live_cap_on = [False]
             live_hooks = []
             if use_sync:
                 for li in sel_layers:
                     live_hooks.append(
                         stu_layers[li].register_forward_hook(
-                            lambda _m, _i, o, idx=li: live_cap.__setitem__(idx, o[0] if isinstance(o, tuple) else o)
+                            lambda _m, _i, o, idx=li: (
+                                live_cap.__setitem__(idx, o[0] if isinstance(o, tuple) else o)
+                                if live_cap_on[0]
+                                else None
+                            )
                         )
                     )
 
@@ -1271,12 +1279,15 @@ def mode_train(args: argparse.Namespace) -> None:
                             att[bi, : len(s)] = 1
 
                         live_cap.clear()
+                        live_cap_on[0] = True
                         logits_s = stu(input_ids=inp, attention_mask=att, use_cache=False).logits
+                        live_cap_on[0] = False
                         # Exact token CE (ignoring padded positions)
                         shift_l = logits_s[:, :-1, :].float()
                         shift_y = inp[:, 1:].clone()
                         shift_y[att[:, 1:] == 0] = -100
                         loss_ce = F.cross_entropy(shift_l.reshape(-1, shift_l.shape[-1]), shift_y.reshape(-1), ignore_index=-100)
+                        del shift_l, shift_y
                         loss = loss_ce
 
                         loss_sh_val = 0.0
@@ -1308,16 +1319,20 @@ def mode_train(args: argparse.Namespace) -> None:
                             loss_sh = sum(sh_terms) / float(len(DEPTHS_3))
                             loss = loss + arm_lambda_shape * loss_sh
                             loss_sh_val = float(loss_sh.item())
+                        live_cap.clear()
 
                         loss_kl_val = 0.0
                         if use_kl:
                             with torch.inference_mode():
                                 logits_r = ref_model(input_ids=inp, attention_mask=att, use_cache=False).logits
                             loss_kl, _ = compute_do_no_harm_top32_kl(logits_s, logits_r, inp, att, top_k=KL_TOP_K)
+                            del logits_r
                             loss = loss + LAMBDA_KL * loss_kl
                             loss_kl_val = float(loss_kl.item())
+                        del logits_s
 
                         (loss / float(GRAD_ACCUM)).backward()
+                        del loss
                         step_ce += float(loss_ce.item()) / float(GRAD_ACCUM)
                         step_sh += loss_sh_val / float(GRAD_ACCUM)
                         step_kl += loss_kl_val / float(GRAD_ACCUM)
@@ -1387,6 +1402,7 @@ def mode_train(args: argparse.Namespace) -> None:
                 "seed": int(seed),
                 "steps": int(steps),
                 "lambda_shape": float(arm_lambda_shape),
+                "grad_checkpoint": bool(getattr(args, "grad_checkpoint", False)),
                 "read_layers": depth_to_layer,
                 "gpu_name": torch.cuda.get_device_name(0),
                 "peak_cuda_mem_allocated_gib": peak_alloc_gib,
@@ -1713,6 +1729,7 @@ def main() -> None:
     ap.add_argument("--sync-dir", type=Path, default=None)
     ap.add_argument("--save-ckpt-dir", type=Path, default=None)
     ap.add_argument("--local-files-only", action="store_true")
+    ap.add_argument("--grad-checkpoint", action="store_true")
     ap.add_argument("--out-json", type=Path, default=Path("/tmp/live_sync_out/exploratory_live_shape_sync_qwen06b_report.json"))
     args = ap.parse_args()
 
