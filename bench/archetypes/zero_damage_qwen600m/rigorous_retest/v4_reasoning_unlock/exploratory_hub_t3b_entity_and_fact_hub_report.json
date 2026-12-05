@@ -1,0 +1,1284 @@
+{
+  "status": "EXPLORATORY_HUB_T3B_COMPLETE",
+  "authority_ref": "Author's Reply (2026-12-04 ~18:15 PT) \u2014 T3b Entity-Position Calibration & Fact-Fitted Hub",
+  "zero_text_stored": true,
+  "script_sha256": "48b9c7cfb75001691bb32dc76d5757256a8ef89c39cf6a7431130ce78e67462d",
+  "gpu_name": "NVIDIA RTX PRO 6000 Blackwell Server Edition",
+  "tf32_matmul": false,
+  "tf32_cudnn": false,
+  "entity_span_meta": {
+    "passages_sha256": "bddc080b0e4c9084f34924135c3af6877584f178f1e6c2c4d33af74a6d160c60",
+    "n_neutral_pool": 2398,
+    "n_passages_selected": 1243,
+    "n_passages_hub": 758,
+    "n_passages_onboard": 485,
+    "n_spans_hub_raw": 2400,
+    "n_spans_onboard_raw": 1601,
+    "regex": "\\b[A-Z][a-z]{1,}(?:(?:\\s+(?:of|the|de|van|von|la|le|da|del|and|&))?\\s+[A-Z][a-z]{1,})+\\b",
+    "n_common_hub_spans": 2400,
+    "n_common_onb_spans": 1597
+  },
+  "whole_relation_splits": {
+    "train_relations": [
+      "city_in_country",
+      "country_capital_city",
+      "landmark_in_country",
+      "person_band_lead_singer",
+      "person_father",
+      "person_native_language",
+      "person_occupation",
+      "person_plays_instrument",
+      "person_plays_position_in_sport",
+      "person_university",
+      "presidents_birth_year",
+      "presidents_election_year",
+      "product_by_company",
+      "superhero_archnemesis"
+    ],
+    "val_relations": [
+      "country_language",
+      "country_largest_city",
+      "person_plays_pro_sport"
+    ],
+    "test_relations": [
+      "company_hq",
+      "pokemon_evolutions",
+      "superhero_person"
+    ],
+    "shared_known_counts_by_relation": {
+      "person_native_language": 715,
+      "product_by_company": 267,
+      "company_hq": 162,
+      "person_father": 133,
+      "person_plays_pro_sport": 122,
+      "person_plays_position_in_sport": 87,
+      "person_plays_instrument": 84,
+      "landmark_in_country": 76,
+      "superhero_person": 35,
+      "city_in_country": 18,
+      "country_largest_city": 18,
+      "person_occupation": 18,
+      "country_capital_city": 17,
+      "presidents_election_year": 13,
+      "pokemon_evolutions": 11,
+      "person_band_lead_singer": 5,
+      "country_language": 2,
+      "person_university": 2,
+      "presidents_birth_year": 1,
+      "superhero_archnemesis": 1
+    }
+  },
+  "locked_t3b_readings": {
+    "reading_a_label_free_can_work": "entity-position calibration (pairwise or hub) reaches >= 50% of self_swap on held-out relations for any pair, with controls <= 10%",
+    "reading_b_hub_free_in_right_domain": "fact-fitted GPA hub keeps >= 80% of rank-matched pairwise_facts on held-out relations",
+    "depth_selection_rule": "d* chosen strictly on validation relations by pairwise_facts_full (never by an arm at chance)"
+  },
+  "pairs": {
+    "gemma4_31b_base__to__qwen25_32b_base": {
+      "donor": "gemma4_31b_base",
+      "recip": "qwen25_32b_base",
+      "selected_d_star_pct": 30,
+      "selected_recip_layer_idx": 19,
+      "val_selection_criterion": "val_pairwise_facts_full",
+      "n_train_facts_pair": 2442,
+      "n_train_facts_all5": 1437,
+      "n_test_swaps": 400,
+      "self_swap_test": {
+        "n": 400,
+        "rate": 0.545,
+        "ci95": [
+          0.495,
+          0.595
+        ]
+      },
+      "pairwise_facts_full_test": {
+        "n": 400,
+        "rate": 0.31,
+        "ci95": [
+          0.2675,
+          0.3575
+        ]
+      },
+      "by_k": {
+        "k256": {
+          "controls_max_rate": 0.01,
+          "controls_pass_le_010": true,
+          "n_shared_5fam_train_facts": 1437,
+          "arms": {
+            "self_swap": {
+              "n": 400,
+              "rate": 0.545,
+              "ci95": [
+                0.495,
+                0.5925
+              ]
+            },
+            "pairwise_facts": {
+              "n": 400,
+              "rate": 0.2125,
+              "ci95": [
+                0.1725,
+                0.2525
+              ],
+              "ratio_vs_self_swap": {
+                "ratio": 0.38991,
+                "ci95": [
+                  0.32,
+                  0.46354
+                ]
+              },
+              "passes_50pct_self_and_ctrls": false
+            },
+            "pairwise_facts_same5": {
+              "n": 400,
+              "rate": 0.1825,
+              "ci95": [
+                0.145,
+                0.22
+              ],
+              "ratio_vs_self_swap": {
+                "ratio": 0.33486,
+                "ci95": [
+                  0.26852,
+                  0.40655
+                ]
+              },
+              "passes_50pct_self_and_ctrls": false
+            },
+            "pairwise_entity_pos": {
+              "n": 400,
+              "rate": 0.1175,
+              "ci95": [
+                0.0875,
+                0.15
+              ],
+              "ratio_vs_self_swap": {
+                "ratio": 0.2156,
+                "ci95": [
+                  0.16,
+                  0.277
+                ]
+              },
+              "passes_50pct_self_and_ctrls": false
+            },
+            "hub_facts_5fam": {
+              "n": 400,
+              "rate": 0.1625,
+              "ci95": [
+                0.1275,
+                0.2
+              ],
+              "ratio_vs_self_swap": {
+                "ratio": 0.29817,
+                "ci95": [
+                  0.23301,
+                  0.36667
+                ]
+              },
+              "passes_50pct_self_and_ctrls": false,
+              "retention_vs_pairwise_facts": {
+                "ratio": 0.76471,
+                "ci95": [
+                  0.62791,
+                  0.91954
+                ]
+              },
+              "retention_vs_pairwise_facts_same5": {
+                "ratio": 0.89041,
+                "ci95": [
+                  0.78409,
+                  1.0
+                ]
+              },
+              "passes_80pct_of_pairwise_facts": false
+            },
+            "random_rotation": {
+              "n": 400,
+              "rate": 0.005,
+              "ci95": [
+                0.0,
+                0.0125
+              ]
+            },
+            "shuffled_pairs_rotation": {
+              "n": 400,
+              "rate": 0.0,
+              "ci95": [
+                0.0,
+                0.0
+              ]
+            },
+            "recipient_mean_key": {
+              "n": 400,
+              "rate": 0.01,
+              "ci95": [
+                0.0025,
+                0.02
+              ]
+            },
+            "hub_entity_pos_in_core": {
+              "n": 400,
+              "rate": 0.1075,
+              "ci95": [
+                0.0775,
+                0.14
+              ],
+              "ratio_vs_self_swap": {
+                "ratio": 0.19725,
+                "ci95": [
+                  0.14286,
+                  0.25664
+                ]
+              },
+              "passes_50pct_self_and_ctrls": false
+            },
+            "hub_entity_pos_heldout_donor": {
+              "n": 400,
+              "rate": 0.0825,
+              "ci95": [
+                0.0575,
+                0.11
+              ],
+              "ratio_vs_self_swap": {
+                "ratio": 0.15138,
+                "ci95": [
+                  0.10268,
+                  0.20536
+                ]
+              },
+              "passes_50pct_self_and_ctrls": false
+            },
+            "hub_facts_heldout_donor": {
+              "n": 400,
+              "rate": 0.0575,
+              "ci95": [
+                0.0375,
+                0.0825
+              ],
+              "ratio_vs_self_swap": {
+                "ratio": 0.1055,
+                "ci95": [
+                  0.06694,
+                  0.15023
+                ]
+              },
+              "passes_50pct_self_and_ctrls": false,
+              "retention_vs_pairwise_facts": {
+                "ratio": 0.27059,
+                "ci95": [
+                  0.17722,
+                  0.37209
+                ]
+              },
+              "retention_vs_pairwise_facts_same5": {
+                "ratio": 0.31507,
+                "ci95": [
+                  0.20634,
+                  0.43939
+                ]
+              },
+              "passes_80pct_of_pairwise_facts": false
+            },
+            "hub_entity_pos_heldout_recip": {
+              "n": 400,
+              "rate": 0.085,
+              "ci95": [
+                0.06,
+                0.1125
+              ],
+              "ratio_vs_self_swap": {
+                "ratio": 0.15596,
+                "ci95": [
+                  0.10952,
+                  0.2093
+                ]
+              },
+              "passes_50pct_self_and_ctrls": false
+            },
+            "hub_facts_heldout_recip": {
+              "n": 400,
+              "rate": 0.0825,
+              "ci95": [
+                0.0575,
+                0.11
+              ],
+              "ratio_vs_self_swap": {
+                "ratio": 0.15138,
+                "ci95": [
+                  0.10455,
+                  0.20283
+                ]
+              },
+              "passes_50pct_self_and_ctrls": false,
+              "retention_vs_pairwise_facts": {
+                "ratio": 0.38824,
+                "ci95": [
+                  0.27711,
+                  0.50633
+                ]
+              },
+              "retention_vs_pairwise_facts_same5": {
+                "ratio": 0.45205,
+                "ci95": [
+                  0.32895,
+                  0.58668
+                ]
+              },
+              "passes_80pct_of_pairwise_facts": false
+            }
+          }
+        },
+        "k512": {
+          "controls_max_rate": 0.01,
+          "controls_pass_le_010": true,
+          "n_shared_5fam_train_facts": 1437,
+          "arms": {
+            "self_swap": {
+              "n": 400,
+              "rate": 0.545,
+              "ci95": [
+                0.495,
+                0.595
+              ]
+            },
+            "pairwise_facts": {
+              "n": 400,
+              "rate": 0.28,
+              "ci95": [
+                0.2375,
+                0.325
+              ],
+              "ratio_vs_self_swap": {
+                "ratio": 0.51376,
+                "ci95": [
+                  0.43781,
+                  0.59615
+                ]
+              },
+              "passes_50pct_self_and_ctrls": true
+            },
+            "pairwise_facts_same5": {
+              "n": 400,
+              "rate": 0.24,
+              "ci95": [
+                0.1975,
+                0.2825
+              ],
+              "ratio_vs_self_swap": {
+                "ratio": 0.44037,
+                "ci95": [
+                  0.36564,
+                  0.51852
+                ]
+              },
+              "passes_50pct_self_and_ctrls": false
+            },
+            "pairwise_entity_pos": {
+              "n": 400,
+              "rate": 0.1975,
+              "ci95": [
+                0.16,
+                0.2375
+              ],
+              "ratio_vs_self_swap": {
+                "ratio": 0.36239,
+                "ci95": [
+                  0.29203,
+                  0.43836
+                ]
+              },
+              "passes_50pct_self_and_ctrls": false
+            },
+            "hub_facts_5fam": {
+              "n": 400,
+              "rate": 0.2225,
+              "ci95": [
+                0.18,
+                0.2625
+              ],
+              "ratio_vs_self_swap": {
+                "ratio": 0.40826,
+                "ci95": [
+                  0.3381,
+                  0.4831
+                ]
+              },
+              "passes_50pct_self_and_ctrls": false,
+              "retention_vs_pairwise_facts": {
+                "ratio": 0.79464,
+                "ci95": [
+                  0.68644,
+                  0.90678
+                ]
+              },
+              "retention_vs_pairwise_facts_same5": {
+                "ratio": 0.92708,
+                "ci95": [
+                  0.83544,
+                  1.02083
+                ]
+              },
+              "passes_80pct_of_pairwise_facts": false
+            },
+            "random_rotation": {
+              "n": 400,
+              "rate": 0.0025,
+              "ci95": [
+                0.0,
+                0.0075
+              ]
+            },
+            "shuffled_pairs_rotation": {
+              "n": 400,
+              "rate": 0.0025,
+              "ci95": [
+                0.0,
+                0.0075
+              ]
+            },
+            "recipient_mean_key": {
+              "n": 400,
+              "rate": 0.01,
+              "ci95": [
+                0.0025,
+                0.02
+              ]
+            },
+            "hub_entity_pos_in_core": {
+              "n": 400,
+              "rate": 0.185,
+              "ci95": [
+                0.1475,
+                0.225
+              ],
+              "ratio_vs_self_swap": {
+                "ratio": 0.33945,
+                "ci95": [
+                  0.27232,
+                  0.41284
+                ]
+              },
+              "passes_50pct_self_and_ctrls": false
+            },
+            "hub_entity_pos_heldout_donor": {
+              "n": 400,
+              "rate": 0.1125,
+              "ci95": [
+                0.0825,
+                0.145
+              ],
+              "ratio_vs_self_swap": {
+                "ratio": 0.20642,
+                "ci95": [
+                  0.15044,
+                  0.26804
+                ]
+              },
+              "passes_50pct_self_and_ctrls": false
+            },
+            "hub_facts_heldout_donor": {
+              "n": 400,
+              "rate": 0.0675,
+              "ci95": [
+                0.045,
+                0.0925
+              ],
+              "ratio_vs_self_swap": {
+                "ratio": 0.12385,
+                "ci95": [
+                  0.0804,
+                  0.1713
+                ]
+              },
+              "passes_50pct_self_and_ctrls": false,
+              "retention_vs_pairwise_facts": {
+                "ratio": 0.24107,
+                "ci95": [
+                  0.16071,
+                  0.3301
+                ]
+              },
+              "retention_vs_pairwise_facts_same5": {
+                "ratio": 0.28125,
+                "ci95": [
+                  0.19148,
+                  0.38
+                ]
+              },
+              "passes_80pct_of_pairwise_facts": false
+            },
+            "hub_entity_pos_heldout_recip": {
+              "n": 400,
+              "rate": 0.125,
+              "ci95": [
+                0.0925,
+                0.1575
+              ],
+              "ratio_vs_self_swap": {
+                "ratio": 0.22936,
+                "ci95": [
+                  0.17333,
+                  0.28889
+                ]
+              },
+              "passes_50pct_self_and_ctrls": false
+            },
+            "hub_facts_heldout_recip": {
+              "n": 400,
+              "rate": 0.115,
+              "ci95": [
+                0.085,
+                0.1475
+              ],
+              "ratio_vs_self_swap": {
+                "ratio": 0.21101,
+                "ci95": [
+                  0.15584,
+                  0.2683
+                ]
+              },
+              "passes_50pct_self_and_ctrls": false,
+              "retention_vs_pairwise_facts": {
+                "ratio": 0.41071,
+                "ci95": [
+                  0.31632,
+                  0.51283
+                ]
+              },
+              "retention_vs_pairwise_facts_same5": {
+                "ratio": 0.47917,
+                "ci95": [
+                  0.37374,
+                  0.58889
+                ]
+              },
+              "passes_80pct_of_pairwise_facts": false
+            }
+          }
+        }
+      }
+    },
+    "mistral7b_base__to__qwen25_32b_base": {
+      "donor": "mistral7b_base",
+      "recip": "qwen25_32b_base",
+      "selected_d_star_pct": 30,
+      "selected_recip_layer_idx": 19,
+      "val_selection_criterion": "val_pairwise_facts_full",
+      "n_train_facts_pair": 2313,
+      "n_train_facts_all5": 1437,
+      "n_test_swaps": 398,
+      "self_swap_test": {
+        "n": 398,
+        "rate": 0.54271,
+        "ci95": [
+          0.49497,
+          0.59045
+        ]
+      },
+      "pairwise_facts_full_test": {
+        "n": 398,
+        "rate": 0.26633,
+        "ci95": [
+          0.22362,
+          0.30905
+        ]
+      },
+      "by_k": {
+        "k256": {
+          "controls_max_rate": 0.00503,
+          "controls_pass_le_010": true,
+          "n_shared_5fam_train_facts": 1437,
+          "arms": {
+            "self_swap": {
+              "n": 398,
+              "rate": 0.54271,
+              "ci95": [
+                0.49246,
+                0.59045
+              ]
+            },
+            "pairwise_facts": {
+              "n": 398,
+              "rate": 0.20854,
+              "ci95": [
+                0.16834,
+                0.24874
+              ],
+              "ratio_vs_self_swap": {
+                "ratio": 0.38426,
+                "ci95": [
+                  0.31455,
+                  0.46
+                ]
+              },
+              "passes_50pct_self_and_ctrls": false
+            },
+            "pairwise_facts_same5": {
+              "n": 398,
+              "rate": 0.16583,
+              "ci95": [
+                0.13065,
+                0.20352
+              ],
+              "ratio_vs_self_swap": {
+                "ratio": 0.30556,
+                "ci95": [
+                  0.24038,
+                  0.37501
+                ]
+              },
+              "passes_50pct_self_and_ctrls": false
+            },
+            "pairwise_entity_pos": {
+              "n": 398,
+              "rate": 0.1206,
+              "ci95": [
+                0.09045,
+                0.15327
+              ],
+              "ratio_vs_self_swap": {
+                "ratio": 0.22222,
+                "ci95": [
+                  0.16667,
+                  0.28427
+                ]
+              },
+              "passes_50pct_self_and_ctrls": false
+            },
+            "hub_facts_5fam": {
+              "n": 398,
+              "rate": 0.16583,
+              "ci95": [
+                0.13065,
+                0.20352
+              ],
+              "ratio_vs_self_swap": {
+                "ratio": 0.30556,
+                "ci95": [
+                  0.24138,
+                  0.37445
+                ]
+              },
+              "passes_50pct_self_and_ctrls": false,
+              "retention_vs_pairwise_facts": {
+                "ratio": 0.79518,
+                "ci95": [
+                  0.67415,
+                  0.93103
+                ]
+              },
+              "retention_vs_pairwise_facts_same5": {
+                "ratio": 1.0,
+                "ci95": [
+                  0.86667,
+                  1.15385
+                ]
+              },
+              "passes_80pct_of_pairwise_facts": false
+            },
+            "random_rotation": {
+              "n": 398,
+              "rate": 0.00251,
+              "ci95": [
+                0.0,
+                0.00754
+              ]
+            },
+            "shuffled_pairs_rotation": {
+              "n": 398,
+              "rate": 0.00503,
+              "ci95": [
+                0.0,
+                0.01256
+              ]
+            },
+            "recipient_mean_key": {
+              "n": 398,
+              "rate": 0.00251,
+              "ci95": [
+                0.0,
+                0.00754
+              ]
+            },
+            "hub_entity_pos_heldout_donor": {
+              "n": 398,
+              "rate": 0.0804,
+              "ci95": [
+                0.05528,
+                0.10804
+              ],
+              "ratio_vs_self_swap": {
+                "ratio": 0.14815,
+                "ci95": [
+                  0.10185,
+                  0.19807
+                ]
+              },
+              "passes_50pct_self_and_ctrls": false
+            },
+            "hub_facts_heldout_donor": {
+              "n": 398,
+              "rate": 0.08291,
+              "ci95": [
+                0.05779,
+                0.11055
+              ],
+              "ratio_vs_self_swap": {
+                "ratio": 0.15278,
+                "ci95": [
+                  0.10396,
+                  0.20488
+                ]
+              },
+              "passes_50pct_self_and_ctrls": false,
+              "retention_vs_pairwise_facts": {
+                "ratio": 0.39759,
+                "ci95": [
+                  0.2826,
+                  0.52778
+                ]
+              },
+              "retention_vs_pairwise_facts_same5": {
+                "ratio": 0.5,
+                "ci95": [
+                  0.36364,
+                  0.65574
+                ]
+              },
+              "passes_80pct_of_pairwise_facts": false
+            }
+          }
+        },
+        "k512": {
+          "controls_max_rate": 0.01005,
+          "controls_pass_le_010": true,
+          "n_shared_5fam_train_facts": 1437,
+          "arms": {
+            "self_swap": {
+              "n": 398,
+              "rate": 0.54271,
+              "ci95": [
+                0.49497,
+                0.59296
+              ]
+            },
+            "pairwise_facts": {
+              "n": 398,
+              "rate": 0.30402,
+              "ci95": [
+                0.26131,
+                0.34925
+              ],
+              "ratio_vs_self_swap": {
+                "ratio": 0.56019,
+                "ci95": [
+                  0.47788,
+                  0.64348
+                ]
+              },
+              "passes_50pct_self_and_ctrls": true
+            },
+            "pairwise_facts_same5": {
+              "n": 398,
+              "rate": 0.22613,
+              "ci95": [
+                0.18593,
+                0.26633
+              ],
+              "ratio_vs_self_swap": {
+                "ratio": 0.41667,
+                "ci95": [
+                  0.34314,
+                  0.49048
+                ]
+              },
+              "passes_50pct_self_and_ctrls": false
+            },
+            "pairwise_entity_pos": {
+              "n": 398,
+              "rate": 0.16332,
+              "ci95": [
+                0.12814,
+                0.20101
+              ],
+              "ratio_vs_self_swap": {
+                "ratio": 0.30093,
+                "ci95": [
+                  0.23766,
+                  0.36842
+                ]
+              },
+              "passes_50pct_self_and_ctrls": false
+            },
+            "hub_facts_5fam": {
+              "n": 398,
+              "rate": 0.21859,
+              "ci95": [
+                0.17839,
+                0.26131
+              ],
+              "ratio_vs_self_swap": {
+                "ratio": 0.40278,
+                "ci95": [
+                  0.33032,
+                  0.47826
+                ]
+              },
+              "passes_50pct_self_and_ctrls": false,
+              "retention_vs_pairwise_facts": {
+                "ratio": 0.71901,
+                "ci95": [
+                  0.61947,
+                  0.82609
+                ]
+              },
+              "retention_vs_pairwise_facts_same5": {
+                "ratio": 0.96667,
+                "ci95": [
+                  0.8617,
+                  1.08046
+                ]
+              },
+              "passes_80pct_of_pairwise_facts": false
+            },
+            "random_rotation": {
+              "n": 398,
+              "rate": 0.00503,
+              "ci95": [
+                0.0,
+                0.01256
+              ]
+            },
+            "shuffled_pairs_rotation": {
+              "n": 398,
+              "rate": 0.01005,
+              "ci95": [
+                0.00251,
+                0.0201
+              ]
+            },
+            "recipient_mean_key": {
+              "n": 398,
+              "rate": 0.00251,
+              "ci95": [
+                0.0,
+                0.00754
+              ]
+            },
+            "hub_entity_pos_heldout_donor": {
+              "n": 398,
+              "rate": 0.11558,
+              "ci95": [
+                0.08543,
+                0.14824
+              ],
+              "ratio_vs_self_swap": {
+                "ratio": 0.21296,
+                "ci95": [
+                  0.1561,
+                  0.27434
+                ]
+              },
+              "passes_50pct_self_and_ctrls": false
+            },
+            "hub_facts_heldout_donor": {
+              "n": 398,
+              "rate": 0.1005,
+              "ci95": [
+                0.07286,
+                0.13065
+              ],
+              "ratio_vs_self_swap": {
+                "ratio": 0.18519,
+                "ci95": [
+                  0.13242,
+                  0.24074
+                ]
+              },
+              "passes_50pct_self_and_ctrls": false,
+              "retention_vs_pairwise_facts": {
+                "ratio": 0.33058,
+                "ci95": [
+                  0.24509,
+                  0.424
+                ]
+              },
+              "retention_vs_pairwise_facts_same5": {
+                "ratio": 0.44444,
+                "ci95": [
+                  0.33333,
+                  0.56843
+                ]
+              },
+              "passes_80pct_of_pairwise_facts": false
+            }
+          }
+        }
+      }
+    },
+    "gemma4_31b_base__to__mistral7b_base": {
+      "donor": "gemma4_31b_base",
+      "recip": "mistral7b_base",
+      "selected_d_star_pct": 30,
+      "selected_recip_layer_idx": 9,
+      "val_selection_criterion": "val_pairwise_facts_full",
+      "n_train_facts_pair": 2881,
+      "n_train_facts_all5": 1437,
+      "n_test_swaps": 400,
+      "self_swap_test": {
+        "n": 400,
+        "rate": 0.4575,
+        "ci95": [
+          0.41,
+          0.505
+        ]
+      },
+      "pairwise_facts_full_test": {
+        "n": 400,
+        "rate": 0.295,
+        "ci95": [
+          0.25,
+          0.34
+        ]
+      },
+      "by_k": {
+        "k256": {
+          "controls_max_rate": 0.01,
+          "controls_pass_le_010": true,
+          "n_shared_5fam_train_facts": 1437,
+          "arms": {
+            "self_swap": {
+              "n": 400,
+              "rate": 0.4575,
+              "ci95": [
+                0.4075,
+                0.5075
+              ]
+            },
+            "pairwise_facts": {
+              "n": 400,
+              "rate": 0.255,
+              "ci95": [
+                0.2125,
+                0.2975
+              ],
+              "ratio_vs_self_swap": {
+                "ratio": 0.55738,
+                "ci95": [
+                  0.47541,
+                  0.64045
+                ]
+              },
+              "passes_50pct_self_and_ctrls": true
+            },
+            "pairwise_facts_same5": {
+              "n": 400,
+              "rate": 0.17,
+              "ci95": [
+                0.135,
+                0.2075
+              ],
+              "ratio_vs_self_swap": {
+                "ratio": 0.37158,
+                "ci95": [
+                  0.29688,
+                  0.44768
+                ]
+              },
+              "passes_50pct_self_and_ctrls": false
+            },
+            "pairwise_entity_pos": {
+              "n": 400,
+              "rate": 0.07,
+              "ci95": [
+                0.045,
+                0.0975
+              ],
+              "ratio_vs_self_swap": {
+                "ratio": 0.15301,
+                "ci95": [
+                  0.10179,
+                  0.2071
+                ]
+              },
+              "passes_50pct_self_and_ctrls": false
+            },
+            "hub_facts_5fam": {
+              "n": 400,
+              "rate": 0.1525,
+              "ci95": [
+                0.1175,
+                0.18756
+              ],
+              "ratio_vs_self_swap": {
+                "ratio": 0.33333,
+                "ci95": [
+                  0.26424,
+                  0.40817
+                ]
+              },
+              "passes_50pct_self_and_ctrls": false,
+              "retention_vs_pairwise_facts": {
+                "ratio": 0.59804,
+                "ci95": [
+                  0.48485,
+                  0.71875
+                ]
+              },
+              "retention_vs_pairwise_facts_same5": {
+                "ratio": 0.89706,
+                "ci95": [
+                  0.79221,
+                  1.0
+                ]
+              },
+              "passes_80pct_of_pairwise_facts": false
+            },
+            "random_rotation": {
+              "n": 400,
+              "rate": 0.01,
+              "ci95": [
+                0.0025,
+                0.02
+              ]
+            },
+            "shuffled_pairs_rotation": {
+              "n": 400,
+              "rate": 0.0025,
+              "ci95": [
+                0.0,
+                0.0075
+              ]
+            },
+            "recipient_mean_key": {
+              "n": 400,
+              "rate": 0.005,
+              "ci95": [
+                0.0,
+                0.0125
+              ]
+            },
+            "hub_entity_pos_heldout_recip": {
+              "n": 400,
+              "rate": 0.06,
+              "ci95": [
+                0.0375,
+                0.085
+              ],
+              "ratio_vs_self_swap": {
+                "ratio": 0.13115,
+                "ci95": [
+                  0.08333,
+                  0.1828
+                ]
+              },
+              "passes_50pct_self_and_ctrls": false
+            },
+            "hub_facts_heldout_recip": {
+              "n": 400,
+              "rate": 0.1275,
+              "ci95": [
+                0.095,
+                0.1625
+              ],
+              "ratio_vs_self_swap": {
+                "ratio": 0.27869,
+                "ci95": [
+                  0.2132,
+                  0.34973
+                ]
+              },
+              "passes_50pct_self_and_ctrls": false,
+              "retention_vs_pairwise_facts": {
+                "ratio": 0.5,
+                "ci95": [
+                  0.38775,
+                  0.62162
+                ]
+              },
+              "retention_vs_pairwise_facts_same5": {
+                "ratio": 0.75,
+                "ci95": [
+                  0.5942,
+                  0.92754
+                ]
+              },
+              "passes_80pct_of_pairwise_facts": false
+            }
+          }
+        },
+        "k512": {
+          "controls_max_rate": 0.005,
+          "controls_pass_le_010": true,
+          "n_shared_5fam_train_facts": 1437,
+          "arms": {
+            "self_swap": {
+              "n": 400,
+              "rate": 0.4575,
+              "ci95": [
+                0.41,
+                0.5075
+              ]
+            },
+            "pairwise_facts": {
+              "n": 400,
+              "rate": 0.305,
+              "ci95": [
+                0.26,
+                0.35
+              ],
+              "ratio_vs_self_swap": {
+                "ratio": 0.66667,
+                "ci95": [
+                  0.57955,
+                  0.7574
+                ]
+              },
+              "passes_50pct_self_and_ctrls": true
+            },
+            "pairwise_facts_same5": {
+              "n": 400,
+              "rate": 0.2175,
+              "ci95": [
+                0.1775,
+                0.2575
+              ],
+              "ratio_vs_self_swap": {
+                "ratio": 0.47541,
+                "ci95": [
+                  0.39594,
+                  0.55814
+                ]
+              },
+              "passes_50pct_self_and_ctrls": false
+            },
+            "pairwise_entity_pos": {
+              "n": 400,
+              "rate": 0.1425,
+              "ci95": [
+                0.1075,
+                0.1775
+              ],
+              "ratio_vs_self_swap": {
+                "ratio": 0.31148,
+                "ci95": [
+                  0.24456,
+                  0.38343
+                ]
+              },
+              "passes_50pct_self_and_ctrls": false
+            },
+            "hub_facts_5fam": {
+              "n": 400,
+              "rate": 0.21,
+              "ci95": [
+                0.17,
+                0.25
+              ],
+              "ratio_vs_self_swap": {
+                "ratio": 0.45902,
+                "ci95": [
+                  0.37967,
+                  0.5419
+                ]
+              },
+              "passes_50pct_self_and_ctrls": false,
+              "retention_vs_pairwise_facts": {
+                "ratio": 0.68852,
+                "ci95": [
+                  0.5873,
+                  0.79571
+                ]
+              },
+              "retention_vs_pairwise_facts_same5": {
+                "ratio": 0.96552,
+                "ci95": [
+                  0.85393,
+                  1.08861
+                ]
+              },
+              "passes_80pct_of_pairwise_facts": false
+            },
+            "random_rotation": {
+              "n": 400,
+              "rate": 0.0,
+              "ci95": [
+                0.0,
+                0.0
+              ]
+            },
+            "shuffled_pairs_rotation": {
+              "n": 400,
+              "rate": 0.0025,
+              "ci95": [
+                0.0,
+                0.0075
+              ]
+            },
+            "recipient_mean_key": {
+              "n": 400,
+              "rate": 0.005,
+              "ci95": [
+                0.0,
+                0.0125
+              ]
+            },
+            "hub_entity_pos_heldout_recip": {
+              "n": 400,
+              "rate": 0.12,
+              "ci95": [
+                0.09,
+                0.1525
+              ],
+              "ratio_vs_self_swap": {
+                "ratio": 0.2623,
+                "ci95": [
+                  0.19689,
+                  0.32948
+                ]
+              },
+              "passes_50pct_self_and_ctrls": false
+            },
+            "hub_facts_heldout_recip": {
+              "n": 400,
+              "rate": 0.135,
+              "ci95": [
+                0.1025,
+                0.17
+              ],
+              "ratio_vs_self_swap": {
+                "ratio": 0.29508,
+                "ci95": [
+                  0.22703,
+                  0.36612
+                ]
+              },
+              "passes_50pct_self_and_ctrls": false,
+              "retention_vs_pairwise_facts": {
+                "ratio": 0.44262,
+                "ci95": [
+                  0.34513,
+                  0.54867
+                ]
+              },
+              "retention_vs_pairwise_facts_same5": {
+                "ratio": 0.62069,
+                "ci95": [
+                  0.48913,
+                  0.76406
+                ]
+              },
+              "passes_80pct_of_pairwise_facts": false
+            }
+          }
+        }
+      }
+    }
+  },
+  "headline_verdicts": {
+    "reading_a_label_free_calibration_can_work": "NOT_MET",
+    "reading_b_hub_is_free_in_right_domain": "NOT_MET"
+  },
+  "total_elapsed_sec": 2015.18,
+  "total_gpu_hours": 0.5598
+}

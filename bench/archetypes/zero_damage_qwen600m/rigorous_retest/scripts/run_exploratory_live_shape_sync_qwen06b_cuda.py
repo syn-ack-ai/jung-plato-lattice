@@ -96,6 +96,7 @@ N_BRIDGE_CAL = 2000
 SHARED_R2_THRESH = 0.25
 SEEDS_3 = (101, 102, 103)
 ALL_7_ARMS = ("a", "b", "b_prime", "c", "d", "d_prime", "e")
+ALL_9_ARMS = ("a", "b", "b_prime", "b_dprime", "c", "d", "d_prime", "d_dprime", "e")
 SEED_SPLIT = 202612047
 N_BOOT = 10000
 
@@ -897,6 +898,45 @@ def mode_train(args: argparse.Namespace) -> None:
     pack = {k: pack_z[k] for k in pack_z.files}
     frames_meta = json.loads(str(pack["meta_json"]))
 
+    # Optional Frame (iii): single in-cluster big model (OLMo-3-32B bf16 alone, Author's 2026-12-04 ~18:45 PT Point 3)
+    has_frame3 = False
+    frame3_meta: dict[str, Any] | None = None
+    if args.frame3_npz is not None and str(args.frame3_npz).strip():
+        f3_p = Path(args.frame3_npz)
+        assert f3_p.exists(), f"Missing --frame3-npz: {f3_p}"
+        z3 = np.load(f3_p, allow_pickle=True)
+        mid3 = str(z3["model_id"])
+        low3 = mid3.lower()
+        assert "instruct" not in low3 and "-it" not in low3 and "chat" not in low3, f"Refused non-base frame3: {mid3}"
+        assert str(z3["precision"]) == "bf16", f"Refused non-bf16 frame3: {mid3}"
+        rev3 = str(z3["hf_revision_sha"]) if "hf_revision_sha" in z3.files else str(z3["observed_snapshot_sha"])
+        ok3 = z3["row_ok"].astype(bool)
+        cnt3 = z3["row_cnt"].astype(np.int32)
+        kept_rows = pack["kept_orig_rows"].astype(np.int32)
+        pts_o_pk = pack["pts_off"].astype(np.int64)
+        n_pts_tot = int(pts_o_pk[-1])
+        train_pt_mask = np.zeros(n_pts_tot, dtype=bool)
+        for loc_i in pack["train_local"].tolist():
+            train_pt_mask[pts_o_pk[loc_i] : pts_o_pk[loc_i + 1]] = True
+        t_off3 = np.zeros(len(ok3) + 1, dtype=np.int64)
+        t_off3[1:] = np.cumsum(np.where(ok3, cnt3, 0))
+        for d in DEPTHS_3:
+            z_full3 = z3[f"z256_{d}"]
+            out3 = np.empty((n_pts_tot, PCA_K), dtype=np.float32)
+            for loc_i, orig_r in enumerate(kept_rows.tolist()):
+                assert ok3[orig_r], f"Frame3 missing kept row {orig_r}"
+                s0, s1 = int(t_off3[orig_r]), int(t_off3[orig_r + 1])
+                d0, d1 = int(pts_o_pk[loc_i]), int(pts_o_pk[loc_i + 1])
+                assert (s1 - s0) == (d1 - d0), f"Frame3 cnt mismatch on row {orig_r}"
+                out3[d0:d1] = z_full3[s0:s1].astype(np.float32)
+            F3_rms, _, _ = rms_normalize(out3, ref_mask=train_pt_mask)
+            pack[f"frame3_rms_{d}"] = F3_rms.astype(np.float16)
+            pack[f"frame3_mu_{d}"] = F3_rms[train_pt_mask].mean(axis=0).astype(np.float32)
+            pack[f"frame3_std_{d}"] = F3_rms[train_pt_mask].std(axis=0).astype(np.float32)
+        has_frame3 = True
+        frame3_meta = {"model_id": mid3, "revision": rev3, "npz_sha256": sha256_file(f3_p)}
+        print(f"[FRAME_III] Loaded {mid3} (rev={rev3[:12]}, sha={frame3_meta['npz_sha256'][:12]}) on exact {len(kept_rows)} aligned rows", flush=True)
+
     # Load dev-selected read depths strictly (fail-fast if missing!)
     sel_layers = [int(x) for x in args.read_layers.split(",")]
     assert len(sel_layers) == 3 and sel_layers[0] < sel_layers[1] < sel_layers[2], f"Invalid read layers: {sel_layers}"
@@ -951,17 +991,21 @@ def mode_train(args: argparse.Namespace) -> None:
         shared_masks_c[d] = torch.from_numpy(mf).to("cuda:0")
         shared_meta_c[f"d{d}"] = sm
 
-    # Compute step-0 held-out alignment to Frame (i) & Frame (ii)
+    # Compute step-0 held-out alignment to Frame (i), Frame (ii), and (if loaded) Frame (iii)
     T1_cal = {d: _gather_frame_on_rows(pack, f"frame1_rms_{d}", pack["cal_local"]) for d in DEPTHS_3}
     T1_eval = {d: _gather_frame_on_rows(pack, f"frame1_rms_{d}", pack["eval_local"]) for d in DEPTHS_3}
     T2_cal = {d: _gather_frame_on_rows(pack, f"frame2_rms_{d}", pack["cal_local"]) for d in DEPTHS_3}
     T2_eval = {d: _gather_frame_on_rows(pack, f"frame2_rms_{d}", pack["eval_local"]) for d in DEPTHS_3}
+    T3_cal = {d: _gather_frame_on_rows(pack, f"frame3_rms_{d}", pack["cal_local"]) for d in DEPTHS_3} if has_frame3 else None
+    T3_eval = {d: _gather_frame_on_rows(pack, f"frame3_rms_{d}", pack["eval_local"]) for d in DEPTHS_3} if has_frame3 else None
 
     def _eval_alignment(model_cur) -> tuple[dict[str, Any], dict[str, np.ndarray]]:
         layers_cur = model_cur.model.layers
         Hc = _extract_student_states_on_rows(model_cur, layers_cur, pack, pack["cal_local"], sel_layers, pad_id, batch_size=16)
         He = _extract_student_states_on_rows(model_cur, layers_cur, pack, pack["eval_local"], all_eval_layers, pad_id, batch_size=16)
         res_al: dict[str, Any] = {"frame_i": {}, "frame_ii": {}, "step0_retention": {}}
+        if has_frame3:
+            res_al["frame_iii"] = {}
         vecs: dict[str, np.ndarray] = {}
         for d in DEPTHS_3:
             li = depth_to_layer[d]
@@ -977,6 +1021,12 @@ def mode_train(args: argparse.Namespace) -> None:
             vecs[f"f2_d{d}_msez"] = m2.pop("_mse_z_vec")
             res_al["frame_i"][f"d{d}"] = m1
             res_al["frame_ii"][f"d{d}"] = m2
+            if has_frame3 and T3_eval is not None and T3_cal is not None:
+                m3 = per_landmark_alignment_metrics(Ze, T3_eval[d], Zc, T3_cal[d])
+                vecs[f"f3_d{d}_cos"] = m3.pop("_cos_vec")
+                vecs[f"f3_d{d}_dist"] = m3.pop("_rel_dist_vec")
+                vecs[f"f3_d{d}_msez"] = m3.pop("_mse_z_vec")
+                res_al["frame_iii"][f"d{d}"] = m3
             res_al["step0_retention"][f"synced_L{li}_d{d}"] = {
                 "linear_cka_to_step0": round(plain_linear_cka(He[li], H0_eval[li]), 5),
                 "whitened_cka_to_step0": round(whitened_linear_cka(He[li], H0_eval[li]), 5),
@@ -990,6 +1040,9 @@ def mode_train(args: argparse.Namespace) -> None:
         res_al["frame_ii_mean_wcka"] = round(float(np.mean([res_al["frame_ii"][f"d{d}"]["whitened_cka"] for d in DEPTHS_3])), 5)
         res_al["frame_i_mean_rel_dist"] = round(float(np.mean([res_al["frame_i"][f"d{d}"]["per_landmark_rel_dist_mean"] for d in DEPTHS_3])), 5)
         res_al["frame_ii_mean_rel_dist"] = round(float(np.mean([res_al["frame_ii"][f"d{d}"]["per_landmark_rel_dist_mean"] for d in DEPTHS_3])), 5)
+        if has_frame3:
+            res_al["frame_iii_mean_wcka"] = round(float(np.mean([res_al["frame_iii"][f"d{d}"]["whitened_cka"] for d in DEPTHS_3])), 5)
+            res_al["frame_iii_mean_rel_dist"] = round(float(np.mean([res_al["frame_iii"][f"d{d}"]["per_landmark_rel_dist_mean"] for d in DEPTHS_3])), 5)
         res_al["step0_retention_synced_mean_cka"] = round(
             float(np.mean([res_al["step0_retention"][f"synced_L{depth_to_layer[d]}_d{d}"]["linear_cka_to_step0"] for d in DEPTHS_3])), 5
         )
@@ -1034,8 +1087,8 @@ def mode_train(args: argparse.Namespace) -> None:
         flush=True,
     )
 
-    # Pre-build z-scored teacher targets in RAM (fp32) for Frame (i) and Frame (ii)
-    T1_z_full, T2_z_full = {}, {}
+    # Pre-build z-scored teacher targets in RAM (fp32) for Frame (i), Frame (ii), and (if loaded) Frame (iii)
+    T1_z_full, T2_z_full, T3_z_full = {}, {}, {}
     for d in DEPTHS_3:
         m1 = pack[f"frame1_mu_{d}"].astype(np.float32).reshape(1, -1)
         s1 = pack[f"frame1_std_{d}"].astype(np.float32).reshape(1, -1) + 1e-6
@@ -1043,6 +1096,10 @@ def mode_train(args: argparse.Namespace) -> None:
         m2 = pack[f"frame2_mu_{d}"].astype(np.float32).reshape(1, -1)
         s2 = pack[f"frame2_std_{d}"].astype(np.float32).reshape(1, -1) + 1e-6
         T2_z_full[d] = (pack[f"frame2_rms_{d}"].astype(np.float32) - m2) / s2
+        if has_frame3:
+            m3 = pack[f"frame3_mu_{d}"].astype(np.float32).reshape(1, -1)
+            s3 = pack[f"frame3_std_{d}"].astype(np.float32).reshape(1, -1) + 1e-6
+            T3_z_full[d] = (pack[f"frame3_rms_{d}"].astype(np.float32) - m3) / s3
 
     arms_to_run = [a.strip() for a in args.arms.split(",") if a.strip()]
     seeds_to_run = [int(s.strip()) for s in args.seeds.split(",") if s.strip()]
@@ -1053,7 +1110,7 @@ def mode_train(args: argparse.Namespace) -> None:
     cal_local = pack["cal_local"]
 
     for seed in seeds_to_run:
-        # EXACT IDENTICAL text order for all 7 arms within each seed!
+        # EXACT IDENTICAL text order for all arms within each seed!
         rng_ord = np.random.default_rng(seed * 10007 + 13)
         n_tr = len(train_local)
         # Pre-generate exact passage sequence of length steps * BATCH_SIZE * GRAD_ACCUM
@@ -1064,7 +1121,7 @@ def mode_train(args: argparse.Namespace) -> None:
         row_stream = row_stream[:total_passages_needed]
 
         for arm in arms_to_run:
-            assert arm in ALL_7_ARMS, f"Unknown arm: {arm}"
+            assert arm in ALL_9_ARMS, f"Unknown arm: {arm}"
             run_json = out_dir / f"live_sync_{arm}_s{seed}.json"
             run_npz = out_dir / f"live_sync_{arm}_s{seed}_vecs.npz"
             if run_json.exists() or (sync_dir is not None and (sync_dir / run_json.name).exists()):
@@ -1077,17 +1134,19 @@ def mode_train(args: argparse.Namespace) -> None:
             random.seed(seed)
 
             use_sync = arm != "a"
-            use_kl = arm in ("b", "b_prime", "c", "d", "d_prime")
-            use_frame2 = arm in ("b_prime", "d_prime")
-            use_shuf = arm in ("d", "d_prime")
+            use_kl = arm in ("b", "b_prime", "b_dprime", "c", "d", "d_prime", "d_dprime")
+            frame_num = 3 if arm in ("b_dprime", "d_dprime") else (2 if arm in ("b_prime", "d_prime") else 1)
+            use_shuf = arm in ("d", "d_prime", "d_dprime")
             use_sharpen = arm == "c"
+            if frame_num == 3:
+                assert has_frame3, f"Arm {arm} requires --frame3-npz (OLMo-3-32B bf16)!"
 
-            # Select active target tensors (shuffled across passages for d / d'!)
+            # Select active target tensors (shuffled across passages for d / d' / d''!)
             if use_sync:
-                base_T_z = T2_z_full if use_frame2 else T1_z_full
-                base_T_cal = T2_cal if use_frame2 else T1_cal
-                t_mu_map = {d: pack[f"frame{'2' if use_frame2 else '1'}_mu_{d}"].astype(np.float64).reshape(1, -1) for d in DEPTHS_3}
-                t_std_map = {d: pack[f"frame{'2' if use_frame2 else '1'}_std_{d}"].astype(np.float64).reshape(1, -1) for d in DEPTHS_3}
+                base_T_z = T3_z_full if frame_num == 3 else (T2_z_full if frame_num == 2 else T1_z_full)
+                base_T_cal = T3_cal if frame_num == 3 else (T2_cal if frame_num == 2 else T1_cal)
+                t_mu_map = {d: pack[f"frame{frame_num}_mu_{d}"].astype(np.float64).reshape(1, -1) for d in DEPTHS_3}
+                t_std_map = {d: pack[f"frame{frame_num}_std_{d}"].astype(np.float64).reshape(1, -1) for d in DEPTHS_3}
                 if use_shuf:
                     active_T_z = {
                         d: shuffle_targets_across_passages(base_T_z[d], pts_o, train_local, seed * 100 + d)
@@ -1102,9 +1161,10 @@ def mode_train(args: argparse.Namespace) -> None:
                     active_T_z = base_T_z
                     active_T_cal_arr = base_T_cal
 
+            frame_lbl = {1: "i", 2: "ii", 3: "iii"}[frame_num]
             print(
                 f"\n=== [LIVE_SYNC] arm={arm:8s} seed={seed} steps={steps} "
-                f"(sync={use_sync} frame={'ii' if use_frame2 else 'i'} shuf={use_shuf} sharpen={use_sharpen} kl={use_kl}) ===",
+                f"(sync={use_sync} frame={frame_lbl} shuf={use_shuf} sharpen={use_sharpen} kl={use_kl}) ===",
                 flush=True,
             )
 
@@ -1343,10 +1403,16 @@ def evaluate_author_readings(arm_runs: dict[str, list[dict[str, Any]]], arm_vecs
         sc = c.get("seed_paired_ci95", {}).get("ci95", [None, None])
         return sc[0] is not None and sc[0] > 0.0
 
-    # 2. It helped: b vs d, b_prime vs d_prime, c vs d on fresh_code_vault NLL (lower is better -> d - arm >= +0.02 & CI > 0) AND WT2 forgetting <= +0.05
+    # 2. It helped: b vs d, b_prime vs d_prime, b_dprime vs d_dprime, c vs d on fresh_code_vault NLL
     d_minus_b = _contrast("d", "b", lambda r: r["fresh_code_vault_nll"], "vault_nll", 2001)
     dp_minus_bp = _contrast("d_prime", "b_prime", lambda r: r["fresh_code_vault_nll"], "vault_nll", 2002)
     d_minus_c = _contrast("d", "c", lambda r: r["fresh_code_vault_nll"], "vault_nll", 2003)
+    d2_minus_b2 = _contrast("d_dprime", "b_dprime", lambda r: r["fresh_code_vault_nll"], "vault_nll", 2004)
+    b2_vs_d2_al = (
+        _contrast("b_dprime", "d_dprime", lambda r: r["alignment"]["frame_iii_mean_wcka"], "f3_mean_cos", 1005)
+        if ("b_dprime" in arm_runs and "d_dprime" in arm_runs and "frame_iii_mean_wcka" in arm_runs["b_dprime"][0]["alignment"])
+        else {"status": "missing_frame3"}
+    )
 
     def _helped(arm_key: str, gain_c: dict[str, Any]) -> bool:
         if arm_key not in arm_runs or gain_c.get("status") == "missing_arm":
@@ -1368,26 +1434,41 @@ def evaluate_author_readings(arm_runs: dict[str, list[dict[str, Any]]], arm_vecs
     b_vs_e_loss = _contrast("b", "e", lambda r: r["fresh_code_vault_nll"], "vault_nll", 5002)
     b_vs_e_wt2 = _contrast("b", "e", lambda r: r["wikitext2_nll"], "wt2_nll", 5003)
 
+    # 6 & 7 (Author's 2026-12-04 ~18:45 PT Point 3): Frame (iii) OLMo-3-32B bf16 alone (b'' & d'')
+    #   b vs b'' (odd big model vs in-cluster big model) and b'' vs b' (one in-cluster big model vs consensus)
+    b_vs_b2_loss = _contrast("b", "b_dprime", lambda r: r["fresh_code_vault_nll"], "vault_nll", 6001)
+    b_vs_b2_wt2 = _contrast("b", "b_dprime", lambda r: r["wikitext2_nll"], "wt2_nll", 6002)
+    b_vs_b2_al1 = _contrast("b", "b_dprime", lambda r: r["alignment"]["frame_i_mean_wcka"], "f1_mean_cos", 6003)
+    b_vs_b2_al2 = _contrast("b", "b_dprime", lambda r: r["alignment"]["frame_ii_mean_wcka"], "f2_mean_cos", 6004)
+    b2_vs_bp_loss = _contrast("b_dprime", "b_prime", lambda r: r["fresh_code_vault_nll"], "vault_nll", 7001)
+    b2_vs_bp_wt2 = _contrast("b_dprime", "b_prime", lambda r: r["wikitext2_nll"], "wt2_nll", 7002)
+    b2_vs_bp_al2 = _contrast("b_dprime", "b_prime", lambda r: r["alignment"]["frame_ii_mean_wcka"], "f2_mean_cos", 7003)
+
     transplanted_b = _ci_pos(b_vs_a_al) and _ci_pos(b_vs_d_al)
     transplanted_bp = _ci_pos(bp_vs_a_al) and _ci_pos(bp_vs_dp_al)
+    transplanted_b2 = _ci_pos(b2_vs_d2_al)
 
     return {
         "reading_1_transplanted": {
             "b_beats_a_and_d_frame_i": transplanted_b,
             "b_prime_beats_a_and_d_prime_frame_ii": transplanted_bp,
-            "verdict": "TRANSPLANTED" if (transplanted_b or transplanted_bp) else "NOT_TRANSPLANTED",
+            "b_dprime_beats_d_dprime_frame_iii": transplanted_b2,
+            "verdict": "TRANSPLANTED" if (transplanted_b or transplanted_bp or transplanted_b2) else "NOT_TRANSPLANTED",
             "b_minus_a_frame_i": b_vs_a_al,
             "b_minus_d_frame_i": b_vs_d_al,
             "b_prime_minus_a_frame_ii": bp_vs_a_al,
             "b_prime_minus_d_prime_frame_ii": bp_vs_dp_al,
+            "b_dprime_minus_d_dprime_frame_iii": b2_vs_d2_al,
         },
         "reading_2_it_helped": {
             "b_helped": _helped("b", d_minus_b),
             "b_prime_helped": _helped("b_prime", dp_minus_bp),
+            "b_dprime_helped": _helped("b_dprime", d2_minus_b2),
             "c_helped": _helped("c", d_minus_c),
-            "verdict": "IT_HELPED" if (_helped("b", d_minus_b) or _helped("b_prime", dp_minus_bp) or _helped("c", d_minus_c)) else "DID_NOT_CLEAR_BAR",
+            "verdict": "IT_HELPED" if (_helped("b", d_minus_b) or _helped("b_prime", dp_minus_bp) or _helped("b_dprime", d2_minus_b2) or _helped("c", d_minus_c)) else "DID_NOT_CLEAR_BAR",
             "d_minus_b_vault_gain": d_minus_b,
             "d_prime_minus_b_prime_vault_gain": dp_minus_bp,
+            "d_dprime_minus_b_dprime_vault_gain": d2_minus_b2,
             "d_minus_c_vault_gain": d_minus_c,
         },
         "reading_3_one_big_vs_consensus": {
@@ -1403,6 +1484,17 @@ def evaluate_author_readings(arm_runs: dict[str, list[dict[str, Any]]], arm_vecs
             "b_minus_e_vault_nll": b_vs_e_loss,
             "b_minus_e_wikitext2_nll": b_vs_e_wt2,
         },
+        "reading_6_odd_big_vs_incluster_big_b_vs_b_dprime": {
+            "b_minus_b_dprime_vault_nll": b_vs_b2_loss,
+            "b_minus_b_dprime_wikitext2_nll": b_vs_b2_wt2,
+            "b_minus_b_dprime_frame_i_align": b_vs_b2_al1,
+            "b_minus_b_dprime_frame_ii_align": b_vs_b2_al2,
+        },
+        "reading_7_incluster_big_vs_consensus_b_dprime_vs_b_prime": {
+            "b_dprime_minus_b_prime_vault_nll": b2_vs_bp_loss,
+            "b_dprime_minus_b_prime_wikitext2_nll": b2_vs_bp_wt2,
+            "b_dprime_minus_b_prime_frame_ii_align": b2_vs_bp_al2,
+        },
     }
 
 
@@ -1411,7 +1503,7 @@ def mode_readout(args: argparse.Namespace) -> None:
     base_rec = json.loads((out_dir / "live_sync_step0_baseline.json").read_text(encoding="utf-8"))
     arm_runs: dict[str, list[dict[str, Any]]] = defaultdict(list)
     arm_vecs: dict[str, list[dict[str, Any]]] = defaultdict(list)
-    for arm in ALL_7_ARMS:
+    for arm in ALL_9_ARMS:
         for sd in SEEDS_3:
             jp = out_dir / f"live_sync_{arm}_s{sd}.json"
             np_p = out_dir / f"live_sync_{arm}_s{sd}_vecs.npz"
@@ -1420,10 +1512,14 @@ def mode_readout(args: argparse.Namespace) -> None:
                 z = np.load(np_p)
                 f1_cos = np.mean([z[f"f1_d{d}_cos"] for d in DEPTHS_3], axis=0)
                 f2_cos = np.mean([z[f"f2_d{d}_cos"] for d in DEPTHS_3], axis=0)
-                arm_vecs[arm].append({"seed": sd, "vault_nll": z["vault_nll"], "wt2_nll": z["wt2_nll"], "f1_mean_cos": f1_cos, "f2_mean_cos": f2_cos})
+                rec_v = {"seed": sd, "vault_nll": z["vault_nll"], "wt2_nll": z["wt2_nll"], "f1_mean_cos": f1_cos, "f2_mean_cos": f2_cos}
+                if f"f3_d{DEPTHS_3[0]}_cos" in z.files:
+                    rec_v["f3_mean_cos"] = np.mean([z[f"f3_d{d}_cos"] for d in DEPTHS_3], axis=0)
+                arm_vecs[arm].append(rec_v)
 
     summaries = {}
     for arm, rlist in arm_runs.items():
+        has_f3 = all("frame_iii_mean_wcka" in r["alignment"] for r in rlist)
         summaries[arm] = {
             "n_seeds": len(rlist),
             "fresh_code_vault_nll_mean": round(float(np.mean([r["fresh_code_vault_nll"] for r in rlist])), 5),
@@ -1432,8 +1528,10 @@ def mode_readout(args: argparse.Namespace) -> None:
             "wikitext2_forgetting_mean": round(float(np.mean([r["wikitext2_forgetting_vs_step0"] for r in rlist])), 5),
             "frame_i_mean_wcka": round(float(np.mean([r["alignment"]["frame_i_mean_wcka"] for r in rlist])), 5),
             "frame_ii_mean_wcka": round(float(np.mean([r["alignment"]["frame_ii_mean_wcka"] for r in rlist])), 5),
+            "frame_iii_mean_wcka": round(float(np.mean([r["alignment"]["frame_iii_mean_wcka"] for r in rlist])), 5) if has_f3 else None,
             "frame_i_mean_rel_dist": round(float(np.mean([r["alignment"]["frame_i_mean_rel_dist"] for r in rlist])), 5),
             "frame_ii_mean_rel_dist": round(float(np.mean([r["alignment"]["frame_ii_mean_rel_dist"] for r in rlist])), 5),
+            "frame_iii_mean_rel_dist": round(float(np.mean([r["alignment"]["frame_iii_mean_rel_dist"] for r in rlist])), 5) if has_f3 else None,
             "step0_retention_synced_cka": round(float(np.mean([r["alignment"]["step0_retention_synced_mean_cka"] for r in rlist])), 5),
             "humaneval_pass1_mean": round(float(np.mean([r["code_exec"]["humaneval"]["pass_at_1"] for r in rlist])), 5)
             if rlist and "humaneval" in rlist[0].get("code_exec", {}) else None,
@@ -1510,6 +1608,7 @@ def main() -> None:
     ap.add_argument("--train-jsonl", type=Path, default=Path("/tmp/scaleup_train_48000.jsonl"))
     ap.add_argument("--frame1-npz", type=str, default="/tmp/pca256_gemma4_31b_bf16.npz")
     ap.add_argument("--frame2-extra-npzs", type=str, default="")
+    ap.add_argument("--frame3-npz", type=str, default="")
     ap.add_argument("--frames-pack", type=Path, default=Path("/tmp/live_sync_out/live_sync_frames_pack.npz"))
     ap.add_argument("--read-layers", type=str, default="8,14,20")
     ap.add_argument("--vault-jsonl", type=Path, default=Path("/tmp/fresh_code_vault_1000.jsonl"))
