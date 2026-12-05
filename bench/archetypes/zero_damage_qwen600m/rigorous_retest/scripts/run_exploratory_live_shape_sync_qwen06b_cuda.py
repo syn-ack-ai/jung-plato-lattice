@@ -340,26 +340,35 @@ def per_landmark_alignment_metrics(
 
 def compute_do_no_harm_top32_kl(logits_stu, logits_ref, target_ids, valid_mask, top_k: int = KL_TOP_K):
     """Exact copy-correct-rewrite style do-no-harm KL: active ONLY at valid positions where
-    the frozen step-0 reference model ALREADY ranks the true next token first."""
+    the frozen step-0 reference model ALREADY ranks the true next token first.
+    Per-row gather avoids allocating [B, T-1, V] fp32 copies (~6 GiB -> ~0.08 GiB peak,
+    bit-exact identical loss and gradients)."""
     import torch
     import torch.nn.functional as F
 
-    # Shift for next-token prediction: positions 0..T-2 predict tokens 1..T-1
-    l_s = logits_stu[:, :-1, :].float()
-    l_r = logits_ref[:, :-1, :].float()
-    tgt = target_ids[:, 1:]
-    vm = valid_mask[:, 1:].bool()
+    top_r_list = []
+    top_s_list = []
+    bsz = int(logits_stu.shape[0])
+    for bi in range(bsz):
+        vm_b = valid_mask[bi, 1:].bool()
+        if not vm_b.any():
+            continue
+        with torch.no_grad():
+            lr_b = logits_ref[bi, :-1, :]
+            cm_b = vm_b & (lr_b.argmax(dim=-1) == target_ids[bi, 1:])
+            if not cm_b.any():
+                continue
+            tv_r, ti = torch.topk(lr_b[cm_b].float(), k=top_k, dim=-1)
+        tv_s = torch.gather(logits_stu[bi, :-1, :][cm_b], dim=-1, index=ti).float()
+        top_r_list.append(tv_r)
+        top_s_list.append(tv_s)
 
-    ref_top1 = l_r.argmax(dim=-1)
-    correct_mask = vm & (ref_top1 == tgt)
-    n_corr = int(correct_mask.sum().item())
-    if n_corr == 0:
-        return l_s.sum() * 0.0, 0
+    if not top_r_list:
+        return logits_stu.sum() * 0.0, 0
 
-    lr_sel = l_r[correct_mask]  # [N_corr, V]
-    ls_sel = l_s[correct_mask]  # [N_corr, V]
-    top_vals_r, top_idx = torch.topk(lr_sel, k=top_k, dim=-1)
-    top_vals_s = torch.gather(ls_sel, dim=-1, index=top_idx)
+    top_vals_r = torch.cat(top_r_list, dim=0)
+    top_vals_s = torch.cat(top_s_list, dim=0)
+    n_corr = int(top_vals_r.shape[0])
 
     p_r = F.softmax(top_vals_r, dim=-1)
     log_p_r = F.log_softmax(top_vals_r, dim=-1)
