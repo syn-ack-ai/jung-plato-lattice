@@ -444,7 +444,16 @@ def run_analysis(args: argparse.Namespace) -> None:
                     flush=True,
                 )
 
-    # Headline readings summary (50% & 70% on Pillar 3 code, plus 50/70/85% on Sec 4.1 bf16 base)
+    # Headline readings summary (Author's Reply 2026-12-04 ~17:05 PT Item 1 amendment, strictly before running):
+    #   - Reading 1 ("Gemma's outlier status is the quantized path"): PRIMARY = Sec 4.1 bf16 base companion
+    #     (bf16 Gemma 31B base vs the 4 small base families Qwen3.5-9B, Llama-3.1-8B, Mistral-7B, OLMo-3-7B, 50-85%);
+    #     SECONDARY = Pillar 3 code rows (50-70%, noting the 2-model small group Llama-8B + Mistral-7B).
+    #   - Reading 2 ("big models share their own organization"): PRIMARY = Pillar 3 code rows (Gemma-31B vs OLMo-32B,
+    #     the only place both big models are bf16).
+    r1_sec41_50_70_85 = bool(
+        sec41_companion
+        and all(sec41_companion[f"d{d}"]["reading1_gemma_vs_small_median"]["within_005"] for d in (50, 70, 85))
+    )
     r1_code_50_70 = all(code_raw_by_d[f"d{d}"]["reading1_gemma_vs_small_median"]["within_005"] for d in (50, 70))
     r2_code_any_50_70 = any(
         code_raw_by_d[f"d{d}"]["reading2_big_vs_big"].get("clears_005_point", False) for d in (50, 70)
@@ -455,22 +464,26 @@ def run_analysis(args: argparse.Namespace) -> None:
 
     report = {
         "status": "EXPLORATORY_BF16_BIG_VS_SMALL_AGREEMENT_COMPLETE",
-        "authority_ref": "Author's Reply (2026-12-04 ~16:40 PT) — CPU Only, No Training, Reported Before Live-Sync",
+        "authority_ref": "Author's Reply (2026-12-04 ~16:40 PT, amended ~17:05 PT Item 1 before running) — CPU Only, No Training, Reported Before Live-Sync",
         "zero_text_stored": True,
         "script_sha256": sha256_file(Path(__file__).resolve()),
-        "depth_note": "Pillar 3 code bf16 captures (1ee204fc, 2e70f63c) cover depths 30%, 50%, 70% (85% was not extracted on code); companion sec41 bf16 base table covers 30%, 50%, 70%, 85%.",
+        "reading_structure_note": (
+            "Per 17:05 PT Item 1: Reading 1 ('Gemma outlier is quantized path') is judged PRIMARILY on the Sec 4.1 bf16 base table "
+            "(Gemma-31B base vs 4 small base families at 50-85%); the Pillar 3 code-row table is SECONDARY for Reading 1 (only 2 small models, "
+            "Llama-3.1-8B + Mistral-7B, an unusually similar pair) and PRIMARY for Reading 2 ('big models share their own organization': "
+            "Gemma-31B vs OLMo-32B at 50-70%, the only place both big models are bf16)."
+        ),
+        "depth_note": "Pillar 3 code bf16 captures (1ee204fc, 2e70f63c) cover depths 30%, 50%, 70%; primary Reading 1 sec41 bf16 base table covers 30%, 50%, 70%, 85%.",
         "models_meta": meta_models,
         "code_split_counts": {"n_shared_rows": int(n_kept), "n_train_rows": int(n_kept - n_ev_groups), "n_heldout_rows": int(n_ev_groups), "n_heldout_pts": int(ev_mask.sum())},
         "headline_verdicts": {
-            "reading1_gemma_outlier_is_quantized_path_code_50_70": "MET" if r1_code_50_70 else "NOT_MET",
-            "reading2_big_models_share_own_org_code_both_50_70": "MET" if r2_code_all_50_70 else ("PARTIAL_ONE_DEPTH" if r2_code_any_50_70 else "NOT_MET"),
-            "reading1_sec41_bf16_50_70_85": (
-                "MET" if (sec41_companion and all(sec41_companion[f"d{d}"]["reading1_gemma_vs_small_median"]["within_005"] for d in (50, 70, 85))) else "NOT_MET"
-            ) if sec41_companion else None,
+            "reading1_PRIMARY_sec41_bf16_50_70_85_gemma_outlier_is_quantized_path": ("MET" if r1_sec41_50_70_85 else "NOT_MET") if sec41_companion else None,
+            "reading1_SECONDARY_code_2small_50_70": "MET" if r1_code_50_70 else "NOT_MET",
+            "reading2_PRIMARY_code_big_vs_big_50_70": "MET" if r2_code_all_50_70 else ("PARTIAL_ONE_DEPTH" if r2_code_any_50_70 else "NOT_MET"),
         },
+        "sec41_bf16_base_PRIMARY_reading1_30_50_70_85": sec41_companion,
         "pillar3_code_bf16_raw_z256": code_raw_by_d,
         "pillar3_code_bf16_muted10_sensitivity": code_muted_by_d,
-        "sec41_bf16_base_companion_30_50_70_85": sec41_companion,
         "elapsed_sec": round(time.time() - t0, 2),
     }
     args.out_json.parent.mkdir(parents=True, exist_ok=True)
