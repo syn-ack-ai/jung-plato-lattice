@@ -308,10 +308,8 @@ def run_extract(args: argparse.Namespace) -> None:
         print(f"\n=== [EXTRACT:{mk}] {spec['hf_id']} (rand={spec['random_init_seed']}) ===", flush=True)
         model = tok = layers = emb_layer = None
         try:
-            model, tok, rev = CF._load_model_bf16_or_randinit(
-                PB, spec["hf_id"], hf_token, spec["trust_remote_code"], spec["random_init_seed"]
-            )
-            layers, emb_layer = PB._find_decoder_layers_and_embed(model)
+            model, tok, rev = CF._load_model_bf16_any(spec, hf_token)
+            layers, emb_layer = CF.find_decoder_layers_and_embed_any(model)
             n_layers = len(layers)
             d_model = int(emb_layer.weight.shape[1])
             d2li = {d: PB._depth_to_layer_idx(n_layers, d) for d in DEPTHS_6}
@@ -1098,6 +1096,7 @@ def run_score(args: argparse.Namespace) -> None:
 
 def run_self_test(args: argparse.Namespace) -> None:
     print("=== Running Code-Only VAL234 + SWE-smith 240 --mode self_test (CPU only) ===")
+    assert hasattr(CF, "_load_model_bf16_any") and hasattr(CF, "find_decoder_layers_and_embed_any")
     rng = np.random.default_rng(SEED_VS)
 
     # 1. Verify HOUSE ⊥ VALENCE_2D removes valence completely while preserving orthogonal completion signal
