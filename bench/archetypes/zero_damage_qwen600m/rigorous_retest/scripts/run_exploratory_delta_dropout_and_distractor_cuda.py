@@ -158,7 +158,7 @@ def summarize_distractors(
         by_nstmt[ns][c["exclusive"]] += 1
         n_by_st[ns] += 1
     if n == 0:
-        return {"n": 0, "reading": "NO_WRONG_ITEMS", "largest_source": None, "counts": ec, "shares": {k: 0.0 for k in excl_keys}}
+        return {"n": 0, "reading": "NO_WRONG_ITEMS", "largest_source": None, "last_stmt_share": 0.0, "counts_exclusive": ec, "shares_exclusive": {k: 0.0 for k in excl_keys}}
     es = {k: round(ec[k] / float(n), 5) for k in excl_keys}
     fs = {k: round(fc[k] / float(n), 5) for k in fine_keys}
     largest = max(excl_keys, key=lambda k: ec[k])
