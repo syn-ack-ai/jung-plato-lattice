@@ -353,8 +353,8 @@ def eval_copy_head_on_split(
     def _mk_attn_pre(li: int):
         hs_want = heads_by_l[li]
         def _pre(mod: Any, args: tuple[Any, ...], kwargs: dict[str, Any]) -> None:
-            hs = kwargs.get("hidden_states", args[0])
-            pos_emb = kwargs.get("position_embeddings", args[1])
+            hs = kwargs["hidden_states"] if "hidden_states" in kwargs else args[0]
+            pos_emb = kwargs["position_embeddings"] if "position_embeddings" in kwargs else args[1]
             B, L, _ = hs.shape
             hd = mod.head_dim
             b_ar = torch.arange(B, device=hs.device)
