@@ -212,7 +212,7 @@ def eval_tune_acc_noninvasive(
                     am[bi, : len(x)] = 1
                 hs = stu.model(input_ids=inp, attention_mask=am, use_cache=False).last_hidden_state
                 last = torch.tensor([L - 1 for L in lens], dtype=torch.long, device=device)
-                vn = norm(hs[torch.arange(len(sub), device=device), last]).float()
+                vn = hs[torch.arange(len(sub), device=device), last].float()
                 bv = torch.full((len(sub),), float("-inf"), dtype=torch.float32, device=device)
                 bi_t = torch.zeros((len(sub),), dtype=torch.long, device=device)
                 for v0 in range(0, V_tot, 32768):
@@ -301,10 +301,10 @@ def train_one_boundary_arm(
                 tr_t = torch.tensor([train_tok_items[g]["t_read"] for g in b_idx], dtype=torch.long, device=device)
                 ans_t = torch.tensor([digit_id_list[int(train_tok_items[g]["ans_val"])] for g in b_idx], dtype=torch.long, device=device)
 
-                hs = stu.model(input_ids=inp, attention_mask=att, use_cache=False).last_hidden_state
-                h_read = stu.model.norm(hs[torch.arange(len(b_idx), device=device), tr_t])
-                logits_read = stu.lm_head(h_read).float()
+                out_l = stu(input_ids=inp, attention_mask=att, use_cache=False).logits
+                logits_read = out_l[torch.arange(len(b_idx), device=device), tr_t, :].float()
                 loss_ce = F.cross_entropy(logits_read, ans_t)
+                del out_l
                 (loss_ce / float(rt_mod.GRAD_ACCUM)).backward()
                 s_ce += float(loss_ce.detach().item()) / float(rt_mod.GRAD_ACCUM)
 
@@ -387,7 +387,7 @@ def eval_final_fp32_batched(
                 am[bi, : lens[bi]] = 1
             hs = model.model(input_ids=inp, attention_mask=am, use_cache=False).last_hidden_state
             last = torch.tensor([L - 1 for L in lens], dtype=torch.long, device="cuda")
-            vn = norm(hs[torch.arange(len(bidxs), device="cuda"), last]).float()
+            vn = hs[torch.arange(len(bidxs), device="cuda"), last].float()
             clg[bidxs] = torch.matmul(vn, W_cls_f).cpu().numpy()
             bv = torch.full((len(bidxs),), float("-inf"), dtype=torch.float32, device="cuda")
             bi_t = torch.zeros((len(bidxs),), dtype=torch.long, device="cuda")
@@ -542,6 +542,26 @@ def mode_run(args: argparse.Namespace) -> None:
 
     stu = AutoModelForCausalLM.from_pretrained(str(snap_06), dtype=torch.bfloat16, attn_implementation="sdpa", local_files_only=True).to(device).eval()
     base_sd_cpu = {k: v.detach().cpu().clone() for k, v in stu.state_dict().items()}
+
+    # Mandatory exact logit parity check (catches double-norm bugs immediately!)
+    with torch.inference_mode():
+        chk_ids = tu_ids[:8]
+        ml_c = max(len(x) for x in chk_ids)
+        inp_c = torch.full((8, ml_c), pad_id, dtype=torch.long, device=device)
+        am_c = torch.zeros((8, ml_c), dtype=torch.long, device=device)
+        for bi, x in enumerate(chk_ids):
+            inp_c[bi, :len(x)] = torch.tensor(x, dtype=torch.long, device=device)
+            am_c[bi, :len(x)] = 1
+        ref_lg = stu(input_ids=inp_c, attention_mask=am_c, use_cache=False).logits
+        last_c = torch.tensor([len(x) - 1 for x in chk_ids], dtype=torch.long, device=device)
+        d10_t_chk = torch.tensor(d10_tids.tolist(), dtype=torch.long, device=device)
+        ref_d10 = ref_lg[torch.arange(8, device=device), last_c].index_select(1, d10_t_chk).float().cpu().numpy()
+    ft_chk, clg_chk = eval_final_fp32_batched(stu, chk_ids, pad_id, d10_tids.tolist(), batch_size=8)
+    max_lg_err = float(np.max(np.abs(clg_chk - ref_d10)))
+    assert max_lg_err < 0.25, f"Logit parity failed (double-norm?): max_err={max_lg_err}"
+    unt_tu = eval_tune_acc_noninvasive(stu, tu_ids, tu_ans_t, pad_id, device)
+    print(f"  [PARITY OK] max|clg_fp32 - model.logits|={max_lg_err:.5f} | untouched tune400={unt_tu:.4f}", flush=True)
+    assert 0.20 <= unt_tu <= 0.55, f"Unexpected untouched tune400={unt_tu}"
 
     if need_train:
         ref = AutoModelForCausalLM.from_pretrained(str(snap_06), dtype=torch.bfloat16, attn_implementation="sdpa", local_files_only=True).to(device).eval()
@@ -745,7 +765,7 @@ def mode_run(args: argparse.Namespace) -> None:
 
         # 6. Heavy greedy generations (R2 2c + HE + MBPP)
         if arm_name in heavy_gen_arms:
-            r2_2c_gens[arm_name] = [rt_mod.sync_mod._truncate_python_completion(s) for s in ob_mod.batch_greedy_generate(stu, tok, r2_2c_prompts, r2_2c_maxnew, pad_id, batch_size=48)]
+            r2_2c_gens[arm_name] = [rt_mod.sync_mod._truncate_python_completion(s) for s in ob_mod.batch_greedy_generate(stu, tok, r2_2c_prompts, r2_2c_maxnew, pad_id, batch_size=64)]
             he_gens[arm_name] = [rt_mod.sync_mod._truncate_python_completion(s) for s in _greedy_gen_batch(he_prompts, 192, 32)]
             mb_gens[arm_name] = [rt_mod.sync_mod._truncate_python_completion(s) for s in _greedy_gen_batch(mb_prompts, 192, 48)]
 
