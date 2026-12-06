@@ -1312,7 +1312,7 @@ def mode_item7_ko_and_reaim(args: argparse.Namespace) -> None:
                 "vocab_top1": round(float(vhit[m].mean()), 6),
                 "non_digit_rate": round(float(nondig[m].mean()), 6),
                 "shares_9d": sp["shares_9d"],
-                "forced_digit_top_rate_9d": sp["forced_top_boot"]["mean"] if tdig is not None and "forced_top_boot" in sp else None,
+                "forced_digit_top_rate_9d": sp["forced_token_top_boot"]["mean"] if tdig is not None and "forced_token_top_boot" in sp else None,
             }
             if tdig is not None:
                 ft_ids = np.array([digit_id_list[tdig[i]] for i in range(n_ra)], dtype=np.int32)
