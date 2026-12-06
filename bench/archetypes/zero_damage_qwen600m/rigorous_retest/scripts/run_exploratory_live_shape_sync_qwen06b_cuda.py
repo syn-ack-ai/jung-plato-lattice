@@ -104,6 +104,7 @@ ALL_9_ARMS = ("a", "b", "b_prime", "b_dprime", "c", "d", "d_prime", "d_dprime", 
 ALL_10_ARMS = ALL_9_ARMS + ("b_prime_lam01",)
 ALL_11_ARMS = ALL_10_ARMS + ("a_kl",)
 ALL_13_ARMS = ALL_11_ARMS + ("a_kl_distill", "b_prime_distill")
+ALL_14_ARMS = ALL_13_ARMS + ("b_prime_shuf_inpass",)
 SEED_SPLIT = 202612047
 N_BOOT = 10000
 
@@ -270,6 +271,29 @@ def shuffle_targets_across_passages(
         for dst_i, src_i in enumerate(perm):
             rd, rs = grp[dst_i], grp[src_i]
             out[pts_off[rd] : pts_off[rd + 1]] = T_z[pts_off[rs] : pts_off[rs + 1]]
+    return out
+
+
+def shuffle_targets_within_passage(
+    T_z: np.ndarray, pts_off: np.ndarray, row_indices: np.ndarray, seed: int
+) -> np.ndarray:
+    """Permute targets STRICTLY AMONG CHECKPOINTS WITHIN THE SAME PASSAGE (strict derangement
+    for every passage with cnt >= 2: zero self-matches, exact passage-level bag/mean/variance
+    preserved, within-passage position alignment destroyed)."""
+    out = T_z.copy()
+    rng = np.random.default_rng(seed)
+    for r in row_indices.tolist():
+        s0, s1 = int(pts_off[r]), int(pts_off[r + 1])
+        cnt = s1 - s0
+        if cnt < 2:
+            continue
+        perm = rng.permutation(cnt)
+        for i in range(cnt):
+            if perm[i] == i:
+                j = (i + 1) % cnt
+                perm[i], perm[j] = perm[j], perm[i]
+        assert np.all(perm != np.arange(cnt)), f"Derangement failed at row {r}"
+        out[s0:s1] = T_z[s0:s1][perm]
     return out
 
 
@@ -1408,7 +1432,7 @@ def mode_train(args: argparse.Namespace) -> None:
         row_stream = row_stream[:total_passages_needed]
 
         for arm in arms_to_run:
-            assert arm in ALL_13_ARMS, f"Unknown arm: {arm}"
+            assert arm in ALL_14_ARMS, f"Unknown arm: {arm}"
             run_json = out_dir / f"live_sync_{arm}_s{seed}.json"
             run_npz = out_dir / f"live_sync_{arm}_s{seed}_vecs.npz"
             if run_json.exists() or (sync_dir is not None and (sync_dir / run_json.name).exists()):
@@ -1422,11 +1446,12 @@ def mode_train(args: argparse.Namespace) -> None:
             random.seed(seed)
 
             use_sync = arm not in ("a", "a_kl", "a_kl_distill")
-            use_kl = arm in ("a_kl", "a_kl_distill", "b", "b_prime", "b_prime_distill", "b_prime_lam01", "b_dprime", "c", "d", "d_prime", "d_dprime")
+            use_kl = arm in ("a_kl", "a_kl_distill", "b", "b_prime", "b_prime_distill", "b_prime_lam01", "b_prime_shuf_inpass", "b_dprime", "c", "d", "d_prime", "d_dprime")
             use_distill = arm in ("a_kl_distill", "b_prime_distill")
             arm_lambda_distill = float(getattr(args, "lambda_distill", LAMBDA_DISTILL)) if use_distill else 0.0
-            frame_num = 3 if arm in ("b_dprime", "d_dprime") else (2 if arm in ("b_prime", "b_prime_distill", "b_prime_lam01", "d_prime") else 1)
+            frame_num = 3 if arm in ("b_dprime", "d_dprime") else (2 if arm in ("b_prime", "b_prime_distill", "b_prime_lam01", "b_prime_shuf_inpass", "d_prime") else 1)
             use_shuf = arm in ("d", "d_prime", "d_dprime")
+            use_shuf_inpass = arm == "b_prime_shuf_inpass"
             use_sharpen = arm == "c"
             arm_lambda_shape = LAMBDA_SHAPE_DOSE_01 if arm == "b_prime_lam01" else (LAMBDA_SHAPE if use_sync else 0.0)
             if frame_num == 3:
@@ -1466,6 +1491,16 @@ def mode_train(args: argparse.Namespace) -> None:
                         d: np.concatenate([active_T_z[d][pts_o[r] : pts_o[r + 1]] for r in cal_local.tolist()], axis=0) * (t_std_map[d] + 1e-6) + t_mu_map[d]
                         for d in DEPTHS_3
                     }
+                elif use_shuf_inpass:
+                    active_T_z = {
+                        d: shuffle_targets_within_passage(base_T_z[d], pts_o, train_local, seed * 100 + d)
+                        for d in DEPTHS_3
+                    }
+                    # cal_local is a subset of train_local; use the same within-passage permuted targets for bridge re-solve (zero position leakage!)
+                    active_T_cal_arr = {
+                        d: np.concatenate([active_T_z[d][pts_o[r] : pts_o[r + 1]] for r in cal_local.tolist()], axis=0) * (t_std_map[d] + 1e-6) + t_mu_map[d]
+                        for d in DEPTHS_3
+                    }
                 else:
                     active_T_z = base_T_z
                     active_T_cal_arr = base_T_cal
@@ -1473,7 +1508,7 @@ def mode_train(args: argparse.Namespace) -> None:
             frame_lbl = {1: "i", 2: "ii", 3: "iii"}[frame_num]
             print(
                 f"\n=== [LIVE_SYNC] arm={arm:13s} seed={seed} steps={steps} "
-                f"(sync={use_sync} lam={arm_lambda_shape:.2f} frame={frame_lbl} shuf={use_shuf} sharpen={use_sharpen} kl={use_kl}) ===",
+                f"(sync={use_sync} lam={arm_lambda_shape:.2f} frame={frame_lbl} shuf={use_shuf} shuf_inpass={use_shuf_inpass} sharpen={use_sharpen} kl={use_kl}) ===",
                 flush=True,
             )
 
@@ -1979,7 +2014,7 @@ def mode_readout(args: argparse.Namespace) -> None:
     base_rec = json.loads((out_dir / "live_sync_step0_baseline.json").read_text(encoding="utf-8"))
     arm_runs: dict[str, list[dict[str, Any]]] = defaultdict(list)
     arm_vecs: dict[str, list[dict[str, Any]]] = defaultdict(list)
-    for arm in ALL_13_ARMS:
+    for arm in ALL_14_ARMS:
         for sd in SEEDS_3:
             jp = out_dir / f"live_sync_{arm}_s{sd}.json"
             np_p = out_dir / f"live_sync_{arm}_s{sd}_vecs.npz"
@@ -2063,6 +2098,17 @@ def run_self_test() -> None:
     sh = shuffle_targets_across_passages(arr, offs, np.arange(6, dtype=np.int32), seed=42)
     for r in range(6):
         assert not np.array_equal(sh[offs[r] : offs[r + 1]], arr[offs[r] : offs[r + 1]]), f"Self-match at row {r}"
+    # 3b. Exact within-passage derangement shuffle (preserves passage multiset/mean/var; zero self-match)
+    sh_ip = shuffle_targets_within_passage(arr, offs, np.arange(5, dtype=np.int32), seed=99)
+    for r in range(5):
+        a_blk = arr[offs[r] : offs[r + 1]]
+        s_blk = sh_ip[offs[r] : offs[r + 1]]
+        for ci in range(len(a_blk)):
+            assert not np.array_equal(s_blk[ci], a_blk[ci]), f"Within-passage self-match r={r} c={ci}"
+        assert np.allclose(s_blk.mean(axis=0), a_blk.mean(axis=0), atol=1e-6)
+        assert np.allclose(s_blk.var(axis=0), a_blk.var(axis=0), atol=1e-6)
+        assert np.array_equal(np.sort(s_blk[:, 0]), np.sort(a_blk[:, 0]))
+    assert np.array_equal(sh_ip[offs[5] : offs[6]], arr[offs[5] : offs[6]]), "Untouched row modified!"
 
     # 4. Shared subspace mask keeps high-corr dirs and drops noise dirs
     Ys = rng.standard_normal((300, 32))
