@@ -4555,3 +4555,16 @@ All three gates run **before** any Arm 1–10 training and **never** touch `fres
 - **Item 2 (`WHO OVERTURNS` — diagnostic ONLY, never reported as a repair):** single-part `t_read` mean-ablation (primary: leak-free `census_disc` 3,840-item mean; sensitivity: within-slice 160-item mean) of `L21H10, L22H7, L22H8, L22_MLP, L23H6, L23H7, L24H12, L25H9, L26_MLP, L27H15, L27_MLP` (+ diagnostic `L22` 3-part & `L24H12+L25H9` groups) on `lookup_2assign Form A`, `instruction_override Form B`, and `compute_inc Form A` (`+ 10-digit` sensitivity). Reports `RW_kept` and `RR_broken`.
   - **Author's logged predictions:** layer-22 parts account for most of the look-up loss; `L24H12` or `L25H9` for most of the `compute_inc` loss.
 - **Item 3 (`THREAD CHECK`):** fresh disjoint `seed = 20261265`, `N = 480` (`python_assign`, `kv_log`, `prose_ledger` × `160`), 2-digit 2-assignment look-up (all 4 tens digits distinct, all 4 ones digits distinct; verified 2 single-digit tokens in Qwen3). Scores `untouched, TASK x3, S2, AIM, CONTROL x3`, reporting mixed-answer rate + 4-head `t1` (tens) & `t2` (ones, greedy & teacher-forced) attention & same-source-assignment rate. Reading: `THREAD_HELD` iff `mixed_total < 0.05` in repaired models; else `THREAD_BREAKS`.
+
+---
+
+## Pre-Registration: `RANDOM_DIGIT` Relabel, `REWORD CHECK`, & `DROP-OUT ON TWO DRAFTS` (`2026-12-06 ~11:00 PT`, Items 3, 4 & 5)
+
+- **Authority:** Author's Note `2026-12-06 ~11:00 PT`, Items 3, 4, and 5.
+- **Script:** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/scripts/run_exploratory_reword_and_r2_dropout_cuda.py`
+- **Script SHA-256 (committed before scoring):** `e77b119a8fc130dc1b0cd9482abe729c1211bcfbdf824ea50f9b0fea7e29a92c`
+- **Target output JSON (zero text stored):** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/v4_reasoning_unlock/exploratory_reword_and_r2_dropout_report.json`
+- **Rules:** forward-only (`bfloat16`, `TF32 OFF`, exact chunked `fp32` `lm_head`, offline `local_files_only=True`, ONE model on GPU at a time), verified `300.00 W` cap, `OMP_NUM_THREADS=4`, live 2-second RAPL watchdog. Est. ~`2–3 min`.
+- **Item 3 (`RANDOM_DIGIT`):** exact item-set uniform-9-wrong-digit baseline on `39ff290b`; relabels `RANDOM_DIGIT` iff every category is within `0.05` of baseline.
+- **Item 4 (`REWORD CHECK`):** fresh disjoint `seed = 20261266` (`N = 160`/family on `lookup_2assign`, `lookup_3assign`, `compute_inc`), paired Form A (`"{name} = "`) vs Form A2 (`"assert {name} == "`). Models: `0.6B` (`untouched, TASK x3, S2, AIM, CONTROL x3`), `1.7B` untouched, `8B` untouched. Reports any-token & restricted `said`, state-`L22` lead (`L28` on `8B`), lost-late counts, and replacement (+ `RANDOM_DIGIT` on `lookup_2assign`). Reading: `ENDING_ARTEFACT` iff untouched `8B` Form A2 `>= 0.90` on both look-ups and untouched `0.6B` `lookup_2assign` Form A2 lost-late `< 0.15`; else `NOT_ENDING`.
+- **Item 5 (`DROP-OUT ON TWO DRAFTS` — OPEN-BOOK ONLY, diagnostic `"diagnostic; jointly trained rows may depend on each other"`):** exact `R2 2d` forced choice on the `455` verified single-AST-mutation items (`148` HE + `307` MBPP), all 4 conditions, for `untouched, S2, AIM, CONTROL x3, TASK_full x3, TASK_minus_L20H14 x3, TASK_minus_L21H8 x3, TASK_L19_only x3`. Author's logged prediction: the second-draft preference needs `L20H14` or `L21H8` (`S2` shows none).
