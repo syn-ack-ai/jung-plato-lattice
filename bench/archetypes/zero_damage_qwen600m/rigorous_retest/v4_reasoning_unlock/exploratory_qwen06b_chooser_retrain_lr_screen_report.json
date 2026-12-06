@@ -1,0 +1,312 @@
+{
+  "status": "OK",
+  "authority_ref": "Author Reply 2026-12-06 ~01:50 PT & ~02:15 PT (LR screen strictly on TUNE 20261224; CONFIRM 20261225 untouched)",
+  "zero_text_stored": true,
+  "script_sha256": "fd6a575a18ddb528360f3aa3044f24c018f552ed0070149715b2844ae015c793",
+  "tune_dataset": {
+    "seed": 20261224,
+    "n": 400,
+    "prompts_sha256": "b11b805c24572ee5977b105f618847fecb3bb1e518771c8fee399b4bd9eb05f3"
+  },
+  "train_dataset": {
+    "seed": 20261223,
+    "n": 8000,
+    "prompts_sha256": "1da91e306b0c3442e7c4f94a592a50ef8917ace25de9bf670be678a1ea958ec6"
+  },
+  "base_tune": {
+    "all400": 0.3325,
+    "py_nr": 0.34,
+    "prose_nr": 0.64
+  },
+  "selection_rule": "Among dev_kl_128 <= 0.05 & prose_nr >= base - 0.03, maximize tune_py_nr (tie: tune_all400, -dev_kl).",
+  "locked_lr": {
+    "AIM": 0.0001,
+    "TASK": 0.0003,
+    "AIM+TASK": 0.0001,
+    "CONTROL": 0.0003
+  },
+  "grid_results": {
+    "AIM": [
+      {
+        "loss_kind": "AIM",
+        "lr": 0.0001,
+        "steps": 150,
+        "tune_all400": 0.995,
+        "tune_py_nr": 1.0,
+        "tune_prose_nr": 1.0,
+        "tune_kv_nr": 1.0,
+        "tune_tbl_nr": 0.98,
+        "dev_kl_128": 0.001159,
+        "pass_screen_gate": true,
+        "final_step_metrics": {
+          "step": 150,
+          "lr": 1e-05,
+          "aim": 0.0194,
+          "ce": 0.0,
+          "kl": 0.0015,
+          "gnorm": 2.5186
+        },
+        "aim_parity_max_abs_diff": 0.0022638440132141113,
+        "train_elapsed_sec": 30.82
+      },
+      {
+        "loss_kind": "AIM",
+        "lr": 0.0003,
+        "steps": 150,
+        "tune_all400": 0.9875,
+        "tune_py_nr": 1.0,
+        "tune_prose_nr": 1.0,
+        "tune_kv_nr": 0.98,
+        "tune_tbl_nr": 0.96,
+        "dev_kl_128": 0.001065,
+        "pass_screen_gate": true,
+        "final_step_metrics": {
+          "step": 150,
+          "lr": 3e-05,
+          "aim": 0.0161,
+          "ce": 0.0,
+          "kl": 0.00131,
+          "gnorm": 2.6938
+        },
+        "aim_parity_max_abs_diff": null,
+        "train_elapsed_sec": 30.64
+      },
+      {
+        "loss_kind": "AIM",
+        "lr": 0.001,
+        "steps": 150,
+        "tune_all400": 0.97,
+        "tune_py_nr": 1.0,
+        "tune_prose_nr": 0.98,
+        "tune_kv_nr": 0.98,
+        "tune_tbl_nr": 0.9,
+        "dev_kl_128": 0.001694,
+        "pass_screen_gate": true,
+        "final_step_metrics": {
+          "step": 150,
+          "lr": 0.0001,
+          "aim": 0.0082,
+          "ce": 0.0,
+          "kl": 0.00174,
+          "gnorm": 0.5959
+        },
+        "aim_parity_max_abs_diff": null,
+        "train_elapsed_sec": 30.66
+      },
+      {
+        "loss_kind": "AIM",
+        "lr": 0.003,
+        "steps": 150,
+        "tune_all400": 0.9625,
+        "tune_py_nr": 1.0,
+        "tune_prose_nr": 0.98,
+        "tune_kv_nr": 0.96,
+        "tune_tbl_nr": 0.92,
+        "dev_kl_128": 0.005985,
+        "pass_screen_gate": true,
+        "final_step_metrics": {
+          "step": 150,
+          "lr": 0.0003,
+          "aim": 0.1137,
+          "ce": 0.0,
+          "kl": 0.00329,
+          "gnorm": 3.1974
+        },
+        "aim_parity_max_abs_diff": null,
+        "train_elapsed_sec": 30.67
+      }
+    ],
+    "TASK": [
+      {
+        "loss_kind": "TASK",
+        "lr": 0.0001,
+        "steps": 150,
+        "tune_all400": 1.0,
+        "tune_py_nr": 1.0,
+        "tune_prose_nr": 1.0,
+        "tune_kv_nr": 1.0,
+        "tune_tbl_nr": 1.0,
+        "dev_kl_128": 0.002389,
+        "pass_screen_gate": true,
+        "final_step_metrics": {
+          "step": 150,
+          "lr": 1e-05,
+          "aim": 0.0,
+          "ce": 0.4162,
+          "kl": 0.00246,
+          "gnorm": 10.7694
+        },
+        "aim_parity_max_abs_diff": null,
+        "train_elapsed_sec": 31.33
+      },
+      {
+        "loss_kind": "TASK",
+        "lr": 0.0003,
+        "steps": 150,
+        "tune_all400": 1.0,
+        "tune_py_nr": 1.0,
+        "tune_prose_nr": 1.0,
+        "tune_kv_nr": 1.0,
+        "tune_tbl_nr": 1.0,
+        "dev_kl_128": 0.002197,
+        "pass_screen_gate": true,
+        "final_step_metrics": {
+          "step": 150,
+          "lr": 3e-05,
+          "aim": 0.0,
+          "ce": 0.3095,
+          "kl": 0.00212,
+          "gnorm": 4.705
+        },
+        "aim_parity_max_abs_diff": null,
+        "train_elapsed_sec": 31.32
+      },
+      {
+        "loss_kind": "TASK",
+        "lr": 0.001,
+        "steps": 150,
+        "tune_all400": 0.9975,
+        "tune_py_nr": 1.0,
+        "tune_prose_nr": 1.0,
+        "tune_kv_nr": 0.98,
+        "tune_tbl_nr": 1.0,
+        "dev_kl_128": 0.003557,
+        "pass_screen_gate": true,
+        "final_step_metrics": {
+          "step": 150,
+          "lr": 0.0001,
+          "aim": 0.0,
+          "ce": 0.2577,
+          "kl": 0.00266,
+          "gnorm": 0.2269
+        },
+        "aim_parity_max_abs_diff": null,
+        "train_elapsed_sec": 31.3
+      },
+      {
+        "loss_kind": "TASK",
+        "lr": 0.003,
+        "steps": 150,
+        "tune_all400": 0.9925,
+        "tune_py_nr": 1.0,
+        "tune_prose_nr": 1.0,
+        "tune_kv_nr": 0.96,
+        "tune_tbl_nr": 1.0,
+        "dev_kl_128": 0.008401,
+        "pass_screen_gate": true,
+        "final_step_metrics": {
+          "step": 150,
+          "lr": 0.0003,
+          "aim": 0.0,
+          "ce": 0.4621,
+          "kl": 0.00475,
+          "gnorm": 0.1019
+        },
+        "aim_parity_max_abs_diff": null,
+        "train_elapsed_sec": 31.33
+      }
+    ],
+    "AIM+TASK": [
+      {
+        "loss_kind": "AIM+TASK",
+        "lr": 0.0001,
+        "steps": 150,
+        "tune_all400": 1.0,
+        "tune_py_nr": 1.0,
+        "tune_prose_nr": 1.0,
+        "tune_kv_nr": 1.0,
+        "tune_tbl_nr": 1.0,
+        "dev_kl_128": 0.002452,
+        "pass_screen_gate": true,
+        "final_step_metrics": {
+          "step": 150,
+          "lr": 1e-05,
+          "aim": 0.0806,
+          "ce": 0.4591,
+          "kl": 0.00244,
+          "gnorm": 19.4072
+        },
+        "aim_parity_max_abs_diff": null,
+        "train_elapsed_sec": 31.67
+      },
+      {
+        "loss_kind": "AIM+TASK",
+        "lr": 0.0003,
+        "steps": 150,
+        "tune_all400": 0.9975,
+        "tune_py_nr": 1.0,
+        "tune_prose_nr": 1.0,
+        "tune_kv_nr": 0.98,
+        "tune_tbl_nr": 1.0,
+        "dev_kl_128": 0.002337,
+        "pass_screen_gate": true,
+        "final_step_metrics": {
+          "step": 150,
+          "lr": 3e-05,
+          "aim": 0.0027,
+          "ce": 0.3217,
+          "kl": 0.00221,
+          "gnorm": 1.2118
+        },
+        "aim_parity_max_abs_diff": null,
+        "train_elapsed_sec": 31.69
+      },
+      {
+        "loss_kind": "AIM+TASK",
+        "lr": 0.001,
+        "steps": 150,
+        "tune_all400": 0.9925,
+        "tune_py_nr": 1.0,
+        "tune_prose_nr": 1.0,
+        "tune_kv_nr": 0.98,
+        "tune_tbl_nr": 0.98,
+        "dev_kl_128": 0.003465,
+        "pass_screen_gate": true,
+        "final_step_metrics": {
+          "step": 150,
+          "lr": 0.0001,
+          "aim": 0.0006,
+          "ce": 0.3076,
+          "kl": 0.00284,
+          "gnorm": 0.2313
+        },
+        "aim_parity_max_abs_diff": null,
+        "train_elapsed_sec": 31.67
+      },
+      {
+        "loss_kind": "AIM+TASK",
+        "lr": 0.003,
+        "steps": 150,
+        "tune_all400": 0.9925,
+        "tune_py_nr": 1.0,
+        "tune_prose_nr": 1.0,
+        "tune_kv_nr": 0.96,
+        "tune_tbl_nr": 1.0,
+        "dev_kl_128": 0.007578,
+        "pass_screen_gate": true,
+        "final_step_metrics": {
+          "step": 150,
+          "lr": 0.0003,
+          "aim": 0.0047,
+          "ce": 0.3114,
+          "kl": 0.00451,
+          "gnorm": 0.3761
+        },
+        "aim_parity_max_abs_diff": null,
+        "train_elapsed_sec": 31.67
+      }
+    ]
+  },
+  "runtime_env": {
+    "hardware": "NVIDIA GeForce RTX 4090",
+    "device": "cuda:0",
+    "dtype": "bf16",
+    "tf32_matmul": false,
+    "tf32_cudnn": false,
+    "torch": "2.10.0+cu128",
+    "transformers": "5.13.1",
+    "base_model_hf_id": "Qwen/Qwen3-0.6B-Base",
+    "base_model_revision": "da87bfb608c14b7cf20ba1ce41287e8de496c0cd"
+  },
+  "elapsed_sec": 408.72
+}
