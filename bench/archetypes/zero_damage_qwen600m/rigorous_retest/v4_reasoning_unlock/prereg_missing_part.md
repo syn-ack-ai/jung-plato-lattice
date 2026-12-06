@@ -4588,3 +4588,15 @@ All three gates run **before** any Arm 1–10 training and **never** touch `fres
   7. **`LATE LOSS ACROSS SIZES` (`~10:20 PT` Item 4):** start state picked on `census_disc` inside `[0.70, 0.85]` relative depth maximizing restricted `K`-class logit lens, evaluated on `census_conf` (`RR/RW/WR/WW`, `LATE_LOSS / NO_LATE_LOSS`) across all 5 models (primary: `1.7B` & `8B`).
 
 - **Pre-run bugfix (`0` outputs scored; prior `8b7f20e` hit NumPy slice-separated fancy-index shape mismatch `(16,32)` vs `(32,16)` on batch 0 of `qwen06b` attention):** removed stray `.T` on `out[tn][li, :, cur_bidxs] = g.cpu().numpy()` in both `qwen3_screen_all_heads_targets` and `gemma4_screen_all_heads_targets_eager` + added unit assertion in `self_test`. Updated script SHA-256: `bf46c5fa79c046a65c918ab7b982d33ec5b08469e15f2f32cf38a94efd7c56ff`.
+
+---
+
+## Pre-Registration: `GEMMA LAYER SCHEDULE` & `COPY HEAD CHECK` (`2026-12-06 ~11:10 PT`, Items 3 & 4)
+
+- **Authority:** Author's Note `2026-12-06 ~11:10 PT`, Items 3 and 4.
+- **Script:** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/scripts/run_exploratory_gemma_schedule_and_copy_head_cuda.py`
+- **Script SHA-256 (committed before scoring):** `ec286fc5baa51c71c546da212721e9c07c1d8a400a0f22e50e115be5842a13b9`
+- **Target output JSON (zero text stored):** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/v4_reasoning_unlock/exploratory_gemma_schedule_and_copy_head_report.json`
+- **Item 3 (`GEMMA LAYER SCHEDULE`, CPU):** `layer_types`, `sliding_window`, longest census prompt in tokens (`7,680` prompts across `disc + conf`), per-family whether first-readable state is output of a `full_attention` layer (`CROSSINGS_ON_FULL_ATTENTION_LAYERS` iff `>= 80%`), reach check, and full `sliding_attention` vs `full_attention` architectural differences.
+- **Item 4 (`COPY HEAD CHECK`, forward-only diagnostic, ~1 min, `300.00 W` cap + live 2s watchdog):** `Qwen3-0.6B-Base` on `compute_inc` Form A (`census_conf 20261248, N=160`; plus bonus Form A2 `assert {qv} == ` and Form B): `L24H12` attention share & direct logit effect (both linearized `fp32` DLA via final RMSNorm scale and exact 1-head zero-out `delta_logit`) on `init_x`, `x+1`, and `'1'`, plus exact predicted-token breakdown and 4-chooser-head attention, for `untouched, TASK x3, TASK_minus_L20H14 x3` (+ bonus `-L21H8, L19_only, S2, AIM, CONTROL x3`). Drop-out hybrids labelled `"diagnostic; jointly trained rows may depend on each other"`.
+- **Registered prediction (`~11:10 PT` Item 4, before scoring):** *"TASK raises L24H12's pull toward the starting value, and dropping L20H14 removes that rise."*
