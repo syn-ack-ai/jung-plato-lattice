@@ -4617,3 +4617,33 @@ All three gates run **before** any Arm 1–10 training and **never** touch `fres
   - **Against:** *"held is low; then the repair builds the fetch and the paper's 'already there' wording changes."*
 - **2B (`HINT LINE CHECK`):** `A3` (`A2` with both comment lines removed), `A4` (hint comments swapped between `lookup_2assign` & `lookup_3assign`; plus `A4_query_only`), `S+` (`screen_2a py_nr` with `"# final value of {name}"` before `assert`; plus `S++` with top header & `screen_3a py_nr`). Untouched `0.6B, 1.7B, 8B` + `0.6B S2 (one seed s101)` (+ `TASK x3`).
   - **Locked reading:** `HINT_ENGAGES` if `0.6B lookup_2assign` falls `>= 0.30` from `A2` to `A3` OR `S+` rises `>= 0.30` over screen `S0`; `NO_HINT_EFFECT` if both within `0.10`; else `MIXED`.
+
+---
+
+## Pre-Registration: `BOUNDARY` Head-Subset Retrain & Full Evaluation (`~09:55 PT` Item 5, `~11:00 PT` Item 6, `~11:35 PT` Items 3 & 4)
+
+- **Authority:** Author's Notes `2026-12-06 ~09:55 PT` (Item 5), `~11:00 PT` (Item 6), and `~11:35 PT` (Items 3 & 4).
+- **Script:** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/scripts/run_exploratory_boundary_cuda.py`
+- **Script SHA-256 (committed before training/scoring):** `1291e03d1ec602134eddc46786f473d181454f40e8dde8dedd8e5cf7c1ba07e8`
+- **Target output JSON (zero prompt/completion/code text stored):** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/v4_reasoning_unlock/exploratory_boundary_report.json`
+- **Estimated wall-clock:** ~`40–55 minutes` (`17` new 500-step sparse Q/K arms × ~`103 s` ≈ `29 min` + GPU eval/generation across `25` arms ≈ `15 min` + deduplicated CPU sandbox strictly after GPU unload ≈ `2 min`). `300.00 W` cap, `OMP_NUM_THREADS=4`, verified live 2-second watchdog (`tag = boundary_retrain_eval`).
+- **Recipe (identical to locked `CHOOSER RETRAIN TASK`):** `Qwen/Qwen3-0.6B-Base` (`da87bfb6...`), `lr = 3e-4`, `500` steps, `warmup = 30`, cosine to `0.1x`, `lambda_kl = 1.0`, `kl_top_k = 32`, `grad_accum = 2`, `lookup_mb = 8`, `kl_mb = 4`, `wd = 0.01`, `SEED_REPAIR_TRAIN = 20261223`, `bfloat16`, `TF32 OFF`. Logs `~08:35 PT` cost columns (weight fraction, tune-400 accuracy at steps `50 / 100 / 200 / 500` with RNG preserved, wall-clock seconds, `dWT2`, `dVault`).
+- **Arms (`25` total evaluated; `17` newly trained, `8` reused existing references):**
+  - `S2 = {L19H4, L19H5}` (`393,216` params = `0.0660%`, **lead candidate for `SELECTIVE REPAIR`** — `"T3b is the arm to watch"` withdrawn): reuse `s101`, train `s102, s103`.
+  - `T3a = {L19H4, L19H5, L20H14}` (`655,360` params = `0.1099%`): train `s101–103`.
+  - `T3b = {L19H4, L19H5, L21H8}` (`655,360` params = `0.1099%`): train `s101–103`.
+  - `TASK = {L19H4, L19H5, L20H14, L21H8}` (`917,504` params = `0.1539%`): reuse `s101–103`.
+  - Size- & KV-structure-matched controls (disjoint Q & KV): `CTRL_S2 = {L19H0, L19H1}` (`s101–103`), `CTRL_T3a = {L19H0, L19H1, L20H4}` (`s101–103`), `CTRL_T3b = {L19H0, L19H1, L21H14}` (`s101–103`), `CONTROL_4` (reuse `s101–103`); plus `untouched` & `AIM_s101`.
+- **Fresh disjoint frozen splits (`0` prior overlap):**
+  - `census_confirm2` (`seed = 20261271`, shared frozen split for `BOUNDARY`, `1.7B REPAIR`, & `SELECTIVE REPAIR`): all 12 families × Form A (`"ambiguous ending"` for `lookup_2assign, lookup_3assign, compute_inc`) & Form B + **Form A2 (`"assert {name} == "`, PRIMARY for those 3 families)** + Form A3 (no comments, bonus ref); any-token AND restricted (+ 10-digit & `'1'` share on `compute_inc`). Also scores original `census_conf (20261248)` with A2.
+  - Fresh 2-assign screen (`seed = 20261272`, `1,280`) & 3-assign (`seed = 20261278`, `1,280`).
+  - Fresh two-token `THREAD CHECK` (`seed = 20261277`, `N = 480`): `exact_latest`, `mixed_total`, **and `unmapped_digit` share**.
+  - Fresh **open-book** `R1` (`seed = 20261273`, `N = 640` non-exec) & **open-book** `R2` (`455` verified single-AST mutations: `2d` forced choice incl. unlabelled `ORDER` shift + `2c` `labelled_fixed_first` greedy gen) — **OPEN-BOOK SCORES ONLY**.
+  - `WT2`, `vault`, `HumanEval (164)`, & `Sanitized MBPP (427)` (**strictly as cost measures**).
+- **Predictions logged BEFORE training (`~11:35 PT` Item 3 & `~11:00 PT` Item 6):**
+  - `(i)` `S2` 3-seed mean on Form A2: both look-ups `>= 0.98`, `compute_inc` any-token `>= 0.60`, unlabelled `ORDER` shift within `0.04` of untouched, `var_shadowing <= 0.05`.
+  - `(ii)` `T3a` (adds `L20H14`): `compute_inc` any-token at least `0.20` below `S2`.
+  - `(iii)` `T3b` (adds `L21H8`): unlabelled `ORDER` shift at least `+0.10` above untouched.
+  - **Against:** `S2` `compute_inc` 3-seed mean `< 0.45` (`s101` was lucky), or trained-alone roles differ from the zeroed ones.
+  - **Author `10:46 PT` prediction:** *"one of the two extra heads both holds the lead after choosing and breaks `x=x+1`, later head is candidate"* (against: *"the two effects come from different heads"*). Per-effect attribution labels: `CARRIED_BY_L19 / ADDED_BY_L20H14 / ADDED_BY_L21H8 / JOINT_OR_SPLIT`.
+  - **Gate:** if `S2` holds on 3 seeds (fresh look-up `>= 0.90` & `compute_inc` within `0.03` of or above untouched), include `S2`'s 2 heads in `SELECTIVE REPAIR`.
