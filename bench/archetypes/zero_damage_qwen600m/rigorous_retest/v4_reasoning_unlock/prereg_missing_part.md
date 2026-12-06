@@ -4668,3 +4668,35 @@ All three gates run **before** any Arm 1–10 training and **never** touch `fres
   2. `AUTOMATIC HEAD PICK` (`0.6B` & `1.7B`, `L12–L24`, zero weight updates, `-dL_CE / d_attn(newest)` on Python vs prose): **Predictions: `PICK_MATCHES_SEARCH` (`>= 3/4` in top 8 on Python) & `SHARED_HEADS` (`>= 5/8` overlap Python vs prose; `SEPARATE_ROUTES <= 2`).**
   3. Zero-training mechanism reads (`0.6B`): `POINTER READ` (**pred: `POINTER_EQUALS_AIM`** on untouched), `CARRY DOWN MIX` `a in {0, 0.25, 0.5, 0.75, 1.0}` + `WT2` (**pred: `CARRY_DOWN_COSTLY`**), `LOOP` `L19–L21` x2 vs `L10–L12` x2 + `WT2` (**pred: no gain without training**).
   4. `BOUNDARY` saved-delta forward extras (all 26 arms: `scope V1/V2` Python/prose & `compute_inc` `A/A2/A3/B` 4-chooser attn), `SAME_ITEMS` shared-miss audit on `lk2_fresh (20261272)` for `S2` & `T3a` (`>= 80%` in all 3 seeds), and `400/400` `clg_fp32` vs `model.logits bf16` dtype + top-1 parity audit.
+
+---
+
+## Locked Verdict Record: `BOUNDARY` (`3af7d4b`, per `~14:15 PT` Item 1)
+
+- **Report:** `exploratory_boundary_report.json` (`SHA-256 = 15eb9435710fc86dc60bb6e849270924785ad3d7ca3f5dbf030eba208f7943c0`, zero text stored); script `run_exploratory_boundary_cuda.py` (`SHA-256 = 01b3edfc0911f6e84241a23b3e38262ff542d84bb3b220ac7afcbdaad3183a54`). Unpiped `verify_repro.py` passed (`ALL_REPRO_CHECKS_PASSED_OK`); zero `paper/` edits.
+- **Registered predictions:** (i) `S2` ALL 5 PASSED (`l2 A2 1.000`, `l3 A2 1.000`, `compute_inc A2 any 0.735`, open-book `R2 ORDER` delta `+0.035 <= 0.04`, `var_shadowing pooled 0.000 <= 0.05` [predicted cost]); (ii) `T3a` PASSED (`S2 - T3a = +0.500 >= 0.20`); (iii) `T3b` PASSED (`T3b - unt = +0.328 >= 0.10`); `S2` gate for `SELECTIVE REPAIR`: PASSED (`True`).
+- **Locked wording (`1a–1d`):**
+  - `1a`: `S2` order shift passes `"within 0.04 of untouched"` at `+0.035`, with `97.5%` CI `[+0.002, +0.069]` excluding zero (seeds `0.145 / 0.191 / 0.191` vs `0.141`). Write **"a small order shift"**, never `"no order shift"`. Seed `s101` alone showed none.
+  - `1b`: `S2` costs listed beside every gain: `var_shadowing` pooled `0.547 -> 0.000` (`A`: `0.875 -> 0.000` on 3 of 3 seeds, `CARRIED_BY_L19`); `pronoun_reference` pooled `0.588 -> 0.483`; fresh open-book items (`R1 fresh_320`) `0.834 -> 0.776`; labelled-fixed-first forced choice `-0.022 [-0.044, -0.001]` (exact `-0.02198 [-0.04396, -0.00147]`).
+  - `1c`: HumanEval and MBPP: *"no arm, random-head controls included, moves either by more than about two points; cost measures only."* No gain is claimed.
+  - `1d`: Author's `10:46 PT` prediction reads **`NOT_SUPPORTED`**: the `x = x + 1` damage is `ADDED_BY_L20H14` (the earlier head), the order shift is `ADDED_BY_L21H8`, and the hold on the ambiguous wording is `JOINT_OR_SPLIT`.
+
+---
+
+## Pre-Registration: `AIM ON TWO HEADS` + 3-Seed `AIM` Completion (`~14:15 PT` Item 2)
+
+- **Primary look-up form:** **`A3`** (`"assert {name} == "`, no comment). `A2` (hinted) and `A` (ambiguous ending) are reported alongside.
+- **Script:** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/scripts/run_exploratory_aim_two_heads_cuda.py`
+- **Script SHA-256 (committed before scoring):** `b39ed34b77f3714dcb592b61877d353aab23c70a2520611930891d84a1a2846c`
+- **Target output JSON (zero text stored):** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/v4_reasoning_unlock/exploratory_aim_two_heads_report.json`
+- **Arms & recipe (exact `rt_mod.train_one_arm`, `loss_kind="AIM"`, `mean -log p_h(newest) + KL`, `lr=1e-4`, `steps=500`, `warmup=30`, `lambda_kl=1.0`, `kl_top_k=32`, `SEED_REPAIR_TRAIN` 8,000 items, `verify_aim_parity=True` on first arm):**
+  - `S2_AIM`: `{L19H4, L19H5}` (`393,216` params = `0.066%`), seeds `101, 102, 103` (new).
+  - `AIM`: `{L19H4, L19H5, L20H14, L21H8}` (`917,504` params = `0.154%`), seeds `102, 103` (new) + existing `delta_AIM_s101.pt` (`SHA-256 = 0f470983261f7bf1f6146dfb14ee810ddce6a9e45e99298c75ccd6662b58804d`).
+- **Frozen evaluation suites (exact SHA parity asserted against `3af7d4b`):** `census_confirm2 (20261271)`, `lookup_2a_fresh (20261272)`, `lookup_3a_fresh (20261278)`, `scope_v1_v2 (20261270)` (Python A & prose B reported separately), `compute_inc` 4-head attn (`init_x` / `'1'`), `thread_fresh (20261277)` (`mixed` & `unmapped_digit`), open-book `R1_fresh (20261273)` & `R2_455` (OPEN-BOOK SCORES ONLY), `WT2`/`Vault` NLL, `HumanEval`/`MBPP` (cost measures only), `SAME_ITEMS` miss audit on `lk2_fresh`.
+- **Predictions written before running (`S2_AIM_3s`):**
+  1. hint-free 2-value look-up (`lookup_2a_fresh_1280`) `>= 0.90` (also log `c2 lookup_2assign A3`),
+  2. `compute_inc` Form `A2` any-token `>= 0.60` (also log `A3` primary),
+  3. open-book `R1 fresh_320` within `0.03` of untouched (`0.8344`),
+  4. `dWT2 <= +0.0010`,
+  5. `var_shadowing` pooled `<= 0.05` (predicted cost: aim target is newest mention).
+- **Power / discipline:** `300.00 W` cap, `OMP/MKL/OPENBLAS_NUM_THREADS=4`, live 2s watchdog (`tag = aim_two_heads`), GPU unloaded strictly before CPU sandbox execution, mandatory startup logit-parity check (`max|diff| < 0.25`), est. `~15–18 min`.
