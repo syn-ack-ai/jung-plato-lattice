@@ -655,7 +655,7 @@ def qwen3_screen_all_heads_targets(
             for tn in t_names:
                 tpos = torch.tensor([target_pos_dict[tn][i] for i in cur_bidxs], dtype=torch.long, device=hs.device)
                 g = probs.gather(2, tpos.view(B, 1, 1).expand(B, n_q, 1)).squeeze(2)  # [B, n_q]
-                out[tn][li, :, cur_bidxs] = g.cpu().numpy().T
+                out[tn][li, :, cur_bidxs] = g.cpu().numpy()
         return _pre
 
     hooks = [layers[li].self_attn.register_forward_pre_hook(_mk_hook(li), with_kwargs=True) for li in range(n_l)]
@@ -736,7 +736,7 @@ def gemma4_screen_all_heads_targets_eager(
             for tn in t_names:
                 tpos = torch.tensor([target_pos_dict[tn][i] for i in cur_bidxs], dtype=torch.long, device=aw.device)
                 g = probs.gather(2, tpos.view(B, 1, 1).expand(B, n_q, 1)).squeeze(2)
-                out[tn][li, :, cur_bidxs] = g.cpu().numpy().T
+                out[tn][li, :, cur_bidxs] = g.cpu().numpy()
         return _post
 
     hooks = [layers[li].self_attn.register_forward_hook(_mk_post(li)) for li in range(n_l)]
@@ -878,6 +878,7 @@ def mode_self_test(args: argparse.Namespace) -> None:
     assert decide_scope_label(0.1, 0.9) == "NEWEST_RULE"
     assert decide_scope_label(0.9, 0.9) == "TRACKS_SCOPE"
     assert decide_scope_label(0.6, 0.6) == "MIXED"
+    _arr = np.zeros((2, 4, 5), dtype=np.float32); _g = np.arange(12, dtype=np.float32).reshape(3, 4); _arr[1, :, [0, 2, 4]] = _g; assert np.allclose(_arr[1, :, 2], _g[1])
 
     # Quick tokenizer sanity check if --hf-hub-dir given
     tok_checked = []
