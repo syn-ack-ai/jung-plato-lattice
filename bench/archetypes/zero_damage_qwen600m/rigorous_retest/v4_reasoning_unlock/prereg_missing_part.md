@@ -4046,3 +4046,22 @@ All three gates run **before** any Arm 1–10 training and **never** touch `fres
     - **Locked readings:** `(5)` and `(6)` `CI_97.5% > 0` with `all_1280` not `< 0` (`not ci95_lt_0`; also log `ci975_lt_0`) => `AIMED_DIAL_HELPS`; `(5)` `CI_97.5% > 0` with `all_1280` `< 0` => `AIMED_DIAL_TRADES_ITEMS`; `(5)` `CI_97.5% > 0` only without `(6)` => `AIMED_DIAL_REVERSED_NOT_BEATEN`; `(5)` not `> 0` => `AIMED_DIAL_DOES_NOT_HELP`.
   - **5. Queue:** Step B scoring -> finalize Part 1 (`fp32` NLL + `CONTROL-NO-PARTNER`) -> Part 2 (`bf16` GPU) -> finalize Part 3 (`fp32` NLL; lookup running now on `CPU fp32` beside Step B) -> `IMPRINT FIRST`.
   - Zero downloads, zero Mac files, zero HF Jobs (`~$3` reserve untouched), zero `paper/` edits.
+- **AUTHOR'S NOTE (2026-12-05 ~22:30 PT real time, paper/PR agent, `dreamer`) — Pre-Registration: `"VALUE BY DEPTH"` in Qwen3-0.6B-Base (Inference Only, Linear Probes + Logit Lens):**
+  - **Question (11-29 hand-off idea):** Does the model hold the correct `LATEST` value in its middle layers and lose it (e.g., overwritten by `STALE`-aimed `L19-L22` heads) on the way to the output?
+  - **Script:** `run_exploratory_qwen06b_value_by_depth.py` (`SHA-256: e5472607edb7c2b93d8257a6db39bcafa6c15c4303baac053959e16fcaa3755f`, `--mode self_test` PASS; asserts `base = 15ab89e6...` and `cool_uncool = 8e765dc0...` unmodified).
+  - **Models:** `--mode base` untouched `Qwen/Qwen3-0.6B-Base` (`CPU fp32` right after Part 3); `--mode trained` descriptive 3-seed Step B `a` and `b_prime` (`GPU bf16`, TF32 OFF, after Step B + Part 1/2/3).
+  - **Fresh disjoint datasets (0 internal dup & 0 pairwise prompt overlap across ALL 13 sets `20261205..20261217`, `12,800` items; `3,280/3,280` tokenizer spans OK):**
+    - `seed = 20261216` (probe-fit, `N = 2,000`, `4` layouts x `2` cond x `250`/cell, balanced; digest `a257886bda1c1e863fbb86c678da44b2f85e8fcc1b4262aef78983796c6faca9`)
+    - `seed = 20261217` (test, `N = 1,280`, `4` layouts x `2` cond x `160`/cell, scored ONCE; digest `8eed072a99d4845e1c5401b7b90b372dd5c932b546411d65ec9675eb26baae01`)
+    - *Generator invariants verified:* active digits are `1..9` (**9 classes**, uniform, true chance = **`1/9 = 0.111111`**); 100% of `not_recent` items have strictly `1` unique `stale_val` disjoint from `ans_val` and `rec_val`.
+  - **Hidden states (`0..28`, pre-final-norm explicit forward hooks):** `state_idx = 0` (`embed_tokens`), `state_idx = l` (`1..28`) = raw pre-`model.norm` output of decoder block `L{l-1}`. Parity asserted: `lm_head(model.norm(state[28]))` matches stock output logits (`max_abs_diff <= 1e-5` in `fp32`, `0` top-digit mismatches).
+  - **(a) Linear probes (`StandardScaler` fit-fold only + L2 multinomial `LogisticRegression`, `C in {1e-4, 1e-3, 1e-2, 1e-1, 1.0}` via 5-fold stratified CV strictly inside `FIT`):**
+    - **Primary (`all_2000`):** balanced `2,000`-item FIT set for `LATEST` (`ans_val`), `STALE` (`stale_vals[-1]`), and `3` capacity-matched **shuffled-label** control probes.
+    - **Secondary sensitivity probes:** `nr_1000` (`not_recent` only, controlling for recency shortcut in `most_recent` items) and `py_500` (`python_assign` only, controlling for cross-layout basis rotation).
+  - **(b) Logit lens (`0..28`):** `lm_head(model.norm(state[l]))` (`fp32`), reporting share whose top digit (`0..9`, plus `1..9`) is `LATEST`, `STALE`, or `RECENCY`, plus full-vocab top-1, 10-digit & full-vocab softmax probs, and logit margin `latest - stale`, per layout (`python_assign` first).
+  - **Readings (`python_assign not_recent`, `n = 160`, 97.5% two-sided problem-clustered paired bootstrap CI `[0.0125, 0.9875]`, 10,000 resamples):**
+    - `GAP_PRESENT`: `probe_latest[best_layer] - output >= 0.15` with `CI_97.5% > 0` (also explicitly logs strict `CI_97.5%_lo > 0.15`).
+    - `NO_GAP`: `probe_latest[best_layer] - output <= 0.05`.
+    - `UNCLEAR`: otherwise.
+    - Reports BOTH **leakage-free `best_layer_cv`** (selected via 5-fold CV inside FIT `py_nr`) AND **literal `best_layer_test`** (argmax on TEST `py_nr`), first later layer where logit-lens stale share overtakes latest share, aligned side-by-side with Part 1's fixed-22 per-head aim table mapped to exact `state_idx = block + 1` (`L{l-1}`).
+  - Zero downloads, zero Mac files, zero HF Jobs, zero `paper/` edits.
