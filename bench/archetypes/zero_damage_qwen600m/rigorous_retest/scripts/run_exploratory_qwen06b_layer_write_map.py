@@ -63,7 +63,7 @@ import run_exploratory_qwen06b_part4_and_headmap as p4_mod  # noqa: E402
 import run_exploratory_qwen06b_headmap_additions as add_mod  # noqa: E402
 import run_exploratory_qwen06b_get_it_out as gio_mod  # noqa: E402
 
-EXPECTED_GETOUT_SHA = "ce2e6edf36291576522e480fa71908418838d4952c620ca09a8c5d8f32d98180"
+EXPECTED_GETOUT_SHA = "4bcd8a9b68e407dadb6eeaa703e5333b0bf50c6c4d99641de964d650b6b9868a"
 
 LAYERS_MAP: tuple[int, ...] = tuple(range(16, 28))  # L16..L27 inclusive (12 blocks)
 MARGIN_THRESHOLDS: tuple[float, ...] = (0.0, -1.0, -2.0, -3.0, -4.0, -5.0)

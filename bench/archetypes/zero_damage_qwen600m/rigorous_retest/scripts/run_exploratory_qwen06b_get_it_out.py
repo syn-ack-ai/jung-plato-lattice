@@ -79,7 +79,7 @@ import run_exploratory_qwen06b_value_by_depth as vbd_mod  # noqa: E402
 import run_exploratory_qwen06b_part4_and_headmap as p4_mod  # noqa: E402
 import run_exploratory_qwen06b_headmap_additions as add_mod  # noqa: E402
 
-EXPECTED_ADD_SHA = "a1d38ada72e1c7e93ead96ba231879308a557f90599c18637abfb2f07a69a2a2"
+EXPECTED_ADD_SHA = "2eb56c2963bd79e29eed67e2b5d1839646c0af9c06394549b0711b01d2c10333"
 
 SEED_GETOUT_KO = 20261220
 N_PER_CELL_KO = 160  # 4 x 2 x 160 = 1,280 (disjoint from HEADMAP 20261219!)

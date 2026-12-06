@@ -55,7 +55,7 @@ import run_exploratory_qwen06b_value_by_depth as vbd_mod  # noqa: E402
 import run_exploratory_qwen06b_part4_and_headmap as p4_mod  # noqa: E402
 
 EXPECTED_VBD_SHA = "85706f5697e4bef5805e8a5a626e5c0e8d7d4a31a695db870f86db7bac219c54"
-EXPECTED_P4_SHA = "944d7ac71589a50f3aa51434d8ef04a8d2e12f44947f6366939ee890899daa71"
+EXPECTED_P4_SHA = "e66f63db6f92eac7dabda32ac4289044fed36285e814e83a4dbb5902f30f6f10"
 
 STALE_6_L19_L22: tuple[tuple[int, int], ...] = (
     (19, 5), (19, 4), (19, 13), (20, 14), (21, 10), (22, 7),

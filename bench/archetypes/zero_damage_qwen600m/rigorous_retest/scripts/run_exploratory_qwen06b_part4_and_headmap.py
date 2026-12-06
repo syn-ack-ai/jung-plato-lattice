@@ -415,7 +415,7 @@ def mode_headmap(args: argparse.Namespace) -> None:
                 xr = x[bi_ar, cur_treads, :].view(len(cur_idxs), cu_mod.N_HEADS, head_dim)
                 if layer_i == 18 and cur_idxs[0] == order[0]:
                     # Verify additive o_proj decomposition parity!
-                    full_o = mod(x[bi_ar[:2], cur_treads[:2], :]).float()
+                    full_o = torch.matmul(x[bi_ar[:2], cur_treads[:2], :].float(), mod.weight.detach().float().T)  # avoid pre-hook self-recursion (o_proj.bias asserted None)
                     sum_o = torch.zeros_like(full_o)
                     for hh in range(cu_mod.N_HEADS):
                         wh = mod.weight[:, hh * head_dim : (hh + 1) * head_dim].float()

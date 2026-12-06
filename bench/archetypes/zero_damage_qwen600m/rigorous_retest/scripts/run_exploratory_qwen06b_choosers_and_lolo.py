@@ -68,7 +68,7 @@ import run_exploratory_qwen06b_headmap_additions as add_mod  # noqa: E402
 import run_exploratory_qwen06b_get_it_out as gio_mod  # noqa: E402
 import run_exploratory_qwen06b_layer_write_map as lwm_mod  # noqa: E402
 
-EXPECTED_LWM_SHA = "8a3cb7d10a7e12d9a30d2bc7a2ed91d29380d4674f6808a7a43db5fd58fcbafe"
+EXPECTED_LWM_SHA = "e674ea99ee2433524063193f6c3665ebfdd3e240726e0bf8f2432eecd82b6026"
 
 SEED_CHOOSER = 20261222
 N_PER_CELL_CHOOSER = 160  # 4 x 2 x 160 = 1,280
