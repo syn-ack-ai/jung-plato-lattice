@@ -4541,3 +4541,17 @@ All three gates run **before** any Arm 1–10 training and **never** touch `fres
   - **Author's logged prediction:** `LAYER_MAP_OFF` at `d30` for `0.6B`.
 - **Item 3 (`WIDTH-MATCHED READ`):** refit extended-grid spectral primal Ridge (`dev_local -> eval_local`) from top `1,024` principal directions fitted strictly on `cal_local` for `1.7B` (`d=2048 -> 1024`) and `8B` (`d=4096 -> 1024`), alongside full-width and `0.6B` (`1024`, rotation invariance asserted). Kept strictly separated: like-for-like (`[5,15,22] / [5,15,22] / [6,19,29]`), nominal (`[8,14,19] / [8,14,19] / [11,18,25]`), and dev-best. Reading: `TAIL_GAIN_IS_NOT_WIDTH` iff width-matched `65–256` tail `R^2` keeps `>= 80%` of its rise over `0.6B`; else `TAIL_GAIN_PARTLY_WIDTH`.
 - **Bugfix note (parity assert, zero outputs scored, zero math change):** `bs=16` vs `bs=8` in `bf16` differs by `0.1875` (`bf16` GEMM rounding at large hidden coords). Asserted **exact `0.0` same-batch parity** against `sync_mod._extract_student_states_on_rows` plus `mean_abs < 0.02` cross-batch. Updated SHA-256: `cfcc865b61b99aa56392b90e144ed6dcdd63a592ddb969b388fc77ced1afd578`.
+
+---
+
+## Pre-Registration: `WHO OVERTURNS` (Diagnostic) & `THREAD CHECK` + `READABLE DEPTH` Note (`2026-12-06 ~10:50 PT`, Items 1–3)
+
+- **Authority:** Author's Note `2026-12-06 ~10:50 PT`, Items 1, 2, and 3.
+- **Companion zero-compute note committed here:** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/v4_reasoning_unlock/exploratory_readable_depth_across_models_note.md` (provisional wording: `"worth chasing; one task style"` until 5-model token-type control finishes).
+- **Script:** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/scripts/run_exploratory_who_overturns_and_thread_check_cuda.py`
+- **Script SHA-256 (committed before scoring):** `dfdd6d3b76afdfd71beb85aac25dd3bbcd4420ad651e1f06f5c1be35c7a6c324`
+- **Target output JSON (zero text stored):** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/v4_reasoning_unlock/exploratory_who_overturns_and_thread_check_report.json`
+- **Rules:** forward-only (`Qwen/Qwen3-0.6B-Base`, `bfloat16`, `TF32 OFF`, exact chunked `fp32` `lm_head`, offline), verified `300.00 W` cap, `OMP_NUM_THREADS=4`, live 2-second RAPL watchdog. Est. ~`1 min`.
+- **Item 2 (`WHO OVERTURNS` — diagnostic ONLY, never reported as a repair):** single-part `t_read` mean-ablation (primary: leak-free `census_disc` 3,840-item mean; sensitivity: within-slice 160-item mean) of `L21H10, L22H7, L22H8, L22_MLP, L23H6, L23H7, L24H12, L25H9, L26_MLP, L27H15, L27_MLP` (+ diagnostic `L22` 3-part & `L24H12+L25H9` groups) on `lookup_2assign Form A`, `instruction_override Form B`, and `compute_inc Form A` (`+ 10-digit` sensitivity). Reports `RW_kept` and `RR_broken`.
+  - **Author's logged predictions:** layer-22 parts account for most of the look-up loss; `L24H12` or `L25H9` for most of the `compute_inc` loss.
+- **Item 3 (`THREAD CHECK`):** fresh disjoint `seed = 20261265`, `N = 480` (`python_assign`, `kv_log`, `prose_ledger` × `160`), 2-digit 2-assignment look-up (all 4 tens digits distinct, all 4 ones digits distinct; verified 2 single-digit tokens in Qwen3). Scores `untouched, TASK x3, S2, AIM, CONTROL x3`, reporting mixed-answer rate + 4-head `t1` (tens) & `t2` (ones, greedy & teacher-forced) attention & same-source-assignment rate. Reading: `THREAD_HELD` iff `mixed_total < 0.05` in repaired models; else `THREAD_BREAKS`.
