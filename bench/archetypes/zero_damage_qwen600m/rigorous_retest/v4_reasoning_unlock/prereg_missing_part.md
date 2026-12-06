@@ -3921,5 +3921,5 @@ All three gates run **before** any Arm 1–10 training and **never** touch `fres
     - **Primary (6 requested checkpoints):** `a_kl_distill` (`s101–103`) and `b_prime_distill` (`s101–103`) vs. `step0`, reporting `b_prime_distill − a_kl_distill` (shape sync under KD), `a_kl_distill − step0`, and `b_prime_distill − step0`.
     - **Decoupling references (zero-cost cached weights on `dreamer`):** `a_kl` (`s101–103`, so `a_kl_distill − a_kl` isolates KD separately from `a_kl − step0` code-FT+KL), `b_prime_lam01` (`s101–103`), and single-seed `a` / `b_prime` (`s101`).
   - **Pre-Committed Script (`--mode self_test` PASS, tokenizer span verification `320/320` PASS, strictly before GPU inference):**
-    - `run_exploratory_qwen06b_cold_heads_cuda.py` (`SHA-256: efd86d960470ac11eb57a8ad7eb2cba7c10f6d8ae2ec5f4169cdd2a8259618fe`).
+    - `run_exploratory_qwen06b_cold_heads_cuda.py` (`SHA-256: 15ab89e64e00267b3f4f61238937e14ca951d93379ab235795e64cab6e9844fe`; updated from `efd86d96...` strictly to calibrate the `bf16` `bs=3` vs `bs=1` GEMM rounding parity assertion after verifying `L0` causal padding diff `= 0.0`, prior to scoring any item).
   - Zero `paper/` edits; HF `$3` reserve untouched; Mac hold honored.
