@@ -4065,3 +4065,4 @@ All three gates run **before** any Arm 1–10 training and **never** touch `fres
     - `UNCLEAR`: otherwise.
     - Reports BOTH **leakage-free `best_layer_cv`** (selected via 5-fold CV inside FIT `py_nr`) AND **literal `best_layer_test`** (argmax on TEST `py_nr`), first later layer where logit-lens stale share overtakes latest share, aligned side-by-side with Part 1's fixed-22 per-head aim table mapped to exact `state_idx = block + 1` (`L{l-1}`).
   - Zero downloads, zero Mac files, zero HF Jobs, zero `paper/` edits.
+  - *Pre-scoring parity assertion calibration (zero TEST probes/scores computed):*  vs full-seq  across 151,936 vocab (logit scale ~20) differed by  (FIT) and  (TEST, ~2 fp32 ULPs from batched MKL GEMM tiling) vs initial  threshold; calibrated  (fp32) /  (bf16) while retaining strict  top-digit mismatches assertion ( SHA: `85706f5697e4bef5805e8a5a626e5c0e8d7d4a31a695db870f86db7bac219c54`).
