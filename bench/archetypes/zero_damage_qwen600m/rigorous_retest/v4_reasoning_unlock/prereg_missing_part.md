@@ -4390,3 +4390,34 @@ All three gates run **before** any Arm 1–10 training and **never** touch `fres
 - **`Item 3a`:** Evaluates untouched student (`live_sync_step0_bridge.npz`), arm `a` (`s101–s103`, `post_f2_bridge`), arm `b_prime` (`s101–s103`, `post_f2_bridge` + `train_last_bridge`), and descriptive placebo `b_prime_shuf_inpass` (`s101`). Reports held-out `R^2` (plus `r^2` and `dev->eval` CV Ridge `R^2` diagnostic) per `train_local`-PCA-ordered Frame (ii) consensus direction averaged across bands `1–5`, `6–20`, `21–64`, `65–256` (plus raw stored column order), with `2,000`-draw passage-clustered bootstrap CIs (`95%` and `97.5%`) on `b_prime - a`.
   - **Descriptive readings (primary = saved `post_f2` Procrustes bridge `R^2` on `2,000` held-out passages):** `SCAFFOLD_ALREADY_HELD` if untouched band `1–5` `R^2 >= 0.80`; `TAIL_FORCED` if 3-seed mean `b_prime - a` raises band `65–256` `R^2 >= +0.10` while `|b_prime - a|` on band `1–5` `< 0.02`.
 - **`Item 3b`:** Reruns `TEACHER COUNT CHECK` with untouched `Qwen3-0.6B-Base` held out on code (`4-fam` and `3-fam no-Gemma`, full PCA-256 and bands `1–5, 6–20, 21–64, 65–256`). Teacher orthogonal GPA fitted on `train_local` (`43,807` passages); student PCA-256 and orthogonal Procrustes fitted strictly on `dev_local` (`1,000` passages; sensitivity with `cal_local` `step0_bridge` `V_s` reported alongside); scored strictly on `eval_local` (`1,000` passages = `7,640` read points) with `2,000`-draw passage bootstrap. Readings: `MORE_TEACHERS_CAN_HELP` (`>=1.5`), `ONE_TEACHER_ENOUGH` (`<=1.15`), else `IN_BETWEEN`. Exact-identity and shared-residue caveats preserved.
+
+---
+
+## Pre-Registration: `GAP CENSUS` (12 Families × 2 Surface Forms) & `TEACHER AIM` Screen — Qwen 0.6B/8B + Gemma 4 E2B/E4B (`2026-12-06 ~06:50 PT`, `~06:55 PT`, & `~08:15 PT` Item 5)
+
+- **Authority:** Author's Notes `2026-12-06 ~06:50 PT`, `~06:55 PT`, and `~08:15 PT` Item 5.
+- **Script:** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/scripts/run_exploratory_gap_census_and_teacher_aim_cuda.py`
+- **Script SHA-256 (committed before scoring):** `2d754b9aab7e31ca698d904adaecd9bd1282f6e1f1a29672bbf43aed1a078a13`
+- **Target output JSON (zero text stored):** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/v4_reasoning_unlock/exploratory_gap_census_and_teacher_aim_report.json`
+- **Four untouched base models (bf16, TF32 OFF, raw text, native BOS on Gemma 4, NO `-it` checkpoints, loaded ONE at a time, `local_files_only=True`, `300 W` cap + 2s RAPL watchdog):**
+  1. `Qwen/Qwen3-0.6B-Base` (rev `da87bfb608c14b7cf20ba1ce41287e8de496c0cd`, student, `28` layers, `d=1024`, no BOS)
+  2. `Qwen/Qwen3-8B-Base` (rev `49e3418fbbbca6ecbdf9608b4d22e5a407081db4`, teacher, `36` layers, `d=4096`, `16.39 GB`, no BOS)
+  3. `google/gemma-4-E2B` (rev `433813a669639fd7eaa83155828e9000ed357d53`, student, `35` layers, `d=1536`, `10.28 GB`, native BOS `id=2`, `final_logit_softcapping=30.0`)
+  4. `google/gemma-4-E4B` (rev `11b8250ef59eb3ebc5dae7b21144d7b84f2c06dd`, teacher, `42` layers, `d=2560`, `16.02 GB`, native BOS `id=2`, `final_logit_softcapping=30.0`)
+- **Tokenizer parity audit (run in `--mode self_test` and before GPU scoring):**
+  - `Qwen3-0.6B-Base == Qwen3-8B-Base`: `151,669 / 151,669` exact vocab match.
+  - `google/gemma-4-E2B vs google/gemma-4-E4B`: `262,143 / 262,144` exact vocab match (`0` remapped IDs); **only token `id=249788` differs** (`E2B` pruned glitch placeholder vs `E4B` rare CJK Ext-B `U+2127A`, zero occurrences in any prompt/answer). Asserts `100.0%` identical token IDs on all `10,240` prompts and `100.0%` identical newest-value token positions on all `2,560` look-up/3-assignment prompts.
+- **Fresh disjoint datasets (0 overlap across all 37 prior datasets `20261205..20261241` and 100% unique prompts within/across splits):**
+  - `screen_2assign`: `SEED = 20261245` (`4` layouts × `2` recency × `160` = `1,280`)
+  - `screen_3assign`: `SEED = 20261246` (`4` layouts × `2` recency × `160` = `1,280`)
+  - `census_discovery`: `SEED = 20261247` (`12` families × `2` surface forms × `160` = `3,840`)
+  - `census_confirm`: fresh disjoint seed (`12` families × `2` surface forms × `160` = `3,840`, recorded in script & JSON)
+  - 12 single-token balanced families: `lookup_2assign` (anchor), `lookup_3assign` (anchor), `alias_chain`, `dict_lookup`, `list_indexing`, `func_arg_binding`, `var_shadowing`, `entity_in_box`, `latest_status`, `instruction_override`, `pronoun_reference`, `compute_inc` (`x = x + 1` contrast).
+- **Metrics & locked readings:**
+  - `said` = full-vocab greedy top-1 output accuracy (+ restricted-class logit-lens by layer); `held` = best-layer cross-surface-form linear readout (`StandardScaler` + L2 multinomial `LogisticRegression`, inner 4-fold stratified CV over `C in {0.01,0.1,1,10}`, Form A → B and Form B → A combined, exact rotation-invariant SVD dual reduction verified against full-`D` sklearn), + 3-draw shuffled-label control + named-competitor runner-up check.
+  - `gap = held - said` with paired item-level bootstrap `97.5%` two-sided CI (`[1.25, 98.75]`, `2,000` draws; `95%` CI alongside).
+  - Top-3 nomination on `Qwen3-0.6B-Base` discovery confirmed on fresh disjoint confirm draw at frozen discovery best layer `l*`: **`GAP_CONFIRMED`** iff confirm `gap >= 0.20` AND `97.5%` CI lower bound `> 0`. Reports first layer where `held - said_logitlens >= 0.20`. Also records all confirmed families (top-5 candidates) for subsequent `REPAIR STACK` (`~08:15 PT`).
+  - Teacher reading on `python_assign not_recent` (`Qwen3-8B-Base` and `Gemma-4-E4B`): **`TEACHER_HAS_SHORTCUT`** if 3-assign `first >= 0.50`; **`TEACHER_CLEAN`** if `latest >= 0.90` on both 2-assign and 3-assign; else **`PARTIAL`**.
+  - Size reading (`~08:15 PT` Item 5): **`GAPS_SHRINK_WITH_SIZE`** iff larger model's 12-family mean gap `< 0.5 *` smaller model's mean gap in **both** pairs (`Qwen 8B vs 0.6B` AND `Gemma E4B vs E2B`).
+  - `Qwen3-8B-Base` head screen (if `CLEAN` or `PARTIAL`): memory-safe per-layer `t_read` attention pre-hook (verified against eager `output_attentions=True` in `self_test`) listing all heads with `>= 0.50` attention on newest value by layer, and saving position indices + `fp16` weights ONLY (zero text) on `PYTHON TRACE` (`20261237`, `20261238`) and `MBPP OUTPUT` (`273` local items) to local `dreamer` disk. **Zero teacher-aim training.**
+  - **Zero head patching on Gemma 4**; emits structured capture-code inventory & effort estimate if `E2B` has a gap and `E4B` is `CLEAN`/`PARTIAL`.
