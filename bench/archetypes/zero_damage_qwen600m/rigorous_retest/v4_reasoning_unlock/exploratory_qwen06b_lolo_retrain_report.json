@@ -1,0 +1,2578 @@
+{
+  "status": "OK",
+  "authority_ref": "Author Note 2026-12-06 ~06:05 PT, Item 5 (LEAVE ONE LAYOUT OUT, 4 folds x TASK/AIM + S2 sens)",
+  "zero_text_stored": true,
+  "script_sha256": "7413cf0478e6761a7f7cf14fb66678897401ddfdd2a7f60fcd1177e35108a5db",
+  "datasets": {
+    "train_pool": {
+      "seed": 20261240,
+      "n_total": 10672,
+      "n_per_fold": 8004,
+      "prompts_sha256": "e365768fcbd5c17f21482a38a18c3a2a4cd6d77f4fff8ae3b84d668ea832a133"
+    },
+    "test": {
+      "seed": 20261241,
+      "n": 1280,
+      "n_per_heldout_layout": 320,
+      "prompts_sha256": "4825642d7f9a4ae7bc7c9fcb0bf657c15ce961d6bc75d7e8a7886a9febb268aa"
+    }
+  },
+  "untouched_nll_bf16": {
+    "wt2": 2.837318,
+    "vault": 0.886371
+  },
+  "ref_by_layout": {
+    "prose_ledger": {
+      "all_320": {
+        "untouched": 0.675,
+        "TASK_3seed_mean": 1.0,
+        "TASK_s101": 1.0,
+        "AIM_s101": 0.996875,
+        "S2_L19_KV2_s101": 0.95625
+      },
+      "nr_160": {
+        "untouched": 0.7125,
+        "TASK_3seed_mean": 1.0,
+        "AIM_s101": 0.99375,
+        "S2_L19_KV2_s101": 0.93125
+      }
+    },
+    "kv_log": {
+      "all_320": {
+        "untouched": 0.109375,
+        "TASK_3seed_mean": 1.0,
+        "TASK_s101": 1.0,
+        "AIM_s101": 0.996875,
+        "S2_L19_KV2_s101": 0.990625
+      },
+      "nr_160": {
+        "untouched": 0.125,
+        "TASK_3seed_mean": 1.0,
+        "AIM_s101": 1.0,
+        "S2_L19_KV2_s101": 0.99375
+      }
+    },
+    "python_assign": {
+      "all_320": {
+        "untouched": 0.4125,
+        "TASK_3seed_mean": 1.0,
+        "TASK_s101": 1.0,
+        "AIM_s101": 1.0,
+        "S2_L19_KV2_s101": 1.0
+      },
+      "nr_160": {
+        "untouched": 0.175,
+        "TASK_3seed_mean": 1.0,
+        "AIM_s101": 1.0,
+        "S2_L19_KV2_s101": 1.0
+      }
+    },
+    "table_rows": {
+      "all_320": {
+        "untouched": 0.05,
+        "TASK_3seed_mean": 1.0,
+        "TASK_s101": 1.0,
+        "AIM_s101": 0.978125,
+        "S2_L19_KV2_s101": 0.909375
+      },
+      "nr_160": {
+        "untouched": 0.0625,
+        "TASK_3seed_mean": 1.0,
+        "AIM_s101": 0.98125,
+        "S2_L19_KV2_s101": 0.93125
+      }
+    }
+  },
+  "summary_matrix_all_320": {
+    "prose_ledger": {
+      "TASK": "CARRIES",
+      "AIM": "CARRIES",
+      "S2_L19_KV2_sens": "CARRIES"
+    },
+    "kv_log": {
+      "TASK": "CARRIES",
+      "AIM": "CARRIES",
+      "S2_L19_KV2_sens": "CARRIES"
+    },
+    "python_assign": {
+      "TASK": "CARRIES",
+      "AIM": "CARRIES",
+      "S2_L19_KV2_sens": "CARRIES"
+    },
+    "table_rows": {
+      "TASK": "CARRIES",
+      "AIM": "CARRIES",
+      "S2_L19_KV2_sens": "CARRIES"
+    }
+  },
+  "folds": {
+    "prose_ledger": {
+      "TASK": {
+        "is_sensitivity": false,
+        "train_n": 8004,
+        "lr": 0.0003,
+        "loss_kind": "TASK",
+        "heads": [
+          "L19H4",
+          "L19H5",
+          "L20H14",
+          "L21H8"
+        ],
+        "merge_audit": {
+          "bit_identical_all_frozen_params_and_rows": true,
+          "n_bf16_weights_changed": 910671,
+          "dq_l2_norms": {
+            "L19H4": 2.16377,
+            "L19H5": 1.92875,
+            "L20H14": 2.3059,
+            "L21H8": 2.33185
+          },
+          "dk_l2_norms": {
+            "L19KV2": 1.45593,
+            "L20KV7": 2.23918,
+            "L21KV4": 1.98478
+          },
+          "delta_filename": "delta_lolo_drop_prose_ledger_TASK_s101.pt",
+          "delta_sha256": "e3387202a6a7e16ff77c1f2dc009c9ca3c892069b57362800b86ac04a891f80f"
+        },
+        "wt2_nll_bf16": 2.848165,
+        "vault_nll_bf16": 0.888152,
+        "delta_wt2": 0.010847,
+        "delta_vault": 0.001781,
+        "primary_reading_all_320": "CARRIES",
+        "nr_160_reading": "CARRIES",
+        "fold_slices": {
+          "heldout_all_320": {
+            "n": 320,
+            "untouched": 0.675,
+            "fold_rate": 1.0,
+            "all_layout_ref": 1.0,
+            "all_layout_lift": 0.325,
+            "delta_vs_untouched": {
+              "n": 320,
+              "n_boot": 10000,
+              "mean": 0.325,
+              "sd": 0.469108,
+              "ci95": [
+                0.275,
+                0.378125
+              ],
+              "ci95_gt_0": true,
+              "ci95_lt_0": false,
+              "ci975_bonf": [
+                0.26875,
+                0.384375
+              ],
+              "ci975_bonf_gt_0": true,
+              "ci975_bonf_lt_0": false
+            },
+            "lift_ratio_vs_all_layout": 1.0,
+            "reading": "CARRIES"
+          },
+          "heldout_nr_160": {
+            "n": 160,
+            "untouched": 0.7125,
+            "fold_rate": 1.0,
+            "all_layout_ref": 1.0,
+            "all_layout_lift": 0.2875,
+            "delta_vs_untouched": {
+              "n": 160,
+              "n_boot": 10000,
+              "mean": 0.2875,
+              "sd": 0.454018,
+              "ci95": [
+                0.21875,
+                0.3625
+              ],
+              "ci95_gt_0": true,
+              "ci95_lt_0": false,
+              "ci975_bonf": [
+                0.20625,
+                0.36875
+              ],
+              "ci975_bonf_gt_0": true,
+              "ci975_bonf_lt_0": false
+            },
+            "lift_ratio_vs_all_layout": 1.0,
+            "reading": "CARRIES"
+          },
+          "heldout_mr_160": {
+            "n": 160,
+            "untouched": 0.6375,
+            "fold_rate": 1.0,
+            "all_layout_ref": 1.0,
+            "all_layout_lift": 0.3625,
+            "delta_vs_untouched": {
+              "n": 160,
+              "n_boot": 10000,
+              "mean": 0.3625,
+              "sd": 0.482231,
+              "ci95": [
+                0.2875,
+                0.4375
+              ],
+              "ci95_gt_0": true,
+              "ci95_lt_0": false,
+              "ci975_bonf": [
+                0.28125,
+                0.45
+              ],
+              "ci975_bonf_gt_0": true,
+              "ci975_bonf_lt_0": false
+            },
+            "lift_ratio_vs_all_layout": 1.0,
+            "reading": "CARRIES"
+          },
+          "seen3_all_960": {
+            "n": 960,
+            "untouched": 0.190625,
+            "fold_rate": 1.0,
+            "all_layout_ref": 1.0,
+            "all_layout_lift": 0.809375,
+            "delta_vs_untouched": {
+              "n": 960,
+              "n_boot": 10000,
+              "mean": 0.809375,
+              "sd": 0.392999,
+              "ci95": [
+                0.784375,
+                0.834375
+              ],
+              "ci95_gt_0": true,
+              "ci95_lt_0": false,
+              "ci975_bonf": [
+                0.78125,
+                0.8375
+              ],
+              "ci975_bonf_gt_0": true,
+              "ci975_bonf_lt_0": false
+            },
+            "lift_ratio_vs_all_layout": 1.0,
+            "reading": "CARRIES"
+          },
+          "all_1280": {
+            "n": 1280,
+            "untouched": 0.311719,
+            "fold_rate": 1.0,
+            "all_layout_ref": 1.0,
+            "all_layout_lift": 0.688281,
+            "delta_vs_untouched": {
+              "n": 1280,
+              "n_boot": 10000,
+              "mean": 0.688281,
+              "sd": 0.463377,
+              "ci95": [
+                0.6625,
+                0.714063
+              ],
+              "ci95_gt_0": true,
+              "ci95_lt_0": false,
+              "ci975_bonf": [
+                0.658594,
+                0.717187
+              ],
+              "ci975_bonf_gt_0": true,
+              "ci975_bonf_lt_0": false
+            },
+            "lift_ratio_vs_all_layout": 1.0,
+            "reading": "CARRIES"
+          }
+        },
+        "heldout_nr_chooser_attn": {
+          "L19H5": {
+            "p_latest": 0.99995,
+            "p_stale": 2e-05,
+            "p_tok0": 1e-05
+          },
+          "L19H4": {
+            "p_latest": 0.99958,
+            "p_stale": 1e-05,
+            "p_tok0": 7e-05
+          },
+          "L19H3": {
+            "p_latest": 0.23919,
+            "p_stale": 0.03709,
+            "p_tok0": 0.2352
+          },
+          "L20H14": {
+            "p_latest": 0.95258,
+            "p_stale": 0.00035,
+            "p_tok0": 0.0
+          },
+          "L21H8": {
+            "p_latest": 0.99409,
+            "p_stale": 0.00011,
+            "p_tok0": 0.00023
+          }
+        },
+        "heldout_nr_shares_9d": {
+          "latest": 1.0,
+          "stale": 0.0,
+          "recency": 0.0,
+          "other": 0.0
+        },
+        "elapsed_sec": 124.63
+      },
+      "AIM": {
+        "is_sensitivity": false,
+        "train_n": 8004,
+        "lr": 0.0001,
+        "loss_kind": "AIM",
+        "heads": [
+          "L19H4",
+          "L19H5",
+          "L20H14",
+          "L21H8"
+        ],
+        "merge_audit": {
+          "bit_identical_all_frozen_params_and_rows": true,
+          "n_bf16_weights_changed": 900775,
+          "dq_l2_norms": {
+            "L19H4": 1.16722,
+            "L19H5": 0.88775,
+            "L20H14": 0.92472,
+            "L21H8": 1.08701
+          },
+          "dk_l2_norms": {
+            "L19KV2": 0.71146,
+            "L20KV7": 0.62572,
+            "L21KV4": 0.70826
+          },
+          "delta_filename": "delta_lolo_drop_prose_ledger_AIM_s101.pt",
+          "delta_sha256": "b000acae6f0c566a1e0db874bfb6d7e2c6ab0f1dff4330205ef449186d7edaa0"
+        },
+        "wt2_nll_bf16": 2.83827,
+        "vault_nll_bf16": 0.886642,
+        "delta_wt2": 0.000952,
+        "delta_vault": 0.000272,
+        "primary_reading_all_320": "CARRIES",
+        "nr_160_reading": "CARRIES",
+        "fold_slices": {
+          "heldout_all_320": {
+            "n": 320,
+            "untouched": 0.675,
+            "fold_rate": 0.978125,
+            "all_layout_ref": 0.996875,
+            "all_layout_lift": 0.321875,
+            "delta_vs_untouched": {
+              "n": 320,
+              "n_boot": 10000,
+              "mean": 0.303125,
+              "sd": 0.460329,
+              "ci95": [
+                0.253125,
+                0.353125
+              ],
+              "ci95_gt_0": true,
+              "ci95_lt_0": false,
+              "ci975_bonf": [
+                0.246875,
+                0.359375
+              ],
+              "ci975_bonf_gt_0": true,
+              "ci975_bonf_lt_0": false
+            },
+            "lift_ratio_vs_all_layout": 0.9417,
+            "reading": "CARRIES"
+          },
+          "heldout_nr_160": {
+            "n": 160,
+            "untouched": 0.7125,
+            "fold_rate": 0.95625,
+            "all_layout_ref": 0.99375,
+            "all_layout_lift": 0.28125,
+            "delta_vs_untouched": {
+              "n": 160,
+              "n_boot": 10000,
+              "mean": 0.24375,
+              "sd": 0.430692,
+              "ci95": [
+                0.18125,
+                0.3125
+              ],
+              "ci95_gt_0": true,
+              "ci95_lt_0": false,
+              "ci975_bonf": [
+                0.16875,
+                0.31875
+              ],
+              "ci975_bonf_gt_0": true,
+              "ci975_bonf_lt_0": false
+            },
+            "lift_ratio_vs_all_layout": 0.8667,
+            "reading": "CARRIES"
+          },
+          "heldout_mr_160": {
+            "n": 160,
+            "untouched": 0.6375,
+            "fold_rate": 1.0,
+            "all_layout_ref": 1.0,
+            "all_layout_lift": 0.3625,
+            "delta_vs_untouched": {
+              "n": 160,
+              "n_boot": 10000,
+              "mean": 0.3625,
+              "sd": 0.482231,
+              "ci95": [
+                0.2875,
+                0.4375
+              ],
+              "ci95_gt_0": true,
+              "ci95_lt_0": false,
+              "ci975_bonf": [
+                0.28125,
+                0.45
+              ],
+              "ci975_bonf_gt_0": true,
+              "ci975_bonf_lt_0": false
+            },
+            "lift_ratio_vs_all_layout": 1.0,
+            "reading": "CARRIES"
+          },
+          "seen3_all_960": {
+            "n": 960,
+            "untouched": 0.190625,
+            "fold_rate": 0.992708,
+            "all_layout_ref": 0.991667,
+            "all_layout_lift": 0.801042,
+            "delta_vs_untouched": {
+              "n": 960,
+              "n_boot": 10000,
+              "mean": 0.802083,
+              "sd": 0.398637,
+              "ci95": [
+                0.776042,
+                0.827083
+              ],
+              "ci95_gt_0": true,
+              "ci95_lt_0": false,
+              "ci975_bonf": [
+                0.772917,
+                0.830208
+              ],
+              "ci975_bonf_gt_0": true,
+              "ci975_bonf_lt_0": false
+            },
+            "lift_ratio_vs_all_layout": 1.0013,
+            "reading": "CARRIES"
+          },
+          "all_1280": {
+            "n": 1280,
+            "untouched": 0.311719,
+            "fold_rate": 0.989062,
+            "all_layout_ref": 0.992969,
+            "all_layout_lift": 0.68125,
+            "delta_vs_untouched": {
+              "n": 1280,
+              "n_boot": 10000,
+              "mean": 0.677344,
+              "sd": 0.467675,
+              "ci95": [
+                0.651563,
+                0.703125
+              ],
+              "ci95_gt_0": true,
+              "ci95_lt_0": false,
+              "ci975_bonf": [
+                0.646875,
+                0.70625
+              ],
+              "ci975_bonf_gt_0": true,
+              "ci975_bonf_lt_0": false
+            },
+            "lift_ratio_vs_all_layout": 0.9943,
+            "reading": "CARRIES"
+          }
+        },
+        "heldout_nr_chooser_attn": {
+          "L19H5": {
+            "p_latest": 0.99993,
+            "p_stale": 1e-05,
+            "p_tok0": 1e-05
+          },
+          "L19H4": {
+            "p_latest": 0.99968,
+            "p_stale": 0.0,
+            "p_tok0": 0.00023
+          },
+          "L19H3": {
+            "p_latest": 0.23919,
+            "p_stale": 0.03709,
+            "p_tok0": 0.2352
+          },
+          "L20H14": {
+            "p_latest": 0.99653,
+            "p_stale": 1e-05,
+            "p_tok0": 0.00021
+          },
+          "L21H8": {
+            "p_latest": 0.89748,
+            "p_stale": 0.00059,
+            "p_tok0": 0.08378
+          }
+        },
+        "heldout_nr_shares_9d": {
+          "latest": 0.95625,
+          "stale": 0.0125,
+          "recency": 0.0,
+          "other": 0.03125
+        },
+        "elapsed_sec": 122.95
+      },
+      "S2_L19_KV2_sens": {
+        "is_sensitivity": true,
+        "train_n": 8004,
+        "lr": 0.0003,
+        "loss_kind": "TASK",
+        "heads": [
+          "L19H4",
+          "L19H5"
+        ],
+        "merge_audit": {
+          "bit_identical_all_frozen_params_and_rows": true,
+          "n_bf16_weights_changed": 389831,
+          "dq_l2_norms": {
+            "L19H4": 2.20285,
+            "L19H5": 2.00521
+          },
+          "dk_l2_norms": {
+            "L19KV2": 1.51073
+          },
+          "delta_filename": "delta_lolo_drop_prose_ledger_S2_L19_KV2_sens_s101.pt",
+          "delta_sha256": "9d33b5a95e462001a5fe329dd70d3a5c709572f559fcb83896b00644f69b3de5"
+        },
+        "wt2_nll_bf16": 2.837778,
+        "vault_nll_bf16": 0.886637,
+        "delta_wt2": 0.00046,
+        "delta_vault": 0.000266,
+        "primary_reading_all_320": "CARRIES",
+        "nr_160_reading": "CARRIES",
+        "fold_slices": {
+          "heldout_all_320": {
+            "n": 320,
+            "untouched": 0.675,
+            "fold_rate": 0.940625,
+            "all_layout_ref": 0.95625,
+            "all_layout_lift": 0.28125,
+            "delta_vs_untouched": {
+              "n": 320,
+              "n_boot": 10000,
+              "mean": 0.265625,
+              "sd": 0.442357,
+              "ci95": [
+                0.215625,
+                0.315625
+              ],
+              "ci95_gt_0": true,
+              "ci95_lt_0": false,
+              "ci975_bonf": [
+                0.2125,
+                0.321875
+              ],
+              "ci975_bonf_gt_0": true,
+              "ci975_bonf_lt_0": false
+            },
+            "lift_ratio_vs_all_layout": 0.9444,
+            "reading": "CARRIES"
+          },
+          "heldout_nr_160": {
+            "n": 160,
+            "untouched": 0.7125,
+            "fold_rate": 0.91875,
+            "all_layout_ref": 0.93125,
+            "all_layout_lift": 0.21875,
+            "delta_vs_untouched": {
+              "n": 160,
+              "n_boot": 10000,
+              "mean": 0.20625,
+              "sd": 0.405882,
+              "ci95": [
+                0.14375,
+                0.26875
+              ],
+              "ci95_gt_0": true,
+              "ci95_lt_0": false,
+              "ci975_bonf": [
+                0.1375,
+                0.28125
+              ],
+              "ci975_bonf_gt_0": true,
+              "ci975_bonf_lt_0": false
+            },
+            "lift_ratio_vs_all_layout": 0.9429,
+            "reading": "CARRIES"
+          },
+          "heldout_mr_160": {
+            "n": 160,
+            "untouched": 0.6375,
+            "fold_rate": 0.9625,
+            "all_layout_ref": 0.98125,
+            "all_layout_lift": 0.34375,
+            "delta_vs_untouched": {
+              "n": 160,
+              "n_boot": 10000,
+              "mean": 0.325,
+              "sd": 0.469845,
+              "ci95": [
+                0.25625,
+                0.4
+              ],
+              "ci95_gt_0": true,
+              "ci95_lt_0": false,
+              "ci975_bonf": [
+                0.24375,
+                0.40625
+              ],
+              "ci975_bonf_gt_0": true,
+              "ci975_bonf_lt_0": false
+            },
+            "lift_ratio_vs_all_layout": 0.9455,
+            "reading": "CARRIES"
+          },
+          "seen3_all_960": {
+            "n": 960,
+            "untouched": 0.190625,
+            "fold_rate": 0.964583,
+            "all_layout_ref": 0.966667,
+            "all_layout_lift": 0.776042,
+            "delta_vs_untouched": {
+              "n": 960,
+              "n_boot": 10000,
+              "mean": 0.773958,
+              "sd": 0.418484,
+              "ci95": [
+                0.747917,
+                0.8
+              ],
+              "ci95_gt_0": true,
+              "ci95_lt_0": false,
+              "ci975_bonf": [
+                0.74375,
+                0.804167
+              ],
+              "ci975_bonf_gt_0": true,
+              "ci975_bonf_lt_0": false
+            },
+            "lift_ratio_vs_all_layout": 0.9973,
+            "reading": "CARRIES"
+          },
+          "all_1280": {
+            "n": 1280,
+            "untouched": 0.311719,
+            "fold_rate": 0.958594,
+            "all_layout_ref": 0.964063,
+            "all_layout_lift": 0.652344,
+            "delta_vs_untouched": {
+              "n": 1280,
+              "n_boot": 10000,
+              "mean": 0.646875,
+              "sd": 0.478128,
+              "ci95": [
+                0.620313,
+                0.673438
+              ],
+              "ci95_gt_0": true,
+              "ci95_lt_0": false,
+              "ci975_bonf": [
+                0.616396,
+                0.677344
+              ],
+              "ci975_bonf_gt_0": true,
+              "ci975_bonf_lt_0": false
+            },
+            "lift_ratio_vs_all_layout": 0.9916,
+            "reading": "CARRIES"
+          }
+        },
+        "heldout_nr_chooser_attn": {
+          "L19H5": {
+            "p_latest": 0.99988,
+            "p_stale": 3e-05,
+            "p_tok0": 0.0
+          },
+          "L19H4": {
+            "p_latest": 0.99988,
+            "p_stale": 3e-05,
+            "p_tok0": 1e-05
+          },
+          "L19H3": {
+            "p_latest": 0.23919,
+            "p_stale": 0.03709,
+            "p_tok0": 0.2352
+          },
+          "L20H14": {
+            "p_latest": 0.56412,
+            "p_stale": 0.03281,
+            "p_tok0": 0.3103
+          },
+          "L21H8": {
+            "p_latest": 0.01411,
+            "p_stale": 0.00711,
+            "p_tok0": 0.96033
+          }
+        },
+        "heldout_nr_shares_9d": {
+          "latest": 0.91875,
+          "stale": 0.01875,
+          "recency": 0.0,
+          "other": 0.0625
+        },
+        "elapsed_sec": 124.49
+      }
+    },
+    "kv_log": {
+      "TASK": {
+        "is_sensitivity": false,
+        "train_n": 8004,
+        "lr": 0.0003,
+        "loss_kind": "TASK",
+        "heads": [
+          "L19H4",
+          "L19H5",
+          "L20H14",
+          "L21H8"
+        ],
+        "merge_audit": {
+          "bit_identical_all_frozen_params_and_rows": true,
+          "n_bf16_weights_changed": 910815,
+          "dq_l2_norms": {
+            "L19H4": 2.3052,
+            "L19H5": 2.01335,
+            "L20H14": 2.29874,
+            "L21H8": 2.23713
+          },
+          "dk_l2_norms": {
+            "L19KV2": 1.49973,
+            "L20KV7": 2.32615,
+            "L21KV4": 1.98702
+          },
+          "delta_filename": "delta_lolo_drop_kv_log_TASK_s101.pt",
+          "delta_sha256": "e86ac5e69f1bac60845422ac422a5f5b6d01fd64776347e1e9a8b75f562a8639"
+        },
+        "wt2_nll_bf16": 2.848796,
+        "vault_nll_bf16": 0.888142,
+        "delta_wt2": 0.011478,
+        "delta_vault": 0.001771,
+        "primary_reading_all_320": "CARRIES",
+        "nr_160_reading": "CARRIES",
+        "fold_slices": {
+          "heldout_all_320": {
+            "n": 320,
+            "untouched": 0.109375,
+            "fold_rate": 0.990625,
+            "all_layout_ref": 1.0,
+            "all_layout_lift": 0.890625,
+            "delta_vs_untouched": {
+              "n": 320,
+              "n_boot": 10000,
+              "mean": 0.88125,
+              "sd": 0.324001,
+              "ci95": [
+                0.84375,
+                0.915625
+              ],
+              "ci95_gt_0": true,
+              "ci95_lt_0": false,
+              "ci975_bonf": [
+                0.8375,
+                0.91875
+              ],
+              "ci975_bonf_gt_0": true,
+              "ci975_bonf_lt_0": false
+            },
+            "lift_ratio_vs_all_layout": 0.9895,
+            "reading": "CARRIES"
+          },
+          "heldout_nr_160": {
+            "n": 160,
+            "untouched": 0.125,
+            "fold_rate": 0.9875,
+            "all_layout_ref": 1.0,
+            "all_layout_lift": 0.875,
+            "delta_vs_untouched": {
+              "n": 160,
+              "n_boot": 10000,
+              "mean": 0.8625,
+              "sd": 0.345456,
+              "ci95": [
+                0.80625,
+                0.9125
+              ],
+              "ci95_gt_0": true,
+              "ci95_lt_0": false,
+              "ci975_bonf": [
+                0.8,
+                0.925
+              ],
+              "ci975_bonf_gt_0": true,
+              "ci975_bonf_lt_0": false
+            },
+            "lift_ratio_vs_all_layout": 0.9857,
+            "reading": "CARRIES"
+          },
+          "heldout_mr_160": {
+            "n": 160,
+            "untouched": 0.09375,
+            "fold_rate": 0.99375,
+            "all_layout_ref": 1.0,
+            "all_layout_lift": 0.90625,
+            "delta_vs_untouched": {
+              "n": 160,
+              "n_boot": 10000,
+              "mean": 0.9,
+              "sd": 0.300942,
+              "ci95": [
+                0.85,
+                0.94375
+              ],
+              "ci95_gt_0": true,
+              "ci95_lt_0": false,
+              "ci975_bonf": [
+                0.84375,
+                0.95
+              ],
+              "ci975_bonf_gt_0": true,
+              "ci975_bonf_lt_0": false
+            },
+            "lift_ratio_vs_all_layout": 0.9931,
+            "reading": "CARRIES"
+          },
+          "seen3_all_960": {
+            "n": 960,
+            "untouched": 0.379167,
+            "fold_rate": 1.0,
+            "all_layout_ref": 1.0,
+            "all_layout_lift": 0.620833,
+            "delta_vs_untouched": {
+              "n": 960,
+              "n_boot": 10000,
+              "mean": 0.620833,
+              "sd": 0.485433,
+              "ci95": [
+                0.590625,
+                0.651042
+              ],
+              "ci95_gt_0": true,
+              "ci95_lt_0": false,
+              "ci975_bonf": [
+                0.586458,
+                0.655208
+              ],
+              "ci975_bonf_gt_0": true,
+              "ci975_bonf_lt_0": false
+            },
+            "lift_ratio_vs_all_layout": 1.0,
+            "reading": "CARRIES"
+          },
+          "all_1280": {
+            "n": 1280,
+            "untouched": 0.311719,
+            "fold_rate": 0.997656,
+            "all_layout_ref": 1.0,
+            "all_layout_lift": 0.688281,
+            "delta_vs_untouched": {
+              "n": 1280,
+              "n_boot": 10000,
+              "mean": 0.685937,
+              "sd": 0.464323,
+              "ci95": [
+                0.660156,
+                0.710938
+              ],
+              "ci95_gt_0": true,
+              "ci95_lt_0": false,
+              "ci975_bonf": [
+                0.65625,
+                0.714844
+              ],
+              "ci975_bonf_gt_0": true,
+              "ci975_bonf_lt_0": false
+            },
+            "lift_ratio_vs_all_layout": 0.9966,
+            "reading": "CARRIES"
+          }
+        },
+        "heldout_nr_chooser_attn": {
+          "L19H5": {
+            "p_latest": 0.97978,
+            "p_stale": 0.0015,
+            "p_tok0": 1e-05
+          },
+          "L19H4": {
+            "p_latest": 0.9835,
+            "p_stale": 0.00031,
+            "p_tok0": 0.00073
+          },
+          "L19H3": {
+            "p_latest": 0.07554,
+            "p_stale": 0.09479,
+            "p_tok0": 0.39129
+          },
+          "L20H14": {
+            "p_latest": 0.94534,
+            "p_stale": 0.00073,
+            "p_tok0": 1e-05
+          },
+          "L21H8": {
+            "p_latest": 0.98382,
+            "p_stale": 7e-05,
+            "p_tok0": 2e-05
+          }
+        },
+        "heldout_nr_shares_9d": {
+          "latest": 0.9875,
+          "stale": 0.0,
+          "recency": 0.00625,
+          "other": 0.00625
+        },
+        "elapsed_sec": 125.11
+      },
+      "AIM": {
+        "is_sensitivity": false,
+        "train_n": 8004,
+        "lr": 0.0001,
+        "loss_kind": "AIM",
+        "heads": [
+          "L19H4",
+          "L19H5",
+          "L20H14",
+          "L21H8"
+        ],
+        "merge_audit": {
+          "bit_identical_all_frozen_params_and_rows": true,
+          "n_bf16_weights_changed": 900122,
+          "dq_l2_norms": {
+            "L19H4": 1.14729,
+            "L19H5": 0.86175,
+            "L20H14": 0.88607,
+            "L21H8": 1.0651
+          },
+          "dk_l2_norms": {
+            "L19KV2": 0.69408,
+            "L20KV7": 0.6263,
+            "L21KV4": 0.70168
+          },
+          "delta_filename": "delta_lolo_drop_kv_log_AIM_s101.pt",
+          "delta_sha256": "bf54123cfa0c798205c61fbb9d038f161197158b16f970069764a2b144be202d"
+        },
+        "wt2_nll_bf16": 2.838281,
+        "vault_nll_bf16": 0.886605,
+        "delta_wt2": 0.000963,
+        "delta_vault": 0.000235,
+        "primary_reading_all_320": "CARRIES",
+        "nr_160_reading": "CARRIES",
+        "fold_slices": {
+          "heldout_all_320": {
+            "n": 320,
+            "untouched": 0.109375,
+            "fold_rate": 0.9875,
+            "all_layout_ref": 0.996875,
+            "all_layout_lift": 0.8875,
+            "delta_vs_untouched": {
+              "n": 320,
+              "n_boot": 10000,
+              "mean": 0.878125,
+              "sd": 0.327654,
+              "ci95": [
+                0.840625,
+                0.9125
+              ],
+              "ci95_gt_0": true,
+              "ci95_lt_0": false,
+              "ci975_bonf": [
+                0.834375,
+                0.915625
+              ],
+              "ci975_bonf_gt_0": true,
+              "ci975_bonf_lt_0": false
+            },
+            "lift_ratio_vs_all_layout": 0.9894,
+            "reading": "CARRIES"
+          },
+          "heldout_nr_160": {
+            "n": 160,
+            "untouched": 0.125,
+            "fold_rate": 0.98125,
+            "all_layout_ref": 1.0,
+            "all_layout_lift": 0.875,
+            "delta_vs_untouched": {
+              "n": 160,
+              "n_boot": 10000,
+              "mean": 0.85625,
+              "sd": 0.351938,
+              "ci95": [
+                0.8,
+                0.90625
+              ],
+              "ci95_gt_0": true,
+              "ci95_lt_0": false,
+              "ci975_bonf": [
+                0.79375,
+                0.91875
+              ],
+              "ci975_bonf_gt_0": true,
+              "ci975_bonf_lt_0": false
+            },
+            "lift_ratio_vs_all_layout": 0.9786,
+            "reading": "CARRIES"
+          },
+          "heldout_mr_160": {
+            "n": 160,
+            "untouched": 0.09375,
+            "fold_rate": 0.99375,
+            "all_layout_ref": 0.99375,
+            "all_layout_lift": 0.9,
+            "delta_vs_untouched": {
+              "n": 160,
+              "n_boot": 10000,
+              "mean": 0.9,
+              "sd": 0.300942,
+              "ci95": [
+                0.85,
+                0.94375
+              ],
+              "ci95_gt_0": true,
+              "ci95_lt_0": false,
+              "ci975_bonf": [
+                0.84375,
+                0.95
+              ],
+              "ci975_bonf_gt_0": true,
+              "ci975_bonf_lt_0": false
+            },
+            "lift_ratio_vs_all_layout": 1.0,
+            "reading": "CARRIES"
+          },
+          "seen3_all_960": {
+            "n": 960,
+            "untouched": 0.379167,
+            "fold_rate": 0.990625,
+            "all_layout_ref": 0.991667,
+            "all_layout_lift": 0.6125,
+            "delta_vs_untouched": {
+              "n": 960,
+              "n_boot": 10000,
+              "mean": 0.611458,
+              "sd": 0.487673,
+              "ci95": [
+                0.58125,
+                0.641667
+              ],
+              "ci95_gt_0": true,
+              "ci95_lt_0": false,
+              "ci975_bonf": [
+                0.577083,
+                0.646875
+              ],
+              "ci975_bonf_gt_0": true,
+              "ci975_bonf_lt_0": false
+            },
+            "lift_ratio_vs_all_layout": 0.9983,
+            "reading": "CARRIES"
+          },
+          "all_1280": {
+            "n": 1280,
+            "untouched": 0.311719,
+            "fold_rate": 0.989844,
+            "all_layout_ref": 0.992969,
+            "all_layout_lift": 0.68125,
+            "delta_vs_untouched": {
+              "n": 1280,
+              "n_boot": 10000,
+              "mean": 0.678125,
+              "sd": 0.467378,
+              "ci95": [
+                0.652344,
+                0.703906
+              ],
+              "ci95_gt_0": true,
+              "ci95_lt_0": false,
+              "ci975_bonf": [
+                0.649219,
+                0.707031
+              ],
+              "ci975_bonf_gt_0": true,
+              "ci975_bonf_lt_0": false
+            },
+            "lift_ratio_vs_all_layout": 0.9954,
+            "reading": "CARRIES"
+          }
+        },
+        "heldout_nr_chooser_attn": {
+          "L19H5": {
+            "p_latest": 0.96828,
+            "p_stale": 0.00069,
+            "p_tok0": 0.00471
+          },
+          "L19H4": {
+            "p_latest": 0.96709,
+            "p_stale": 0.00042,
+            "p_tok0": 0.00414
+          },
+          "L19H3": {
+            "p_latest": 0.07554,
+            "p_stale": 0.09479,
+            "p_tok0": 0.39129
+          },
+          "L20H14": {
+            "p_latest": 0.98301,
+            "p_stale": 0.00011,
+            "p_tok0": 0.00045
+          },
+          "L21H8": {
+            "p_latest": 0.98513,
+            "p_stale": 0.0001,
+            "p_tok0": 0.00395
+          }
+        },
+        "heldout_nr_shares_9d": {
+          "latest": 0.98125,
+          "stale": 0.0,
+          "recency": 0.00625,
+          "other": 0.0125
+        },
+        "elapsed_sec": 123.09
+      },
+      "S2_L19_KV2_sens": {
+        "is_sensitivity": true,
+        "train_n": 8004,
+        "lr": 0.0003,
+        "loss_kind": "TASK",
+        "heads": [
+          "L19H4",
+          "L19H5"
+        ],
+        "merge_audit": {
+          "bit_identical_all_frozen_params_and_rows": true,
+          "n_bf16_weights_changed": 390107,
+          "dq_l2_norms": {
+            "L19H4": 2.35047,
+            "L19H5": 2.06266
+          },
+          "dk_l2_norms": {
+            "L19KV2": 1.57525
+          },
+          "delta_filename": "delta_lolo_drop_kv_log_S2_L19_KV2_sens_s101.pt",
+          "delta_sha256": "c1df085a742b41cf79420ca855e6caaa59821bdb4fe9d8d60fe7c0d91ca1d321"
+        },
+        "wt2_nll_bf16": 2.837805,
+        "vault_nll_bf16": 0.886758,
+        "delta_wt2": 0.000487,
+        "delta_vault": 0.000387,
+        "primary_reading_all_320": "CARRIES",
+        "nr_160_reading": "CARRIES",
+        "fold_slices": {
+          "heldout_all_320": {
+            "n": 320,
+            "untouched": 0.109375,
+            "fold_rate": 0.984375,
+            "all_layout_ref": 0.990625,
+            "all_layout_lift": 0.88125,
+            "delta_vs_untouched": {
+              "n": 320,
+              "n_boot": 10000,
+              "mean": 0.875,
+              "sd": 0.331237,
+              "ci95": [
+                0.8375,
+                0.909375
+              ],
+              "ci95_gt_0": true,
+              "ci95_lt_0": false,
+              "ci975_bonf": [
+                0.834375,
+                0.915625
+              ],
+              "ci975_bonf_gt_0": true,
+              "ci975_bonf_lt_0": false
+            },
+            "lift_ratio_vs_all_layout": 0.9929,
+            "reading": "CARRIES"
+          },
+          "heldout_nr_160": {
+            "n": 160,
+            "untouched": 0.125,
+            "fold_rate": 0.9875,
+            "all_layout_ref": 0.99375,
+            "all_layout_lift": 0.86875,
+            "delta_vs_untouched": {
+              "n": 160,
+              "n_boot": 10000,
+              "mean": 0.8625,
+              "sd": 0.345456,
+              "ci95": [
+                0.80625,
+                0.9125
+              ],
+              "ci95_gt_0": true,
+              "ci95_lt_0": false,
+              "ci975_bonf": [
+                0.79375,
+                0.91875
+              ],
+              "ci975_bonf_gt_0": true,
+              "ci975_bonf_lt_0": false
+            },
+            "lift_ratio_vs_all_layout": 0.9928,
+            "reading": "CARRIES"
+          },
+          "heldout_mr_160": {
+            "n": 160,
+            "untouched": 0.09375,
+            "fold_rate": 0.98125,
+            "all_layout_ref": 0.9875,
+            "all_layout_lift": 0.89375,
+            "delta_vs_untouched": {
+              "n": 160,
+              "n_boot": 10000,
+              "mean": 0.8875,
+              "sd": 0.316973,
+              "ci95": [
+                0.8375,
+                0.93125
+              ],
+              "ci95_gt_0": true,
+              "ci95_lt_0": false,
+              "ci975_bonf": [
+                0.83125,
+                0.94375
+              ],
+              "ci975_bonf_gt_0": true,
+              "ci975_bonf_lt_0": false
+            },
+            "lift_ratio_vs_all_layout": 0.993,
+            "reading": "CARRIES"
+          },
+          "seen3_all_960": {
+            "n": 960,
+            "untouched": 0.379167,
+            "fold_rate": 0.95625,
+            "all_layout_ref": 0.955208,
+            "all_layout_lift": 0.576042,
+            "delta_vs_untouched": {
+              "n": 960,
+              "n_boot": 10000,
+              "mean": 0.577083,
+              "sd": 0.49428,
+              "ci95": [
+                0.545833,
+                0.608333
+              ],
+              "ci95_gt_0": true,
+              "ci95_lt_0": false,
+              "ci975_bonf": [
+                0.541667,
+                0.613542
+              ],
+              "ci975_bonf_gt_0": true,
+              "ci975_bonf_lt_0": false
+            },
+            "lift_ratio_vs_all_layout": 1.0018,
+            "reading": "CARRIES"
+          },
+          "all_1280": {
+            "n": 1280,
+            "untouched": 0.311719,
+            "fold_rate": 0.963281,
+            "all_layout_ref": 0.964063,
+            "all_layout_lift": 0.652344,
+            "delta_vs_untouched": {
+              "n": 1280,
+              "n_boot": 10000,
+              "mean": 0.651563,
+              "sd": 0.476662,
+              "ci95": [
+                0.624219,
+                0.677344
+              ],
+              "ci95_gt_0": true,
+              "ci95_lt_0": false,
+              "ci975_bonf": [
+                0.621094,
+                0.682031
+              ],
+              "ci975_bonf_gt_0": true,
+              "ci975_bonf_lt_0": false
+            },
+            "lift_ratio_vs_all_layout": 0.9988,
+            "reading": "CARRIES"
+          }
+        },
+        "heldout_nr_chooser_attn": {
+          "L19H5": {
+            "p_latest": 0.98707,
+            "p_stale": 0.00099,
+            "p_tok0": 0.0
+          },
+          "L19H4": {
+            "p_latest": 0.98679,
+            "p_stale": 0.00102,
+            "p_tok0": 6e-05
+          },
+          "L19H3": {
+            "p_latest": 0.07554,
+            "p_stale": 0.09479,
+            "p_tok0": 0.39129
+          },
+          "L20H14": {
+            "p_latest": 0.35105,
+            "p_stale": 0.18094,
+            "p_tok0": 0.29111
+          },
+          "L21H8": {
+            "p_latest": 0.02808,
+            "p_stale": 0.04561,
+            "p_tok0": 0.83408
+          }
+        },
+        "heldout_nr_shares_9d": {
+          "latest": 0.9875,
+          "stale": 0.0,
+          "recency": 0.00625,
+          "other": 0.00625
+        },
+        "elapsed_sec": 124.73
+      }
+    },
+    "python_assign": {
+      "TASK": {
+        "is_sensitivity": false,
+        "train_n": 8004,
+        "lr": 0.0003,
+        "loss_kind": "TASK",
+        "heads": [
+          "L19H4",
+          "L19H5",
+          "L20H14",
+          "L21H8"
+        ],
+        "merge_audit": {
+          "bit_identical_all_frozen_params_and_rows": true,
+          "n_bf16_weights_changed": 910961,
+          "dq_l2_norms": {
+            "L19H4": 2.24707,
+            "L19H5": 2.03259,
+            "L20H14": 2.34836,
+            "L21H8": 2.42854
+          },
+          "dk_l2_norms": {
+            "L19KV2": 1.51874,
+            "L20KV7": 2.45562,
+            "L21KV4": 2.11362
+          },
+          "delta_filename": "delta_lolo_drop_python_assign_TASK_s101.pt",
+          "delta_sha256": "e511c781888662d42b78526630dd2d842827070fa72cde5ef42111d44f1a12d1"
+        },
+        "wt2_nll_bf16": 2.851293,
+        "vault_nll_bf16": 0.888362,
+        "delta_wt2": 0.013975,
+        "delta_vault": 0.001991,
+        "primary_reading_all_320": "CARRIES",
+        "nr_160_reading": "CARRIES",
+        "fold_slices": {
+          "heldout_all_320": {
+            "n": 320,
+            "untouched": 0.4125,
+            "fold_rate": 0.996875,
+            "all_layout_ref": 1.0,
+            "all_layout_lift": 0.5875,
+            "delta_vs_untouched": {
+              "n": 320,
+              "n_boot": 10000,
+              "mean": 0.584375,
+              "sd": 0.493601,
+              "ci95": [
+                0.53125,
+                0.6375
+              ],
+              "ci95_gt_0": true,
+              "ci95_lt_0": false,
+              "ci975_bonf": [
+                0.521875,
+                0.646875
+              ],
+              "ci975_bonf_gt_0": true,
+              "ci975_bonf_lt_0": false
+            },
+            "lift_ratio_vs_all_layout": 0.9947,
+            "reading": "CARRIES"
+          },
+          "heldout_nr_160": {
+            "n": 160,
+            "untouched": 0.175,
+            "fold_rate": 0.99375,
+            "all_layout_ref": 1.0,
+            "all_layout_lift": 0.825,
+            "delta_vs_untouched": {
+              "n": 160,
+              "n_boot": 10000,
+              "mean": 0.81875,
+              "sd": 0.386435,
+              "ci95": [
+                0.75625,
+                0.875
+              ],
+              "ci95_gt_0": true,
+              "ci95_lt_0": false,
+              "ci975_bonf": [
+                0.75,
+                0.881328
+              ],
+              "ci975_bonf_gt_0": true,
+              "ci975_bonf_lt_0": false
+            },
+            "lift_ratio_vs_all_layout": 0.9924,
+            "reading": "CARRIES"
+          },
+          "heldout_mr_160": {
+            "n": 160,
+            "untouched": 0.65,
+            "fold_rate": 1.0,
+            "all_layout_ref": 1.0,
+            "all_layout_lift": 0.35,
+            "delta_vs_untouched": {
+              "n": 160,
+              "n_boot": 10000,
+              "mean": 0.35,
+              "sd": 0.478467,
+              "ci95": [
+                0.275,
+                0.425
+              ],
+              "ci95_gt_0": true,
+              "ci95_lt_0": false,
+              "ci975_bonf": [
+                0.26875,
+                0.4375
+              ],
+              "ci975_bonf_gt_0": true,
+              "ci975_bonf_lt_0": false
+            },
+            "lift_ratio_vs_all_layout": 1.0,
+            "reading": "CARRIES"
+          },
+          "seen3_all_960": {
+            "n": 960,
+            "untouched": 0.278125,
+            "fold_rate": 1.0,
+            "all_layout_ref": 1.0,
+            "all_layout_lift": 0.721875,
+            "delta_vs_untouched": {
+              "n": 960,
+              "n_boot": 10000,
+              "mean": 0.721875,
+              "sd": 0.448309,
+              "ci95": [
+                0.693724,
+                0.75
+              ],
+              "ci95_gt_0": true,
+              "ci95_lt_0": false,
+              "ci975_bonf": [
+                0.68957,
+                0.754167
+              ],
+              "ci975_bonf_gt_0": true,
+              "ci975_bonf_lt_0": false
+            },
+            "lift_ratio_vs_all_layout": 1.0,
+            "reading": "CARRIES"
+          },
+          "all_1280": {
+            "n": 1280,
+            "untouched": 0.311719,
+            "fold_rate": 0.999219,
+            "all_layout_ref": 1.0,
+            "all_layout_lift": 0.688281,
+            "delta_vs_untouched": {
+              "n": 1280,
+              "n_boot": 10000,
+              "mean": 0.6875,
+              "sd": 0.463694,
+              "ci95": [
+                0.6625,
+                0.7125
+              ],
+              "ci95_gt_0": true,
+              "ci95_lt_0": false,
+              "ci975_bonf": [
+                0.658594,
+                0.716406
+              ],
+              "ci975_bonf_gt_0": true,
+              "ci975_bonf_lt_0": false
+            },
+            "lift_ratio_vs_all_layout": 0.9989,
+            "reading": "CARRIES"
+          }
+        },
+        "heldout_nr_chooser_attn": {
+          "L19H5": {
+            "p_latest": 0.86777,
+            "p_stale": 0.01908,
+            "p_tok0": 0.00012
+          },
+          "L19H4": {
+            "p_latest": 0.93486,
+            "p_stale": 0.00147,
+            "p_tok0": 0.04136
+          },
+          "L19H3": {
+            "p_latest": 0.09678,
+            "p_stale": 0.06423,
+            "p_tok0": 0.36915
+          },
+          "L20H14": {
+            "p_latest": 0.98266,
+            "p_stale": 0.01229,
+            "p_tok0": 2e-05
+          },
+          "L21H8": {
+            "p_latest": 0.982,
+            "p_stale": 0.00651,
+            "p_tok0": 0.00019
+          }
+        },
+        "heldout_nr_shares_9d": {
+          "latest": 0.99375,
+          "stale": 0.00625,
+          "recency": 0.0,
+          "other": 0.0
+        },
+        "elapsed_sec": 124.76
+      },
+      "AIM": {
+        "is_sensitivity": false,
+        "train_n": 8004,
+        "lr": 0.0001,
+        "loss_kind": "AIM",
+        "heads": [
+          "L19H4",
+          "L19H5",
+          "L20H14",
+          "L21H8"
+        ],
+        "merge_audit": {
+          "bit_identical_all_frozen_params_and_rows": true,
+          "n_bf16_weights_changed": 900412,
+          "dq_l2_norms": {
+            "L19H4": 1.15657,
+            "L19H5": 0.86153,
+            "L20H14": 0.89781,
+            "L21H8": 1.08111
+          },
+          "dk_l2_norms": {
+            "L19KV2": 0.69983,
+            "L20KV7": 0.61526,
+            "L21KV4": 0.71346
+          },
+          "delta_filename": "delta_lolo_drop_python_assign_AIM_s101.pt",
+          "delta_sha256": "fb3db59cbdbf321872c7b81382d0c16d86065a049579962897a50c80c7f0b46d"
+        },
+        "wt2_nll_bf16": 2.838284,
+        "vault_nll_bf16": 0.886642,
+        "delta_wt2": 0.000966,
+        "delta_vault": 0.000272,
+        "primary_reading_all_320": "CARRIES",
+        "nr_160_reading": "CARRIES",
+        "fold_slices": {
+          "heldout_all_320": {
+            "n": 320,
+            "untouched": 0.4125,
+            "fold_rate": 1.0,
+            "all_layout_ref": 1.0,
+            "all_layout_lift": 0.5875,
+            "delta_vs_untouched": {
+              "n": 320,
+              "n_boot": 10000,
+              "mean": 0.5875,
+              "sd": 0.493055,
+              "ci95": [
+                0.534375,
+                0.640625
+              ],
+              "ci95_gt_0": true,
+              "ci95_lt_0": false,
+              "ci975_bonf": [
+                0.525,
+                0.646875
+              ],
+              "ci975_bonf_gt_0": true,
+              "ci975_bonf_lt_0": false
+            },
+            "lift_ratio_vs_all_layout": 1.0,
+            "reading": "CARRIES"
+          },
+          "heldout_nr_160": {
+            "n": 160,
+            "untouched": 0.175,
+            "fold_rate": 1.0,
+            "all_layout_ref": 1.0,
+            "all_layout_lift": 0.825,
+            "delta_vs_untouched": {
+              "n": 160,
+              "n_boot": 10000,
+              "mean": 0.825,
+              "sd": 0.38116,
+              "ci95": [
+                0.7625,
+                0.88125
+              ],
+              "ci95_gt_0": true,
+              "ci95_lt_0": false,
+              "ci975_bonf": [
+                0.75625,
+                0.8875
+              ],
+              "ci975_bonf_gt_0": true,
+              "ci975_bonf_lt_0": false
+            },
+            "lift_ratio_vs_all_layout": 1.0,
+            "reading": "CARRIES"
+          },
+          "heldout_mr_160": {
+            "n": 160,
+            "untouched": 0.65,
+            "fold_rate": 1.0,
+            "all_layout_ref": 1.0,
+            "all_layout_lift": 0.35,
+            "delta_vs_untouched": {
+              "n": 160,
+              "n_boot": 10000,
+              "mean": 0.35,
+              "sd": 0.478467,
+              "ci95": [
+                0.275,
+                0.425
+              ],
+              "ci95_gt_0": true,
+              "ci95_lt_0": false,
+              "ci975_bonf": [
+                0.26875,
+                0.4375
+              ],
+              "ci975_bonf_gt_0": true,
+              "ci975_bonf_lt_0": false
+            },
+            "lift_ratio_vs_all_layout": 1.0,
+            "reading": "CARRIES"
+          },
+          "seen3_all_960": {
+            "n": 960,
+            "untouched": 0.278125,
+            "fold_rate": 0.990625,
+            "all_layout_ref": 0.990625,
+            "all_layout_lift": 0.7125,
+            "delta_vs_untouched": {
+              "n": 960,
+              "n_boot": 10000,
+              "mean": 0.7125,
+              "sd": 0.452833,
+              "ci95": [
+                0.683333,
+                0.741667
+              ],
+              "ci95_gt_0": true,
+              "ci95_lt_0": false,
+              "ci975_bonf": [
+                0.679167,
+                0.745833
+              ],
+              "ci975_bonf_gt_0": true,
+              "ci975_bonf_lt_0": false
+            },
+            "lift_ratio_vs_all_layout": 1.0,
+            "reading": "CARRIES"
+          },
+          "all_1280": {
+            "n": 1280,
+            "untouched": 0.311719,
+            "fold_rate": 0.992969,
+            "all_layout_ref": 0.992969,
+            "all_layout_lift": 0.68125,
+            "delta_vs_untouched": {
+              "n": 1280,
+              "n_boot": 10000,
+              "mean": 0.68125,
+              "sd": 0.466174,
+              "ci95": [
+                0.65625,
+                0.70625
+              ],
+              "ci95_gt_0": true,
+              "ci95_lt_0": false,
+              "ci975_bonf": [
+                0.652344,
+                0.710156
+              ],
+              "ci975_bonf_gt_0": true,
+              "ci975_bonf_lt_0": false
+            },
+            "lift_ratio_vs_all_layout": 1.0,
+            "reading": "CARRIES"
+          }
+        },
+        "heldout_nr_chooser_attn": {
+          "L19H5": {
+            "p_latest": 0.9281,
+            "p_stale": 0.04864,
+            "p_tok0": 0.00012
+          },
+          "L19H4": {
+            "p_latest": 0.9875,
+            "p_stale": 0.00164,
+            "p_tok0": 0.00165
+          },
+          "L19H3": {
+            "p_latest": 0.09678,
+            "p_stale": 0.06423,
+            "p_tok0": 0.36915
+          },
+          "L20H14": {
+            "p_latest": 0.98013,
+            "p_stale": 0.01675,
+            "p_tok0": 0.00246
+          },
+          "L21H8": {
+            "p_latest": 0.98704,
+            "p_stale": 0.00772,
+            "p_tok0": 0.00233
+          }
+        },
+        "heldout_nr_shares_9d": {
+          "latest": 1.0,
+          "stale": 0.0,
+          "recency": 0.0,
+          "other": 0.0
+        },
+        "elapsed_sec": 122.77
+      },
+      "S2_L19_KV2_sens": {
+        "is_sensitivity": true,
+        "train_n": 8004,
+        "lr": 0.0003,
+        "loss_kind": "TASK",
+        "heads": [
+          "L19H4",
+          "L19H5"
+        ],
+        "merge_audit": {
+          "bit_identical_all_frozen_params_and_rows": true,
+          "n_bf16_weights_changed": 390011,
+          "dq_l2_norms": {
+            "L19H4": 2.20754,
+            "L19H5": 2.06262
+          },
+          "dk_l2_norms": {
+            "L19KV2": 1.5661
+          },
+          "delta_filename": "delta_lolo_drop_python_assign_S2_L19_KV2_sens_s101.pt",
+          "delta_sha256": "0a9f232a5446cda1481de86f2c62c5aecc034e8f51cd8dccf3ae2a3fddef1bd6"
+        },
+        "wt2_nll_bf16": 2.837973,
+        "vault_nll_bf16": 0.886599,
+        "delta_wt2": 0.000655,
+        "delta_vault": 0.000228,
+        "primary_reading_all_320": "CARRIES",
+        "nr_160_reading": "CARRIES",
+        "fold_slices": {
+          "heldout_all_320": {
+            "n": 320,
+            "untouched": 0.4125,
+            "fold_rate": 0.996875,
+            "all_layout_ref": 1.0,
+            "all_layout_lift": 0.5875,
+            "delta_vs_untouched": {
+              "n": 320,
+              "n_boot": 10000,
+              "mean": 0.584375,
+              "sd": 0.493601,
+              "ci95": [
+                0.53125,
+                0.6375
+              ],
+              "ci95_gt_0": true,
+              "ci95_lt_0": false,
+              "ci975_bonf": [
+                0.521875,
+                0.646875
+              ],
+              "ci975_bonf_gt_0": true,
+              "ci975_bonf_lt_0": false
+            },
+            "lift_ratio_vs_all_layout": 0.9947,
+            "reading": "CARRIES"
+          },
+          "heldout_nr_160": {
+            "n": 160,
+            "untouched": 0.175,
+            "fold_rate": 0.99375,
+            "all_layout_ref": 1.0,
+            "all_layout_lift": 0.825,
+            "delta_vs_untouched": {
+              "n": 160,
+              "n_boot": 10000,
+              "mean": 0.81875,
+              "sd": 0.386435,
+              "ci95": [
+                0.75625,
+                0.875
+              ],
+              "ci95_gt_0": true,
+              "ci95_lt_0": false,
+              "ci975_bonf": [
+                0.75,
+                0.881328
+              ],
+              "ci975_bonf_gt_0": true,
+              "ci975_bonf_lt_0": false
+            },
+            "lift_ratio_vs_all_layout": 0.9924,
+            "reading": "CARRIES"
+          },
+          "heldout_mr_160": {
+            "n": 160,
+            "untouched": 0.65,
+            "fold_rate": 1.0,
+            "all_layout_ref": 1.0,
+            "all_layout_lift": 0.35,
+            "delta_vs_untouched": {
+              "n": 160,
+              "n_boot": 10000,
+              "mean": 0.35,
+              "sd": 0.478467,
+              "ci95": [
+                0.275,
+                0.425
+              ],
+              "ci95_gt_0": true,
+              "ci95_lt_0": false,
+              "ci975_bonf": [
+                0.26875,
+                0.4375
+              ],
+              "ci975_bonf_gt_0": true,
+              "ci975_bonf_lt_0": false
+            },
+            "lift_ratio_vs_all_layout": 1.0,
+            "reading": "CARRIES"
+          },
+          "seen3_all_960": {
+            "n": 960,
+            "untouched": 0.278125,
+            "fold_rate": 0.953125,
+            "all_layout_ref": 0.952083,
+            "all_layout_lift": 0.673958,
+            "delta_vs_untouched": {
+              "n": 960,
+              "n_boot": 10000,
+              "mean": 0.675,
+              "sd": 0.468619,
+              "ci95": [
+                0.645833,
+                0.705208
+              ],
+              "ci95_gt_0": true,
+              "ci95_lt_0": false,
+              "ci975_bonf": [
+                0.640625,
+                0.709375
+              ],
+              "ci975_bonf_gt_0": true,
+              "ci975_bonf_lt_0": false
+            },
+            "lift_ratio_vs_all_layout": 1.0015,
+            "reading": "CARRIES"
+          },
+          "all_1280": {
+            "n": 1280,
+            "untouched": 0.311719,
+            "fold_rate": 0.964063,
+            "all_layout_ref": 0.964063,
+            "all_layout_lift": 0.652344,
+            "delta_vs_untouched": {
+              "n": 1280,
+              "n_boot": 10000,
+              "mean": 0.652344,
+              "sd": 0.476412,
+              "ci95": [
+                0.625781,
+                0.677344
+              ],
+              "ci95_gt_0": true,
+              "ci95_lt_0": false,
+              "ci975_bonf": [
+                0.621875,
+                0.682031
+              ],
+              "ci975_bonf_gt_0": true,
+              "ci975_bonf_lt_0": false
+            },
+            "lift_ratio_vs_all_layout": 1.0,
+            "reading": "CARRIES"
+          }
+        },
+        "heldout_nr_chooser_attn": {
+          "L19H5": {
+            "p_latest": 0.86459,
+            "p_stale": 0.02014,
+            "p_tok0": 2e-05
+          },
+          "L19H4": {
+            "p_latest": 0.98676,
+            "p_stale": 0.00041,
+            "p_tok0": 0.00114
+          },
+          "L19H3": {
+            "p_latest": 0.09678,
+            "p_stale": 0.06423,
+            "p_tok0": 0.36915
+          },
+          "L20H14": {
+            "p_latest": 0.24,
+            "p_stale": 0.36901,
+            "p_tok0": 0.29816
+          },
+          "L21H8": {
+            "p_latest": 0.09121,
+            "p_stale": 0.17244,
+            "p_tok0": 0.53076
+          }
+        },
+        "heldout_nr_shares_9d": {
+          "latest": 0.99375,
+          "stale": 0.00625,
+          "recency": 0.0,
+          "other": 0.0
+        },
+        "elapsed_sec": 124.99
+      }
+    },
+    "table_rows": {
+      "TASK": {
+        "is_sensitivity": false,
+        "train_n": 8004,
+        "lr": 0.0003,
+        "loss_kind": "TASK",
+        "heads": [
+          "L19H4",
+          "L19H5",
+          "L20H14",
+          "L21H8"
+        ],
+        "merge_audit": {
+          "bit_identical_all_frozen_params_and_rows": true,
+          "n_bf16_weights_changed": 910673,
+          "dq_l2_norms": {
+            "L19H4": 2.13439,
+            "L19H5": 1.89627,
+            "L20H14": 2.3275,
+            "L21H8": 2.24673
+          },
+          "dk_l2_norms": {
+            "L19KV2": 1.45216,
+            "L20KV7": 2.39565,
+            "L21KV4": 2.00856
+          },
+          "delta_filename": "delta_lolo_drop_table_rows_TASK_s101.pt",
+          "delta_sha256": "96dc02a463dec1b94f58784b108251c496c0d96ed795b14c452fa260171ec617"
+        },
+        "wt2_nll_bf16": 2.844901,
+        "vault_nll_bf16": 0.887889,
+        "delta_wt2": 0.007583,
+        "delta_vault": 0.001519,
+        "primary_reading_all_320": "CARRIES",
+        "nr_160_reading": "CARRIES",
+        "fold_slices": {
+          "heldout_all_320": {
+            "n": 320,
+            "untouched": 0.05,
+            "fold_rate": 0.93125,
+            "all_layout_ref": 1.0,
+            "all_layout_lift": 0.95,
+            "delta_vs_untouched": {
+              "n": 320,
+              "n_boot": 10000,
+              "mean": 0.88125,
+              "sd": 0.324001,
+              "ci95": [
+                0.84375,
+                0.915625
+              ],
+              "ci95_gt_0": true,
+              "ci95_lt_0": false,
+              "ci975_bonf": [
+                0.840625,
+                0.91875
+              ],
+              "ci975_bonf_gt_0": true,
+              "ci975_bonf_lt_0": false
+            },
+            "lift_ratio_vs_all_layout": 0.9276,
+            "reading": "CARRIES"
+          },
+          "heldout_nr_160": {
+            "n": 160,
+            "untouched": 0.0625,
+            "fold_rate": 0.925,
+            "all_layout_ref": 1.0,
+            "all_layout_lift": 0.9375,
+            "delta_vs_untouched": {
+              "n": 160,
+              "n_boot": 10000,
+              "mean": 0.8625,
+              "sd": 0.345456,
+              "ci95": [
+                0.80625,
+                0.9125
+              ],
+              "ci95_gt_0": true,
+              "ci95_lt_0": false,
+              "ci975_bonf": [
+                0.8,
+                0.91875
+              ],
+              "ci975_bonf_gt_0": true,
+              "ci975_bonf_lt_0": false
+            },
+            "lift_ratio_vs_all_layout": 0.92,
+            "reading": "CARRIES"
+          },
+          "heldout_mr_160": {
+            "n": 160,
+            "untouched": 0.0375,
+            "fold_rate": 0.9375,
+            "all_layout_ref": 1.0,
+            "all_layout_lift": 0.9625,
+            "delta_vs_untouched": {
+              "n": 160,
+              "n_boot": 10000,
+              "mean": 0.9,
+              "sd": 0.300942,
+              "ci95": [
+                0.85,
+                0.94375
+              ],
+              "ci95_gt_0": true,
+              "ci95_lt_0": false,
+              "ci975_bonf": [
+                0.84375,
+                0.95
+              ],
+              "ci975_bonf_gt_0": true,
+              "ci975_bonf_lt_0": false
+            },
+            "lift_ratio_vs_all_layout": 0.9351,
+            "reading": "CARRIES"
+          },
+          "seen3_all_960": {
+            "n": 960,
+            "untouched": 0.398958,
+            "fold_rate": 0.998958,
+            "all_layout_ref": 1.0,
+            "all_layout_lift": 0.601042,
+            "delta_vs_untouched": {
+              "n": 960,
+              "n_boot": 10000,
+              "mean": 0.6,
+              "sd": 0.490153,
+              "ci95": [
+                0.56875,
+                0.63125
+              ],
+              "ci95_gt_0": true,
+              "ci95_lt_0": false,
+              "ci975_bonf": [
+                0.564583,
+                0.635417
+              ],
+              "ci975_bonf_gt_0": true,
+              "ci975_bonf_lt_0": false
+            },
+            "lift_ratio_vs_all_layout": 0.9983,
+            "reading": "CARRIES"
+          },
+          "all_1280": {
+            "n": 1280,
+            "untouched": 0.311719,
+            "fold_rate": 0.982031,
+            "all_layout_ref": 1.0,
+            "all_layout_lift": 0.688281,
+            "delta_vs_untouched": {
+              "n": 1280,
+              "n_boot": 10000,
+              "mean": 0.670312,
+              "sd": 0.470283,
+              "ci95": [
+                0.645312,
+                0.696875
+              ],
+              "ci95_gt_0": true,
+              "ci95_lt_0": false,
+              "ci975_bonf": [
+                0.641406,
+                0.7
+              ],
+              "ci975_bonf_gt_0": true,
+              "ci975_bonf_lt_0": false
+            },
+            "lift_ratio_vs_all_layout": 0.9739,
+            "reading": "CARRIES"
+          }
+        },
+        "heldout_nr_chooser_attn": {
+          "L19H5": {
+            "p_latest": 0.81195,
+            "p_stale": 0.18,
+            "p_tok0": 0.00089
+          },
+          "L19H4": {
+            "p_latest": 0.87275,
+            "p_stale": 0.07881,
+            "p_tok0": 0.01586
+          },
+          "L19H3": {
+            "p_latest": 0.06233,
+            "p_stale": 0.08561,
+            "p_tok0": 0.43759
+          },
+          "L20H14": {
+            "p_latest": 0.88059,
+            "p_stale": 0.10471,
+            "p_tok0": 0.0
+          },
+          "L21H8": {
+            "p_latest": 0.90199,
+            "p_stale": 0.07933,
+            "p_tok0": 0.0004
+          }
+        },
+        "heldout_nr_shares_9d": {
+          "latest": 0.925,
+          "stale": 0.05,
+          "recency": 0.0,
+          "other": 0.025
+        },
+        "elapsed_sec": 125.31
+      },
+      "AIM": {
+        "is_sensitivity": false,
+        "train_n": 8004,
+        "lr": 0.0001,
+        "loss_kind": "AIM",
+        "heads": [
+          "L19H4",
+          "L19H5",
+          "L20H14",
+          "L21H8"
+        ],
+        "merge_audit": {
+          "bit_identical_all_frozen_params_and_rows": true,
+          "n_bf16_weights_changed": 900447,
+          "dq_l2_norms": {
+            "L19H4": 1.14296,
+            "L19H5": 0.8687,
+            "L20H14": 0.89697,
+            "L21H8": 1.11779
+          },
+          "dk_l2_norms": {
+            "L19KV2": 0.67968,
+            "L20KV7": 0.61598,
+            "L21KV4": 0.72398
+          },
+          "delta_filename": "delta_lolo_drop_table_rows_AIM_s101.pt",
+          "delta_sha256": "817795cbecf9104d883a32b3a7a2c29212dc53ab4a952611c3ae13ad60a072dc"
+        },
+        "wt2_nll_bf16": 2.838359,
+        "vault_nll_bf16": 0.886599,
+        "delta_wt2": 0.001041,
+        "delta_vault": 0.000228,
+        "primary_reading_all_320": "CARRIES",
+        "nr_160_reading": "CARRIES",
+        "fold_slices": {
+          "heldout_all_320": {
+            "n": 320,
+            "untouched": 0.05,
+            "fold_rate": 0.88125,
+            "all_layout_ref": 0.978125,
+            "all_layout_lift": 0.928125,
+            "delta_vs_untouched": {
+              "n": 320,
+              "n_boot": 10000,
+              "mean": 0.83125,
+              "sd": 0.375118,
+              "ci95": [
+                0.790625,
+                0.871875
+              ],
+              "ci95_gt_0": true,
+              "ci95_lt_0": false,
+              "ci975_bonf": [
+                0.784375,
+                0.878125
+              ],
+              "ci975_bonf_gt_0": true,
+              "ci975_bonf_lt_0": false
+            },
+            "lift_ratio_vs_all_layout": 0.8956,
+            "reading": "CARRIES"
+          },
+          "heldout_nr_160": {
+            "n": 160,
+            "untouched": 0.0625,
+            "fold_rate": 0.91875,
+            "all_layout_ref": 0.98125,
+            "all_layout_lift": 0.91875,
+            "delta_vs_untouched": {
+              "n": 160,
+              "n_boot": 10000,
+              "mean": 0.85625,
+              "sd": 0.351938,
+              "ci95": [
+                0.8,
+                0.90625
+              ],
+              "ci95_gt_0": true,
+              "ci95_lt_0": false,
+              "ci975_bonf": [
+                0.79375,
+                0.9125
+              ],
+              "ci975_bonf_gt_0": true,
+              "ci975_bonf_lt_0": false
+            },
+            "lift_ratio_vs_all_layout": 0.932,
+            "reading": "CARRIES"
+          },
+          "heldout_mr_160": {
+            "n": 160,
+            "untouched": 0.0375,
+            "fold_rate": 0.84375,
+            "all_layout_ref": 0.975,
+            "all_layout_lift": 0.9375,
+            "delta_vs_untouched": {
+              "n": 160,
+              "n_boot": 10000,
+              "mean": 0.80625,
+              "sd": 0.396476,
+              "ci95": [
+                0.74375,
+                0.86875
+              ],
+              "ci95_gt_0": true,
+              "ci95_lt_0": false,
+              "ci975_bonf": [
+                0.7375,
+                0.875
+              ],
+              "ci975_bonf_gt_0": true,
+              "ci975_bonf_lt_0": false
+            },
+            "lift_ratio_vs_all_layout": 0.86,
+            "reading": "CARRIES"
+          },
+          "seen3_all_960": {
+            "n": 960,
+            "untouched": 0.398958,
+            "fold_rate": 0.997917,
+            "all_layout_ref": 0.997917,
+            "all_layout_lift": 0.598958,
+            "delta_vs_untouched": {
+              "n": 960,
+              "n_boot": 10000,
+              "mean": 0.598958,
+              "sd": 0.490365,
+              "ci95": [
+                0.56875,
+                0.630208
+              ],
+              "ci95_gt_0": true,
+              "ci95_lt_0": false,
+              "ci975_bonf": [
+                0.563542,
+                0.634375
+              ],
+              "ci975_bonf_gt_0": true,
+              "ci975_bonf_lt_0": false
+            },
+            "lift_ratio_vs_all_layout": 1.0,
+            "reading": "CARRIES"
+          },
+          "all_1280": {
+            "n": 1280,
+            "untouched": 0.311719,
+            "fold_rate": 0.96875,
+            "all_layout_ref": 0.992969,
+            "all_layout_lift": 0.68125,
+            "delta_vs_untouched": {
+              "n": 1280,
+              "n_boot": 10000,
+              "mean": 0.657031,
+              "sd": 0.474887,
+              "ci95": [
+                0.630469,
+                0.682813
+              ],
+              "ci95_gt_0": true,
+              "ci95_lt_0": false,
+              "ci975_bonf": [
+                0.627344,
+                0.686719
+              ],
+              "ci975_bonf_gt_0": true,
+              "ci975_bonf_lt_0": false
+            },
+            "lift_ratio_vs_all_layout": 0.9644,
+            "reading": "CARRIES"
+          }
+        },
+        "heldout_nr_chooser_attn": {
+          "L19H5": {
+            "p_latest": 0.85097,
+            "p_stale": 0.1457,
+            "p_tok0": 5e-05
+          },
+          "L19H4": {
+            "p_latest": 0.90789,
+            "p_stale": 0.08844,
+            "p_tok0": 0.00048
+          },
+          "L19H3": {
+            "p_latest": 0.06233,
+            "p_stale": 0.08561,
+            "p_tok0": 0.43759
+          },
+          "L20H14": {
+            "p_latest": 0.96232,
+            "p_stale": 0.0367,
+            "p_tok0": 5e-05
+          },
+          "L21H8": {
+            "p_latest": 0.94754,
+            "p_stale": 0.04923,
+            "p_tok0": 0.00145
+          }
+        },
+        "heldout_nr_shares_9d": {
+          "latest": 0.91875,
+          "stale": 0.0375,
+          "recency": 0.0,
+          "other": 0.04375
+        },
+        "elapsed_sec": 122.34
+      },
+      "S2_L19_KV2_sens": {
+        "is_sensitivity": true,
+        "train_n": 8004,
+        "lr": 0.0003,
+        "loss_kind": "TASK",
+        "heads": [
+          "L19H4",
+          "L19H5"
+        ],
+        "merge_audit": {
+          "bit_identical_all_frozen_params_and_rows": true,
+          "n_bf16_weights_changed": 389928,
+          "dq_l2_norms": {
+            "L19H4": 2.22087,
+            "L19H5": 1.99905
+          },
+          "dk_l2_norms": {
+            "L19KV2": 1.52851
+          },
+          "delta_filename": "delta_lolo_drop_table_rows_S2_L19_KV2_sens_s101.pt",
+          "delta_sha256": "789ea53c72e05bdf65d3756ad1e2350159ccd764b7521bf4309c73ce10fc8115"
+        },
+        "wt2_nll_bf16": 2.837863,
+        "vault_nll_bf16": 0.886611,
+        "delta_wt2": 0.000545,
+        "delta_vault": 0.00024,
+        "primary_reading_all_320": "CARRIES",
+        "nr_160_reading": "CARRIES",
+        "fold_slices": {
+          "heldout_all_320": {
+            "n": 320,
+            "untouched": 0.05,
+            "fold_rate": 0.765625,
+            "all_layout_ref": 0.909375,
+            "all_layout_lift": 0.859375,
+            "delta_vs_untouched": {
+              "n": 320,
+              "n_boot": 10000,
+              "mean": 0.715625,
+              "sd": 0.451823,
+              "ci95": [
+                0.66875,
+                0.7625
+              ],
+              "ci95_gt_0": true,
+              "ci95_lt_0": false,
+              "ci975_bonf": [
+                0.659375,
+                0.771875
+              ],
+              "ci975_bonf_gt_0": true,
+              "ci975_bonf_lt_0": false
+            },
+            "lift_ratio_vs_all_layout": 0.8327,
+            "reading": "CARRIES"
+          },
+          "heldout_nr_160": {
+            "n": 160,
+            "untouched": 0.0625,
+            "fold_rate": 0.8,
+            "all_layout_ref": 0.93125,
+            "all_layout_lift": 0.86875,
+            "delta_vs_untouched": {
+              "n": 160,
+              "n_boot": 10000,
+              "mean": 0.7375,
+              "sd": 0.441374,
+              "ci95": [
+                0.66875,
+                0.80625
+              ],
+              "ci95_gt_0": true,
+              "ci95_lt_0": false,
+              "ci975_bonf": [
+                0.65625,
+                0.8125
+              ],
+              "ci975_bonf_gt_0": true,
+              "ci975_bonf_lt_0": false
+            },
+            "lift_ratio_vs_all_layout": 0.8489,
+            "reading": "CARRIES"
+          },
+          "heldout_mr_160": {
+            "n": 160,
+            "untouched": 0.0375,
+            "fold_rate": 0.73125,
+            "all_layout_ref": 0.8875,
+            "all_layout_lift": 0.85,
+            "delta_vs_untouched": {
+              "n": 160,
+              "n_boot": 10000,
+              "mean": 0.69375,
+              "sd": 0.462382,
+              "ci95": [
+                0.625,
+                0.7625
+              ],
+              "ci95_gt_0": true,
+              "ci95_lt_0": false,
+              "ci975_bonf": [
+                0.6125,
+                0.775
+              ],
+              "ci975_bonf_gt_0": true,
+              "ci975_bonf_lt_0": false
+            },
+            "lift_ratio_vs_all_layout": 0.8162,
+            "reading": "CARRIES"
+          },
+          "seen3_all_960": {
+            "n": 960,
+            "untouched": 0.398958,
+            "fold_rate": 0.984375,
+            "all_layout_ref": 0.982292,
+            "all_layout_lift": 0.583333,
+            "delta_vs_untouched": {
+              "n": 960,
+              "n_boot": 10000,
+              "mean": 0.585417,
+              "sd": 0.492907,
+              "ci95": [
+                0.554167,
+                0.615625
+              ],
+              "ci95_gt_0": true,
+              "ci95_lt_0": false,
+              "ci975_bonf": [
+                0.55,
+                0.620833
+              ],
+              "ci975_bonf_gt_0": true,
+              "ci975_bonf_lt_0": false
+            },
+            "lift_ratio_vs_all_layout": 1.0036,
+            "reading": "CARRIES"
+          },
+          "all_1280": {
+            "n": 1280,
+            "untouched": 0.311719,
+            "fold_rate": 0.929688,
+            "all_layout_ref": 0.964063,
+            "all_layout_lift": 0.652344,
+            "delta_vs_untouched": {
+              "n": 1280,
+              "n_boot": 10000,
+              "mean": 0.617969,
+              "sd": 0.486074,
+              "ci95": [
+                0.591406,
+                0.644531
+              ],
+              "ci95_gt_0": true,
+              "ci95_lt_0": false,
+              "ci975_bonf": [
+                0.5875,
+                0.649219
+              ],
+              "ci975_bonf_gt_0": true,
+              "ci975_bonf_lt_0": false
+            },
+            "lift_ratio_vs_all_layout": 0.9473,
+            "reading": "CARRIES"
+          }
+        },
+        "heldout_nr_chooser_attn": {
+          "L19H5": {
+            "p_latest": 0.87728,
+            "p_stale": 0.10754,
+            "p_tok0": 0.0001
+          },
+          "L19H4": {
+            "p_latest": 0.88879,
+            "p_stale": 0.10777,
+            "p_tok0": 0.00103
+          },
+          "L19H3": {
+            "p_latest": 0.06233,
+            "p_stale": 0.08561,
+            "p_tok0": 0.43759
+          },
+          "L20H14": {
+            "p_latest": 0.25422,
+            "p_stale": 0.34859,
+            "p_tok0": 0.21735
+          },
+          "L21H8": {
+            "p_latest": 0.02024,
+            "p_stale": 0.04944,
+            "p_tok0": 0.85979
+          }
+        },
+        "heldout_nr_shares_9d": {
+          "latest": 0.8,
+          "stale": 0.05,
+          "recency": 0.00625,
+          "other": 0.14375
+        },
+        "elapsed_sec": 124.25
+      }
+    }
+  },
+  "runtime_env": {
+    "hardware": "NVIDIA GeForce RTX 4090",
+    "device": "cuda:0",
+    "dtype": "bf16",
+    "tf32_matmul": false,
+    "tf32_cudnn": false,
+    "torch": "2.10.0+cu128",
+    "transformers": "5.13.1",
+    "base_model_hf_id": "Qwen/Qwen3-0.6B-Base",
+    "base_model_revision": "da87bfb608c14b7cf20ba1ce41287e8de496c0cd"
+  },
+  "elapsed_sec": 1522.99
+}
