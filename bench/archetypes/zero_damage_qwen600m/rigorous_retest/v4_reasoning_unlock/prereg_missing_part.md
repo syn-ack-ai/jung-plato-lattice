@@ -4602,3 +4602,18 @@ All three gates run **before** any Arm 1–10 training and **never** touch `fres
 - **Registered prediction (`~11:10 PT` Item 4, before scoring):** *"TASK raises L24H12's pull toward the starting value, and dropping L20H14 removes that rise."*
 
 - **Pre-run bugfix (`0` Item-4 outputs scored; prior `a31a741` hit `IndexError` on eager default `kwargs.get(..., args[0])` in `_mk_attn_pre`):** switched to conditional `if ... in kwargs else args[...]`. Updated script SHA-256: `550c47a44029fc62b0bcd94b66559b1d0e040aabaa7535a260882c3cb5d7e7d5`.
+
+---
+
+## Pre-Registration: `HELD ON CLEAN WORDING` & `HINT LINE CHECK` (`2026-12-06 ~11:35 PT`, Item 2A & 2B)
+
+- **Authority:** Author's Note `2026-12-06 ~11:35 PT`, Item 2 (A & B).
+- **Script:** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/scripts/run_exploratory_clean_wording_and_hint_cuda.py`
+- **Script SHA-256 (committed before scoring):** `054ad67a2c74c894c2f358806cfbdb659f5eb3304d34939f79f0f6ad0a8bd276`
+- **Target output JSON (zero text stored):** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/v4_reasoning_unlock/exploratory_clean_wording_and_hint_report.json`
+- **Rules:** forward-only (`bfloat16`, `TF32 OFF`, exact chunked `fp32` `lm_head`, offline `local_files_only=True`, one model on GPU at a time), verified `300.00 W` cap, `OMP_NUM_THREADS=4`, live 2-second watchdog. Est. ~`2–3 min`. Note: `S2_L19_KV2_s101` is **one seed (s101)** until `BOUNDARY` reads.
+- **2A (`HELD ON CLEAN WORDING`):** Form A2 (`"assert {name} == "`), `lookup_2assign, lookup_3assign, compute_inc`; `0.6B, 1.7B, 8B` untouched + `0.6B S2 (one seed s101)` & `TASK x3`. Within-form (4-fold nested CV + `disc->conf` + 3-perm shuffle; both unconstrained and `[0.70, 0.85]` depth) & cross-form (`B -> A2`), locked `LOCATE FIRST` labels, plus `v_first / v_mid / v_latest` probe check on `lookup_3assign A2`. `PROBE-FED`, `ORACLE NOTE`, and `shuffled wrong note` on `lookup_3assign A2` (primary) & `lookup_2assign A2` (bonus, resolves `"A2 rerun pending"`) for untouched `0.6B`.
+  - **Prediction logged before scoring:** *"on `lookup_3assign A2` the newest value is held (within-form `>= 0.80` at the best state in `0.70–0.85` depth) while said is `0.05`."*
+  - **Against:** *"held is low; then the repair builds the fetch and the paper's 'already there' wording changes."*
+- **2B (`HINT LINE CHECK`):** `A3` (`A2` with both comment lines removed), `A4` (hint comments swapped between `lookup_2assign` & `lookup_3assign`; plus `A4_query_only`), `S+` (`screen_2a py_nr` with `"# final value of {name}"` before `assert`; plus `S++` with top header & `screen_3a py_nr`). Untouched `0.6B, 1.7B, 8B` + `0.6B S2 (one seed s101)` (+ `TASK x3`).
+  - **Locked reading:** `HINT_ENGAGES` if `0.6B lookup_2assign` falls `>= 0.30` from `A2` to `A3` OR `S+` rises `>= 0.30` over screen `S0`; `NO_HINT_EFFECT` if both within `0.10`; else `MIXED`.
