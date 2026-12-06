@@ -312,24 +312,17 @@ def train_one_boundary_arm(
                 if kl_ptr + rt_mod.KL_MB > len(kl_pool):
                     kl_perm = rng.permutation(len(kl_pool))
                     kl_ptr = 0
-                k_idx = kl_perm[kl_ptr : kl_ptr + rt_mod.KL_MB].tolist()
+                kr = [int(kl_pool[int(x)]) for x in kl_perm[kl_ptr : kl_ptr + rt_mod.KL_MB]]
                 kl_ptr += rt_mod.KL_MB
-                k_inp, k_att, k_mask = rt_mod.make_kl_batch(pack, k_idx, pad_id, device)
-                with torch.no_grad():
-                    r_hs = ref.model(input_ids=k_inp, attention_mask=k_att, use_cache=False).last_hidden_state
-                    r_valid = ref.model.norm(r_hs[k_mask])
-                    r_lg = ref.lm_head(r_valid).float()
-                    r_topv, r_topi = torch.topk(r_lg, k=rt_mod.KL_TOP_K, dim=-1)
-                    r_p = torch.softmax(r_topv, dim=-1)
-                    r_logp = torch.log_softmax(r_topv, dim=-1)
-                s_hs = stu.model(input_ids=k_inp, attention_mask=k_att, use_cache=False).last_hidden_state
-                s_valid = stu.model.norm(s_hs[k_mask])
-                s_lg = stu.lm_head(s_valid).float()
-                s_topv = s_lg.gather(-1, r_topi)
-                s_logp = torch.log_softmax(s_topv, dim=-1)
-                loss_kl = (r_p * (r_logp - s_logp)).sum(dim=-1).mean()
-                ((rt_mod.LAMBDA_KL * loss_kl) / float(rt_mod.GRAD_ACCUM)).backward()
-                s_kl += float(loss_kl.detach().item()) / float(rt_mod.GRAD_ACCUM)
+                inp_k, att_k = rt_mod.make_kl_batch(pack, kr, pad_id, device)
+                with torch.inference_mode():
+                    lr_k = ref(input_ids=inp_k, attention_mask=att_k, use_cache=False).logits
+                ls_k = stu(input_ids=inp_k, attention_mask=att_k, use_cache=False).logits
+                l_kl, _ = rt_mod.sync_mod.compute_do_no_harm_top32_kl(ls_k, lr_k, inp_k, att_k, top_k=rt_mod.KL_TOP_K)
+                s_kl += float(l_kl.item()) / float(rt_mod.GRAD_ACCUM)
+                del ls_k, lr_k
+                ((rt_mod.LAMBDA_KL * l_kl) / float(rt_mod.GRAD_ACCUM)).backward()
+                del l_kl
 
             gnorm = float(torch.nn.utils.clip_grad_norm_(sp["params"], rt_mod.GRAD_CLIP).item())
             opt.step()
@@ -343,7 +336,7 @@ def train_one_boundary_arm(
                     "elapsed_sec": round(time.time() - t0, 2),
                 })
 
-        merge_audit = rt_mod.export_delta_and_merge(stu, init_sd_cpu, sp, "step0", save_delta_path)
+        merge_audit = rt_mod.export_delta_and_merge(stu, init_sd_cpu, sp["dq"], sp["dk"], heads, base_tag="step0", save_path=save_delta_path)
 
     wspec = rt_mod.head_kv_spec(heads)
     return {

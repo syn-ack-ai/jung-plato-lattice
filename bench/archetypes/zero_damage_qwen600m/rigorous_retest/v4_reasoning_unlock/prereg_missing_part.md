@@ -4647,3 +4647,5 @@ All three gates run **before** any Arm 1–10 training and **never** touch `fres
   - **Against:** `S2` `compute_inc` 3-seed mean `< 0.45` (`s101` was lucky), or trained-alone roles differ from the zeroed ones.
   - **Author `10:46 PT` prediction:** *"one of the two extra heads both holds the lead after choosing and breaks `x=x+1`, later head is candidate"* (against: *"the two effects come from different heads"*). Per-effect attribution labels: `CARRIED_BY_L19 / ADDED_BY_L20H14 / ADDED_BY_L21H8 / JOINT_OR_SPLIT`.
   - **Gate:** if `S2` holds on 3 seeds (fresh look-up `>= 0.90` & `compute_inc` within `0.03` of or above untouched), include `S2`'s 2 heads in `SELECTIVE REPAIR`.
+
+- **Pre-run bugfix (`0` steps trained, `0` outputs scored; prior `0315a26` failed at step 1 unpacking `rt_mod.make_kl_batch` 2-tuple):** matched `rt_mod.train_one_arm` verbatim (`kr = [int(kl_pool[int(x)]) ...]`, `rt_mod.sync_mod.compute_do_no_harm_top32_kl`, and `export_delta_and_merge(stu, init_sd_cpu, sp["dq"], sp["dk"], heads, base_tag="step0", save_path=...)`). Updated script SHA-256: `d187a88105515516ac55ccbe8bde1bd4394cd304df0acca60712630fdda4fa39`.
