@@ -90,6 +90,7 @@ N_Q_HEADS = 16
 N_KV_HEADS = 8
 GQA_GROUP = 2
 
+S2_2_HEADS: tuple[tuple[int, int], ...] = ((19, 4), (19, 5))
 PRIMARY_4_HEADS: tuple[tuple[int, int], ...] = ((19, 4), (19, 5), (20, 14), (21, 8))
 CONTROL_4_HEADS: tuple[tuple[int, int], ...] = ((19, 0), (19, 1), (20, 4), (21, 14))
 SENS_5_HEADS: tuple[tuple[int, int], ...] = ((19, 3), (19, 4), (19, 5), (20, 14), (21, 8))
@@ -676,12 +677,11 @@ def train_one_arm(
             pp_t = torch.tensor([train_tok_items[g]["pos_prev"] for g in b_idx], dtype=torch.long, device=device)
             sp["aim_ctx"].update({"active": True, "t_read": tr_t, "pos_prev": pp_t, "att_2d": att, "nll_terms": [], "prob_vals": {}})
             with torch.inference_mode():
-                _ = stu(input_ids=inp, attention_mask=att, use_cache=False)
+                stu.config._attn_implementation = "eager"
+                attns = stu(input_ids=inp, attention_mask=att, output_attentions=True, use_cache=False).attentions
                 fast_probs = dict(sp["aim_ctx"]["prob_vals"])
                 sp["aim_ctx"]["active"] = False
                 sp["aim_ctx"]["nll_terms"].clear()
-                stu.config._attn_implementation = "eager"
-                attns = stu(input_ids=inp, attention_mask=att, output_attentions=True, use_cache=False).attentions
                 stu.config._attn_implementation = "sdpa"
                 md = 0.0
                 for li, h in sorted(set(heads)):
@@ -849,6 +849,7 @@ def mode_self_test() -> None:
     assert set(PRIMARY_4_HEADS).isdisjoint(set(CONTROL_4_HEADS))
     assert set(CONTROL_4_HEADS).isdisjoint(set(cu_mod.GROUP_40_HEADS))
     assert sp_s["n_trainable_params"] == 9 * HEAD_DIM * D_MODEL == 1179648
+    assert head_kv_spec(S2_2_HEADS)["n_trainable_params"] == 3 * HEAD_DIM * D_MODEL == 393216
 
     cd, _ = make_a2_ctrl_draws()
     assert len(cd) == N_A2_CTRL_DRAWS
@@ -1285,7 +1286,10 @@ def mode_train_confirm_1seed(args: argparse.Namespace) -> None:
     best_lr = float(locked_lr[best_lk])
     print(f"[BEST 1-SEED ARM] {best_nm} (loss={best_lk}, lr={best_lr:.0e}, verdict={arms_out[best_nm]['preregistered_reading']['verdict']})", flush=True)
 
-    # Item 3 sensitivity arm: + L19H3 (5 heads) with best arm's loss & locked LR
+    # Item 3 (~02:25 PT): S2 = L19 KV2 alone (393,216 weights) with best arm's loss & locked LR
+    _run_and_eval("S2_L19_KV2_s101", S2_2_HEADS, best_lk, best_lr, base_sd_cpu, "step0", base_wt2, base_vlt, base_hits, b_pr, 1350)
+
+    # Item 3 sensitivity arm: S4 + L19H3 (5 heads, 1,179,648 weights) with best arm's loss & locked LR
     _run_and_eval("SENS_plus_L19H3_s101", SENS_5_HEADS, best_lk, best_lr, base_sd_cpu, "step0", base_wt2, base_vlt, base_hits, b_pr, 1500)
 
     # Item 3 descriptive add-on: best arm once on b_prime_s101
@@ -1531,6 +1535,10 @@ def mode_coding_check(args: argparse.Namespace) -> None:
             ctrl_seeds_done.append(sd)
 
     if args.include_addons:
+        ds2 = ckpt_dir / "delta_S2_L19_KV2_s101.pt"
+        if ds2.exists():
+            meta_a["S2_L19_KV2_s101"] = apply_saved_delta(model, base_sd_cpu, ds2)
+            raw["S2_L19_KV2_s101"] = _score_current("S2_L19_KV2_s101")
         ds5 = ckpt_dir / "delta_SENS_plus_L19H3_s101.pt"
         if ds5.exists():
             meta_a["SENS_plus_L19H3_s101"] = apply_saved_delta(model, base_sd_cpu, ds5)
