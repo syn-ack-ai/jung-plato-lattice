@@ -4481,3 +4481,34 @@ All three gates run **before** any Arm 1–10 training and **never** touch `fres
 - **Part 2 (`LOST AFTER THE CHOOSERS`, `census_conf` primary + `census_disc` cross-check):** arms `untouched`, `TASK s101–103` (+ 3-seed mean), `AIM_s101`, `S2_L19_KV2_s101`, `CONTROL s101–103` (+ 3-seed mean). Per family × form (`A, B, pooled`): exact `K`-class restricted logit lens at `L22` (post-`L21`; plus `L23` sensitivity and `compute_inc` 10-digit restricted) vs `L28` (final): `RR, RW (lost late), WR (rescued late), WW`, last-exit and first-exit flip-layer histograms over `L23..L28`, and `L28` replacement (`competitor` vs `other`).
   - **Readings:** `LATE_LOSS` iff `RW_share >= 0.15` and `RW >= 3 * WR`; else `NO_LATE_LOSS`. Repaired arms: `REPAIR_REMOVES_LATE_LOSS` iff `RW_share < 0.03`.
   - **Author's logged prediction (before scoring):** `LATE_LOSS` on `lookup_2assign` Form A, flips concentrated at `L23..L27`, and none (`< 0.03`) in the repaired models.
+
+---
+
+## Pre-Registration: `OPEN BOOK` (`R1, R2, R3`, 4-Head Attention Shift) + `PROBE-FED OPEN BOOK` (`2026-12-06 ~07:20 PT`, `~07:30 PT`, `~09:40 PT` Item 4, `~09:55 PT` Item 2d)
+
+- **Authority:** Author's Notes `2026-12-06 ~07:20 PT`, `~07:30 PT` (design refinements), `~09:40 PT` Item 4 (`PROBE-FED OPEN BOOK`), and `~09:55 PT` Item 2d.
+- **Disclaimer (locked):** **ALL scores in this run are OPEN-BOOK scores and MUST NEVER be reported as standard HumanEval or MBPP results.** Zero prompt/completion/code text stored in JSON.
+- **Script:** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/scripts/run_exploratory_open_book_cuda.py`
+- **Script SHA-256 (committed before scoring):** `98791757eb053e2152d70a79c20d376cc13bd2cacf402d92d04cc93962b1c199`
+- **Target output JSON (zero text stored):** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/v4_reasoning_unlock/exploratory_open_book_report.json`
+- **Model, arms, & rules:** `Qwen/Qwen3-0.6B-Base` (rev `da87bfb608c14b7cf20ba1ce41287e8de496c0cd`), `bfloat16`, `TF32 OFF`, greedy decoding (`do_sample=False`), offline `local_files_only=True`, GPU cap `300.00 W`, `OMP_NUM_THREADS=4`, verified live 2-second GPU + CPU RAPL watchdog. Sandbox execution (isolated `python -I -c`, 3 s timeout, deduplicated by `(task_id, sha256(completion))`, 4 workers) runs strictly **after** GPU unload (single heavy job rule).
+  - **9 arms:** `untouched`, `TASK s101–s103`, `AIM_s101`, `S2_L19_KV2_s101`, `CONTROL s101–s103` (from saved `chooser_retrain/` deltas; zero retraining).
+- **Author's prediction (logged before run, `~07:20 PT`):** **`R1` gain, `R3` no difference, `R2` open.**
+- **Estimated runtime:** ~`15–22 min` total on RTX 4090 (`300 W` cap).
+- **`R1` CURRENT VALUE IN CODE (fresh disjoint seeds `20261260` & `20261261`):**
+  - Primary `N = 640` **non-executable context** (balanced `comment_block / config_excerpt / changelog` comments × `{stale, fresh} × {use, compute} × {1-digit, 2-digit}`). Hidden unit tests execute the generated function **alone** (no live module bindings, so `return NAME` fails `NameError`).
+  - Descriptive `N = 160` **live module-binding** slice (same `{stale, fresh} × {use, compute} × {1-digit, 2-digit}` split), reporting `pass@1` and AST-classified share of `name_ref` vs `literal_inline_current` vs `literal_inline_stale` vs `other`.
+  - Readings (`97.5%` paired bootstrap, `2,000` draws): `OPEN_BOOK_GAIN` if `TASK - untouched` CI lo `> 0` and `TASK - CONTROL` CI lo `> 0`; `OPEN_BOOK_LOSS` if `TASK - untouched` CI hi `< 0`; else `NO_GAIN`.
+- **`R2` TWO DRAFTS (HumanEval `164` + Sanitized MBPP `427`; NEVER pooled across all four conditions):**
+  - Deterministic surgical single-AST-node mutation (`cmp_op`, `bin_op`, `int_off1`, `bool_const`, `bool_op`), verified canonical PASS and mutated FAIL on the real tests, single diverging stripped line, and exact diverging token indices located inside all 4 prompts. Problems without one are dropped and filter counts logged.
+  - 4 conditions: `{labelled ("# first attempt:" / "# corrected version:"), unlabelled ("# draft:" / "# draft:")} × {buggy_first, fixed_first}`.
+  - Draft matching reported under `exact`, `ws_norm`, and `first_div_line`.
+  - Readings (`97.5%` paired **problem-clustered** bootstrap, `2,000` draws):
+    - `2a LABEL`: 2 labelled conditions pooled over order (`pass@1`, `OPEN_BOOK_GAIN / NO_GAIN / OPEN_BOOK_LOSS`).
+    - `2b ORDER`: 2 unlabelled conditions (`share(2nd) - share(1st)` per arm, paired diff vs untouched: `LATEST_PREFERENCE_UP / FIRST_PREFERENCE_UP / NO_SHIFT`).
+    - `2c LATEST_OVER_LABEL`: boundary check in `labelled_fixed_first` (`TASK - untouched < 0` logged beside `x = x + 1` and `var_shadowing`).
+    - `2d FORCED CHOICE AT MUTATION SITE` (co-primary with `2a`): teacher-force shared token prefix up to first diverging token; exact `fp32` `logit(tid_fix) > logit(tid_bug)`, logit margin, and 4 chooser heads' attention on `pos_fix_div` & `pos_bug_div` per condition (+ `LABEL` pooled & `ORDER` 2nd-vs-1st).
+- **`R3` ONE REFERENCE:** single canonical reference before stub (ceiling check).
+- **4-head attention shift:** mean/median total-variation distance `0.5 * sum |p_arm - p_unt|` of `(L19H4, L19H5, L20H14, L21H8)` at final prompt token across `R1, R2, R3`.
+- **`PROBE-FED OPEN BOOK` (`~09:40 PT` Item 4, untouched `Qwen3-0.6B-Base`, `census_conf 20261248` all 12 families, primary = `lookup_2assign`):**
+  - Strictly out-of-fold probe predictions fitted on `census_disc 20261247` at frozen `034b9d94` best layer `l*` (cross-form `B->A, A->B` primary + within-form `A->A, B->B` secondary), injected as non-executable note before the final query line/sentence, reported beside `said`, `held`, **oracle ceiling** (gold value), **shuffled-probe control** (derangement `seed=20261262`), and probe copy rate. Reading: `FEEDBACK_WOULD_CLOSE_IT` if `|probe_fed - held| <= 0.05`.
