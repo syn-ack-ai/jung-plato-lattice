@@ -4728,3 +4728,33 @@ All three gates run **before** any Arm 1–10 training and **never** touch `fres
 - **Power / discipline:** `300.00 W` cap, one model on GPU at a time (`0.6B -> 1.7B -> 8B -> unload -> CPU`), `OMP/MKL/OPENBLAS_NUM_THREADS=4`, live 2s watchdog (`tag = fwd_bundle_1440`), est. `~3–4 min`.
 
 - **Pre-run fix (`~14:54 PT`, 0 JSON written):** changed `eval_wt2_nll_carry_and_loop(..., mode='loop', loop_range=None)` -> `mode='carry', alpha=0.0` (avoids `None` unpack), and used `model.lm_head(h_post)` directly in `4a` to match the exact `7ccc5c5` `bs=64` `17/400` cuBLAS kernel dispatch. Updated script SHA-256: `305eeccc776b5a82c7b6ac9f5b91275dcc0215342018266699f3a6775852e95b`.
+
+---
+
+## Pre-Registration: `SELECTIVE REPAIR` — Part 1 of 2 (`S2g, S4g, S2g_AIM, S2g_AIM_init, SPLIT` + Matched Controls)
+
+- **Authority:** `~09:45 PT` Item 3, `~12:10 PT` Item 2, `~13:35 PT` Item 5, `~14:15 PT` Item 3, `~14:40 PT` Items 1–2, `~14:48 PT` Item 1 (2-run split approved; Part 1 reported immediately on push).
+- **Primary look-up form:** **`A3`** (`"assert {name} == "`, no comment). `A2` & `A` reported alongside.
+- **Script:** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/scripts/run_exploratory_selective_repair_part1_cuda.py`
+- **Script SHA-256 (committed before scoring):** `b78330664a31dcdd13fe7f80b028e6583c0ac99a0eeb58c6992b34b4988fb044`
+- **Target output JSON (zero text stored):** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/v4_reasoning_unlock/exploratory_selective_repair_part1_report.json`
+- **Shared frozen guarded training mix (reused bit-for-bit in Part 2; `N = 8,000`, `prompts SHA-256 = 5f5641d5a10877c6150b9b6de07faec3ff51109da172980eb8ea5b557ff8c0c0`, `0` overlap with all prior eval/tune/screen splits):**
+  - `50%` (`4,000`) hint-free look-ups: `2,000` 2-assign (`seed = 20261280`) + `2,000` 3-assign (`seed = 20261283`), balanced across all 4 layouts × `recent/not_recent`.
+  - `25%` (`2,000`) scope guards `V1` & `V2` in **both** Python (`A`) and prose (`B`) (`500/cell`, `seed = 20261284`).
+  - `25%` (`2,000`) `compute_inc` (`1,000` Python hint-free `A3` + `1,000` prose `B`, `seed = 20261285`).
+  - **Strictly held out:** `instruction_override` (help), `pronoun_reference` (guard), `alias_chain`.
+- **Part 1 arms (`500` steps, `warmup = 30`, `eff_bs = 16`, `lambda_kl = 1.0`, `kl_top_k = 32` vs untouched base `ref`, seeds `101, 102, 103` = `24` new deltas):**
+  - `S2g`: `{L19H4, L19H5}` (`393,216 = 0.066%`), `TASK` CE, `lr = 3e-4`.
+  - `S4g`: `{L19H4, L19H5, L19H0, L19H1}` (`786,432 = 0.132%`), `TASK` CE, `lr = 3e-4`.
+  - `S2g_AIM`: `{L19H4, L19H5}` (`393,216`), `AIM` `-log p_h(target)`, `lr = 1e-4` (newest on look-ups, **`'1'` (`inc_one`)** on `compute_inc`, outer on scope `V1/V2`).
+  - `S2g_AIM_init`: `{L19H4, L19H5}` (`393,216`), `AIM`, `lr = 1e-4` (identical except **`init_x`** on `compute_inc`).
+  - `SPLIT`: frozen seed-matched `delta_S2_L19_KV2_s{101..103}.pt` + trainable `{L20H14, L21H8}` (`524,288 = 0.088%`), `TASK` CE, `lr = 3e-4`.
+  - Matched controls: `CTRL_S2g = {L19H0, L19H1}` (`393k`, `TASK` CE — stronger baseline than random-head `AIM`), `CTRL_S4g = {L19H6, L19H7, L19H8, L19H9}` (`786k`, disjoint from `0.6B` autopick top-16 & `either >= 0.50`), `CTRL_SPLIT` = frozen `S2` + `{L20H4, L21H14}` (`524k`, from `CONTROL_4`).
+- **Registered pass lines & predictions written before running:**
+  - `SELECTIVE / STILL_OVER_APPLIES / LOST_THE_REPAIR / TEMPLATE_ONLY` (`HELP` = mean of `lookup_2assign, lookup_3assign, dict_lookup, instruction_override, latest_status >= R0 - 0.05`; `GUARD` = `var_shadowing, compute_inc, pronoun_reference` each `>= untouched - 0.03`), reported on `A3` (primary) and `A2`.
+  - `TRACKS_SCOPE`: **both** `V1 >= 0.90` and `V2 >= 0.90` on the same wording (Python & prose reported separately; bonus comment-stripped `A_nocomment` diagnostic).
+  - `TWO_RULES_FIT / TWO_RULES_NEED_ROOM / NEITHER` (`V1_Py >= 0.80`, `V2_Py >= 0.80`, `lk2_fresh >= 0.95`). **Prediction:** `TWO_RULES_NEED_ROOM` (`S4g` passes, `S2g` does not).
+  - `OPERAND_SPLIT_CAUSAL` (`S2g_AIM - S2g_AIM_init >= 0.30` on `compute_inc Form A3 any`, `lk2_fresh >= 0.90` in both) / `NOT_CAUSAL` (`|gap| < 0.10`) / `MIXED`. **Prediction:** `OPERAND_SPLIT_CAUSAL`.
+  - `SPLIT` prediction: `SPLIT` hits `V1_Py >= 0.50`, `V2_Py >= 0.90`, `compute_inc A3 any >= 0.60`; `S2g` misses at least one.
+  - Beside every arm: `dWT2`, `dVault`, open-book `R1/R2` (OPEN-BOOK SCORES ONLY), `thread` (`mixed` & `unmapped_digit`), `HumanEval` & `MBPP` (cost measures only).
+- **Power / discipline:** `300.00 W` cap, `OMP/MKL/OPENBLAS_NUM_THREADS=4`, live 2s watchdog (`tag = selective_repair_p1`), GPU unloaded strictly before CPU sandbox execution, est. `~60–68 min`.
