@@ -589,12 +589,25 @@ def fit_eval_svd_logreg_cv(
     if n_tr < d:
         U, s, Vt = np.linalg.svd(Xtr_s, full_matrices=False)
         keep = s > 1e-10
+        if not np.any(keep):
+            # Constant embedding across all training items (e.g., layer 0 identical final prompt token)
+            vals, cnts = np.unique(y_tr, return_counts=True)
+            maj = vals[int(np.argmax(cnts))]
+            probs = np.tile(cnts.astype(np.float64) / float(len(y_tr)), (len(y_te), 1))
+            return (y_te == maj).astype(np.float64), float(c_grid[0]), probs
         Ztr = U[:, keep] * s[keep][None, :]
         Zte = Xte_s @ Vt[keep].T
     else:
+        if float(np.max(np.abs(Xtr_s))) <= 1e-10:
+            vals, cnts = np.unique(y_tr, return_counts=True)
+            maj = vals[int(np.argmax(cnts))]
+            probs = np.tile(cnts.astype(np.float64) / float(len(y_tr)), (len(y_te), 1))
+            return (y_te == maj).astype(np.float64), float(c_grid[0]), probs
         Ztr, Zte = Xtr_s, Xte_s
 
-    skf = StratifiedKFold(n_splits=4, shuffle=True, random_state=seed)
+    _, y_cnts = np.unique(y_tr, return_counts=True)
+    n_sp = int(min(4, max(2, y_cnts.min())))
+    skf = StratifiedKFold(n_splits=n_sp, shuffle=True, random_state=seed)
     best_c = c_grid[0]
     best_acc = -1.0
     for cv in c_grid:

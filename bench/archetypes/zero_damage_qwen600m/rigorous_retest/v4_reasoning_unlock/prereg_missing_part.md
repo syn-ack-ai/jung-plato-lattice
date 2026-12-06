@@ -4423,3 +4423,5 @@ All three gates run **before** any Arm 1–10 training and **never** touch `fres
   - **Zero head patching on Gemma 4**; emits structured capture-code inventory & effort estimate if `E2B` has a gap and `E4B` is `CLEAN`/`PARTIAL`.
 
 - **2026-12-06 pre-scoring tolerance fix (`0` items scored):** relaxed `bf16` GEMM-vs-GEMV single-position `lm_head` parity assertion in `run_exploratory_gap_census_and_teacher_aim_cuda.py` from `0.05` (hit `0.0625 = 1 bf16 ULP = 2^-4` at logit `~16` with exact `argmax` match) to `max < 0.30 and mean < 0.02`; updated SHA-256 = `9d2499ccf76dcd6b918415b4e1b18204f8e5e9c47282910455180ea1f84cf3cf`.
+
+- **2026-12-06 pre-output bug fix (`0` JSONs written):** guarded rank-0 constant embedding matrix at layer `0` (identical trailing prompt token) in `fit_eval_svd_logreg_cv` (returns majority-class prior prediction) and clamped `StratifiedKFold` `n_splits` to `min(4, min_class_count)` for unbalanced random look-up screens; updated SHA-256 = `ba0d1930030ec0152bb9bef25bf5ed2f00e24a4f9276f684753e958964886bd1`.
