@@ -4512,3 +4512,16 @@ All three gates run **before** any Arm 1–10 training and **never** touch `fres
 - **4-head attention shift:** mean/median total-variation distance `0.5 * sum |p_arm - p_unt|` of `(L19H4, L19H5, L20H14, L21H8)` at final prompt token across `R1, R2, R3`.
 - **`PROBE-FED OPEN BOOK` (`~09:40 PT` Item 4, untouched `Qwen3-0.6B-Base`, `census_conf 20261248` all 12 families, primary = `lookup_2assign`):**
   - Strictly out-of-fold probe predictions fitted on `census_disc 20261247` at frozen `034b9d94` best layer `l*` (cross-form `B->A, A->B` primary + within-form `A->A, B->B` secondary), injected as non-executable note before the final query line/sentence, reported beside `said`, `held`, **oracle ceiling** (gold value), **shuffled-probe control** (derangement `seed=20261262`), and probe copy rate. Reading: `FEEDBACK_WOULD_CLOSE_IT` if `|probe_fed - held| <= 0.05`.
+
+---
+
+## Pre-Registration: `DELTA DROP-OUT` & `WHICH DISTRACTOR` (`2026-12-06 ~10:20 PT`, Items 2 & 3)
+
+- **Authority:** Author's Note `2026-12-06 ~10:20 PT`, Items 1 (wording locks), 2 (`DELTA DROP-OUT`), and 3 (`WHICH DISTRACTOR`).
+- **Script:** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/scripts/run_exploratory_delta_dropout_and_distractor_cuda.py`
+- **Script SHA-256 (committed before scoring):** `a83eacf2e6391631b66fe96f383667796193411a5f4948f80898d5ceda7e02ba`
+- **Target output JSON (zero text stored):** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/v4_reasoning_unlock/exploratory_delta_dropout_and_distractor_report.json`
+- **Rules:** forward-only (zero training), `bfloat16`, `TF32 OFF`, exact chunked `fp32` `lm_head`, offline `local_files_only=True`, ONE model on GPU at a time, `300.00 W` verified cap, `OMP_NUM_THREADS=4`, live 2-second GPU + CPU RAPL watchdog. Est. ~`1–2 min`.
+- **Item 2 (`DELTA DROP-OUT`, every number labelled `"diagnostic; jointly trained rows may depend on each other"`):** zero disjoint GQA rows of saved 3-seed `TASK` deltas (`L19H4/H5 -> L19KV2`, `L20H14 -> L20KV7`, `L21H8 -> L21KV4`): `TASK_minus_L20H14`, `TASK_minus_L21H8`, `TASK_L19_only`, beside `untouched`, `TASK_full x3`, `S2_L19_KV2_s101`, `AIM_s101`, `CONTROL x3`. Scored on `census_conf (20261248)` per form: state-`L22`, final `L28`, and lost-late `RW` on `lookup_2assign, instruction_override, compute_inc (+ 10-digit), var_shadowing` (+ `pronoun_reference, dict_lookup`).
+  - **Author's logged predictions:** with both heads dropped (`TASK_L19_only`), `lookup_2assign` Form A lost-late `>= 0.20`, `compute_inc` Form A state-`L22 >= 0.51`, and `var_shadowing < 0.05` in every hybrid.
+- **Item 3 (`WHICH DISTRACTOR`):** on `lookup_2assign` Form A & B (`census_conf 20261248`), classify every wrong final answer and separately lost-late items across `last_stmt`, `right_after_target`, `before_target`, `stale`, `not_in_prompt` (also reporting exact `5-stmt` vs `6-stmt` split since on `5-stmt` items `d3` is both `last_stmt` and `right_after_target`). Models: untouched `0.6B`, `S2`, `CONTROL x3`, untouched `1.7B`, untouched `8B`. Reading: `MOST_RECENT_CAPTURE` iff `>= 60%` of wrong answers equal the last statement's value; else largest source.
