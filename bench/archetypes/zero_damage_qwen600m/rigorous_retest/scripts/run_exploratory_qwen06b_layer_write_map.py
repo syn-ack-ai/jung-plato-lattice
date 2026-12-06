@@ -392,7 +392,7 @@ def mode_margin_dist(args: argparse.Namespace) -> None:
 
     tok = AutoTokenizer.from_pretrained(base_mod.MODEL_ID, local_files_only=args.local_files_only)
     pad_id = tok.pad_token_id if tok.pad_token_id is not None else tok.eos_token_id
-    items = base_mod.generate_lookup_dataset(seed=vbd_mod.SEED_VBD_TEST, n_per_cell=vbd_mod.N_PER_CELL_VBD_TEST)
+    items = base_mod.generate_lookup_dataset(seed=vbd_mod.SEED_VBD_TEST, n_per_cell=vbd_mod.N_PER_CELL_TEST)
     dig = cu_mod.prompts_sha256(items)
     assert dig.startswith("8eed072a99d4"), f"VBD TEST digest mismatch: {dig}"
     tok_items, digit_id_list = base_mod.tokenize_and_locate(items, tok)
@@ -498,7 +498,7 @@ def mode_layer_write_map(args: argparse.Namespace) -> None:
 
     tok = AutoTokenizer.from_pretrained(base_mod.MODEL_ID, local_files_only=args.local_files_only)
     pad_id = tok.pad_token_id if tok.pad_token_id is not None else tok.eos_token_id
-    items = base_mod.generate_lookup_dataset(seed=vbd_mod.SEED_VBD_TEST, n_per_cell=vbd_mod.N_PER_CELL_VBD_TEST)
+    items = base_mod.generate_lookup_dataset(seed=vbd_mod.SEED_VBD_TEST, n_per_cell=vbd_mod.N_PER_CELL_TEST)
     dig = cu_mod.prompts_sha256(items)
     assert dig.startswith("8eed072a99d4"), f"VBD TEST digest mismatch: {dig}"
     tok_items, digit_id_list = base_mod.tokenize_and_locate(items, tok)
