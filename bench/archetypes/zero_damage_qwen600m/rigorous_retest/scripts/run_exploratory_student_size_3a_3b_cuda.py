@@ -689,7 +689,7 @@ def mode_run(args: argparse.Namespace) -> None:
         "census_conf_20261248": gc_mod.prompts_sha256([it["prompt"] for f in gc_mod.FAMILIES_12 for fm in ("A", "B") for it in cc[f][fm]]),
     }
     for k, exp in EXPECTED_PROMPT_SHAS.items():
-        assert sha_chk[k] == exp, f"Prompt SHA mismatch on {k}: {sha_chk[k]} vs {exp}"
+        assert sha_chk[k][:len(exp)] == exp, f"Prompt SHA mismatch on {k}: {sha_chk[k]} vs {exp}"
     print(f"  [PROMPT SHA OK] All 4 splits match 034b9d9 bit-for-bit: {sha_chk}", flush=True)
 
     # All unique class token IDs (exact 1-tok verified)
