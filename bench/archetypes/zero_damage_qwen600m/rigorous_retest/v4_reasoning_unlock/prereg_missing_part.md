@@ -4425,3 +4425,14 @@ All three gates run **before** any Arm 1–10 training and **never** touch `fres
 - **2026-12-06 pre-scoring tolerance fix (`0` items scored):** relaxed `bf16` GEMM-vs-GEMV single-position `lm_head` parity assertion in `run_exploratory_gap_census_and_teacher_aim_cuda.py` from `0.05` (hit `0.0625 = 1 bf16 ULP = 2^-4` at logit `~16` with exact `argmax` match) to `max < 0.30 and mean < 0.02`; updated SHA-256 = `9d2499ccf76dcd6b918415b4e1b18204f8e5e9c47282910455180ea1f84cf3cf`.
 
 - **2026-12-06 pre-output bug fix (`0` JSONs written):** guarded rank-0 constant embedding matrix at layer `0` (identical trailing prompt token) in `fit_eval_svd_logreg_cv` (returns majority-class prior prediction) and clamped `StratifiedKFold` `n_splits` to `min(4, min_class_count)` for unbalanced random look-up screens; updated SHA-256 = `ba0d1930030ec0152bb9bef25bf5ed2f00e24a4f9276f684753e958964886bd1`.
+
+---
+
+## Pre-Registration: `GAP CENSUS` `~09:00 PT` Additions (Like-for-Like `gap_restricted` / `FORMAT_GAP`, Repaired `Qwen3-0.6B` Deltas, & `compute_inc` Bijection Audit)
+
+- **Authority:** Author's Note `2026-12-06 ~09:00 PT`, Items 1 and 2 (Item 3 Gemma muted-coord CPU check queued lowest priority).
+- **Script:** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/scripts/run_exploratory_gap_census_0900_addons_cuda.py`
+- **Script SHA-256 (committed before scoring):** `95cb7ec38c8decc905394c1b0246b97fb1467c6a62e8cfc993aab734c4352574`
+- **Target output JSON (zero text stored):** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/v4_reasoning_unlock/exploratory_gap_census_0900_addons_report.json`
+- **Item 1 (all 4 base models, bf16, TF32 OFF, one model at a time, `300 W` cap + live 2s RAPL watchdog):** computes exact per-family `K`-class `said_restricted` (`K in {8, 10}`) and paired `97.5%` bootstrap CI on `gap_restricted = held(l*) - said_restricted` at frozen discovery best layer `l*` from `034b9d9` on both `census_disc` (`20261247`) and `census_conf` (`20261248`). `GAP_CONFIRMED` requires **both** full-vocab `gap` and `gap_restricted` `>= 0.20` with `97.5%` CI lower bound `> 0` on confirm; full-vocab-only is labelled `FORMAT_GAP` and excluded from `REPAIR STACK`. Also adds a zero-bijection cross-task digit probe (`func_arg_binding` digits `0..9` → `compute_inc` Form A/B) testing whether `compute_inc` holds `x + 1` or un-incremented `init_x`.
+- **Item 2 (repaired `Qwen3-0.6B-Base` deltas on `census_confirm` `20261248`, all 12 families, forward only):** `untouched`, `TASK s101–s103`, `AIM_s101`, `S2_L19_KV2_s101`, `CONTROL s101–s103` from `chooser_retrain/`. Reports `said` and `said_restricted` with paired `97.5%` bootstrap CIs vs `untouched` and `CONTROL`. Readings: `REPAIR_CARRIES_TO_FAMILY` (`TASK - untouched >= +0.10`, `97.5%` CI `> 0`, `CONTROL` not same); `REPAIR_HURTS_FAMILY` (`TASK - untouched <= -0.10`, `97.5%` CI `< 0`); else `NO_SHIFT`.
