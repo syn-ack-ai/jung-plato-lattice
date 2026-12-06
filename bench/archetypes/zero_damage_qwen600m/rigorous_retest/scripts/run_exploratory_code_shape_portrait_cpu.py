@@ -744,9 +744,10 @@ def mode_run(args: argparse.Namespace) -> None:
         file_inventory[f"swesmith240_{mt}"] = {"filename": sp.name, "bytes": int(sp.stat().st_size)}
         swe_npzs[mt] = np.load(sp, allow_pickle=True)
 
-    half_arr = swe_npzs[matched4[0]]["half"]
-    swe_a = np.where(half_arr == "A")[0]
-    swe_b = np.where(half_arr == "B")[0]
+    half_arr = np.char.lower(swe_npzs[matched4[0]]["half"].astype(str))
+    swe_a = np.where(half_arr == "a")[0]
+    swe_b = np.where(half_arr == "b")[0]
+    assert len(swe_a) > 0 and len(swe_b) > 0, f"Empty swesmith240 halves: {np.unique(half_arr, return_counts=True)}"
     print(f"  swesmith240 halves: A={len(swe_a)}, B={len(swe_b)} (pos+neg -> {2*len(swe_a)} / {2*len(swe_b)} code vectors)", flush=True)
 
     cross_1d: dict[str, Any] = {
