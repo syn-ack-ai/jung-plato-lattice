@@ -4700,3 +4700,29 @@ All three gates run **before** any Arm 1–10 training and **never** touch `fres
   4. `dWT2 <= +0.0010`,
   5. `var_shadowing` pooled `<= 0.05` (predicted cost: aim target is newest mention).
 - **Power / discipline:** `300.00 W` cap, `OMP/MKL/OPENBLAS_NUM_THREADS=4`, live 2s watchdog (`tag = aim_two_heads`), GPU unloaded strictly before CPU sandbox execution, mandatory startup logit-parity check (`max|diff| < 0.25`), est. `~15–18 min`.
+
+---
+
+## Locked Wording Record: Hint Session (`7ccc5c5`, per `~14:40 PT` Item 3)
+
+- `3a`: `HINT THROUGH THE CHOOSERS` keeps **`MIXED`** under the registered pair-mean rule. Always add the per-head dose line (`0.6B 2a`: `acc .231/.581/.900`, `L19H5` newest `.238/.398/.567`, `L20H14` `.207/.443/.581`; `L19H4` flat). Never write `HINT_USES_CHOOSERS`.
+- `3b`: `AUTOMATIC HEAD PICK` keeps **`PICK_DIFFERS`**. Never write that the model can pick its repair heads.
+- `3c`: Whenever agreement between the `0.6B` and `1.7B` is cited, add: *"the two models share head addresses and are not counted as independent."*
+- `3d`: `"S2 splits the operands"` and `"L20H14 still points at the outer value on scope V1 (0.556)"` are attention readings; keep strictly as **leads** until causal tests (`S2g_AIM` vs `S2g_AIM_init` / `SPLIT`) report.
+
+---
+
+## Pre-Registration: Forward-Only Bundle `4a–4f` (`~14:25 / ~14:40 / ~14:45 / ~14:48 PT`)
+
+- **Primary look-up form:** **`A3`** (`"assert {name} == "`, no comment). `A2` reported alongside.
+- **Script:** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/scripts/run_exploratory_forward_bundle_1440_cuda.py`
+- **Script SHA-256 (committed before scoring):** `eef3d797573582027f15c6e3fe539bc0c7b558110a90f9e8761d0e8d197a315b`
+- **Target output JSON (zero text stored):** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/v4_reasoning_unlock/exploratory_forward_bundle_1440_report.json`
+- **Sub-reads & predictions written before running:**
+  - `4a PARITY FOLLOW-UP`: exact scoring path line; `clg_fp32` vs `bf16` vs `fp64` head matmul on all `400` tune items (`untouched` `bs=32 & 64` + `S2_s101`), resolving the `17/400` top-1 disagreements.
+  - `4b ADDRESS MATCH`: `0.6B` vs `1.7B` all `448` heads on `screen_2a` (`all_1280` & `py_nr_160`), `(prev_tok, first_tok, newest_val, first_val)`, Pearson `r` & Spearman `rho` vs `1,000` full shuffles (`seed = 20261281`) + `1,000` within-layer shuffles -> `SHARED_LAYOUT / INDEPENDENT_LAYOUT / PARTIAL`.
+  - `4c SELF STEER BY SIZE`: `Qwen3-8B-Base` `S0 / S+ / S++` (+ 7 doses) on `py_nr 2a & 3a`, reading `L23H4, L24H23` (+ `L29H11, L28H0, L28H23, L23H12`); unified 3-size table with `7ccc5c5`; embedded `a3080870` head counts (`0/3, 2/0, 9/0`). **Prediction:** `SELF_STEERS_WITH_SIZE`.
+  - `4d ARBITER CEILING`: `S2` (3 seeds) `scope V1/V2` Py & prose; union-of-4-heads pointer ceiling + 5-fold stratified-by-item linear probe (`V1 vs V2`, `seed = 20261282`, CPU after GPU unload) on states after `L21` (22) and `L22` (23), plus cross-wording transfer.
+  - `4e DOUBLED BAND SWEEP`: untouched `0.6B` 3-layer bands `L1–L3`..`L25–L27` (incl. `L4–L6`..`L22–L24`), `compute_inc A3/A2/B`, `lookup_3assign A3`, `WT2` `16k`-tok NLL.
+  - `4f ONE HEAD, HOW MANY JOBS`: untouched `0.6B`, zero pre-`o_proj` of `L19H4, L19H5, L20H14, L21H8`, `L19` pair, 2 matched controls (`L19H0, L20H4`), and `CTRL_L19_pair` (`L19H0, L19H1`), both `all_positions` & `t_read_only`, all 12 `census_confirm2` families (`A3, B`, + `A2`), reporting both pooled `0.5*(A3+B)` and either-form counts. **Prediction:** `SHARED_HEADS_MANY_JOBS`. *(Diagnostic ablation only.)*
+- **Power / discipline:** `300.00 W` cap, one model on GPU at a time (`0.6B -> 1.7B -> 8B -> unload -> CPU`), `OMP/MKL/OPENBLAS_NUM_THREADS=4`, live 2s watchdog (`tag = fwd_bundle_1440`), est. `~3–4 min`.
