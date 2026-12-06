@@ -4336,3 +4336,24 @@ All three gates run **before** any Arm 1–10 training and **never** touch `fres
   - *Pre-output algebraic solver/cache speedup (0 JSONs written -> SHA `bf6ed50b0efa879054da8e7c63c74628314f82c5fbdf45c71875ee5ae6a77408`):* replaced dense full-spectrum `np.linalg.svd`/`eigh` with exact dual-Gram/covariance `scipy.linalg.eigh(subset_by_index, driver='evr')` plus exact `trace(C)^2 / ||C||_F^2` full-`d` PR and basis caching across `1a-MYTH` -> `1d` (parity `< 1e-10` asserted in `self_test`; zero analysis change).
 
 - **2026-12-06 pre-output bug fix (`0` JSONs written):** `run_exploratory_code_shape_portrait_cpu.py` updated `half_arr` comparison in `[1d]` from uppercase `"A"/"B"` to case-insensitive lowercase `"a"/"b"` (`swesmith240` stores `a`=147, `b`=93) with non-empty assertion; updated SHA-256 = `0cb34f110da22f1c38992fb608bc172fa0d4d9d57123ea9b31d269770fbc588c`.
+
+---
+
+## Pre-Registration: `TEACHER COUNT CHECK`, `PORTRAIT 1d` Matched-Size Companion, and Step B Log Re-Read (`2026-12-06 ~07:40 PT`, CPU Only)
+
+- **Authority:** Author's Note `2026-12-06 ~07:40 PT`, Items 1–3.
+- **Script:** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/scripts/run_exploratory_teacher_count_check_cpu.py`
+- **Script SHA-256 (committed before scoring):** `9c297a5a337c65603be64e7bb4a4695e58c0334b46b0882212eb00f0a00d4424`
+- **Target output JSON (zero text stored):** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/v4_reasoning_unlock/exploratory_teacher_count_check_report.json`
+- **Scope & constraints:** CPU only, existing saved arrays only, zero downloads, zero new forward passes.
+- **Item 1 — `TEACHER COUNT CHECK` protocol:**
+  - Space: PCA-256 (code: exact Frame (ii) `z256` of `gemma4_31b`, `olmo3_32b`, `llama31_8b`, `mistral7b` on `43,807` train / `1,000` test passages = `333,435` / `7,640` read points at depths `30, 50, 70`; prose: train-fitted PCA-256 on `sec41_states` `3,598` train / `1,000` test passages at all 6 depths `15, 30, 50, 70, 85, 90` for `pts` and `30, 50, 70` for `story`).
+  - Normalization: center each model's rows and scale to unit Frobenius norm (`||X||_F = 1`); train-fitted centering/RMS-scaling sensitivity logged alongside every held-out row.
+  - Rotations: orthogonal GPA (up to `40` rounds, `tol=1e-11`, exact Gram-block equivalence verified `< 1e-12` in `--mode self_test`) fitted once on train passages over the teacher set `T`; held-out model `h` rotated once via orthogonal Procrustes to the train all-teacher consensus.
+  - Decomposition on test passages: `D_ij = ||Y_i - Y_j||_F^2`, `b = 0.5 * mean_{i<j in T} D_ij`, `a = mean_{i in T} D_{h,i} - b`, `a - b`, `ceiling = 1 + b / a`.
+  - Held-out sets: leave-one-teacher-out for each lineup, with and without `Gemma-4-31B`, plus `Qwen3-0.6B-Base` held out on `sec41` prose (where its states on the identical passages are saved; `Qwen3-0.6B-Base` code states on the `45,807` Frame (ii) passages are not saved on disk and are therefore not evaluated without new forward passes).
+  - Uncertainty: passage-clustered multinomial bootstrap (`2,000` draws, seed `20261242`), reporting both `95%` (`[2.5, 97.5]`) and `97.5%` (`[1.25, 98.75]`) percentile intervals plus full `D_ij` tables.
+  - Descriptive readings: `MORE_TEACHERS_CAN_HELP` if `ceiling >= 1.5`, `ONE_TEACHER_ENOUGH` if `ceiling <= 1.15`, else `IN_BETWEEN` (`UNDEFINED_NONPOS_A` if `a <= 0`).
+  - Mandatory statements (verified in `--mode self_test` and runtime assert): the error-against-teacher-count curve `a + b / K` is an exact algebraic identity and is not independent evidence; any residue shared by every model cancels identically out of `D_ij`, `D_{h,i}`, and `a - b`.
+- **Item 2 — `PORTRAIT 1d` matched-size companion:** `20` random `480`-row draws without replacement (seed `20261242`), reporting mean, min, max, and SD of exact `PR_full`, `PR_256`, and top-1/5/10 variance shares on `sec41` prose (`tr_story`, `tr_pts`, `tr_word_mean`) and `live_sync` code `z256` (`train_pts`), beside exact `480`-row `swesmith240` code (`last` and `mean` pooled).
+- **Item 3 — Existing Step B log re-read & `CODE-AWARE SHAPE` speed-logging commitment:** summarizes existing `loss_history` (`step 1, 400, 800, 1200, 1600, 2000` single-batch training loss) and `train_elapsed_sec` from Step B reports/logs; commits `CODE-AWARE SHAPE` to logging held-out code loss every `100` steps with wall-clock including shape loss, steps/seconds to match plain `a` at `500/1000/2000`, and OLS slope/intercept of arm time on plain time.
