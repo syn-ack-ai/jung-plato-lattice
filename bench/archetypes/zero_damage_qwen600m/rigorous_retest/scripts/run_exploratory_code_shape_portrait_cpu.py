@@ -139,19 +139,52 @@ def cov_eig_top(X: np.ndarray, max_rows: int = 100000, seed: int = 0) -> tuple[n
     return np.maximum(ev, 0.0), V
 
 
-def svd_eig_full(X: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Centered SVD returning (mu, evals_desc, V_cols_desc) for N x D matrices."""
+def svd_eig_full(X: np.ndarray, top_k: int = 256) -> tuple[np.ndarray, np.ndarray, np.ndarray, dict[str, Any]]:
+    """Exact algebraic top-k eigenvectors & exact full-d spectrum summary via Gram/cov + LAPACK syevr (fp64).
+    Note: trace(C) == sum(lambda) and ||C||_F^2 == sum(lambda^2) give exact full-d participation ratio."""
+    from scipy.linalg import eigh as sp_eigh
     Xf = X.astype(np.float64)
+    n, d = Xf.shape
     mu = Xf.mean(axis=0, keepdims=True)
     Xc = Xf - mu
-    if Xc.shape[0] < Xc.shape[1]:
-        _U, s, Vt = np.linalg.svd(Xc, full_matrices=False)
-        ev = (s ** 2) / max(1, Xc.shape[0] - 1)
-        return mu, ev, Vt.T
-    cov = (Xc.T @ Xc) / max(1, Xc.shape[0] - 1)
-    cov = 0.5 * (cov + cov.T)
-    ev, V = np.linalg.eigh(cov)
-    return mu, np.maximum(ev[::-1], 0.0), V[:, ::-1]
+    denom = float(max(1, n - 1))
+    k = min(top_k, n, d)
+    if n < d:
+        # Dual Gram matrix G = Xc Xc^T / (n-1) [n x n]: exact same nonzero eigenvalues as cov!
+        G = (Xc @ Xc.T) / denom
+        G = 0.5 * (G + G.T)
+        tr1 = float(np.trace(G))
+        tr2 = float(np.sum(G * G))
+        ev_k, U_k = sp_eigh(G, subset_by_index=[n - k, n - 1], driver="evr", check_finite=False)
+        ev_k = np.maximum(ev_k[::-1], 0.0)
+        U_k = U_k[:, ::-1]
+        # Map left singular vectors U_k -> right orthonormal basis V_k = Xc^T U_k / sqrt((n-1) * ev_k)
+        V_k = Xc.T @ U_k
+        norms = np.linalg.norm(V_k, axis=0, keepdims=True)
+        norms = np.where(norms < 1e-12, 1.0, norms)
+        V_k = V_k / norms
+    else:
+        C = (Xc.T @ Xc) / denom
+        C = 0.5 * (C + C.T)
+        tr1 = float(np.trace(C))
+        tr2 = float(np.sum(C * C))
+        ev_k, V_k = sp_eigh(C, subset_by_index=[d - k, d - 1], driver="evr", check_finite=False)
+        ev_k = np.maximum(ev_k[::-1], 0.0)
+        V_k = V_k[:, ::-1]
+    pr_full = float((tr1 ** 2) / max(1e-30, tr2))
+    full_meta = {
+        "n_dims": int(d),
+        "total_var": round(tr1, 6),
+        "share_pc1": round(float(ev_k[0] / max(1e-30, tr1)), 6),
+        "share_top5": round(float(ev_k[:5].sum() / max(1e-30, tr1)), 6),
+        "share_top10": round(float(ev_k[:10].sum() / max(1e-30, tr1)), 6),
+        "share_top32": round(float(ev_k[:32].sum() / max(1e-30, tr1)), 6),
+        "pr": round(pr_full, 4),
+        "pr_ceil": int(math.ceil(pr_full)),
+        "top256_frac_of_full_d": round(float(ev_k[: min(256, k)].sum() / max(1e-30, tr1)), 5),
+        "top10_shares": [round(float(x / max(1e-30, tr1)), 6) for x in ev_k[:10]],
+    }
+    return mu, ev_k, V_k, full_meta
 
 
 def subspace_overlap(Ua: np.ndarray, Ub: np.ndarray, k: int) -> dict[str, float]:
@@ -290,6 +323,20 @@ def mode_self_test() -> None:
     lm = extract_ast_line_map(code)
     assert lm[1][1] == "def" and lm[2][1] == "assignment" and lm[3][1] == "loop" and lm[4][1] == "if" and lm[5][1] == "return"
     assert lm[5][0] > lm[2][0]
+
+    _rg = np.random.default_rng(7)
+    _X1 = _rg.standard_normal((120, 60))
+    _mu1, _e1, _V1, _fm1 = svd_eig_full(_X1, top_k=16)
+    _C1 = ((_X1 - _X1.mean(0)).T @ (_X1 - _X1.mean(0))) / 119.0
+    _ef1 = np.linalg.eigvalsh(_C1)[::-1]
+    assert np.max(np.abs(_e1 - _ef1[:16])) < 1e-10
+    assert abs(_fm1["pr"] - round(float(_ef1.sum()**2 / np.sum(_ef1**2)), 4)) <= 1e-4
+    _X2 = _rg.standard_normal((40, 90))
+    _mu2, _e2, _V2, _fm2 = svd_eig_full(_X2, top_k=16)
+    _C2 = ((_X2 - _X2.mean(0)).T @ (_X2 - _X2.mean(0))) / 39.0
+    _ef2 = np.linalg.eigvalsh(_C2)[::-1]
+    assert np.max(np.abs(_e2 - _ef2[:16])) < 1e-10
+    assert abs(_fm2["pr"] - round(float(_ef2.sum()**2 / np.sum(_ef2**2)), 4)) <= 1e-4
 
     print(json.dumps({
         "status": "SELF_TEST_PASS",
@@ -501,20 +548,23 @@ def mode_run(args: argparse.Namespace) -> None:
         myth_npzs[mt] = np.load(mp, allow_pickle=True)
 
     form_myth: dict[str, Any] = {}
+    myth_pts_v256_cache: dict[tuple[str, int], np.ndarray] = {}
     for d in DEPTHS_4:
         dm: dict[str, Any] = {}
         z5_tr = []
         for mt in myth_teachers:
             X = myth_npzs[mt][f"tr_pts_{d}"].astype(np.float32)
-            # Exact SVD/cov on all 20,411 points
-            mu_m, ev_m, V_m = svd_eig_full(X)
-            dm[f"{mt}_full_d"] = spectrum_metrics_from_evals(ev_m)
+            mu_m, ev_m, V_m, fmeta = svd_eig_full(X, top_k=256)
+            dm[f"{mt}_full_d"] = fmeta
             dm[f"{mt}_top256"] = spectrum_metrics_from_evals(ev_m[:256])
-            dm[f"{mt}_top256_frac_of_full_d"] = round(float(ev_m[:256].sum() / ev_m.sum()), 5)
+            dm[f"{mt}_top256_frac_of_full_d"] = fmeta["top256_frac_of_full_d"]
+            if d in DEPTHS_3 and mt in ("llama31_8b_base", "mistral7b_base", "olmo3_7b_base", "gemma4_e4b_base"):
+                myth_pts_v256_cache[(mt, d)] = V_m[:, :256].copy()
             if mt != "gemma4_e4b_base":
                 Z = ((X.astype(np.float64) - mu_m) @ V_m[:, :256])
                 Z = Z / max(1e-12, float(np.sqrt(np.mean(Z ** 2))))
                 z5_tr.append(Z)
+            print(f"    loaded myth d{d} {mt:<18} PR_256={dm[f'{mt}_top256']['pr']:5.1f} PR_full={fmeta['pr']:5.1f}", flush=True)
         C5_m, _ = sync_mod.fit_gpa_consensus_train_apply_all(z5_tr, np.ones(z5_tr[0].shape[0], dtype=bool), n_rounds=10)
         ev_c5, _ = cov_eig_top(C5_m, max_rows=25000, seed=SEED_PORTRAIT + 600 + d)
         dm["consensus_5fam_myth_z256"] = spectrum_metrics_from_evals(ev_c5)
@@ -720,7 +770,6 @@ def mode_run(args: argparse.Namespace) -> None:
         for mt in matched4:
             M_tr = myth_npzs[mt][f"tr_story_{d}"].astype(np.float64)
             M_ev = myth_npzs[mt][f"ev_story_{d}"].astype(np.float64)
-            M_pts = myth_npzs[mt][f"tr_pts_{d}"].astype(np.float64)
             C_pos = swe_npzs[mt][f"pos_last_d{d}"].astype(np.float64)
             C_neg = swe_npzs[mt][f"neg_last_d{d}"].astype(np.float64)
             C_all = np.concatenate([C_pos, C_neg], axis=0)
@@ -729,9 +778,9 @@ def mode_run(args: argparse.Namespace) -> None:
             M_tr_d[mt], M_ev_d[mt], C_tr_d[mt], C_ev_d[mt] = M_tr, M_ev, C_tr, C_ev
 
             D = M_tr.shape[1]
-            mu_m, ev_m, V_m = svd_eig_full(M_pts)  # richest myth basis (20,411 pts)
-            mu_ms, ev_ms, V_ms = svd_eig_full(M_tr)  # story-end matched pooling
-            mu_c, ev_c, V_c = svd_eig_full(C_all)  # 480 code vectors (rank <= 479)
+            V_m = myth_pts_v256_cache[(mt, d)]  # exact cached 20,411-pt myth top-256 basis
+            mu_ms, ev_ms, V_ms, _ = svd_eig_full(M_tr, top_k=256)
+            mu_c, ev_c, V_c, _ = svd_eig_full(C_all, top_k=256)
 
             Cc = C_all - mu_c
             tot_c = float(np.sum(Cc ** 2))
@@ -748,7 +797,7 @@ def mode_run(args: argparse.Namespace) -> None:
             vc_in_c256_own = _var_frac(Cc, tot_c, V_c[:, :256])
             vm_in_m256_own = _var_frac(Mp, tot_m, V_ms[:, :256])
             # Also matched k=128 on held-out half B / ev_story
-            _, _, V_c_tr = svd_eig_full(C_tr)
+            mu_c_tr, _, V_c_tr, _ = svd_eig_full(C_tr, top_k=128)
             Cev_c = C_ev - C_ev.mean(axis=0, keepdims=True)
             tot_cev = float(np.sum(Cev_c ** 2))
             vc_ev_in_own128 = _var_frac(Cev_c, tot_cev, V_c_tr[:, :128])
@@ -783,12 +832,21 @@ def mode_run(args: argparse.Namespace) -> None:
         # Cross-domain GPA consensus frame test (k=64 & k=128, fitting PCA + GPA strictly on domain's train split!)
         # Score by mean leave-one-teacher-out held-out linear CKA & cosine between each teacher's aligned state and the 3-other-teacher consensus!
         # (Exact protocol: project both held-out myth AND held-out code through the myth-fitted (mu, V, rms, R) frame vs code-fitted frame!)
+        _pca_cache_xd: dict[tuple[str, str], tuple[np.ndarray, np.ndarray]] = {}
+        for _tag, _td in [("M", M_tr_d), ("C", C_tr_d)]:
+            for mt in matched4:
+                _mu, _ev, _V, _ = svd_eig_full(_td[mt], top_k=128)
+                _pca_cache_xd[(_tag, mt)] = (_mu, _V)
+        M_tr_sh = {mt: M_tr_d[mt][rng.permutation(len(M_tr_d[mt]))] if ti > 0 else M_tr_d[mt] for ti, mt in enumerate(matched4)}
+        for mt in matched4:
+            _pca_cache_xd[("S", mt)] = _pca_cache_xd[("M", mt)]  # row permutation preserves covariance/PCA identically!
+
         xdom_scores = {}
         for k_dim in (64, 128):
-            def _fit_domain_frame(tr_dict: dict[str, np.ndarray]):
+            def _fit_domain_frame(tr_dict: dict[str, np.ndarray], tag: str):
                 pcas, z_list = {}, []
                 for mt in matched4:
-                    mu, _ev, V = svd_eig_full(tr_dict[mt])
+                    mu, V = _pca_cache_xd[(tag, mt)]
                     Vk = V[:, :k_dim]
                     Z = (tr_dict[mt] - mu) @ Vk
                     rms = max(1e-12, float(np.sqrt(np.mean(Z ** 2))))
@@ -828,11 +886,9 @@ def mode_run(args: argparse.Namespace) -> None:
                     "zero_refit_loto_r2": round(float(np.mean(loto_r2s)), 5),
                 }
 
-            fm_myth = _fit_domain_frame(M_tr_d)
-            fm_code = _fit_domain_frame(C_tr_d)
-            # Also shuffled-row frame null (myth train shuffled)
-            M_tr_sh = {mt: M_tr_d[mt][rng.permutation(len(M_tr_d[mt]))] if ti > 0 else M_tr_d[mt] for ti, mt in enumerate(matched4)}
-            fm_shuf = _fit_domain_frame(M_tr_sh)
+            fm_myth = _fit_domain_frame(M_tr_d, "M")
+            fm_code = _fit_domain_frame(C_tr_d, "C")
+            fm_shuf = _fit_domain_frame(M_tr_sh, "S")
 
             m_on_m = _score_frame_on(fm_myth, M_ev_d)
             c_on_m = _score_frame_on(fm_code, M_ev_d)
