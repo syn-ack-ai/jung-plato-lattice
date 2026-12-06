@@ -359,9 +359,12 @@ def mode_run(args: argparse.Namespace) -> None:
         H_h2k_bf = extract_all_layers_bf16_cpu(m, pack, held2k_local, all_ls, pad_id, batch_size=bs)
         # Quick 1-batch parity check on L5 against sync_mod
         ref_chk = sync_mod._extract_student_states_on_rows(m, m.model.layers, pack, dev_local[:8], [5], pad_id, batch_size=8)[5]
+        same_b = extract_all_layers_bf16_cpu(m, pack, dev_local[:8], [5], pad_id, batch_size=8)[5].float().numpy()
+        par_err = float(np.max(np.abs(ref_chk - same_b)))
+        assert par_err == 0.0, f"Same-batch extractor parity err {par_err}"
         got_chk = H_h2k_bf[5][: ref_chk.shape[0]].float().numpy()
-        par_err = float(np.max(np.abs(ref_chk - got_chk)))
-        assert par_err < 1e-4, f"Extractor parity err {par_err}"
+        mean_cross_b = float(np.mean(np.abs(ref_chk - got_chk)))
+        assert mean_cross_b < 0.02, f"Cross-batch mean diff {mean_cross_b}"
         peak_gb = round(torch.cuda.max_memory_allocated() / 1024 ** 3, 3)
         ext_sec = round(time.time() - tx, 2)
         print(f"  [GPU {mtag}] extracted {n_l}L x 4,000 passages in {ext_sec}s (peak={peak_gb} GiB, parity={par_err:.1e})", flush=True)
