@@ -127,6 +127,7 @@ def extract_selected_layers_and_family_logits(
     H_sel = {l: np.empty((N, d_model), dtype=np.float16) for l in sel_set}
     top1_ids = np.empty(N, dtype=np.int32)
     cls_logits = np.empty((N, len(all_class_tids)), dtype=np.float32)
+    bf16_tie_flags = np.zeros(N, dtype=np.int8)
     cls_t = torch.tensor(all_class_tids, dtype=torch.long, device="cuda")
 
     order = sorted(range(N), key=lambda i: len(id_lists[i]))
@@ -154,11 +155,33 @@ def extract_selected_layers_and_family_logits(
                     H_sel[layer_idx + 1][cur_bidxs] = v.to(torch.float16).cpu().numpy()
                 if do_fin:
                     vn = norm(v)
-                    lg = lm_head(vn)
+                    vn_f = vn.float()
+                    # Chunked exact fp32 lm_head avoids both 2.7 GB VRAM spike and bf16 0.125-step logit ties!
+                    W = lm_head.weight
+                    V_tot = W.shape[0]
+                    best_v = torch.full((vn_f.shape[0],), float("-inf"), dtype=torch.float32, device=vn_f.device)
+                    best_i = torch.zeros((vn_f.shape[0],), dtype=torch.long, device=vn_f.device)
+                    chunk_v = 32768
+                    for v0 in range(0, V_tot, chunk_v):
+                        v1 = min(V_tot, v0 + chunk_v)
+                        sub = torch.matmul(vn_f, W[v0:v1].float().T)
+                        if lm_head.bias is not None:
+                            sub = sub + lm_head.bias[v0:v1].float()
+                        mv, mi = sub.max(dim=-1)
+                        upd = mv > best_v
+                        best_v = torch.where(upd, mv, best_v)
+                        best_i = torch.where(upd, mi + v0, best_i)
+                    top1_ids[cur_bidxs] = best_i.cpu().numpy().astype(np.int32)
+                    c_lg = torch.matmul(vn_f, W.index_select(0, cls_t).float().T)
+                    if lm_head.bias is not None:
+                        c_lg = c_lg + lm_head.bias.index_select(0, cls_t).float()
                     if softcap is not None:
-                        lg = torch.tanh(lg.float() / float(softcap)) * float(softcap)
-                    top1_ids[cur_bidxs] = lg.argmax(dim=-1).cpu().numpy().astype(np.int32)
-                    cls_logits[cur_bidxs] = lg.index_select(-1, cls_t).float().cpu().numpy()
+                        c_lg = torch.tanh(c_lg / float(softcap)) * float(softcap)
+                    cls_logits[cur_bidxs] = c_lg.cpu().numpy()
+                    # Also count exact bf16 top1==top2 logit ties on class tokens
+                    bf_clg = lm_head(vn).index_select(-1, cls_t)
+                    bf_t2 = torch.topk(bf_clg, k=2, dim=-1).values
+                    bf16_tie_flags[cur_bidxs] = (bf_t2[:, 0] == bf_t2[:, 1]).cpu().numpy().astype(np.int8)
             return _post
 
         hooks.append(layers[li].register_forward_hook(_make_post(li, save_l, is_fin)))
@@ -181,7 +204,7 @@ def extract_selected_layers_and_family_logits(
     finally:
         for hh in hooks:
             hh.remove()
-    return H_sel, top1_ids, cls_logits
+    return H_sel, top1_ids, cls_logits, bf16_tie_flags
 
 
 def score_family_logits(
@@ -310,8 +333,8 @@ def mode_run(args: argparse.Namespace) -> None:
         d_ids, d_sl = _pack_split(cd)
         c_ids, c_sl = _pack_split(cc)
 
-        Hd, t1d, clgd = extract_selected_layers_and_family_logits(model, layers, norm, lm_head, softcap, d_ids, pad_id, sp["batch_size"], sel_layers, all_class_tids)
-        Hc, t1c, clgc = extract_selected_layers_and_family_logits(model, layers, norm, lm_head, softcap, c_ids, pad_id, sp["batch_size"], sel_layers, all_class_tids)
+        Hd, t1d, clgd, tied_d = extract_selected_layers_and_family_logits(model, layers, norm, lm_head, softcap, d_ids, pad_id, sp["batch_size"], sel_layers, all_class_tids)
+        Hc, t1c, clgc, tied_c = extract_selected_layers_and_family_logits(model, layers, norm, lm_head, softcap, c_ids, pad_id, sp["batch_size"], sel_layers, all_class_tids)
 
         # Save Qwen3-0.6B untouched confirm hits for Item 2!
         q06_unt_conf_hits: dict[str, dict[str, np.ndarray]] = {}
@@ -322,9 +345,11 @@ def mode_run(args: argparse.Namespace) -> None:
             # Discovery
             da0, da1 = d_sl[(fam, "A")]; db0, db1 = d_sl[(fam, "B")]
             sd_d = score_family_logits(cd[fam]["A"], cd[fam]["B"], t1d[da0:da1], t1d[db0:db1], clgd[da0:da1], clgd[db0:db1], tok, tid_to_cpos)
-            # Parity assert against 034b9d9 full-vocab said!
+            # Tie-aware parity check against 034b9d9 bf16 topk said (bf16 step=0.125 at logit ~21 creates ties between argmax and topk!)
             ref_said_d = float(base_rep["per_model_full"][mkey]["census_discovery"][fam]["said"])
-            assert abs(float(sd_d["said"].mean()) - ref_said_d) < 0.005, f"Parity drift {mkey}/{fam}: {sd_d['said'].mean()} vs {ref_said_d}"
+            tie_rate_d = float(np.concatenate([tied_d[da0:da1], tied_d[db0:db1]]).mean())
+            drift_d = abs(float(sd_d["said"].mean()) - ref_said_d)
+            assert drift_d <= max(0.015, tie_rate_d + 0.025), f"Unexpected parity drift {mkey}/{fam}: {sd_d['said'].mean():.4f} vs {ref_said_d:.4f} (bf16_tie_rate={tie_rate_d:.4f})"
             ya_d = np.array([it["label"] for it in cd[fam]["A"]], dtype=np.int64)
             yb_d = np.array([it["label"] for it in cd[fam]["B"]], dtype=np.int64)
             ha2b_d, _, _ = gc_mod.fit_eval_svd_logreg_cv(Hd[fl][da0:da1], ya_d, Hd[fl][db0:db1], yb_d, seed=gc_mod.SEED_PROBE + fi * 100 + fl)
@@ -336,6 +361,8 @@ def mode_run(args: argparse.Namespace) -> None:
                 "frozen_best_layer": fl,
                 "n_classes": len(cd[fam]["A"][0]["classes_str"]),
                 "said": round(float(sd_d["said"].mean()), 5),
+                "said_034b9d9_bf16_topk_ref": round(ref_said_d, 5),
+                "bf16_class_top1_eq_top2_tie_rate": round(tie_rate_d, 5),
                 "said_A": round(float(sd_d["said_a"].mean()), 5),
                 "said_B": round(float(sd_d["said_b"].mean()), 5),
                 "said_restricted": round(float(sd_d["rest"].mean()), 5),
@@ -456,7 +483,7 @@ def mode_run(args: argparse.Namespace) -> None:
                 assert dp.exists(), f"Missing delta {dp}"
                 meta = rt_mod.apply_saved_delta(model, base_sd_cpu, dp)
                 delta_meta[aname] = {"filename": fname, "sha256": meta["delta_sha256"][:16], "heads": meta["heads"]}
-                _, t1_arm, clg_arm = extract_selected_layers_and_family_logits(
+                _, t1_arm, clg_arm, _ = extract_selected_layers_and_family_logits(
                     model, layers, norm, lm_head, softcap, c_ids, pad_id, sp["batch_size"], [], all_class_tids
                 )
                 ah = {}
