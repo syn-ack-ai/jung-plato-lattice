@@ -226,7 +226,7 @@ def eval_parity_3paths(
             hl = h_post[torch.arange(bs, device=device), last]  # (bs, D) bf16 ALREADY post-norm!
             h_last_bf16_list.append(hl.cpu())
 
-            lg_bf = (hl @ W_bf16.T)
+            lg_bf = model.lm_head(h_post)[torch.arange(bs, device=device), last]
             lg_f32 = (hl.float() @ W_fp32.T)
             ft_bf16[s0 : s0 + bs] = lg_bf.argmax(dim=-1).cpu().numpy().astype(np.int32)
             ft_fp32[s0 : s0 + bs] = lg_f32.argmax(dim=-1).cpu().numpy().astype(np.int32)
@@ -558,7 +558,7 @@ def mode_run(args: argparse.Namespace) -> None:
     chk_base, _ = bnd_mod.eval_final_fp32_batched(m06, e_cells["compute_inc_A3"][0][:16], pad_id, all_d10, batch_size=16)
     assert np.array_equal(chk_lp, chk_base), "Loop parity failed!"
 
-    wt2_base_16k = ham_mod.eval_wt2_nll_carry_and_loop(m06, tok, wt2_lines, mode="loop", loop_range=None)
+    wt2_base_16k = ham_mod.eval_wt2_nll_carry_and_loop(m06, tok, wt2_lines, mode="carry", alpha=0.0)
     band_rows: list[dict[str, Any]] = []
     base_e = {}
     for ck, (ik, ak) in e_cells.items():
