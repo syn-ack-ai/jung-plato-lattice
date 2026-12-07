@@ -5058,3 +5058,48 @@ All three gates run **before** any Arm 1–10 training and **never** touch `fres
   - **Summary label (`~21:35 PT`, `a–e` + `f`):** `SAME_MECHANISM` (`>= 4/5` & `f`) / `DIFFERENT_MECHANISM` (`<= 1/5`) / `PARTLY` (failed parts listed). **Prediction:** `SAME_MECHANISM`.
 - **Report 3 — Step 3 `AIMED BRAKE CEILING` (`exploratory_damper_aimed_brake_report.json`):** Overwrite `t_read` attention of `D`, `CTRL_D_a/b`, `L22H7`, `L22H8` to `1.0` on `(a) wrong`, `(b) right` (look-ups & scope), `(c) first_tok` (token `0`, parked brake), `(d) natural` on `untouched` + `S2g_NC s101..103`. Verdict on untouched `s2a:py_nr`: `WORSE` (`d < -0.05`) / `BRAKE_CAN_STEER` (`d >= +0.15` & `>= +0.15` beyond both ctrls) / `BRAKE_TOO_WEAK` (`d < +0.05`) / `MIXED`. **Prediction:** `BRAKE_TOO_WEAK`, with `(c)` lifting `prose_ledger_nr`. Note: per `~21:05 PT` lock `1d`, later heads can compensate (self-repair, McDougall et al. 2023), so zeroing effects are lower bounds.
 - **Power:** `300.00 W` cap, `OMP/MKL/OPENBLAS_NUM_THREADS=4`, 2s watchdog (`tag = qwen06b_damper_s123`).
+
+---
+
+## Pre-Registration: `TRAIN THE DAMPERS` Step 4 — `HEALTHY DAMPER PORTRAIT` (`Qwen3-8B-Base`, `~21:25 PT` Step 4, Forward-Only)
+
+- **Authority:** Author Note `2026-12-06 ~21:25 PT` Step 4. **Lineage note:** `Qwen/Qwen3-8B-Base@49e3418fbbbca6ecbdf9608b4d22e5a407081db4` shares the Qwen3 lineage with `0.6B`/`1.7B` (NOT independent).
+- **Script:** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/scripts/run_exploratory_damper_8b_portrait_cuda.py` (`SHA-256: ba8c4c6622d002d73c5682937b45b518dfbf28416763f9ffbc47e3120a14f268`, `SELF_TEST_PASS`, startup `bf16` parity `< 1e-3`, chunked `fp32` read-out).
+- **Target JSON (zero text stored):** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/v4_reasoning_unlock/exploratory_damper_8b_portrait_report.json`
+- **Design:** Rank heads after 8B choosers `{L23H4, L24H23, L28H0, L29H11}` by mean linear `c10` on chooser-attended digit on `s2a` (`py_nr` + `pr_nr`): primary band `L30–L35` (`192` heads), companion band `L24–L35` excl. choosers (`381` heads). Sample 2 disjoint layer-matched random 3-head controls (`SEED_CTRL_8B = 20261316`). Evaluate top-3 & controls on disjoint `lk2_fresh` `py_nr` / `pr_nr` (primary, zero selection bias!), `s2a`, `s3a`, `compute_inc A3/A2/B`: `c10` right vs wrong, eager attention on `newest / first / mid / init_x / other`, and zeroing `d_acc` on `s2a/s3a`, `lk2_fresh` (all 8 cells), `cInc A3/A2/B`, `scope V1/V2` comment-free — flagging any cell with `base_acc >= 0.95` explicitly as `untestable_at_ceiling` (and noting self-repair lower bound).
+- **Verdict (look-ups, primary `TOP3_L30_35|lk2_pooled_nr`, all cells co-reported):** `NO_DAMPER` / `PARKS_ON_LOOKUPS` / `FOLLOWS_THE_CHOICE` / `PUSHES_THE_WRONG_ONE` / `MIXED`. **Prediction logged first:** `FOLLOWS_THE_CHOICE`.
+- **Power:** `300.00 W` cap, `OMP/MKL/OPENBLAS_NUM_THREADS=4`, 2s watchdog (`tag = qwen8b_damper_s4`).
+
+---
+
+## Pre-Registration: `TRAIN THE DAMPERS` Step 5 — `TRAINING PILOT` (`s101`, `Qwen3-0.6B-Base`, `~21:25 PT` Step 5)
+
+- **Authority:** Author Note `2026-12-06 ~21:25 PT` Step 5 (`s101`, `Q+K` rows only; default comment-stripped guarded mix **`c67f00ed8b893bb26db4964b9e5f5c6b4004a139139049db58997ad9063e66c3`** per `~20:20 PT` lock `1d`, exact `S2g_NC` hyperparams: `500` steps, `warmup=30`, `lr=3e-4`, `cor_mod.train_arm`).
+- **Script:** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/scripts/run_exploratory_damper_train_pilot_06b_cuda.py` (`SHA-256: 419e492afc4a761eb4b6df510d7ccb52efc3f6ffaaccdf299e1ad00364e3b7fe`, `SELF_TEST_PASS`, startup `bf16` parity `< 1e-3`).
+- **Target JSON (zero text stored):** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/v4_reasoning_unlock/exploratory_damper_train_pilot_report.json`
+- **Arms & Exact Param Match:** `D_ONLY = {L22H7, L22H8}` (`524,288` params: `2 Q + 2 KV [KV3, KV4]`); `JOINT = {L19H4, L19H5, L22H7, L22H8}` (`917,504` params); `CTRL = {L19H4, L19H5, L22H0, L22H11}` (`SEED_CTRL_S5 = 20261317`, 2 distinct `L22` KV groups `KV0, KV5` excl. `KV3={6,7}` and `KV4={8,9}` so **zero Q or shared-K overlap** with `D` or `L22H9` and **exact `917,504` params**!). Deltas saved to persistent `selective_repair/damper_train_pilot/`.
+- **Primary cell locked BEFORE training** (lowest cell of stored `S2g_NC_s101` from `d0efb0f` / `cfb4b98` among `s3a:pr_nr`, `lk2_fresh` layouts, and held-out `c2` families): **`heldout:alias_chain:B` (`0.01250`)**. Companion verdicts co-reported on `alias_chain:A (0.0188)`, `latest_status:B (0.0375)`, `latest_status:A (0.2563)`, `entity_in_box:B (0.4063)`, `pronoun_reference:B (0.4750)`, `lk2_fresh:table_rows:recent (0.8438)`, `lk2_fresh:table_rows (0.8750)`, `lk2_fresh:table_rows:not_recent (0.9063)`, `s3a:pr_nr (1.0000)`.
+- **Verdicts (`~21:25 PT` Step 5):** `JOINT` accuracy vs `S2g_NC_s101`: `UNTESTABLE_AT_CEILING` / `WORSE` (any trained cell drops `> 0.05` or `dWT2 > +0.01`) / `HELPS` (`>= +0.05` vs `S2g_NC` AND `CTRL`, `|Δ cInc A3| <= 0.03`, `dWT2 <= +0.002` -> triggers 3 seeds!) / `NO_GAIN`. `JOINT` aim (`python_assign_nr`): `BRAKE_PARKED` (`both < 0.05`) / `BRAKE_RE_AIMED` (`wrong > right`) / `BRAKE_UNCHANGED`. `D_ONLY` vs untouched on `lk2_fresh`. **Predictions logged first (per Author Note `~21:25 PT`):** `D_ONLY < 0.50` on `lk2_fresh`; `JOINT` reads `NO_GAIN` and `BRAKE_RE_AIMED`.
+- **Power:** `300.00 W` cap, `OMP/MKL/OPENBLAS_NUM_THREADS=4`, 2s watchdog (`tag = qwen06b_damper_s5`).
+
+---
+
+## Pre-Registration: `WHICH HEADS CARRY THE WORDING SIGNAL` (`~21:05 PT` Item 4, `Qwen3-0.6B-Base`, Forward-Only)
+
+- **Authority:** Author Note `2026-12-06 ~21:05 PT` Item 4.
+- **Script:** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/scripts/run_exploratory_which_heads_wording_cuda.py` (`SHA-256: e65ccdfbfe2e3614b6c364fe01a739f93cf0f0de862658d29e2ba9ab554d4560`, `SELF_TEST_PASS`, startup `bf16` parity `< 1e-3`).
+- **Target JSON (zero text stored):** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/v4_reasoning_unlock/exploratory_which_heads_wording_report.json`
+- **Design:** For all `176` heads in `L8..L18` on `s2a:prose_ledger_nr` (`n=160`), replace `t_read` output with mean `python_assign_nr` output fitted on held-out `lk2_fresh` (`n=160`; `s2a` mean companion). Reference = all `176` heads patched together. Evaluate `early_group = {L17H1, L17H2, L18H1, L18H2}`, `top4/top8` (all & excl. `early_group`, ranked by `d_said_first` tie-break `d_margin`, plus `d_margin` & `d_L19H5_att` companions), and 5 random sets each of sizes `4` and `8` (`SEED_WHICH_HEADS = 20261318`) on BOTH discovery `s2a` AND disjoint confirmation `lk2_fresh:prose_ledger_nr` (`n=160`).
+- **Verdict (incl. explicit `WORSE` when `ref < -0.05` + strict `UNTESTABLE` for `ref < 0.10`):** `EARLY_GROUP_CARRIES_IT` / `A_FEW_OTHER_HEADS` / `SPREAD_OUT` / `UNTESTABLE` / `WORSE` / `MIXED`. **Prediction logged first:** `SPREAD_OUT`.
+- **Power:** `300.00 W` cap, `OMP/MKL/OPENBLAS_NUM_THREADS=4`, 2s watchdog (`tag = qwen06b_which_heads`).
+
+---
+
+## Pre-Registration: `OUTPUT PHRASING` on `Qwen3-0.6B-Base` and Chat `Qwen3-0.6B` (`~20:40` Items 2–3 / `~21:05` Items 6–7, Forward-Only)
+
+- **Authority:** Author Notes `2026-12-06 ~20:40 PT` Items 2–3, `~21:05 PT` Items 6–7, and direct Author approval `2026-12-06 21:05 PT` for offline chat sibling `Qwen/Qwen3-0.6B@c1899de289a04d12100db370d81485cdf75e47ca`. Models loaded strictly **one at a time** (`-Base` unloaded before loading chat!).
+- **Script:** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/scripts/run_exploratory_output_phrasing_cuda.py` (`SHA-256: c85f459f5a4c2ed4be589879013ef9122c63d65ffc42e9d0a4fafd4994e9efba`, `SELF_TEST_PASS`, startup `bf16` parity `< 1e-3`).
+- **Target JSON (zero text stored):** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/v4_reasoning_unlock/exploratory_output_phrasing_report.json`
+- **Design:** `10/10` digits `0..9` (`9/9` lookup digits `1..9`) verified single-token English number words in bare, leading-space, and capitalized forms on both tokenizers. `4`-shot disjoint prose demo items (`SEED_PHRASING_DATA = 20261320`) + `n=160` `s2a:prose_ledger_nr` eval items: `(a)` word-form vs digit-form accuracy (`fewshot_word_nospace` primary on `-Base`, `chat_word` w/ `enable_thinking=False` primary on chat + `fewshot` companions); `(b)` per-layer `L0..L27` RMSNorm logit lens first layer word > digit + `L21` leader; `(c)` zero `G3 = {L21H10, L22H7, L22H8}`, `D = {L22H7, L22H8}`, 2 matched random sets (`SEED_PHRASING_CTRL = 20261319`), and mean-ablate attention output of `L22..L27` one layer at a time (`t_read` & `all_pos`); `(d)` verify `{L19H4, L19H5, L20H14, L21H8}` still choose on both `-Base` and chat (`prose_nr` & `py_nr` attention + 4-head zeroing; self-repair lower bound noted).
+- **Verdict:** `UNTESTABLE_ON_BASE` (`word_acc < 0.50`) / `PHRASING_AFTER_CHOOSE` (`>= 70%` correct items first lead after `L21`) / `PHRASING_BEFORE_CHOOSE` (`>= 70%` at or before `L19`) / `MIXED`. **Prediction logged first:** `PHRASING_AFTER_CHOOSE`.
+- **Power:** `300.00 W` cap, `OMP/MKL/OPENBLAS_NUM_THREADS=4`, 2s watchdog (`tag = qwen06b_output_phrasing`).
