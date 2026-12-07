@@ -5349,3 +5349,4 @@ All three gates run **before** any Arm 1–10 training and **never** touch `fres
   - `UNCLEAR`: otherwise.
   - **Referee prediction logged before running:** `FAULT_PRESENT` in raw form; primary score higher than raw and `< 0.90`; at least one of `L24H3` and `L29H1` in chat's top 5 choosing heads.
 - **Power:** `300.00 W` cap, `OMP/MKL/OPENBLAS_NUM_THREADS=4`, strictly 1 model on GPU, GPU unloaded before CPU probes, 2s watchdog (`tag = gemma4_e2b_it_g1_find`).
+- **Pre-scoring fix (0 GPU / 0 scoring prior, after `74f6edf`):** `run_lineage_gate_cpu` hit CPU RAM OOM (exit 137) materializing full `float64` copies of `embed_tokens_per_layer.weight` (`>2B` elements). Streamed tensors with `numel > 16M` via `safetensors.get_slice` dim-0 chunks (`~8M` elems/chunk, exact `float64` sums). Updated script `SHA-256: d0095e619819a072bf729c8a62ecb23d3655d5a51a876b67be025c76cfe3edd8`. Zero spec/format/verdict changes.

@@ -363,19 +363,41 @@ def run_lineage_gate_cpu(
         shape_mismatch: list[str] = []
 
         for k in keys:
-            tb = fb.get_tensor(k)
-            ti = fi.get_tensor(k)
-            if tb.shape != ti.shape:
-                shape_mismatch.append(f"{k}: {tuple(tb.shape)} vs {tuple(ti.shape)}")
+            sb_sl = fb.get_slice(k)
+            si_sl = fi.get_slice(k)
+            sh_b = tuple(sb_sl.get_shape())
+            sh_i = tuple(si_sl.get_shape())
+            if sh_b != sh_i:
+                shape_mismatch.append(f"{k}: {sh_b} vs {sh_i}")
                 continue
-            vb = tb.to(torch.float64)
-            vi = ti.to(torch.float64)
-            dv = vi - vb
-            b2 = float((vb * vb).sum().item())
-            i2 = float((vi * vi).sum().item())
-            d2 = float((dv * dv).sum().item())
-            dt = float((vb * vi).sum().item())
-            np_k = int(tb.numel())
+            np_k = 1
+            for _x in sh_b:
+                np_k *= int(_x)
+            if np_k > 16_000_000 and len(sh_b) >= 2:
+                # Stream dim-0 chunks to keep exact float64 sums under ~200 MB peak RAM
+                b2 = i2 = d2 = dt = 0.0
+                row_step = max(1, 8_000_000 // max(1, np_k // sh_b[0]))
+                for r0 in range(0, sh_b[0], row_step):
+                    r1 = min(sh_b[0], r0 + row_step)
+                    cb = sb_sl[r0:r1].to(torch.float64)
+                    ci = si_sl[r0:r1].to(torch.float64)
+                    cd = ci - cb
+                    b2 += float((cb * cb).sum().item())
+                    i2 += float((ci * ci).sum().item())
+                    d2 += float((cd * cd).sum().item())
+                    dt += float((cb * ci).sum().item())
+                    del cb, ci, cd
+                tb = ti = vb = vi = dv = None
+            else:
+                tb = fb.get_tensor(k)
+                ti = fi.get_tensor(k)
+                vb = tb.to(torch.float64)
+                vi = ti.to(torch.float64)
+                dv = vi - vb
+                b2 = float((vb * vb).sum().item())
+                i2 = float((vi * vi).sum().item())
+                d2 = float((dv * dv).sum().item())
+                dt = float((vb * vi).sum().item())
 
             all_b2 += b2; all_i2 += i2; all_d2 += d2; all_dot += dt
             n_all_params += np_k
