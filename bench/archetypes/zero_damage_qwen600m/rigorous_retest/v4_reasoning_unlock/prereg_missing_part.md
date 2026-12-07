@@ -4805,3 +4805,23 @@ All three gates run **before** any Arm 1–10 training and **never** touch `fres
   - `~15:10` Item 3 (`S2_AIM_SOFT`): `ORDER Δ <= +0.06`, `R1 fresh` within `0.03` of untouched, `lk2_fresh >= 0.85`, `cInc A3 any >= 0.60`; `AIM_LEVEL_SETS_ORDER_PULL` if `ORDER Δ <= +0.06044` (half of `S2_AIM` `+0.12088`) with `lk2_fresh >= 0.83776` (within `0.05` of `0.88776`), else `NOT_THE_LEVEL`.
 - **Power / discipline:** `300.00 W` cap, `OMP/MKL/OPENBLAS_NUM_THREADS=4`, live 2s watchdog (`tag = selective_repair_p2`), GPU unloaded before CPU sandbox, est. `~75–90 min`.
 - **Pre-scoring parity-check addendum (`16:58 PT`, 0 JSON written, 0 training math changed):** `R2_s101` elementwise `max|eager_bf16 - hook_fp32|` was `0.0196` vs `0.015` strictly due to HF `eager_attention_forward` computing `q @ k^T` in `bf16` and casting output weights to `bf16` (independent probe showed `max|eager_bf16 - hook_bf16| = 0.000000` on all 4 heads `L19H4, L19H5, L20H14, L21H8`, `mean|eager_bf16 - hook_fp32| <= 0.0010`). Tightened `TEACHER_KL` parity check to assert `bf16_exact_max < 1e-4`, `fp32_mean < 5e-3`, and `fp32_max < 5e-2` (+ `len(pv) == len(input_ids)`). Cached `8B` teacher file (`5,839/8,000`) and 9 completed CE deltas (`R1, R1b, S2g_G1` × 3 seeds) reused verbatim. Updated script SHA-256: `c453a099a79bb1f7f39c5888bc466e8222d93a52bb7bc02aa38371004abc7ede`.
+
+---
+
+## Pre-Registration: `WHAT DO THE SUPPRESSORS PUSH DOWN` (`~16:40 PT` + `~17:00 PT` Item 1 + `~17:05 PT` Item 2)
+
+- **Authority:** Author Notes `2026-12-06 ~16:40 PT`, `~17:00 PT` Item 1 (`G3`-only verdict, `G1` raw-write parity check, `G1` indirect read), `~17:05 PT` Item 2.
+- **Provenance of head groups (`exp256/zero-damage-shape-transfer`):**
+  - `5be00dc` (`HEAD FUNCTION MAP`, `exploratory_qwen06b_head_function_map_report.json`, SHA `87b97af4d2b0...`): `a2_ko_suppressors_all400` (`8` heads) from 22-head pool (`a9a921f`).
+  - `b882d65` (`3a. SPLIT THE EIGHT`, `exploratory_qwen06b_addon_3a_split_eight_report.json`, SHA `ac8aa6955006...`): `G1 = {L17H1, L17H2, L18H1, L18H2}` (`nr200` subset `{L17H1, L18H1}`), `G2 = {L19H4}` (trained chooser, DLA reference only), `G3 = {L21H10, L22H7, L22H8}` (identical in `all400` & `nr200`).
+- **Script:** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/scripts/run_exploratory_suppressors_cuda.py`
+- **Script SHA-256 (committed before scoring):** `150260a4619116af5e3dc3c56b5ca3ddce509e79af563775e5e5b94e2b82abb8`
+- **Target output JSON (zero text stored):** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/v4_reasoning_unlock/exploratory_suppressors_push_down_report.json`
+- **Models (`7`, forward-only, `fp32` read-out):** untouched `Qwen3-0.6B-Base`, `S2` (`s101..103`, `3af7d4b`), `S2g` (`s101..103`, `79271ba`).
+- **Controls (`seed = 20261295`, 2 disjoint layer- & size-matched groups per target, disjoint from `G1, G3`, & all 4 choosers).**
+- **Eval slices (`N = 3,520`):** `lk2_fresh` (`1,280`, all 8 cells), `lk3_fresh` (`1,280`, all 8 cells; `2a` & `3a` unmerged), Python scope `V1/V2` commented & comment-stripped (`160×4`), `compute_inc` `A3` & `A2` (`160×2`; `init_x` and `1` kept separate).
+- **Locked verdicts (`~17:00 PT` Item 1, checked separately on `lk2` & `lk3` `python_assign_not_recent`, both `all_pos` & `t_read` zeroing):**
+  - `1a` (`G3` only): `SUPPRESSION_FOLLOWS_THE_CHOICE` iff `unt G3 (right - wrong) < 0`, `S2` & `S2g` 3-seed means `> 0`, and zeroing `G3` in `S2g` lowers accuracy more than both matched controls; `SUPPRESSORS_HAVE_THEIR_OWN_AIM` iff `S2` & `S2g` stay `< 0`; else `MIXED`. **Prediction:** `SUPPRESSION_FOLLOWS_THE_CHOICE`.
+  - `1b` (`G1` parity): `max |diff|` of raw `G1` `o_proj` write before final-RMSNorm scaling across all 7 models (expected `0` to float tolerance); scaled DLA shown as reference only.
+  - `1c` (`G1` indirect): zero `G1` (`all_pos` & `t_read`), report `d_acc` and `d(newest/first)` of `L19H4, L19H5, L20H14` beside both controls. `G1_STILL_FEEDS_THE_CHOOSERS` iff zeroing `G1` in `S2g` moves primary-cell accuracy by `>= 0.05` beyond both controls; else `G1_BYPASSED`. **Prediction:** `G1_BYPASSED`.
+- **Also recording `~16:50 PT` & `~17:00 PT` wording locks** on Part 1 (`79271ba`) and `WORDING SETS THE RULE` (`1fd980b2`).
