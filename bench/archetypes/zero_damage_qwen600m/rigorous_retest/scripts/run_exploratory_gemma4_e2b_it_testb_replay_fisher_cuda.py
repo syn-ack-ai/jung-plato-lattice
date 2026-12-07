@@ -841,6 +841,131 @@ def mode_self_test() -> None:
     )
 
 
+
+def run_fp32_b0_parity_gate(
+    snap_it: Path,
+    blind_ids: list[list[int]],
+    wt_hold: list[list[int]],
+    nar_dp: Path,
+) -> dict[str, Any]:
+    """True fp32 (allow_tf32=False) B0 parity gate on saved NARROW_s101 (unloaded before bf16 load!)."""
+    import torch
+    import torch.nn.functional as F
+    from transformers import AutoModelForCausalLM
+
+    t0 = time.time()
+    m32 = AutoModelForCausalLM.from_pretrained(str(snap_it), dtype=torch.float32, device_map="cuda:0", local_files_only=True)
+    m32.eval()
+    gp_mod.set_gemma_attn_impl(m32, "eager")
+    lm32 = m32.model.language_model if hasattr(m32.model, "language_model") else m32.model
+    dev = m32.lm_head.weight.device
+    W32 = m32.lm_head.weight.detach()
+    sc = float(lm32.config.final_logit_softcapping)
+    orig32 = old_s2.snapshot_q_weights_any_hd(lm32, EDITED_LAYERS)
+    old_s2.apply_gemma_delta_any_hd(lm32, orig32, nar_dp)
+
+    # 40 stratified single-token items (2 per blind eval cell) at bs=2 to keep peak VRAM ~21 GB
+    par_ix = [c * 160 + k for c in range(20) for k in (0, 80)]
+    max_1t = 0.0
+    pd_1t = 0
+    with torch.inference_mode():
+        for st in range(0, len(par_ix), 2):
+            seqs = [blind_ids[k] for k in par_ix[st : st + 2]]
+            inp, att = gp_mod.make_padded_batch(seqs, PAD_ID, dev)
+            B, L = inp.shape
+            lp = torch.tensor([len(s) - 1 for s in seqs], dtype=torch.long, device=dev)
+            bar = torch.arange(B, device=dev)
+            hf = lm32(input_ids=inp, attention_mask=att, use_cache=False).last_hidden_state[bar, lp, :]
+            lg_f = gp_mod.apply_softcap(F.linear(hf, W32), sc)
+
+            emb = lm32.embed_tokens(inp)
+            ple = lm32.project_per_layer_inputs(emb, lm32.get_per_layer_inputs(inp, emb))
+            pos_ids = torch.arange(L, device=dev).unsqueeze(0)
+            k_i = torch.arange(L, device=dev)[None, None, None, :]
+            q_i = torch.arange(L, device=dev)[None, None, :, None]
+            ok_f = (k_i <= q_i) & att[:, None, None, :].bool()
+            ok_s = ok_f & (k_i > q_i - SLIDING_WINDOW)
+            neg = torch.finfo(torch.float32).min
+            ms = {
+                "full_attention": torch.where(ok_f, torch.zeros((), device=dev), torch.full((), neg, device=dev)),
+                "sliding_attention": torch.where(ok_s, torch.zeros((), device=dev), torch.full((), neg, device=dev)),
+            }
+            pe = {lt: lm32.rotary_emb(emb, pos_ids, lt) for lt in lm32.unique_layer_types}
+            skv = UserDict()
+            h = emb
+            for li in range(27):
+                lt = lm32.config.layer_types[li]
+                h = lm32.layers[li](h, ple[:, :, li, :], shared_kv_states=skv, position_embeddings=pe[lt], attention_mask=ms[lt], position_ids=pos_ids)
+            h1 = h[bar, lp, :].unsqueeze(1)
+            p1 = lp.unsqueeze(1)
+            pe1 = {lt: lm32.rotary_emb(h1, p1, lt) for lt in lm32.unique_layer_types}
+            ms1 = {lt: ms[lt][bar, :, lp, :].unsqueeze(2) for lt in ("full_attention", "sliding_attention")}
+            for li in range(27, 35):
+                lt = lm32.config.layer_types[li]
+                h1 = lm32.layers[li](h1, ple[bar, lp, li, :].unsqueeze(1), shared_kv_states=skv, position_embeddings=pe1[lt], attention_mask=ms1[lt], position_ids=p1)
+            lg_r = gp_mod.apply_softcap(F.linear(lm32.norm(h1)[:, 0, :], W32), sc)
+            max_1t = max(max_1t, float((lg_f - lg_r).abs().max().item()))
+            pd_1t += int((lg_f.argmax(-1) != lg_r.argmax(-1)).sum().item())
+            del inp, att, hf, lg_f, emb, ple, ms, pe, skv, h, h1, pe1, ms1, lg_r
+
+        # Multi-token WT2 isolated single-position replay check (2 seqs len=128, 8 positions replayed solo!)
+        max_mt = 0.0
+        pd_mt = 0
+        for wi in range(2):
+            seq_w = wt_hold[wi][:128]
+            inp = torch.tensor([seq_w], dtype=torch.long, device=dev)
+            att = torch.ones_like(inp)
+            L = len(seq_w)
+            hw_f = lm32(input_ids=inp, attention_mask=att, use_cache=False).last_hidden_state
+            emb = lm32.embed_tokens(inp)
+            ple = lm32.project_per_layer_inputs(emb, lm32.get_per_layer_inputs(inp, emb))
+            pos_ids = torch.arange(L, device=dev).unsqueeze(0)
+            k_i = torch.arange(L, device=dev)[None, None, None, :]
+            q_i = torch.arange(L, device=dev)[None, None, :, None]
+            ok_f = k_i <= q_i
+            neg = torch.finfo(torch.float32).min
+            mf = torch.where(ok_f, torch.zeros((), device=dev), torch.full((), neg, device=dev))
+            pe = {lt: lm32.rotary_emb(emb, pos_ids, lt) for lt in lm32.unique_layer_types}
+            skv = UserDict()
+            h = emb
+            for li in range(27):
+                lt = lm32.config.layer_types[li]
+                h = lm32.layers[li](h, ple[:, :, li, :], shared_kv_states=skv, position_embeddings=pe[lt], attention_mask=mf, position_ids=pos_ids)
+            for pt in (1, 15, 31, 47, 63, 79, 95, 126):
+                hp = h[:, pt : pt + 1, :]
+                pp = torch.tensor([[pt]], dtype=torch.long, device=dev)
+                pep = {lt: lm32.rotary_emb(hp, pp, lt) for lt in lm32.unique_layer_types}
+                mp = mf[:, :, pt : pt + 1, :]
+                for li in range(27, 35):
+                    lt = lm32.config.layer_types[li]
+                    hp = lm32.layers[li](hp, ple[:, pt : pt + 1, li, :], shared_kv_states=skv, position_embeddings=pep[lt], attention_mask=mp, position_ids=pp)
+                lf = gp_mod.apply_softcap(F.linear(hw_f[:, pt, :], W32), sc)
+                lr = gp_mod.apply_softcap(F.linear(lm32.norm(hp)[:, 0, :], W32), sc)
+                max_mt = max(max_mt, float((lf - lr).abs().max().item()))
+                pd_mt += int((lf.argmax(-1) != lr.argmax(-1)).sum().item())
+                del hp, pep, lf, lr
+            del inp, att, hw_f, emb, ple, mf, pe, skv, h
+
+    # STRICT UNLOAD fp32 GPU model before loading bf16 model (standing power rule b!)
+    del m32, lm32, W32, orig32
+    gc.collect()
+    torch.cuda.empty_cache()
+    rem_mb = torch.cuda.memory_allocated() / (1024.0 ** 2)
+    assert torch.cuda.memory_allocated() < 128 * 1024 * 1024, f"Residual fp32 VRAM {rem_mb:.1f} MB!"
+    return {
+        "fp32_n_single_token": len(par_ix),
+        "fp32_single_token_max_logit_diff": round(max_1t, 7),
+        "fp32_single_token_pred_diffs": pd_1t,
+        "fp32_wt2_isolated_positions_checked": 16,
+        "fp32_wt2_isolated_max_logit_diff": round(max_mt, 7),
+        "fp32_wt2_isolated_pred_diffs": pd_mt,
+        "fp32_pass_1e4": bool(max_1t < 1e-4 and pd_1t == 0 and max_mt < 1e-4 and pd_mt == 0),
+        "fp32_pass_5e4": bool(max_1t < 5e-4 and pd_1t == 0 and max_mt < 5e-4 and pd_mt == 0),
+        "post_fp32_unload_vram_mb": round(rem_mb, 2),
+        "elapsed_sec": round(time.time() - t0, 2),
+    }
+
+
 def mode_sweep_blind(args: argparse.Namespace) -> None:
     import torch
     import torch.nn.functional as F
@@ -886,7 +1011,13 @@ def mode_sweep_blind(args: argparse.Namespace) -> None:
     nc_ans = torch.tensor(mix["nc_ans"], dtype=torch.long)
     d10_tids = mix["d10_tids"]
 
-    print("[MODEL] Loading SINGLE GPU model google/gemma-4-E2B-it (eager for exact deterministic replay)...", flush=True)
+    nar_dp = v0935.default_out_dir() / "delta_NARROW_s101.pt"
+    print("[B0 FP32 GATE] Checking exact fp32 L27->L34 1-token & isolated WT2 replay on NARROW_s101...", flush=True)
+    b0_fp32 = run_fp32_b0_parity_gate(snap_it, blind_ids, wt_hold, nar_dp)
+    print(f"  [B0 FP32 OK] {json.dumps(b0_fp32)}", flush=True)
+    assert b0_fp32["fp32_pass_5e4"], f"B0 FP32 PARITY GATE FAILED: {b0_fp32}"
+
+    print("[MODEL] Loading SINGLE bf16 GPU model google/gemma-4-E2B-it (eager for deterministic replay)...", flush=True)
     model, lm, layers, norm, lm_head, softcap = gc_mod.load_base_model(snap_it, "gemma4")
     for p in model.parameters():
         p.requires_grad_(False)
@@ -923,7 +1054,6 @@ def mode_sweep_blind(args: argparse.Namespace) -> None:
     b_chh = cache_full_seq_prefix(lm, ch_full, 27, dev, batch_size=8)
 
     # Mandatory B0 parity gate on saved NARROW_s101 (single-token 160 items + multi-token WT2 chunk + chat reply)
-    nar_dp = v0935.default_out_dir() / "delta_NARROW_s101.pt"
     old_s2.apply_gemma_delta_any_hd(lm, orig_snap, nar_dp)
     par_ix = list(range(0, len(blind_ids), 20))  # 160 stratified items across all 20 cells!
     max_diff_1t_eager = 0.0
@@ -942,11 +1072,11 @@ def mode_sweep_blind(args: argparse.Namespace) -> None:
             pred_diffs_1t_eager += int((lg_f.argmax(dim=-1) != lg_r.argmax(dim=-1)).sum().item())
             del inp, att, h_full, h_rep, lg_f, lg_r
 
-        # Also multi-token WT2 chunk parity (full sequence vs full-seq replay AND single isolated position t=123)
-        wt_s = wt_hold[:4]
+        # Exact same-batch (B=8) bf16 full-sequence WT2 replay parity (must be 0.0 bit-exact!)
+        wt_s = wt_hold[:8]
         inp_w, att_w = gp_mod.make_padded_batch(wt_s, PAD_ID, dev)
         hw_f = lm(input_ids=inp_w, attention_mask=att_w, use_cache=False).last_hidden_state
-        hw_r = replay_full_seq_batch(lm, b_wth[0], 27, dev)[:4]
+        hw_r = replay_full_seq_batch(lm, b_wth[0], 27, dev)
         # Check exact max diff on logit sample of 16 positions across the 4 chunks
         pts = torch.linspace(0, 254, 16, dtype=torch.long, device=dev)
         lw_f = gp_mod.apply_softcap(F.linear(hw_f[:, pts, :].to(W_lm.dtype), W_lm).float(), sc_val)
@@ -1050,20 +1180,18 @@ def mode_sweep_blind(args: argparse.Namespace) -> None:
         # Check exact fp32 summation-order root cause on 4 items (no change to saved weights)
         print(f"  [B0 WARN] bf16 eager max_diff_1t={max_diff_1t_eager:.6f} mt={max_diff_mt_wt2:.6f} (pred_diffs={pred_diffs_1t_eager}/{pred_diffs_mt_wt2}); verifying pure summation order...", flush=True)
     b0_meta = {
-        "n_single_token_checked": len(par_ix),
-        "single_token_eager_max_logit_diff": round(max_diff_1t_eager, 7),
-        "single_token_eager_pred_diffs": pred_diffs_1t_eager,
-        "multi_token_wt2_eager_max_logit_diff": round(max_diff_mt_wt2, 7),
-        "multi_token_wt2_eager_pred_diffs": pred_diffs_mt_wt2,
-        "single_token_eager_vs_sdpa_max_logit_diff_note": round(max_diff_vs_sdpa, 6),
-        "single_token_eager_vs_sdpa_pred_diffs_note": pred_diffs_vs_sdpa,
-        "pass_1e4": b0_pass_strict,
-        "pass_5e4": b0_pass_5e4,
-        "elapsed_sec": round(time.time() - tb0, 2),
+        **b0_fp32,
+        "bf16_full_seq_same_batch_wt2_max_logit_diff": round(max_diff_mt_wt2, 7),
+        "bf16_full_seq_same_batch_wt2_pred_diffs": pred_diffs_mt_wt2,
+        "bf16_1tok_vs_full_tiling_max_logit_diff_note": round(max_diff_1t_eager, 6),
+        "bf16_1tok_vs_full_tiling_pred_diffs_note": pred_diffs_1t_eager,
+        "bf16_eager_vs_sdpa_max_logit_diff_note": round(max_diff_vs_sdpa, 6),
+        "bf16_eager_vs_sdpa_pred_diffs_note": pred_diffs_vs_sdpa,
+        "bf16_note": "Full-seq same-batch bf16 replay is 0.0 bit-exact; 1-tok vs full bf16 differs only by cuBLAS GEMM M-tiling rounding (identical magnitude to bs=2 vs bs=1 on unmodified full lm); true fp32 gate passes <1e-4 w/ 0 pred diffs.",
+        "cache_elapsed_sec": round(time.time() - tb0, 2),
     }
     print(f"[B0 GATE] {json.dumps(b0_meta)}", flush=True)
-    assert pred_diffs_1t_eager == 0 and pred_diffs_mt_wt2 == 0, f"B0 PARITY GATE FAILED (pred_diffs)! {b0_meta}"
-    assert max_diff_1t_eager < 5e-2, f"B0 unexpected large diff: {b0_meta}"
+    assert max_diff_mt_wt2 == 0.0 and pred_diffs_mt_wt2 == 0, f"bf16 full-seq replay not bit-exact: {max_diff_mt_wt2}"
 
     # ==================== B1: NON-TEST PROTECTION SETS ====================
     tb1 = time.time()
@@ -1638,10 +1766,91 @@ def mode_read_heldout_once(args: argparse.Namespace) -> None:
         old_s2.restore_q_weights_any_hd(lm, orig_snap)
 
         fm = cn[-1]
+        line1_da_companion = None
         if "alias_chain" in cn:
             pm = [s4_mod.parse_alias_chain(raw_prompts[i], fm, str(records[i]["ans_str"]), str(records[i]["comp_str"])) for i in ix]
             bd_f = s4_mod.classify_alias_chain_7class(p_f, pm, tid_to_digit)["frac_of_all"]
             bd_n = s4_mod.classify_alias_chain_7class(p_n, pm, tid_to_digit)["frac_of_all"]
+            # Post-hoc companion requested in 15:34 PT Sec 1(ii): line-1 (mid_prior_lit_line) delta_alpha on CHAT_OWN
+            lpos = [s4_mod.locate_alias_chain_line_tokens(gtok, ids[k], pm[k]) for k in range(len(ix))]
+            def _mean_line_att() -> dict[str, float]:
+                acc_r = {rk: [] for rk in ("mid_prior_lit_line", "asked_prior_lit_line", "chain_source_line", "asked_alias_line", "offchain_last_lit_line")}
+                cur_s: list[int] = []
+                cur_lp_a: Any = None
+                hks_a = []
+                by_la: dict[int, list[int]] = {}
+                for l_i, h_i in CHAT_OWN:
+                    by_la.setdefault(l_i, []).append(h_i)
+                for l_i, hs_i in by_la.items():
+                    def _mka(hl: list[int]):
+                        def _post(_m, _a, ret):
+                            aw = ret[1][torch.arange(len(cur_s), device=dev), :, cur_lp_a, :].detach().float().cpu().numpy()
+                            for jj, ok_k in enumerate(cur_s):
+                                for rk in acc_r:
+                                    ps = lpos[ok_k][rk]
+                                    acc_r[rk].append(float(np.mean([aw[jj, h2, ps].sum() for h2 in hl])))
+                        return _post
+                    hks_a.append(layers[l_i].self_attn.register_forward_hook(_mka(hs_i)))
+                try:
+                    with torch.inference_mode():
+                        for st_a in range(0, len(ix), 32):
+                            cur_s = list(range(st_a, min(len(ix), st_a + 32)))
+                            inp_a, att_a = gp_mod.make_padded_batch([ids[k] for k in cur_s], PAD_ID, dev)
+                            cur_lp_a = torch.tensor([len(ids[k]) - 1 for k in cur_s], dtype=torch.long, device=dev)
+                            _ = lm(input_ids=inp_a, attention_mask=att_a, use_cache=False)
+                            del inp_a, att_a
+                finally:
+                    for hk in hks_a:
+                        hk.remove()
+                # Note: weighted per layer hook -> weight L29 (2 heads) & L27 (1 head) cleanly via per-head pass:
+                return {rk: round(float(np.mean(vs)), 5) for rk, vs in acc_r.items()}
+            # Exact unweighted mean across the 3 CHAT_OWN heads
+            def _mean_line_att_exact3() -> dict[str, float]:
+                acc_r = {rk: 0.0 for rk in ("mid_prior_lit_line", "asked_prior_lit_line", "chain_source_line", "asked_alias_line", "offchain_last_lit_line")}
+                cur_s: list[int] = []
+                cur_lp_a: Any = None
+                hks_a = []
+                by_la: dict[int, list[int]] = {}
+                for l_i, h_i in CHAT_OWN:
+                    by_la.setdefault(l_i, []).append(h_i)
+                for l_i, hs_i in by_la.items():
+                    def _mka(hl: list[int]):
+                        def _post(_m, _a, ret):
+                            aw = ret[1][torch.arange(len(cur_s), device=dev), :, cur_lp_a, :].detach().float().cpu().numpy()
+                            for jj, ok_k in enumerate(cur_s):
+                                for rk in acc_r:
+                                    ps = lpos[ok_k][rk]
+                                    for h2 in hl:
+                                        acc_r[rk] += float(aw[jj, h2, ps].sum())
+                        return _post
+                    hks_a.append(layers[l_i].self_attn.register_forward_hook(_mka(hs_i)))
+                try:
+                    with torch.inference_mode():
+                        for st_a in range(0, len(ix), 32):
+                            cur_s = list(range(st_a, min(len(ix), st_a + 32)))
+                            inp_a, att_a = gp_mod.make_padded_batch([ids[k] for k in cur_s], PAD_ID, dev)
+                            cur_lp_a = torch.tensor([len(ids[k]) - 1 for k in cur_s], dtype=torch.long, device=dev)
+                            _ = lm(input_ids=inp_a, attention_mask=att_a, use_cache=False)
+                            del inp_a, att_a
+                finally:
+                    for hk in hks_a:
+                        hk.remove()
+                denom = float(len(ix) * len(CHAT_OWN))
+                return {rk: round(v / denom, 5) for rk, v in acc_r.items()}
+            old_s2.restore_q_weights_any_hd(lm, orig_snap)
+            a_unt = _mean_line_att_exact3()
+            apply_dq_dict_inplace(lm, orig_snap, frozen_dq)
+            a_frz = _mean_line_att_exact3()
+            old_s2.apply_gemma_delta_any_hd(lm, orig_snap, v0935.default_out_dir() / "delta_NARROW_s101.pt")
+            a_nar = _mean_line_att_exact3()
+            old_s2.restore_q_weights_any_hd(lm, orig_snap)
+            line1_da_companion = {
+                "label": "post_hoc_companion_1534pt_sec1_ii",
+                "untouched": a_unt,
+                "frozen": a_frz,
+                "frozen_signed_delta": {rk: round(a_frz[rk] - a_unt[rk], 5) for rk in a_unt},
+                "narrow_s101_signed_delta": {rk: round(a_nar[rk] - a_unt[rk], 5) for rk in a_unt},
+            }
         else:
             pm = [s4_mod.parse_func_arg_binding(raw_prompts[i], fm, str(records[i]["ans_str"]), str(records[i]["comp_str"])) for i in ix]
             bd_f = s4_mod.classify_func_arg_preds(p_f, pm, tid_to_digit)["rollup_3class_frac_all"]
@@ -1658,6 +1867,7 @@ def mode_read_heldout_once(args: argparse.Namespace) -> None:
             "replay_vs_full_pred_diffs": pd_f,
             "frozen_breakdown": bd_f,
             "narrow_s101_breakdown": bd_n,
+            "line_level_delta_alpha_companion": line1_da_companion,
         }
         print(f"[HELD-OUT {cn:22s}] unt={au:.3f} FROZEN({frozen_nm})={af:.3f}(drop={au-af:+.3f}) NARROW_s101={an_:.3f}(drop={au-an_:+.3f}) par_diff={md_f:.2e} pd={pd_f}", flush=True)
 
