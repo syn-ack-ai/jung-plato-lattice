@@ -4867,3 +4867,14 @@ All three gates run **before** any Arm 1–10 training and **never** touch `fres
 - **Pre-scoring save-helper fix (`18:54 PT`, 0 saved deltas, 0 JSON written, 0 training/loss lines changed):** Replaced `rt_mod.merge_and_save_sparse_delta(...)` with `audit = rt_mod.export_delta_and_merge(stu, base_sd_cpu, sp["dq"], sp["dk"], heads, base_tag="step0", save_path=delta_path)` (matching Part 2), and AST-verified every `*_mod.<attr>` reference (`0` missing). Updated script SHA-256: `8aa1228738bf4b4540066d1c36bffdf739e133da348c7f38c7f8a2385e13ad9c`.
 - **Save-var rename (`18:55 PT`, 0 saved deltas, 0 JSON written):** Assigned `rt_mod.export_delta_and_merge(...)` to `audit` matching return dict. Updated script SHA-256: `8380ebf9a8a92b7f2719103c625fbeff6e255c97dc3dee37cbe16bdf8efe02aa`.
 - **Stage 3 sandbox key fix (`19:30 PT`, all 9 deltas trained under `abcab9d` `8380ebf9...` untouched, 0 JSON written):** Fixed `r1_keys` field names (`preamble/stub/test_code` + `errors="replace"`, matching Part 2), added dual `script_sha256_provenance` block inside JSON, and verified all `r1_fresh` keys on CPU. Re-running Stage 2/3 eval only (`[SKIP 1..9/9]`). Eval script SHA-256: `ccda374f4cf8303a5b1aa060b3b2f5d7ccf7d9ec77edf159adbb7e8c46258e7a`.
+
+---
+
+## Pre-Registration: `DAMPER AND THE PROSE GAP` (`~19:45 PT` Item 3)
+
+- **Authority:** Author Note `2026-12-06 ~19:45 PT` Item 3 (and Item 1e explicit `WORSE` label). Also records all `~19:45 PT` Items `1a–1e` & `2a–2f` wording/rule locks.
+- **Script:** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/scripts/run_exploratory_damper_prose_gap_cuda.py` (`SHA-256: 0f1b6b103ccb8eb689b4c5e3ed24016a2d2fb102716656960be2ce3074e97cf5`)
+- **Target JSON (zero text stored):** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/v4_reasoning_unlock/exploratory_damper_prose_gap_report.json`
+- **Model / splits:** untouched `Qwen3-0.6B-Base` (`fp32` read-out), `prose_ledger not_recent` (`2a 20261245`, `3a 20261246`, `160`/screen).
+- **Controls:** clean `L22H9`-free matched controls (`seed = 20261296`) + reference `dd30b68` controls (`seed = 20261295`, `L22H9` flagged); `AFTER_L21` 5 random pushes `RAND_SEEDS = (20261286..20261290)`.
+- **Verdict (`2a`, exhaustive incl. `WORSE`):** `WORSE` (`said_other` rises) / `PUSH_WORKS_THROUGH_THE_DAMPER` (`>= 1/3` cut > both controls AND real push shrinks `|G3 c10 newest| >= 50%` while no-lift random seeds `< 25%`) / `DAMPER_EXPLAINS_PART` (`>= 1/3` cut > both controls) / `NOT_THE_DAMPER` (`|Δ| < min(|ctrl|)`) / `MIXED`. **Prediction:** `DAMPER_EXPLAINS_PART`.
