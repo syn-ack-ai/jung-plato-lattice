@@ -1153,7 +1153,7 @@ def train_one_delta(
                     hr_old_ref = None
                     if old_pos:
                         sp["enabled"] = False
-                        with torch.inference_mode():
+                        with torch.no_grad():
                             op_t = torch.tensor(old_pos, dtype=torch.long, device=dev)
                             hs_ref = lm(
                                 input_ids=inp_l[op_t],
@@ -1186,11 +1186,11 @@ def train_one_delta(
                     if old_pos:
                         assert hr_old_ref is not None
                         op_t = torch.tensor(old_pos, dtype=torch.long, device=dev)
-                        with torch.inference_mode():
+                        with torch.no_grad():
                             lg_ref = gp_mod.apply_softcap(
                                 F.linear(hr_old_ref.to(W_lm.dtype), W_lm).float(), softcap
                             )
-                            p_ref = F.softmax(lg_ref, dim=-1)
+                            p_ref = F.softmax(lg_ref, dim=-1).detach().clone()
                             del lg_ref
                         lg_cur = gp_mod.apply_softcap(
                             F.linear(h_r[op_t].to(W_lm.dtype), W_lm).float(), softcap
