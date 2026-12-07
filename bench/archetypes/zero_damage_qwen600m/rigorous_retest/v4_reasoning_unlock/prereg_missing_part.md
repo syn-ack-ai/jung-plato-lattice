@@ -5197,3 +5197,18 @@ All three gates run **before** any Arm 1–10 training and **never** touch `fres
   - `PARTIAL` if `+0.20 <= d(L9-L18) < +0.60`. Explicit `worse_diagnostic` if `< -0.05`.
   - **Referee predictions logged before running:** `HEADS_CARRY_IT`; `L17-L18 >= 0.50 * L9-L18`; `SPREAD`.
 - **Power:** `300.00 W` cap, `OMP/MKL/OPENBLAS_NUM_THREADS=4`, 2s watchdog (`tag = qwen06b_who_carries_it`).
+
+---
+
+## Pre-Registration: Item 2D — `DID CHAT TRAINING DO OUR REPAIR` (`Qwen3-0.6B` chat vs `-Base`, `2026-12-07 ~06:15 PT`)
+
+- **Authority:** `AUTHOR'S NOTE (2026-12-07 ~06:15 PT)` Item 2D (no training; zero `paper/` edits; cached offline `Qwen3-0.6B` chat `c1899de289a04d12100db370d81485cdf75e47ca` vs `-Base` `da87bfb608c14b7cf20ba1ce41287e8de496c0cd`). Lock `1j` respected: raw zero-shot numbers & weight/DLA comparisons only; never write that chat training fixes the hand-off.
+- **Script:** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/scripts/run_exploratory_2d_chat_vs_base_cuda.py` (`SHA-256: 92368607d902e6f1bc8812932ab8a87690d6553c356f76ad8d833f2a439266af`, `SELF_TEST_PASS`, exact tokenizer ID parity & per-model startup `bf16` parity `< 1e-3`).
+- **Target JSON (zero raw text stored):** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/v4_reasoning_unlock/exploratory_2d_chat_vs_base_report.json`
+- **Lineage Gate (CPU safetensors, zero dual-GPU load):** verify identical tensor keys & shapes, compute overall `rel_l2 = ||W_chat - W_base||_F / ||W_base||_F` & global cosine (`same_network` if `rel_l2 < 0.25` and `cos > 0.95`; otherwise stop immediately & report `STOPPED_DIFFERENT_NETWORKS`).
+- **Measurements:**
+  - **(i)** Relative change of `Q` rows `[128,1024]`, `O` columns `[1024,128]`, shared `K`/`V` rows `[128,1024]` (`GQA kv = h // 2`) across all `448` head addresses (plus unique `224` KV ranks), with exact ranks & percentiles (`1` = largest change) for the 4 choosers `{L19H4, L19H5, L20H14, L21H8}`, damper pair `D = {L22H7, L22H8}`, and early group `{L17H1, L17H2, L18H1, L18H2}` (plus `WCI` top-4 extras & `S2g_NC` control pair).
+  - **(ii)** Exact `float64` cosine between `(chat - base)` and `(S2g_NC - base)` on `S2g_NC`'s trained rows (`L19H4 Q, L19H5 Q, L19KV2 K`; `393,216` dims), per seed (`s101..103`), against `CTRL_S2g_NC` (`L19H0 Q, L19H1 Q, L19KV0 K`; `s101..103`), plus per-tensor cosines, `bf16`-merged delta cross-check, inter-seed cosines, and `223`-other-GQA-bundle null.
+  - **(iii)** Raw zero-shot `s2a` Python `not_recent` (`n = 160`, exact `fp32` readout, single GPU model loaded at a time — `-Base` strictly unloaded before loading `chat`; companions `s2a:py_r`, `s2a:pr_nr`, `s3a:py_nr`): linear direct effect `c10(right) - c10(wrong)` at `t_read` for all `448` heads, top-10 heads (positive, negative, `|diff|`, `chat - base` shift), plus 4-chooser share of positive direct effect.
+- **Referee prediction logged before running:** weight cosine no higher than control; Python answers in chat come mostly from heads outside the four choosers.
+- **Power:** `300.00 W` cap, `OMP/MKL/OPENBLAS_NUM_THREADS=4`, one model on GPU at a time, 2s watchdog (`tag = qwen06b_2d_chat_vs_base`).
