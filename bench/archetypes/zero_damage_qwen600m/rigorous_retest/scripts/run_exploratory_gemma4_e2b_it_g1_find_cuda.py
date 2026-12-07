@@ -247,7 +247,14 @@ def encode_free(gtok: Any, raw_prompt: str) -> list[int]:
 
 
 def encode_raw(gtok: Any, raw_prompt: str) -> list[int]:
-    return [int(x) for x in gp_mod.encode_with_bos(gtok, raw_prompt)]
+    # gemma-4-E2B-it tokenizer sets add_bos_token=False (BOS is inside chat_template.jinja),
+    # whereas -Base sets add_bos_token=True. Explicitly prepend single BOS=2 so raw IDs are
+    # bit-identical to -Base (53050c00).
+    ids = [int(x) for x in gtok.encode(raw_prompt, add_special_tokens=False)]
+    if not ids or ids[0] != BOS_ID:
+        ids = [BOS_ID] + ids
+    assert ids[0] == BOS_ID and (len(ids) < 2 or ids[1] != BOS_ID)
+    return ids
 
 
 def locate_char_span_token(
