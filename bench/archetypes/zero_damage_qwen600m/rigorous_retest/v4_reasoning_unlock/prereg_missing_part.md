@@ -5588,3 +5588,35 @@ All three gates run **before** any Arm 1–10 training and **never** touch `fres
 - **Registered readings (per form, against stored `00afc155` `Q_NEAR`):** `BUILD_FAULT` if `non_digit > 0.10` or `cutoff > 0.10` (for rewrite forms) on any of the 9 checked non-table cells (also logging exact 8-cell `Step 0b` list). Else `BEST_FORM` iff `WEAK_6 >= Q_NEAR + 0.10` (`>= 0.79896`) AND no `WEAK-6` cell drops `> 0.10` below its `Q_NEAR` score; else `NOT_BEST`. **Part C teacher rule:** if both `BEST_FORM`, higher `WEAK-6`; if one, that form (applied to non-prose look-up & scope of `c67f00ed`); if neither, fallback `LOOP_2TURN` on scope items only.
 - **Blind referee prediction (`~10:55 PT` Sec 3):** `LOOP_1TURN` reads `BEST_FORM`, with `s3a:kv_log_not_recent >= 0.75`, `s3a:kv_log_recent >= 0.90`, and `scope_V1:py_nocmt >= 0.70`. `LOOP_QNEAR` keeps scope but not all of key-value.
 - **Power & ETA:** `~70–90 s`, `300.00 W` cap, `OMP/MKL/OPENBLAS_NUM_THREADS=4`, single GPU model, 2 s watchdog (`tag = gemma4_e2b_it_step0c_loop1turn`).
+
+---
+
+## Pre-Registration: Phase G2 Step 2 Part C — `LOOP_DISTILL` + `CTRL_LOOP_DISTILL` (`google/gemma-4-E2B-it`, `2026-12-07 13:55 PT`)
+
+- **Authority:** `AUTHOR'S NOTE (2026-12-07 ~10:55 PT) (paper agent)`, Section 3 (Part C), extending `~09:35 / ~10:10 / ~10:25 PT`; stay-out halving bars and two-sided reporting per `12:31 PT` & `13:11 PT`. Exploratory open-book scores only — stays strictly out of `paper/` and is never reported as coding results.
+- **Script:** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/scripts/run_exploratory_gemma4_e2b_it_g2_step2_partc_loop_distill_cuda.py` (`SHA-256: e913a1dcecc01dd30d825537d65eb10bb5c424dc1e71c00b571ae84bd4759649`).
+- **Pre-run 4-step code-review gate:** PASSED:
+  1. Static AST `inspect.signature` audit: `44/44` distinct external-API call forms bound cleanly; `Path.home()` privacy clean; compiles cleanly.
+  2. Full-branch CPU `self_test`: `SELF_TEST_PASS` (`7.16 s`) — verified committed Step 0c (`e2207fff...`) & Step 2 (`6612d13f...`) SHA locks, `1,000` non-prose scope split (`500 scope_V1_A + 500 scope_V2_A`; `scope_V1_B/V2_B` confirmed prose), `TEACHER_BUILD_FAULT` & `LOOP_DISTILL_FIXES_SCOPE` unit tests, `no_grad` soft-KL `F.kl_div` autograd `.backward()`, end-to-end mock `build_partc_report` + `atomic_write_json` + `atomic_torch_save` round-trip.
+  3. Structured line review: confirmed empty-`new_pos` microbatch safety (`(8600/9600)^8 = 41.5%` of microbatches have zero distilled scope items; `v0935.train_one_delta` routes cleanly through `old_pos` full-vocab KL with valid `grad_fn` and no `ZeroDivisionError`), hard `tr_ans is None` guard, exact `v0935` `tmeta` key names, atomic `.npy`/`.pt`/`.json` writes, zero raw text stored.
+  4. Unpiped `verify_repro.py` run before commit.
+- **Target JSON:** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/v4_reasoning_unlock/exploratory_gemma4_e2b_it_g2_step2_partc_loop_distill_report.json` (counts & SHA-256 hashes only; zero raw prompt or reply text).
+- **Locked Reference Commits:**
+  - `Step 0c`: `03c183418356c6a26d7bf3de08865b41c40162cb` (`SHA-256: e2207fff82e3443cffb0c2504ec3e2f61ec48672f1548a14cfba9bc6e6f54416`) — neither `LOOP_1TURN` (`WEAK-6=0.55104`, `NOT_BEST`) nor `LOOP_QNEAR` (`WEAK-6=0.63958`, `NOT_BEST`) read `BEST_FORM`, automatically selecting fallback teacher **`LOOP_2TURN` for non-prose scope items of `c67f00ed` only**.
+  - `Step 2 Parts A & B`: `93b4b8b87ec28cbd5fb27e1473407f81ad13202e` (`SHA-256: 6612d13fb86b9ba948a580fc04bd5d638ff871f401a3bfab3b60aabf6a90c753`) — locks committed `NARROW` `scope_V1:py_nocmt = 0.99375`, `c2:alias_chain:A` drop `0.45625` (half-bar `< 0.22813`), and `c2:alias_chain:B` drop `0.32083` (half-bar `< 0.16042`).
+- **Heads & Controls (Q rows only, `1,966,080` trainable params each; exact Step 2 locks):**
+  - `LOOP_DISTILL`: `CHAT_OWN = (L29H1, L27H7, L29H5)`
+  - `CTRL_LOOP_DISTILL`: `CTRL_CHAT_OWN = (L29H6, L24H0, L27H0)`
+- **Recipe, Zero Answer Key, Data & Frozen Hashes (same as `CONSOLIDATE`):**
+  - `STEPS=500`, `WARMUP=30`, cosine decay to `0.1 * LR`, `LR=3e-4`, `WEIGHT_DECAY=0.01`, `GRAD_CLIP=1.0`, `GRAD_ACCUM=2`, `LOOKUP_MB=8` (`8,000` item-passes/seed on `BROAD_9600`), `KL_MB=4`, `KL_TOP_K=32`, `LAMBDA_KL=1.0`, seeds `(101, 102, 103)` with exact `CONSOLIDATE` batch sequence (`SEED_TRAIN_BASE_BROAD + s = 20261451..20261453`).
+  - Hard invariant: `tr_ans=None` asserted inside `v0935.train_one_delta` (ZERO answer key anywhere in training; post-hoc diagnostic teacher accuracy is scored solely for reporting after caching).
+  - **Distilled new behaviour (`1,000` non-prose scope items of `c67f00ed`: `500 scope_V1_A + 500 scope_V2_A`, `scope_prompts_sha256: fbd720918fe9ee5d0dee82a6d78f7886d97e8407f1d814f49fe624f3bb7d23ab`):** Stage 1 greedy rewrite (`<= 256` tokens, `enable_thinking=False`, zero text stored); teacher target is untouched chat's `fp32` softmax over the 10 bare digit tokens `'0'..'9'` (`final_logit_softcapping=30.0`) in `LOOP_2TURN` form; loss `KL(p_teacher_10 || p_student_10)`. Student prompt on all `1,000` distilled items is **100% single-pass `primary` form** (`"The student is the single-pass primary form"`).
+  - **Old behaviour (`8,600` remaining items of `BROAD_9600`: `3,000` non-prose look-up + `1,000` `cinc_A3` + `3,000` prose `c67f00ed` [incl. `scope_V1_B/V2_B`] + `1,600` `ADDED_1600`):** exact `fp32` full-vocab (`262,144`) `KL(p_unt || p_cur)` on the same student prompt, keeping `CONSOLIDATE`'s exact `50/50` stratified `primary` + `raw` mask (`as in CONSOLIDATE`), plus `KL_POOL` (`bf7e8f3a...`) ordinary + template `TOP_K=32` anchor.
+  - `student_tokenized_ids_sha256`: `c0a37563665a21ab5e9eee0b38aabf074d71cd7c1b20439a7600ead73b522b9f`.
+- **Pre-Training Teacher Gate:** `TEACHER_BUILD_FAULT` (stop without training) if Stage 1 cutoff rate `> 0.10` OR teacher full-vocab non-digit rate `> 0.10` (checked overall AND per scope variant `scope_V1_A`, `scope_V2_A`).
+- **Readings:** All Step 2 readings (`WEAK-8`, `WEAK-6`, `ST-5`, `ST-3`, `dWT2` with & without BOS, `chat50`, 4 forms `primary/raw/free/q_near`, `E2` no-bar tables, `G1(h)` transitions, two-sided vs `CTRL_LOOP_DISTILL`, combined 5-arm Step 3 trigger & Best G2 arm). Added reading: **`LOOP_DISTILL_FIXES_SCOPE = yes`** iff `primary` `scope_V1:py_nocmt >= 0.50` on all 3 seeds AND 3-seed mean `>= ctrl_mean + 0.10`.
+- **Blind Referee Predictions (`~10:55 PT` Sec 3, logged before any Step 2 result):**
+  1. `LOOP_DISTILL_FIXES_SCOPE = yes`.
+  2. `kv_log` cells fall by `<= 0.05` *if* teacher is a `BEST_FORM` (condition not met under fallback; drops still reported as companion).
+  3. `LOOP_DISTILL` beats `NARROW` (`0.99375`) on `scope_V1:py_nocmt`.
+- **Power & ETA:** `~35–40 min` (`~2 min` Stage 1/2 teacher cache + `6 × ~5.5 min` train/eval), `300.00 W` cap verified before run, `OMP/MKL/OPENBLAS_NUM_THREADS=4`, strictly 1 GPU model, 2 s watchdog (`tag = gemma4_e2b_it_g2_step2_partc_loop_distill`).
