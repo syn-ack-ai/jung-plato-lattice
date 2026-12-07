@@ -5569,3 +5569,22 @@ All three gates run **before** any Arm 1–10 training and **never** touch `fres
 - **Pre-scoring fix #1 (after `f197bfe`; `0` trained deltas saved or scored prior; `eval_chat_alone.json` verified exact anchors & cached):** swapped `old_s2.atomic_torch_save(payload, path)` → `old_s2.atomic_torch_save(path, payload)` at both save sites (`train_one_delta` and `cache_consolidate_teacher_probs`) and exercised `old_s2.atomic_torch_save` inside `mode_self_test()`. Updated script `SHA-256: 1c547ec2fa1831a409fc910dbb93633c4d56688b12839319270948dfd1e4bb92`.
 - **Assembler-only fix (after Pair 1 `6/6` deltas saved atomically; zero training/eval code changed, zero cached deltas rerun):** changed `vs_chat_alone["kept"]` → `vs_chat_alone["kept_right"]` in `assemble_report`. Updated script `SHA-256: 57eff4ca69f765b9f745bb19a54bec150e4f47f7a7f8cfcdca85c3009437f943`.
 - **Pre-scoring `CONSOLIDATE` fix (0 `CONSOLIDATE` steps completed or deltas saved prior; zero change to `ce_hard` branch or Pair 1–3 cached deltas):** replaced `torch.inference_mode()` with `torch.no_grad()` on `hr_old_ref` and `p_ref` inside `consolidate_soft_kl` so `F.kl_div` can save `p_ref` for autograd backward in PyTorch 2.10. Updated script `SHA-256: 5a138329ba7f58728ab627761f5eae6c8232857a59a62a8e87b7f23abd242818`.
+
+---
+
+## Pre-Registration: Phase G2 Step 0c — Rewrite Without Second User Turn (`google/gemma-4-E2B-it`, `2026-12-07 ~10:55 PT`)
+
+- **Authority:** `AUTHOR'S NOTE (2026-12-07 ~10:55 PT) (paper agent)`, Section 3 (forward-only, zero weight edits, exploratory, stays out of `paper/`).
+- **Script:** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/scripts/run_exploratory_gemma4_e2b_it_step0c_loop_forms_cuda.py` (`SHA-256: 66466db343a7198464924d4063111833da3171f227fa872ee3107526243163a4`).
+- **Pre-run 4-step code-review gate:** PASSED (`16/16` static AST external-API signature checks bound cleanly; full-branch `SELF_TEST_PASS` in `4.14 s` verifying all `11 × 160 = 1,760` splits, zero digit-token merges on both `LOOP_1TURN` and `LOOP_QNEAR`, `BUILD_FAULT`/`BEST_FORM`/`NOT_BEST` + `select_part_c_teacher` unit tests, end-to-end mock `build_report_dict` + `atomic_write_json` round-trip; `Path.home()` privacy clean; zero raw text stored).
+- **Target JSON:** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/v4_reasoning_unlock/exploratory_gemma4_e2b_it_step0c_loop_forms_report.json` (counts & SHA-256 hashes only).
+- **Forms (identical greedy `<= 256`-token Stage 1 rewrites, `enable_thinking=False`, no prefill; 10 shared cells batched identically to `00afc155` `e01190f8...`):**
+  - `LOOP_1TURN`: single user turn (`stage1_prefix + body`); same assistant turn appends `rewrite.rstrip() + "\n" + qln + "\nAnswer: "`. No second user turn.
+  - `CTRL_1TURN`: same, with `rewrite` replaced verbatim by `qln`.
+  - `LOOP_QNEAR`: two-turn (`user1=stage1_prefix+body`, `asst1=rewrite.rstrip()`, `user2="Now answer: "+qln`), `asst2` starts with `qln + "\nAnswer: "`.
+  - `CTRL_QNEAR`: same, with `rewrite` replaced verbatim by `qln`.
+- **Scored cells (`11 × 160 = 1,760`):** `WEAK-6` (incl. both `kv_log` cells), `s3a:python_assign_not_recent`, `c2:lookup_3assign:A3`, `c2:compute_inc:A`, plus original `E0` `table_rows_not_recent/recent` (`WEAK-8` companion only, excluded from `BUILD_FAULT`). Stored `00afc155` `PRIMARY`, `Q_NEAR`, `CTRL_2TURN`, `LOOP_2TURN` loaded for the 10 shared cells; those 4 reference forms evaluated live on `c2:compute_inc:A`.
+- **Deterministic (no random seeds).**
+- **Registered readings (per form, against stored `00afc155` `Q_NEAR`):** `BUILD_FAULT` if `non_digit > 0.10` or `cutoff > 0.10` (for rewrite forms) on any of the 9 checked non-table cells (also logging exact 8-cell `Step 0b` list). Else `BEST_FORM` iff `WEAK_6 >= Q_NEAR + 0.10` (`>= 0.79896`) AND no `WEAK-6` cell drops `> 0.10` below its `Q_NEAR` score; else `NOT_BEST`. **Part C teacher rule:** if both `BEST_FORM`, higher `WEAK-6`; if one, that form (applied to non-prose look-up & scope of `c67f00ed`); if neither, fallback `LOOP_2TURN` on scope items only.
+- **Blind referee prediction (`~10:55 PT` Sec 3):** `LOOP_1TURN` reads `BEST_FORM`, with `s3a:kv_log_not_recent >= 0.75`, `s3a:kv_log_recent >= 0.90`, and `scope_V1:py_nocmt >= 0.70`. `LOOP_QNEAR` keeps scope but not all of key-value.
+- **Power & ETA:** `~70–90 s`, `300.00 W` cap, `OMP/MKL/OPENBLAS_NUM_THREADS=4`, single GPU model, 2 s watchdog (`tag = gemma4_e2b_it_step0c_loop1turn`).
