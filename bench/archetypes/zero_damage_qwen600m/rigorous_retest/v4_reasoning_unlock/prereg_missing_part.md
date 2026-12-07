@@ -5674,3 +5674,39 @@ All three gates run **before** any Arm 1–10 training and **never** touch `fres
     5. `alias_chain:A` drop `< 0.22813` (half of committed `NARROW` drop `0.45625`).
     6. `NOT_SPECIFIC`.
 - **Addition to `Step 4` (`14:01 PT` Sec 4):** log wrong-answer classes for `c2:compute_inc:A` under `Q_NEAR` (`0.206`): starting value, added number (increment), another digit in the prompt, or a digit not in the prompt.
+
+---
+
+## Pre-Registration: Phase G2 Step 4 (Fault Audit + M4) + Extended Test A (`google/gemma-4-E2B-it`, `2026-12-07 15:03 PT`)
+
+- **Receipt (`14:53 PT` Sec 1):** `6bf166c` (Part C `LOOP_DISTILL`, report `SHA-256: 68e749ea7a006227074808a0d3e8479c70258e6b450bfcfc861a956488b757cb`, `0` `paper/` diffs) verified & accepted by referee. Combined 5-arm Step 3 trigger = `False` (`0/5` met target bar; conditional Step 3 skipped).
+  - **Retired wording:** `"direct-read training caused the alias_chain drop"`.
+  - **New referee hypothesis tested here:** *"the chosen heads learn 'only lines that assign the asked name count', which fixes other-name distractors and breaks chains."*
+- **Authorities (all active):** `~09:35 PT` (Step 4a–d incl. M4), `12:31 PT` Sec 3 (Test A), `13:11 PT` Sec 4 (BROAD + CTRL_BROAD), `13:51 PT` Sec 6 (CONSOLIDATE + CTRL_CONSOLIDATE + pooled table), `14:01 PT` Sec 4 (`compute_inc:A` `Q_NEAR`), `14:53 PT` Sec 2–3 (all 5 pairs = 10 groups / 30 deltas, line-level `delta_alpha`, 7-class mutually exclusive generator-defined `alias_chain` classes, untouched `alias_chain` readability split right vs wrong at `L14/19/24/27/29/34` + per-head DLA, untouched zero-ablation w/ 5 random `L15..L34` 3-head sets, 5-pair pooled table w/ paired seed CIs). Forward-only, exploratory open-book scores only, stays strictly out of `paper/`.
+- **Script:** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/scripts/run_exploratory_gemma4_e2b_it_step4_m4_testa_cuda.py` (`SHA-256: 065b92083af69ee7f5ebd4b710eca51417efd4cad753edc3464724e70dd05162`).
+- **Pre-run 4-step code-review gate:** PASSED (`18/18` AST external-API signature checks bound cleanly; `SELF_TEST_PASS` in `5.8 s` verifying all `320` `alias_chain` non-overlapping line-token maps, `320` `func_arg_binding` & `160` `compute_inc:A` parses, all `30` saved deltas, all `31` saved `preds_*_pri.npy` files, `5` disjoint random `L15..L34` sets, and `fit_cpu_probes_10d` keys [caught `by_layer_logit_lens_10d_new` before pre-reg!]; Gate 3 line review replaced mixed basic/advanced NumPy indexing `aw[j, :, pos].sum(axis=0)` with explicit `aw[j][:, pos].sum(axis=1)` and added post-softmax attention sum check; `Path.home()` privacy clean; zero raw text stored).
+- **Target JSON:** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/v4_reasoning_unlock/exploratory_gemma4_e2b_it_step4_m4_testa_report.json`.
+- **Locked Fresh Disjoint Seeds (prior max `20261456`):**
+  - `SEED_BOOT_POOLED = 20261457` (`n_boot = 10,000` paired seed & item bootstrap CIs)
+  - `SEED_RAND_ABL = 20261458` — **5 fixed-seed disjoint random 3-head sets from `L15..L34`** (excl. `CHAT_OWN` & `CTRL_CHAT_OWN`):
+    - `rand_1`: `['L18H1', 'L23H2', 'L30H1']`
+    - `rand_2`: `['L19H7', 'L21H7', 'L34H4']`
+    - `rand_3`: `['L17H0', 'L33H4', 'L33H7']`
+    - `rand_4`: `['L23H1', 'L30H2', 'L33H1']`
+    - `rand_5`: `['L28H0', 'L29H3', 'L31H4']`
+  - `SEED_STEP4_PROBES = 20261460` (Step 4c CPU probes, run strictly AFTER GPU model unload w/ `residual VRAM < 128 MB`).
+- **7 Mutually Exclusive Generator-Defined `alias_chain:A/B` Answer Classes** (5 pairwise-distinct prompt digits guaranteed by `gc_mod`):
+  1. `c1_correct_chain_end` (`t`, initial `v_a`)
+  2. `c2_prior_literal_asked_name` (`stale_c`, initial `v_c`)
+  3. `c3_prior_literal_intermediate_name_first_lit` (`stale_b`, initial `v_b` — ALWAYS first literal in both Form A & Form B)
+  4. `c4_offchain_last_literal` (`new_a`, post-snapshot overwrite of `v_a` — ALWAYS last literal)
+  5. `c5_other_offchain_literal_dist` (`dist`, unrelated `v_d`)
+  6. `c6_digit_not_in_prompt`
+  7. `c7_other_non_digit`
+- **Zero-ablation caveat:** zeroing effects are lower bounds (self-repair); a cell that survives means `"not needed alone"`, not `"not involved"`.
+- **Blind Referee Predictions Logged Before Running:**
+  - *`12:31 PT` Sec 3:* `delta_alpha` ranks per-family drops (Spearman `rho`, `n=28` unique families) better than `delta_q` in both `NARROW` and `CTRL_NARROW`; most wrong `func_arg_binding` answers are the outer value.
+  - *`13:11 PT` Sec 4:* in `NARROW` and `BROAD`, most wrong `alias_chain` answers are a direct-read answer (last literal or nearest/asked name's value), not a random digit.
+  - *`14:53 PT` Sec 3:* (1) in every `CHAT_OWN` arm, most common wrong `alias_chain` answer is a literal on a line outside the asked chain, and it is the same class across all 5 arms; (2) controls' wrong `alias_chain` answers are spread more evenly (higher entropy); (3) in every `CHAT_OWN` arm, signed `delta_alpha` moves attention off `chain_source_line` (`v_a = t`) and onto `asked_alias_line` (`v_c = v_b`, reporting `asked_prior_lit_line` `v_c = stale_c` separately!), controls move it less; (4) on untouched model, chain-end answer readable by `L24` on right items; (5) zeroing `CHAT_OWN` on untouched model lowers `alias_chain:A` by `>= 0.10` more than median of 5 random 3-head sets; (6) `compute_inc:A` under `Q_NEAR`: most wrong answers are the starting value.
+  - *Pre-logged for upcoming `Test B (iv)` (`14:53 PT` Sec 4):* top 3 post-`L14` heads by `S_head` are NOT `CHAT_OWN` (mouse result 239).
+- **Power & ETA:** `~4–6 min` (`300.00 W` cap, `OMP/MKL/OPENBLAS_NUM_THREADS=4`, single GPU model unloaded strictly before CPU sklearn probes, 2 s watchdog `tag = gemma4_e2b_it_step4_m4_testa`).
