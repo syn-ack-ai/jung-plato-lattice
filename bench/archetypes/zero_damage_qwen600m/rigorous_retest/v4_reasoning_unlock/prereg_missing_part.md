@@ -4913,3 +4913,30 @@ All three gates run **before** any Arm 1–10 training and **never** touch `fres
   - **Prediction logged before running:** `REPAIR_REPLICATES_IN_GEMMA`.
 - **Single-token read-out note:** Single-token accuracy uses the exact chunked `fp32` read-out (matches `fp64` on 400/400 items on `0.6B`; `bf16` matches 379, `bs=32`), with startup `bf16` & `fp32` logit parity, chunked-vs-dense KL parity, step-0 zero-diff isolation, and hooked-vs-merged parity asserted.
 - **Power:** `300.00 W` GPU cap, `OMP/MKL/OPENBLAS_NUM_THREADS=4`, 2-second GPU + CPU RAPL watchdog (`tag = gemma4_e2b_pilot`), GPU unloaded strictly before CPU bootstrap CIs.
+
+---
+
+## Author Wording Locks Recorded: `CUE OR RULE` (`~20:20 PT` Items `1a–1d`, `d0efb0f`)
+
+- **`1a`:** `CUE_NOT_NEEDED` stands; `BEST_OF_BOTH` prediction recorded as not supported.
+- **`1b` (replaces lock `2a` of `~19:45 PT`):** *"the cue reliance came from the training prompts: with the comment stripped from training, pure CE on two heads holds 1.000 / 1.000 comment-stripped and 1.000 / 0.996 commented."* Retired: *"answers teach the cue"* and *"loss type governs the shortcut"*.
+- **`1c`:** Keep `S2g_NC` costs beside its gains: `help5 0.772 (LOST via latest_status 0.109), ORDER +0.079 [+0.046, +0.116], io 0.850, R1 fresh 0.776 vs 0.834 untouched`.
+- **`1d`:** Comment-stripped guarded mix `c67f00ed8b893bb26db4964b9e5f5c6b4004a139139049db58997ad9063e66c3` is the default guarded mix for all new answer-trained arms going forward.
+
+---
+
+## Pre-Registration: `IS THERE ANOTHER CUE` (`~20:20 PT` Item 2, Forward-Only)
+
+- **Authority:** Author Note `2026-12-06 ~20:20 PT` Item 2 + `~19:45 PT` Item 1e (`WORSE` label).
+- **Script:** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/scripts/run_exploratory_scope_another_cue_cuda.py` (`SHA-256: f9f639b411b078513349637c0cfee693b1eaeaeb882aec150022d886f8b64143`)
+- **Target output JSON (zero text stored):** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/v4_reasoning_unlock/exploratory_scope_another_cue_report.json`
+- **Existing checkpoints evaluated (no training, `Qwen3-0.6B-Base`, exact `fp32` read-out):** `untouched`, `S2g` (`s101..103`), `S2g_NC` (`s101..103`), `R2` (`s101..103`) (all `base_tag=step0`).
+- **Primary unseen comment-stripped Python scope variants (`seed = 20261300`, `n = 160/cell`, 100% `exec()` verified):**
+  - `(i)` `v_i_renamed:V1/V2` (100% unseen variable & function names, disjoint from `VARS_POOL` & `fn_names`)
+  - `(ii)` `v_ii_indent2:V1/V2` and `v_ii_indent8:V1/V2` (2-space & 8-space indentation)
+  - `(iii)` `v_iii_blank_and_stmt:V1/V2` (blank line + unrelated assignment between blocks)
+  - `(iv)` `v_iv_class_method:V1/V2` (inner assignment inside a class method)
+  - `(v)` `v_v_after_def_and_call:V2` (outer assignment after BOTH `def` and `_ = fn()`; standard `V2` outer-after-`def`-before-call also reported beside it as reference)
+- **Reference & bonus diagnostics (excluded from primary verdict):** `ref_base_cmt/nc` (`SEED_SCOPE=20261270`), `diag_no_call`, `diag_no_return`, `diag_tab_indent`, `diag_def_with_arg`, `diag_inner_blank_stmt`, `diag_all_combined`, and `diag_if_true_not_scope:rebind` (`if True:` creates NO new scope in Python; right answer is `inner_v`). Eager attention captured on `{L19H4, L19H5, L20H14, L21H8}`.
+- **Verdict (on `S2g_NC` 3-seed mean over the 11 primary unseen cells; `WORSE` checked first per `~19:45 PT` 1e, with `cue_first` label and both flags printed beside it):** `WORSE` (any cell `< untouched`) / `ANOTHER_CUE` (any cell `< 0.70`) / `RULE_HOLDS` (all cells `>= 0.90`) / `PARTIAL`. **Prediction logged first:** `ANOTHER_CUE`.
+- **Power:** `300.00 W` cap, `OMP/MKL/OPENBLAS_NUM_THREADS=4`, 2s watchdog (`tag = scope_another_cue`).
