@@ -5472,3 +5472,4 @@ All three gates run **before** any Arm 1–10 training and **never** touch `fres
   - `MIXED` otherwise.
 - **Referee prediction logged before running (`~10:10 PT`):** `TABLE_READ_AS_NEW_ROW`, observed `c5` rate far above chance (`~0.22–0.33` from `1..9`), `E3` best.
 - **Power & ETA:** `~1 min`, `300.00 W` cap, `OMP/MKL/OPENBLAS_NUM_THREADS=4`, 1 GPU model at a time, 2 s watchdog (`tag = gemma4_e2b_it_g1i_table_endings`).
+- **Pre-JSON unload-threshold fix #1 (after `565c37c`; Model 1 `chat` stdout logged prior, Model 2 `-Base` not yet run):** PyTorch left `13.6 MB` of residual allocator state after unloading the `10.28 GB` chat model, tripping `memory_allocated() == 0`. Relaxed unload check to `< 128 MB`. Zero spec, prompt, ending, or verdict changes. Updated script `SHA-256: b524a7d3bd4e92a7fce80edfca5b00328efbadd79c7f55ae31f043b162b6c7ca`.
