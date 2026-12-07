@@ -370,7 +370,7 @@ def train_arm(
                     "kl": round(s_kl, 5), "gnorm": round(gn, 4),
                 }
 
-        merge_info = rt_mod.export_delta_and_merge(stu, base_sd_cpu, sp["dq"], sp["dk"], heads, base_tag="step0", save_path=delta_path)
+        audit = rt_mod.export_delta_and_merge(stu, base_sd_cpu, sp["dq"], sp["dk"], heads, base_tag="step0", save_path=delta_path)
     return {
         "mode_kind": mode_kind, "lr": lr, "seed": seed,
         "heads": [f"L{l}H{h}" for l, h in heads],
