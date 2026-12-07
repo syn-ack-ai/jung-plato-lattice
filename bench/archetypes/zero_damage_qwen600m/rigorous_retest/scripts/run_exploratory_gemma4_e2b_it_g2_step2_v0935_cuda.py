@@ -1031,8 +1031,8 @@ def cache_consolidate_teacher_probs(
         "elapsed_sec": round(time.time() - t0, 2),
     }
     old_s2.atomic_torch_save(
-        {"twins_sha256": expected_twins_sha, "probs_10": probs, "meta_json": json.dumps(meta)},
         cache_path,
+        {"twins_sha256": expected_twins_sha, "probs_10": probs, "meta_json": json.dumps(meta)},
     )
     print(
         f"  [TEACHER OK] n={n} diag_acc={meta['diagnostic_only_teacher_acc_overall']:.4f} "
@@ -1290,7 +1290,7 @@ def train_one_delta(
         "q_heads": [[li, hi] for li, hi in heads],
         "meta_json": json.dumps(tmeta),
     }
-    old_s2.atomic_torch_save(payload, delta_path)
+    old_s2.atomic_torch_save(delta_path, payload)
     old_s2.restore_q_weights_any_hd(lm, orig_snap)
     inv_chk = old_s2.verify_untargeted_rows_exact_any_hd(lm, orig_snap, [])
     assert inv_chk["untargeted_q_o_and_donor_k_exact_match"] is True, inv_chk
@@ -1784,7 +1784,7 @@ def mode_self_test() -> None:
         dq_t = {f"{li}:{hi}": p_d.detach().clone() for (li, hi), p_d in sorted(dsp["dq"].items())}
     with tempfile.TemporaryDirectory() as td:
         tp = Path(td) / "d.pt"
-        torch.save({"dq": dq_t}, tp)
+        old_s2.atomic_torch_save(tp, {"dq": dq_t})
         ai = old_s2.apply_gemma_delta_any_hd(dlm, dsnap, tp)
         assert ai["n_params"] == (8 + 4 + 8) * 16
         iv = old_s2.verify_untargeted_rows_exact_any_hd(dlm, dsnap, CHAT_OWN)
