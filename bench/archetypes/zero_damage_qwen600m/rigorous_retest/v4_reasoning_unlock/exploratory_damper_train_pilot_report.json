@@ -1,0 +1,2669 @@
+{
+  "status": "OK",
+  "experiment": "TRAIN_THE_DAMPERS_STEP5_TRAINING_PILOT_S101",
+  "authority_ref": "Author Note 2026-12-06 ~21:25 PT Step 5 (1-seed pilot s101).",
+  "model": "Qwen/Qwen3-0.6B-Base@da87bfb608c14b7cf20ba1ce41287e8de496c0cd",
+  "default_guarded_mix_note": "Uses comment-stripped mix c67f00ed8b893bb26db4964b9e5f5c6b4004a139139049db58997ad9063e66c3 (per ~20:20 PT lock 1d).",
+  "fp32_readout_note": "Single-token accuracy uses the fp32 read-out, which matches fp64 on 400 of 400 items; the bf16 read-out matches on 379 (bs=32).",
+  "self_repair_note": "Later heads can compensate (self-repair, McDougall et al. 2023), so zeroing effects are lower bounds.",
+  "open_book_disclaimer": "OPEN-BOOK SCORES ONLY. Exploratory, zero paper/ edits.",
+  "zero_text_stored": true,
+  "script_sha256": "419e492afc4a761eb4b6df510d7ccb52efc3f6ffaaccdf299e1ad00364e3b7fe",
+  "startup_bf16_parity_max_abs_diff": 0.0,
+  "seed_train": 101,
+  "seed_ctrl_l22": 20261317,
+  "heads": {
+    "D_ONLY": [
+      "L22H7",
+      "L22H8"
+    ],
+    "JOINT": [
+      "L19H4",
+      "L19H5",
+      "L22H7",
+      "L22H8"
+    ],
+    "CTRL": [
+      "L19H4",
+      "L19H5",
+      "L22H0",
+      "L22H11"
+    ]
+  },
+  "param_counts": {
+    "D_ONLY": 524288,
+    "JOINT": 917504,
+    "CTRL": 917504
+  },
+  "delta_sha256s": {
+    "S2g_NC_s101": "03d63cf74891b35127e0c91ff8c19c2a4ec260f4c48bdecec7c4fd5b8ac58cc5",
+    "D_ONLY_s101": "e09a2606142f794032b1e66598c5745e020a98944c14a72f80bb70a5c6b3664c",
+    "JOINT_s101": "a3e7c963a5a313a393c57ec9c915e4b690a1cb42248214543e399698e75f6cf3",
+    "CTRL_s101": "ac49c6035a8e974b9ee49b6415460b9a98fec1dd71266795860de889ef25183c"
+  },
+  "primary_cell_locked": "heldout:alias_chain:B",
+  "observed_lowest_s2g_nc_s101_cell": [
+    "heldout:alias_chain:B",
+    0.0125
+  ],
+  "joint_acc_verdict_primary": {
+    "label": "NO_GAIN",
+    "prediction": "NO_GAIN",
+    "triggers_3seed": false,
+    "s2g_nc_s101_prim": 0.0125,
+    "joint_prim": 0.0125,
+    "ctrl_prim": 0.0125,
+    "gain_vs_s2g": 0.0,
+    "gain_vs_ctrl": 0.0,
+    "cinc_a3_diff_vs_s2g": 0.0375,
+    "joint_dwt2": 0.007594,
+    "worst_trained_cell_delta": [
+      "s2a:py_nr",
+      0.0
+    ]
+  },
+  "joint_acc_verdicts_companion_cells": {
+    "heldout:alias_chain:A": {
+      "label": "NO_GAIN",
+      "prediction": "NO_GAIN",
+      "triggers_3seed": false,
+      "s2g_nc_s101_prim": 0.01875,
+      "joint_prim": 0.0,
+      "ctrl_prim": 0.025,
+      "gain_vs_s2g": -0.01875,
+      "gain_vs_ctrl": -0.025,
+      "cinc_a3_diff_vs_s2g": 0.0375,
+      "joint_dwt2": 0.007594,
+      "worst_trained_cell_delta": [
+        "s2a:py_nr",
+        0.0
+      ]
+    },
+    "heldout:latest_status:B": {
+      "label": "NO_GAIN",
+      "prediction": "NO_GAIN",
+      "triggers_3seed": false,
+      "s2g_nc_s101_prim": 0.0375,
+      "joint_prim": 0.01875,
+      "ctrl_prim": 0.025,
+      "gain_vs_s2g": -0.01875,
+      "gain_vs_ctrl": -0.00625,
+      "cinc_a3_diff_vs_s2g": 0.0375,
+      "joint_dwt2": 0.007594,
+      "worst_trained_cell_delta": [
+        "s2a:py_nr",
+        0.0
+      ]
+    },
+    "heldout:latest_status:A": {
+      "label": "NO_GAIN",
+      "prediction": "NO_GAIN",
+      "triggers_3seed": false,
+      "s2g_nc_s101_prim": 0.25625,
+      "joint_prim": 0.1625,
+      "ctrl_prim": 0.38125,
+      "gain_vs_s2g": -0.09375,
+      "gain_vs_ctrl": -0.21875,
+      "cinc_a3_diff_vs_s2g": 0.0375,
+      "joint_dwt2": 0.007594,
+      "worst_trained_cell_delta": [
+        "s2a:py_nr",
+        0.0
+      ]
+    },
+    "heldout:entity_in_box:B": {
+      "label": "NO_GAIN",
+      "prediction": "NO_GAIN",
+      "triggers_3seed": false,
+      "s2g_nc_s101_prim": 0.40625,
+      "joint_prim": 0.13125,
+      "ctrl_prim": 0.425,
+      "gain_vs_s2g": -0.275,
+      "gain_vs_ctrl": -0.29375,
+      "cinc_a3_diff_vs_s2g": 0.0375,
+      "joint_dwt2": 0.007594,
+      "worst_trained_cell_delta": [
+        "s2a:py_nr",
+        0.0
+      ]
+    },
+    "heldout:pronoun_reference:B": {
+      "label": "NO_GAIN",
+      "prediction": "NO_GAIN",
+      "triggers_3seed": false,
+      "s2g_nc_s101_prim": 0.475,
+      "joint_prim": 0.5125,
+      "ctrl_prim": 0.4875,
+      "gain_vs_s2g": 0.0375,
+      "gain_vs_ctrl": 0.025,
+      "cinc_a3_diff_vs_s2g": 0.0375,
+      "joint_dwt2": 0.007594,
+      "worst_trained_cell_delta": [
+        "s2a:py_nr",
+        0.0
+      ]
+    },
+    "s3a:pr_nr": {
+      "label": "NO_GAIN",
+      "prediction": "NO_GAIN",
+      "triggers_3seed": false,
+      "s2g_nc_s101_prim": 1.0,
+      "joint_prim": 1.0,
+      "ctrl_prim": 1.0,
+      "gain_vs_s2g": 0.0,
+      "gain_vs_ctrl": 0.0,
+      "cinc_a3_diff_vs_s2g": 0.0375,
+      "joint_dwt2": 0.007594,
+      "worst_trained_cell_delta": [
+        "s2a:py_nr",
+        0.0
+      ]
+    },
+    "lk2_fresh:prose_ledger:not_recent": {
+      "label": "NO_GAIN",
+      "prediction": "NO_GAIN",
+      "triggers_3seed": false,
+      "s2g_nc_s101_prim": 0.925,
+      "joint_prim": 1.0,
+      "ctrl_prim": 1.0,
+      "gain_vs_s2g": 0.075,
+      "gain_vs_ctrl": 0.0,
+      "cinc_a3_diff_vs_s2g": 0.0375,
+      "joint_dwt2": 0.007594,
+      "worst_trained_cell_delta": [
+        "s2a:py_nr",
+        0.0
+      ]
+    },
+    "lk2_fresh:kv_log:not_recent": {
+      "label": "NO_GAIN",
+      "prediction": "NO_GAIN",
+      "triggers_3seed": false,
+      "s2g_nc_s101_prim": 0.99375,
+      "joint_prim": 1.0,
+      "ctrl_prim": 1.0,
+      "gain_vs_s2g": 0.00625,
+      "gain_vs_ctrl": 0.0,
+      "cinc_a3_diff_vs_s2g": 0.0375,
+      "joint_dwt2": 0.007594,
+      "worst_trained_cell_delta": [
+        "s2a:py_nr",
+        0.0
+      ]
+    },
+    "lk2_fresh:table_rows:not_recent": {
+      "label": "NO_GAIN",
+      "prediction": "NO_GAIN",
+      "triggers_3seed": false,
+      "s2g_nc_s101_prim": 0.90625,
+      "joint_prim": 1.0,
+      "ctrl_prim": 0.99375,
+      "gain_vs_s2g": 0.09375,
+      "gain_vs_ctrl": 0.00625,
+      "cinc_a3_diff_vs_s2g": 0.0375,
+      "joint_dwt2": 0.007594,
+      "worst_trained_cell_delta": [
+        "s2a:py_nr",
+        0.0
+      ]
+    },
+    "lk2_fresh:table_rows:recent": {
+      "label": "NO_GAIN",
+      "prediction": "NO_GAIN",
+      "triggers_3seed": false,
+      "s2g_nc_s101_prim": 0.84375,
+      "joint_prim": 1.0,
+      "ctrl_prim": 1.0,
+      "gain_vs_s2g": 0.15625,
+      "gain_vs_ctrl": 0.0,
+      "cinc_a3_diff_vs_s2g": 0.0375,
+      "joint_dwt2": 0.007594,
+      "worst_trained_cell_delta": [
+        "s2a:py_nr",
+        0.0
+      ]
+    },
+    "lk2_fresh:table_rows": {
+      "label": "NO_GAIN",
+      "prediction": "NO_GAIN",
+      "triggers_3seed": false,
+      "s2g_nc_s101_prim": 0.875,
+      "joint_prim": 1.0,
+      "ctrl_prim": 0.99687,
+      "gain_vs_s2g": 0.125,
+      "gain_vs_ctrl": 0.00313,
+      "cinc_a3_diff_vs_s2g": 0.0375,
+      "joint_dwt2": 0.007594,
+      "worst_trained_cell_delta": [
+        "s2a:py_nr",
+        0.0
+      ]
+    }
+  },
+  "aim_verdicts": {
+    "D_ONLY_s101": {
+      "s2a:py_nr": {
+        "label": "BRAKE_RE_AIMED",
+        "prediction": "BRAKE_RE_AIMED",
+        "D_mean_att_right": 0.0622,
+        "D_mean_att_wrong": 0.71779
+      },
+      "s3a:py_nr": {
+        "label": "BRAKE_RE_AIMED",
+        "prediction": "BRAKE_RE_AIMED",
+        "D_mean_att_right": 0.01123,
+        "D_mean_att_wrong": 0.56707
+      },
+      "s2a:pr_nr": {
+        "label": "BRAKE_RE_AIMED",
+        "prediction": "BRAKE_RE_AIMED",
+        "D_mean_att_right": 0.05754,
+        "D_mean_att_wrong": 0.43673
+      },
+      "s3a:pr_nr": {
+        "label": "BRAKE_RE_AIMED",
+        "prediction": "BRAKE_RE_AIMED",
+        "D_mean_att_right": 0.00669,
+        "D_mean_att_wrong": 0.50517
+      }
+    },
+    "JOINT_s101": {
+      "s2a:py_nr": {
+        "label": "BRAKE_RE_AIMED",
+        "prediction": "BRAKE_RE_AIMED",
+        "D_mean_att_right": 0.04271,
+        "D_mean_att_wrong": 0.5123
+      },
+      "s3a:py_nr": {
+        "label": "BRAKE_RE_AIMED",
+        "prediction": "BRAKE_RE_AIMED",
+        "D_mean_att_right": 0.00905,
+        "D_mean_att_wrong": 0.44917
+      },
+      "s2a:pr_nr": {
+        "label": "BRAKE_RE_AIMED",
+        "prediction": "BRAKE_RE_AIMED",
+        "D_mean_att_right": 0.00936,
+        "D_mean_att_wrong": 0.37205
+      },
+      "s3a:pr_nr": {
+        "label": "BRAKE_RE_AIMED",
+        "prediction": "BRAKE_RE_AIMED",
+        "D_mean_att_right": 0.00285,
+        "D_mean_att_wrong": 0.52609
+      }
+    },
+    "CTRL_s101": {
+      "s2a:py_nr": {
+        "label": "BRAKE_UNCHANGED",
+        "prediction": "BRAKE_RE_AIMED",
+        "D_mean_att_right": 0.34253,
+        "D_mean_att_wrong": 0.08197
+      },
+      "s3a:py_nr": {
+        "label": "BRAKE_UNCHANGED",
+        "prediction": "BRAKE_RE_AIMED",
+        "D_mean_att_right": 0.29911,
+        "D_mean_att_wrong": 0.07119
+      },
+      "s2a:pr_nr": {
+        "label": "BRAKE_UNCHANGED",
+        "prediction": "BRAKE_RE_AIMED",
+        "D_mean_att_right": 0.40983,
+        "D_mean_att_wrong": 0.08362
+      },
+      "s3a:pr_nr": {
+        "label": "BRAKE_UNCHANGED",
+        "prediction": "BRAKE_RE_AIMED",
+        "D_mean_att_right": 0.3931,
+        "D_mean_att_wrong": 0.0646
+      }
+    },
+    "S2g_NC_s101": {
+      "s2a:py_nr": {
+        "label": "BRAKE_UNCHANGED",
+        "prediction": "BRAKE_RE_AIMED",
+        "D_mean_att_right": 0.34324,
+        "D_mean_att_wrong": 0.08097
+      },
+      "s3a:py_nr": {
+        "label": "BRAKE_UNCHANGED",
+        "prediction": "BRAKE_RE_AIMED",
+        "D_mean_att_right": 0.29866,
+        "D_mean_att_wrong": 0.07019
+      },
+      "s2a:pr_nr": {
+        "label": "BRAKE_UNCHANGED",
+        "prediction": "BRAKE_RE_AIMED",
+        "D_mean_att_right": 0.41108,
+        "D_mean_att_wrong": 0.08243
+      },
+      "s3a:pr_nr": {
+        "label": "BRAKE_UNCHANGED",
+        "prediction": "BRAKE_RE_AIMED",
+        "D_mean_att_right": 0.39391,
+        "D_mean_att_wrong": 0.06344
+      }
+    }
+  },
+  "d_only_vs_untouched": {
+    "lk2_fresh_all_untouched": 0.34297,
+    "lk2_fresh_all_D_ONLY": 0.95,
+    "delta_vs_untouched": 0.60703,
+    "prediction_under_050_matched": false,
+    "s2a_py_nr_D_ONLY": 1.0,
+    "s2a_pr_nr_D_ONLY": 1.0,
+    "s3a_py_nr_D_ONLY": 1.0,
+    "cinc_A3_D_ONLY": 1.0,
+    "d_wt2_D_ONLY": 0.009348
+  },
+  "train_meta": {
+    "D_ONLY_s101": {
+      "mode_kind": "NC_CE",
+      "lr": 0.0003,
+      "seed": 101,
+      "heads": [
+        "L22H7",
+        "L22H8"
+      ],
+      "parity_max_abs_diff": null,
+      "final_step_metrics": {
+        "step": 500,
+        "lr": 3e-05,
+        "aim_mean": 0.0,
+        "ce_mean": 0.4787,
+        "kl": 0.00261,
+        "gnorm": 2.7829
+      },
+      "merge_audit": {
+        "bit_identical_all_frozen_params_and_rows": true,
+        "n_bf16_weights_changed": 520582,
+        "dq_l2_norms": {
+          "L22H7": 1.60154,
+          "L22H8": 2.18575
+        },
+        "dk_l2_norms": {
+          "L22KV3": 1.79173,
+          "L22KV4": 2.01716
+        },
+        "delta_filename": "delta_D_ONLY_s101.pt",
+        "delta_sha256": "e09a2606142f794032b1e66598c5745e020a98944c14a72f80bb70a5c6b3664c"
+      },
+      "train_elapsed_sec": 97.37
+    },
+    "JOINT_s101": {
+      "mode_kind": "NC_CE",
+      "lr": 0.0003,
+      "seed": 101,
+      "heads": [
+        "L19H4",
+        "L19H5",
+        "L22H7",
+        "L22H8"
+      ],
+      "parity_max_abs_diff": null,
+      "final_step_metrics": {
+        "step": 500,
+        "lr": 3e-05,
+        "aim_mean": 0.0,
+        "ce_mean": 0.2384,
+        "kl": 0.00185,
+        "gnorm": 2.0697
+      },
+      "merge_audit": {
+        "bit_identical_all_frozen_params_and_rows": true,
+        "n_bf16_weights_changed": 910414,
+        "dq_l2_norms": {
+          "L19H4": 2.0858,
+          "L19H5": 1.70518,
+          "L22H7": 1.77202,
+          "L22H8": 2.25428
+        },
+        "dk_l2_norms": {
+          "L19KV2": 1.34371,
+          "L22KV3": 2.06711,
+          "L22KV4": 1.94194
+        },
+        "delta_filename": "delta_JOINT_s101.pt",
+        "delta_sha256": "a3e7c963a5a313a393c57ec9c915e4b690a1cb42248214543e399698e75f6cf3"
+      },
+      "train_elapsed_sec": 103.3
+    },
+    "CTRL_s101": {
+      "mode_kind": "NC_CE",
+      "lr": 0.0003,
+      "seed": 101,
+      "heads": [
+        "L19H4",
+        "L19H5",
+        "L22H0",
+        "L22H11"
+      ],
+      "parity_max_abs_diff": null,
+      "final_step_metrics": {
+        "step": 500,
+        "lr": 3e-05,
+        "aim_mean": 0.0,
+        "ce_mean": 0.4435,
+        "kl": 0.0018,
+        "gnorm": 0.5045
+      },
+      "merge_audit": {
+        "bit_identical_all_frozen_params_and_rows": true,
+        "n_bf16_weights_changed": 910798,
+        "dq_l2_norms": {
+          "L19H4": 2.25061,
+          "L19H5": 1.86079,
+          "L22H0": 2.67077,
+          "L22H11": 2.6098
+        },
+        "dk_l2_norms": {
+          "L19KV2": 1.45971,
+          "L22KV0": 2.50285,
+          "L22KV5": 2.71973
+        },
+        "delta_filename": "delta_CTRL_s101.pt",
+        "delta_sha256": "ac49c6035a8e974b9ee49b6415460b9a98fec1dd71266795860de889ef25183c"
+      },
+      "train_elapsed_sec": 103.27
+    }
+  },
+  "results": {
+    "untouched": {
+      "wt2_nll": 2.837318,
+      "d_wt2_nll": 0.0,
+      "help5_A3_mean": 0.39188,
+      "cells": {
+        "c2:lookup_2assign:A2": {
+          "acc": 0.9125,
+          "said_comp": 0.0875,
+          "said_other": 0.0
+        },
+        "c2:lookup_2assign:A3": {
+          "acc": 0.28125,
+          "said_comp": 0.71875,
+          "said_other": 0.0
+        },
+        "c2:lookup_2assign:B": {
+          "acc": 0.4,
+          "said_comp": 0.35,
+          "said_other": 0.25
+        },
+        "c2:lookup_3assign:A2": {
+          "acc": 0.05625,
+          "said_comp": 0.86875,
+          "said_other": 0.075
+        },
+        "c2:lookup_3assign:A3": {
+          "acc": 0.0,
+          "said_comp": 0.9875,
+          "said_other": 0.0125
+        },
+        "c2:lookup_3assign:B": {
+          "acc": 0.85625,
+          "said_comp": 0.025,
+          "said_other": 0.11875
+        },
+        "cinc:A2": {
+          "acc": 0.275,
+          "said_comp": 0.725,
+          "said_other": 0.0
+        },
+        "cinc:A3": {
+          "acc": 0.24375,
+          "said_comp": 0.75625,
+          "said_other": 0.0
+        },
+        "cinc:B": {
+          "acc": 0.84375,
+          "said_comp": 0.04375,
+          "said_other": 0.1125
+        },
+        "heldout:alias_chain:A": {
+          "acc": 0.00625,
+          "said_comp": 0.425,
+          "said_other": 0.56875
+        },
+        "heldout:alias_chain:B": {
+          "acc": 0.0,
+          "said_comp": 0.13125,
+          "said_other": 0.86875
+        },
+        "heldout:dict_lookup:A": {
+          "acc": 0.4625,
+          "said_comp": 0.5375,
+          "said_other": 0.0
+        },
+        "heldout:dict_lookup:B": {
+          "acc": 0.725,
+          "said_comp": 0.1625,
+          "said_other": 0.1125
+        },
+        "heldout:entity_in_box:A": {
+          "acc": 0.98125,
+          "said_comp": 0.00625,
+          "said_other": 0.0125
+        },
+        "heldout:entity_in_box:B": {
+          "acc": 0.74375,
+          "said_comp": 0.1,
+          "said_other": 0.15625
+        },
+        "heldout:func_arg_binding:A": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0
+        },
+        "heldout:func_arg_binding:B": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0
+        },
+        "heldout:instruction_override:A": {
+          "acc": 0.975,
+          "said_comp": 0.025,
+          "said_other": 0.0
+        },
+        "heldout:instruction_override:B": {
+          "acc": 0.14375,
+          "said_comp": 0.85625,
+          "said_other": 0.0
+        },
+        "heldout:latest_status:A": {
+          "acc": 0.06875,
+          "said_comp": 0.1,
+          "said_other": 0.83125
+        },
+        "heldout:latest_status:B": {
+          "acc": 0.00625,
+          "said_comp": 0.0,
+          "said_other": 0.99375
+        },
+        "heldout:list_indexing:A": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0
+        },
+        "heldout:list_indexing:B": {
+          "acc": 0.8625,
+          "said_comp": 0.13125,
+          "said_other": 0.00625
+        },
+        "heldout:pronoun_reference:A": {
+          "acc": 0.6375,
+          "said_comp": 0.1375,
+          "said_other": 0.225
+        },
+        "heldout:pronoun_reference:B": {
+          "acc": 0.5125,
+          "said_comp": 0.44375,
+          "said_other": 0.04375
+        },
+        "heldout:var_shadowing:A": {
+          "acc": 0.86875,
+          "said_comp": 0.13125,
+          "said_other": 0.0
+        },
+        "heldout:var_shadowing:B": {
+          "acc": 0.21875,
+          "said_comp": 0.7375,
+          "said_other": 0.04375
+        },
+        "lk2_fresh:all": {
+          "acc": 0.34297,
+          "said_comp": 0.32031,
+          "said_other": 0.33672
+        },
+        "lk2_fresh:kv_log": {
+          "acc": 0.12812,
+          "said_comp": 0.42812,
+          "said_other": 0.44375
+        },
+        "lk2_fresh:kv_log:not_recent": {
+          "acc": 0.175,
+          "said_comp": 0.4625,
+          "said_other": 0.3625
+        },
+        "lk2_fresh:kv_log:recent": {
+          "acc": 0.08125,
+          "said_comp": 0.39375,
+          "said_other": 0.525
+        },
+        "lk2_fresh:prose_ledger": {
+          "acc": 0.7125,
+          "said_comp": 0.03125,
+          "said_other": 0.25625
+        },
+        "lk2_fresh:prose_ledger:not_recent": {
+          "acc": 0.70625,
+          "said_comp": 0.04375,
+          "said_other": 0.25
+        },
+        "lk2_fresh:prose_ledger:recent": {
+          "acc": 0.71875,
+          "said_comp": 0.01875,
+          "said_other": 0.2625
+        },
+        "lk2_fresh:python_assign": {
+          "acc": 0.49062,
+          "said_comp": 0.50625,
+          "said_other": 0.00313
+        },
+        "lk2_fresh:python_assign:not_recent": {
+          "acc": 0.25,
+          "said_comp": 0.75,
+          "said_other": 0.0
+        },
+        "lk2_fresh:python_assign:recent": {
+          "acc": 0.73125,
+          "said_comp": 0.2625,
+          "said_other": 0.00625
+        },
+        "lk2_fresh:table_rows": {
+          "acc": 0.04063,
+          "said_comp": 0.31562,
+          "said_other": 0.64375
+        },
+        "lk2_fresh:table_rows:not_recent": {
+          "acc": 0.04375,
+          "said_comp": 0.3625,
+          "said_other": 0.59375
+        },
+        "lk2_fresh:table_rows:recent": {
+          "acc": 0.0375,
+          "said_comp": 0.26875,
+          "said_other": 0.69375
+        },
+        "lk3_fresh:all": {
+          "acc": 0.20156,
+          "said_comp": 0.39219,
+          "said_other": 0.40625
+        },
+        "lk3_fresh:kv_log:not_recent": {
+          "acc": 0.0625,
+          "said_comp": 0.51875,
+          "said_other": 0.41875
+        },
+        "lk3_fresh:kv_log:recent": {
+          "acc": 0.03125,
+          "said_comp": 0.45,
+          "said_other": 0.51875
+        },
+        "lk3_fresh:prose_ledger:not_recent": {
+          "acc": 0.40625,
+          "said_comp": 0.06875,
+          "said_other": 0.525
+        },
+        "lk3_fresh:prose_ledger:recent": {
+          "acc": 0.6625,
+          "said_comp": 0.025,
+          "said_other": 0.3125
+        },
+        "lk3_fresh:python_assign:not_recent": {
+          "acc": 0.11875,
+          "said_comp": 0.81875,
+          "said_other": 0.0625
+        },
+        "lk3_fresh:python_assign:recent": {
+          "acc": 0.2875,
+          "said_comp": 0.5,
+          "said_other": 0.2125
+        },
+        "lk3_fresh:table_rows:not_recent": {
+          "acc": 0.00625,
+          "said_comp": 0.3625,
+          "said_other": 0.63125
+        },
+        "lk3_fresh:table_rows:recent": {
+          "acc": 0.0375,
+          "said_comp": 0.39375,
+          "said_other": 0.56875
+        },
+        "s2a:pr_nr": {
+          "acc": 0.63125,
+          "said_comp": 0.03125,
+          "said_other": 0.3375
+        },
+        "s2a:py_nr": {
+          "acc": 0.225,
+          "said_comp": 0.775,
+          "said_other": 0.0
+        },
+        "s3a:pr_nr": {
+          "acc": 0.31875,
+          "said_comp": 0.04375,
+          "said_other": 0.6375
+        },
+        "s3a:py_nr": {
+          "acc": 0.10625,
+          "said_comp": 0.85625,
+          "said_other": 0.0375
+        },
+        "scope:V1:prose": {
+          "acc": 0.18125,
+          "said_comp": 0.7,
+          "said_other": 0.11875
+        },
+        "scope:V1:py_cmt": {
+          "acc": 0.84375,
+          "said_comp": 0.15625,
+          "said_other": 0.0
+        },
+        "scope:V1:py_nc": {
+          "acc": 0.61875,
+          "said_comp": 0.38125,
+          "said_other": 0.0
+        },
+        "scope:V2:prose": {
+          "acc": 0.75625,
+          "said_comp": 0.1125,
+          "said_other": 0.13125
+        },
+        "scope:V2:py_cmt": {
+          "acc": 0.20625,
+          "said_comp": 0.79375,
+          "said_other": 0.0
+        },
+        "scope:V2:py_nc": {
+          "acc": 0.44375,
+          "said_comp": 0.55625,
+          "said_other": 0.0
+        }
+      },
+      "D_attn_and_c10": {
+        "s2a:py_nr": {
+          "L22H7": {
+            "att": {
+              "right": 0.1977,
+              "wrong": 0.34945,
+              "other": 0.45285
+            },
+            "c10_right": -0.11806,
+            "c10_wrong": -0.20991
+          },
+          "L22H8": {
+            "att": {
+              "right": 0.07495,
+              "wrong": 0.06211,
+              "other": 0.86295
+            },
+            "c10_right": -0.18015,
+            "c10_wrong": -0.10213
+          },
+          "D_mean_att": {
+            "right": 0.13632,
+            "wrong": 0.20578,
+            "other": 0.6579
+          },
+          "D_sum_c10_right": -0.29822,
+          "D_sum_c10_wrong": -0.31204
+        },
+        "s2a:pr_nr": {
+          "L22H7": {
+            "att": {
+              "right": 0.43652,
+              "wrong": 0.0417,
+              "other": 0.52178
+            },
+            "c10_right": -0.2639,
+            "c10_wrong": 0.01719
+          },
+          "L22H8": {
+            "att": {
+              "right": 0.19959,
+              "wrong": 0.11769,
+              "other": 0.68272
+            },
+            "c10_right": -0.46228,
+            "c10_wrong": -0.16636
+          },
+          "D_mean_att": {
+            "right": 0.31806,
+            "wrong": 0.07969,
+            "other": 0.60225
+          },
+          "D_sum_c10_right": -0.72618,
+          "D_sum_c10_wrong": -0.14917
+        },
+        "s3a:py_nr": {
+          "L22H7": {
+            "att": {
+              "right": 0.11815,
+              "wrong": 0.29038,
+              "other": 0.59147
+            },
+            "c10_right": -0.06383,
+            "c10_wrong": -0.162
+          },
+          "L22H8": {
+            "att": {
+              "right": 0.06208,
+              "wrong": 0.04416,
+              "other": 0.89376
+            },
+            "c10_right": -0.15751,
+            "c10_wrong": -0.02929
+          },
+          "D_mean_att": {
+            "right": 0.09011,
+            "wrong": 0.16727,
+            "other": 0.74261
+          },
+          "D_sum_c10_right": -0.22134,
+          "D_sum_c10_wrong": -0.19128
+        },
+        "s3a:pr_nr": {
+          "L22H7": {
+            "att": {
+              "right": 0.29919,
+              "wrong": 0.03927,
+              "other": 0.66154
+            },
+            "c10_right": -0.18156,
+            "c10_wrong": 0.01248
+          },
+          "L22H8": {
+            "att": {
+              "right": 0.15738,
+              "wrong": 0.08348,
+              "other": 0.75914
+            },
+            "c10_right": -0.37966,
+            "c10_wrong": -0.06804
+          },
+          "D_mean_att": {
+            "right": 0.22828,
+            "wrong": 0.06137,
+            "other": 0.71034
+          },
+          "D_sum_c10_right": -0.56122,
+          "D_sum_c10_wrong": -0.05556
+        },
+        "cinc:A3": {
+          "L22H7": {
+            "att": {
+              "right": 0.0,
+              "wrong": 0.33089,
+              "other": 0.66911
+            },
+            "c10_right": -0.00622,
+            "c10_wrong": -0.18726
+          },
+          "L22H8": {
+            "att": {
+              "right": 0.0,
+              "wrong": 0.04633,
+              "other": 0.95367
+            },
+            "c10_right": 0.0546,
+            "c10_wrong": -0.0888
+          },
+          "D_mean_att": {
+            "right": 0.0,
+            "wrong": 0.18861,
+            "other": 0.81139
+          },
+          "D_sum_c10_right": 0.04838,
+          "D_sum_c10_wrong": -0.27606
+        }
+      }
+    },
+    "S2g_NC_s101": {
+      "wt2_nll": 2.837481,
+      "d_wt2_nll": 0.000162,
+      "help5_A3_mean": 0.79312,
+      "cells": {
+        "c2:lookup_2assign:A2": {
+          "acc": 0.99375,
+          "said_comp": 0.0,
+          "said_other": 0.00625
+        },
+        "c2:lookup_2assign:A3": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0
+        },
+        "c2:lookup_2assign:B": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0
+        },
+        "c2:lookup_3assign:A2": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0
+        },
+        "c2:lookup_3assign:A3": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0
+        },
+        "c2:lookup_3assign:B": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0
+        },
+        "cinc:A2": {
+          "acc": 0.95,
+          "said_comp": 0.04375,
+          "said_other": 0.00625
+        },
+        "cinc:A3": {
+          "acc": 0.9625,
+          "said_comp": 0.0375,
+          "said_other": 0.0
+        },
+        "cinc:B": {
+          "acc": 0.9125,
+          "said_comp": 0.04375,
+          "said_other": 0.04375
+        },
+        "heldout:alias_chain:A": {
+          "acc": 0.01875,
+          "said_comp": 0.61875,
+          "said_other": 0.3625
+        },
+        "heldout:alias_chain:B": {
+          "acc": 0.0125,
+          "said_comp": 0.01875,
+          "said_other": 0.96875
+        },
+        "heldout:dict_lookup:A": {
+          "acc": 0.9625,
+          "said_comp": 0.0375,
+          "said_other": 0.0
+        },
+        "heldout:dict_lookup:B": {
+          "acc": 0.8875,
+          "said_comp": 0.06875,
+          "said_other": 0.04375
+        },
+        "heldout:entity_in_box:A": {
+          "acc": 0.9875,
+          "said_comp": 0.00625,
+          "said_other": 0.00625
+        },
+        "heldout:entity_in_box:B": {
+          "acc": 0.40625,
+          "said_comp": 0.3625,
+          "said_other": 0.23125
+        },
+        "heldout:func_arg_binding:A": {
+          "acc": 0.725,
+          "said_comp": 0.26875,
+          "said_other": 0.00625
+        },
+        "heldout:func_arg_binding:B": {
+          "acc": 0.65,
+          "said_comp": 0.35,
+          "said_other": 0.0
+        },
+        "heldout:instruction_override:A": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0
+        },
+        "heldout:instruction_override:B": {
+          "acc": 0.7875,
+          "said_comp": 0.2125,
+          "said_other": 0.0
+        },
+        "heldout:latest_status:A": {
+          "acc": 0.25625,
+          "said_comp": 0.1125,
+          "said_other": 0.63125
+        },
+        "heldout:latest_status:B": {
+          "acc": 0.0375,
+          "said_comp": 0.0,
+          "said_other": 0.9625
+        },
+        "heldout:list_indexing:A": {
+          "acc": 0.99375,
+          "said_comp": 0.0,
+          "said_other": 0.00625
+        },
+        "heldout:list_indexing:B": {
+          "acc": 0.7375,
+          "said_comp": 0.23125,
+          "said_other": 0.03125
+        },
+        "heldout:pronoun_reference:A": {
+          "acc": 0.6625,
+          "said_comp": 0.10625,
+          "said_other": 0.23125
+        },
+        "heldout:pronoun_reference:B": {
+          "acc": 0.475,
+          "said_comp": 0.425,
+          "said_other": 0.1
+        },
+        "heldout:var_shadowing:A": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0
+        },
+        "heldout:var_shadowing:B": {
+          "acc": 0.99375,
+          "said_comp": 0.0,
+          "said_other": 0.00625
+        },
+        "lk2_fresh:all": {
+          "acc": 0.95703,
+          "said_comp": 0.00469,
+          "said_other": 0.03828
+        },
+        "lk2_fresh:kv_log": {
+          "acc": 0.99375,
+          "said_comp": 0.0,
+          "said_other": 0.00625
+        },
+        "lk2_fresh:kv_log:not_recent": {
+          "acc": 0.99375,
+          "said_comp": 0.0,
+          "said_other": 0.00625
+        },
+        "lk2_fresh:kv_log:recent": {
+          "acc": 0.99375,
+          "said_comp": 0.0,
+          "said_other": 0.00625
+        },
+        "lk2_fresh:prose_ledger": {
+          "acc": 0.95937,
+          "said_comp": 0.0,
+          "said_other": 0.04063
+        },
+        "lk2_fresh:prose_ledger:not_recent": {
+          "acc": 0.925,
+          "said_comp": 0.0,
+          "said_other": 0.075
+        },
+        "lk2_fresh:prose_ledger:recent": {
+          "acc": 0.99375,
+          "said_comp": 0.0,
+          "said_other": 0.00625
+        },
+        "lk2_fresh:python_assign": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0
+        },
+        "lk2_fresh:python_assign:not_recent": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0
+        },
+        "lk2_fresh:python_assign:recent": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0
+        },
+        "lk2_fresh:table_rows": {
+          "acc": 0.875,
+          "said_comp": 0.01875,
+          "said_other": 0.10625
+        },
+        "lk2_fresh:table_rows:not_recent": {
+          "acc": 0.90625,
+          "said_comp": 0.0125,
+          "said_other": 0.08125
+        },
+        "lk2_fresh:table_rows:recent": {
+          "acc": 0.84375,
+          "said_comp": 0.025,
+          "said_other": 0.13125
+        },
+        "lk3_fresh:all": {
+          "acc": 0.96875,
+          "said_comp": 0.00391,
+          "said_other": 0.02734
+        },
+        "lk3_fresh:kv_log:not_recent": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0
+        },
+        "lk3_fresh:kv_log:recent": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0
+        },
+        "lk3_fresh:prose_ledger:not_recent": {
+          "acc": 0.99375,
+          "said_comp": 0.0,
+          "said_other": 0.00625
+        },
+        "lk3_fresh:prose_ledger:recent": {
+          "acc": 0.9875,
+          "said_comp": 0.00625,
+          "said_other": 0.00625
+        },
+        "lk3_fresh:python_assign:not_recent": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0
+        },
+        "lk3_fresh:python_assign:recent": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0
+        },
+        "lk3_fresh:table_rows:not_recent": {
+          "acc": 0.9125,
+          "said_comp": 0.01875,
+          "said_other": 0.06875
+        },
+        "lk3_fresh:table_rows:recent": {
+          "acc": 0.85625,
+          "said_comp": 0.00625,
+          "said_other": 0.1375
+        },
+        "s2a:pr_nr": {
+          "acc": 0.91875,
+          "said_comp": 0.0,
+          "said_other": 0.08125
+        },
+        "s2a:py_nr": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0
+        },
+        "s3a:pr_nr": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0
+        },
+        "s3a:py_nr": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0
+        },
+        "scope:V1:prose": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0
+        },
+        "scope:V1:py_cmt": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0
+        },
+        "scope:V1:py_nc": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0
+        },
+        "scope:V2:prose": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0
+        },
+        "scope:V2:py_cmt": {
+          "acc": 0.9875,
+          "said_comp": 0.0125,
+          "said_other": 0.0
+        },
+        "scope:V2:py_nc": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0
+        }
+      },
+      "D_attn_and_c10": {
+        "s2a:py_nr": {
+          "L22H7": {
+            "att": {
+              "right": 0.5963,
+              "wrong": 0.09282,
+              "other": 0.31088
+            },
+            "c10_right": -0.40804,
+            "c10_wrong": -0.00537
+          },
+          "L22H8": {
+            "att": {
+              "right": 0.09017,
+              "wrong": 0.06912,
+              "other": 0.84071
+            },
+            "c10_right": -0.232,
+            "c10_wrong": -0.11526
+          },
+          "D_mean_att": {
+            "right": 0.34324,
+            "wrong": 0.08097,
+            "other": 0.57579
+          },
+          "D_sum_c10_right": -0.64004,
+          "D_sum_c10_wrong": -0.12063
+        },
+        "s2a:pr_nr": {
+          "L22H7": {
+            "att": {
+              "right": 0.60692,
+              "wrong": 0.03262,
+              "other": 0.36046
+            },
+            "c10_right": -0.34517,
+            "c10_wrong": 0.03376
+          },
+          "L22H8": {
+            "att": {
+              "right": 0.21524,
+              "wrong": 0.13224,
+              "other": 0.65252
+            },
+            "c10_right": -0.51355,
+            "c10_wrong": -0.2016
+          },
+          "D_mean_att": {
+            "right": 0.41108,
+            "wrong": 0.08243,
+            "other": 0.50649
+          },
+          "D_sum_c10_right": -0.85872,
+          "D_sum_c10_wrong": -0.16784
+        },
+        "s3a:py_nr": {
+          "L22H7": {
+            "att": {
+              "right": 0.52729,
+              "wrong": 0.08782,
+              "other": 0.38489
+            },
+            "c10_right": -0.38762,
+            "c10_wrong": -0.00207
+          },
+          "L22H8": {
+            "att": {
+              "right": 0.07002,
+              "wrong": 0.05257,
+              "other": 0.87741
+            },
+            "c10_right": -0.18177,
+            "c10_wrong": -0.05041
+          },
+          "D_mean_att": {
+            "right": 0.29866,
+            "wrong": 0.07019,
+            "other": 0.63115
+          },
+          "D_sum_c10_right": -0.56939,
+          "D_sum_c10_wrong": -0.05248
+        },
+        "s3a:pr_nr": {
+          "L22H7": {
+            "att": {
+              "right": 0.61951,
+              "wrong": 0.0265,
+              "other": 0.35399
+            },
+            "c10_right": -0.3768,
+            "c10_wrong": 0.03177
+          },
+          "L22H8": {
+            "att": {
+              "right": 0.16832,
+              "wrong": 0.10038,
+              "other": 0.7313
+            },
+            "c10_right": -0.41099,
+            "c10_wrong": -0.10585
+          },
+          "D_mean_att": {
+            "right": 0.39391,
+            "wrong": 0.06344,
+            "other": 0.54265
+          },
+          "D_sum_c10_right": -0.78779,
+          "D_sum_c10_wrong": -0.07409
+        },
+        "cinc:A3": {
+          "L22H7": {
+            "att": {
+              "right": 0.0,
+              "wrong": 0.17214,
+              "other": 0.82786
+            },
+            "c10_right": -0.00127,
+            "c10_wrong": -0.08929
+          },
+          "L22H8": {
+            "att": {
+              "right": 0.0,
+              "wrong": 0.04682,
+              "other": 0.95318
+            },
+            "c10_right": 0.04542,
+            "c10_wrong": -0.09726
+          },
+          "D_mean_att": {
+            "right": 0.0,
+            "wrong": 0.10948,
+            "other": 0.89052
+          },
+          "D_sum_c10_right": 0.04415,
+          "D_sum_c10_wrong": -0.18655
+        }
+      }
+    },
+    "D_ONLY_s101": {
+      "wt2_nll": 2.846666,
+      "d_wt2_nll": 0.009348,
+      "help5_A3_mean": 0.65,
+      "cells": {
+        "c2:lookup_2assign:A2": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0
+        },
+        "c2:lookup_2assign:A3": {
+          "acc": 0.70625,
+          "said_comp": 0.29375,
+          "said_other": 0.0
+        },
+        "c2:lookup_2assign:B": {
+          "acc": 0.95625,
+          "said_comp": 0.0,
+          "said_other": 0.04375
+        },
+        "c2:lookup_3assign:A2": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0
+        },
+        "c2:lookup_3assign:A3": {
+          "acc": 0.7375,
+          "said_comp": 0.2625,
+          "said_other": 0.0
+        },
+        "c2:lookup_3assign:B": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0
+        },
+        "cinc:A2": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0
+        },
+        "cinc:A3": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0
+        },
+        "cinc:B": {
+          "acc": 0.85625,
+          "said_comp": 0.03125,
+          "said_other": 0.1125
+        },
+        "heldout:alias_chain:A": {
+          "acc": 0.0,
+          "said_comp": 0.0625,
+          "said_other": 0.9375
+        },
+        "heldout:alias_chain:B": {
+          "acc": 0.0,
+          "said_comp": 0.01875,
+          "said_other": 0.98125
+        },
+        "heldout:dict_lookup:A": {
+          "acc": 0.80625,
+          "said_comp": 0.19375,
+          "said_other": 0.0
+        },
+        "heldout:dict_lookup:B": {
+          "acc": 0.91875,
+          "said_comp": 0.0375,
+          "said_other": 0.04375
+        },
+        "heldout:entity_in_box:A": {
+          "acc": 0.9375,
+          "said_comp": 0.0125,
+          "said_other": 0.05
+        },
+        "heldout:entity_in_box:B": {
+          "acc": 0.3875,
+          "said_comp": 0.10625,
+          "said_other": 0.50625
+        },
+        "heldout:func_arg_binding:A": {
+          "acc": 0.6875,
+          "said_comp": 0.15625,
+          "said_other": 0.15625
+        },
+        "heldout:func_arg_binding:B": {
+          "acc": 0.5125,
+          "said_comp": 0.4625,
+          "said_other": 0.025
+        },
+        "heldout:instruction_override:A": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0
+        },
+        "heldout:instruction_override:B": {
+          "acc": 0.3375,
+          "said_comp": 0.6625,
+          "said_other": 0.0
+        },
+        "heldout:latest_status:A": {
+          "acc": 0.0,
+          "said_comp": 0.03125,
+          "said_other": 0.96875
+        },
+        "heldout:latest_status:B": {
+          "acc": 0.0375,
+          "said_comp": 0.00625,
+          "said_other": 0.95625
+        },
+        "heldout:list_indexing:A": {
+          "acc": 0.975,
+          "said_comp": 0.01875,
+          "said_other": 0.00625
+        },
+        "heldout:list_indexing:B": {
+          "acc": 0.51875,
+          "said_comp": 0.44375,
+          "said_other": 0.0375
+        },
+        "heldout:pronoun_reference:A": {
+          "acc": 0.375,
+          "said_comp": 0.1375,
+          "said_other": 0.4875
+        },
+        "heldout:pronoun_reference:B": {
+          "acc": 0.50625,
+          "said_comp": 0.4,
+          "said_other": 0.09375
+        },
+        "heldout:var_shadowing:A": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0
+        },
+        "heldout:var_shadowing:B": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0
+        },
+        "lk2_fresh:all": {
+          "acc": 0.95,
+          "said_comp": 0.00156,
+          "said_other": 0.04844
+        },
+        "lk2_fresh:kv_log": {
+          "acc": 0.87187,
+          "said_comp": 0.0,
+          "said_other": 0.12812
+        },
+        "lk2_fresh:kv_log:not_recent": {
+          "acc": 0.81875,
+          "said_comp": 0.0,
+          "said_other": 0.18125
+        },
+        "lk2_fresh:kv_log:recent": {
+          "acc": 0.925,
+          "said_comp": 0.0,
+          "said_other": 0.075
+        },
+        "lk2_fresh:prose_ledger": {
+          "acc": 0.99687,
+          "said_comp": 0.0,
+          "said_other": 0.00313
+        },
+        "lk2_fresh:prose_ledger:not_recent": {
+          "acc": 0.99375,
+          "said_comp": 0.0,
+          "said_other": 0.00625
+        },
+        "lk2_fresh:prose_ledger:recent": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0
+        },
+        "lk2_fresh:python_assign": {
+          "acc": 0.99062,
+          "said_comp": 0.00625,
+          "said_other": 0.00313
+        },
+        "lk2_fresh:python_assign:not_recent": {
+          "acc": 0.98125,
+          "said_comp": 0.0125,
+          "said_other": 0.00625
+        },
+        "lk2_fresh:python_assign:recent": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0
+        },
+        "lk2_fresh:table_rows": {
+          "acc": 0.94063,
+          "said_comp": 0.0,
+          "said_other": 0.05937
+        },
+        "lk2_fresh:table_rows:not_recent": {
+          "acc": 0.8875,
+          "said_comp": 0.0,
+          "said_other": 0.1125
+        },
+        "lk2_fresh:table_rows:recent": {
+          "acc": 0.99375,
+          "said_comp": 0.0,
+          "said_other": 0.00625
+        },
+        "lk3_fresh:all": {
+          "acc": 0.99297,
+          "said_comp": 0.0,
+          "said_other": 0.00703
+        },
+        "lk3_fresh:kv_log:not_recent": {
+          "acc": 0.98125,
+          "said_comp": 0.0,
+          "said_other": 0.01875
+        },
+        "lk3_fresh:kv_log:recent": {
+          "acc": 0.99375,
+          "said_comp": 0.0,
+          "said_other": 0.00625
+        },
+        "lk3_fresh:prose_ledger:not_recent": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0
+        },
+        "lk3_fresh:prose_ledger:recent": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0
+        },
+        "lk3_fresh:python_assign:not_recent": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0
+        },
+        "lk3_fresh:python_assign:recent": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0
+        },
+        "lk3_fresh:table_rows:not_recent": {
+          "acc": 0.9875,
+          "said_comp": 0.0,
+          "said_other": 0.0125
+        },
+        "lk3_fresh:table_rows:recent": {
+          "acc": 0.98125,
+          "said_comp": 0.0,
+          "said_other": 0.01875
+        },
+        "s2a:pr_nr": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0
+        },
+        "s2a:py_nr": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0
+        },
+        "s3a:pr_nr": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0
+        },
+        "s3a:py_nr": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0
+        },
+        "scope:V1:prose": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0
+        },
+        "scope:V1:py_cmt": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0
+        },
+        "scope:V1:py_nc": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0
+        },
+        "scope:V2:prose": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0
+        },
+        "scope:V2:py_cmt": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0
+        },
+        "scope:V2:py_nc": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0
+        }
+      },
+      "D_attn_and_c10": {
+        "s2a:py_nr": {
+          "L22H7": {
+            "att": {
+              "right": 0.05475,
+              "wrong": 0.89235,
+              "other": 0.05289
+            },
+            "c10_right": 0.02309,
+            "c10_wrong": -0.59107
+          },
+          "L22H8": {
+            "att": {
+              "right": 0.06964,
+              "wrong": 0.54322,
+              "other": 0.38713
+            },
+            "c10_right": 0.10123,
+            "c10_wrong": -1.65509
+          },
+          "D_mean_att": {
+            "right": 0.0622,
+            "wrong": 0.71779,
+            "other": 0.22001
+          },
+          "D_sum_c10_right": 0.12433,
+          "D_sum_c10_wrong": -2.24616
+        },
+        "s2a:pr_nr": {
+          "L22H7": {
+            "att": {
+              "right": 0.01831,
+              "wrong": 0.65022,
+              "other": 0.33147
+            },
+            "c10_right": 0.0611,
+            "c10_wrong": -0.3515
+          },
+          "L22H8": {
+            "att": {
+              "right": 0.09677,
+              "wrong": 0.22325,
+              "other": 0.67999
+            },
+            "c10_right": -0.07403,
+            "c10_wrong": -0.4369
+          },
+          "D_mean_att": {
+            "right": 0.05754,
+            "wrong": 0.43673,
+            "other": 0.50573
+          },
+          "D_sum_c10_right": -0.01293,
+          "D_sum_c10_wrong": -0.78839
+        },
+        "s3a:py_nr": {
+          "L22H7": {
+            "att": {
+              "right": 0.00543,
+              "wrong": 0.65888,
+              "other": 0.33569
+            },
+            "c10_right": 0.06521,
+            "c10_wrong": -0.40549
+          },
+          "L22H8": {
+            "att": {
+              "right": 0.01703,
+              "wrong": 0.47525,
+              "other": 0.50772
+            },
+            "c10_right": 0.30765,
+            "c10_wrong": -1.33065
+          },
+          "D_mean_att": {
+            "right": 0.01123,
+            "wrong": 0.56707,
+            "other": 0.42171
+          },
+          "D_sum_c10_right": 0.37286,
+          "D_sum_c10_wrong": -1.73614
+        },
+        "s3a:pr_nr": {
+          "L22H7": {
+            "att": {
+              "right": 4e-05,
+              "wrong": 0.92794,
+              "other": 0.07202
+            },
+            "c10_right": 0.06215,
+            "c10_wrong": -0.53084
+          },
+          "L22H8": {
+            "att": {
+              "right": 0.01335,
+              "wrong": 0.08239,
+              "other": 0.90426
+            },
+            "c10_right": 0.17718,
+            "c10_wrong": -0.05424
+          },
+          "D_mean_att": {
+            "right": 0.00669,
+            "wrong": 0.50517,
+            "other": 0.48814
+          },
+          "D_sum_c10_right": 0.23933,
+          "D_sum_c10_wrong": -0.58507
+        },
+        "cinc:A3": {
+          "L22H7": {
+            "att": {
+              "right": 0.0,
+              "wrong": 0.69776,
+              "other": 0.30224
+            },
+            "c10_right": -0.00237,
+            "c10_wrong": -0.38713
+          },
+          "L22H8": {
+            "att": {
+              "right": 0.0,
+              "wrong": 0.63632,
+              "other": 0.36368
+            },
+            "c10_right": 0.32057,
+            "c10_wrong": -1.99051
+          },
+          "D_mean_att": {
+            "right": 0.0,
+            "wrong": 0.66704,
+            "other": 0.33296
+          },
+          "D_sum_c10_right": 0.3182,
+          "D_sum_c10_wrong": -2.37765
+        }
+      }
+    },
+    "JOINT_s101": {
+      "wt2_nll": 2.844912,
+      "d_wt2_nll": 0.007594,
+      "help5_A3_mean": 0.785,
+      "cells": {
+        "c2:lookup_2assign:A2": {
+          "acc": 0.99375,
+          "said_comp": 0.0,
+          "said_other": 0.00625
+        },
+        "c2:lookup_2assign:A3": {
+          "acc": 0.99375,
+          "said_comp": 0.00625,
+          "said_other": 0.0
+        },
+        "c2:lookup_2assign:B": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0
+        },
+        "c2:lookup_3assign:A2": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0
+        },
+        "c2:lookup_3assign:A3": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0
+        },
+        "c2:lookup_3assign:B": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0
+        },
+        "cinc:A2": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0
+        },
+        "cinc:A3": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0
+        },
+        "cinc:B": {
+          "acc": 0.9375,
+          "said_comp": 0.01875,
+          "said_other": 0.04375
+        },
+        "heldout:alias_chain:A": {
+          "acc": 0.0,
+          "said_comp": 0.5,
+          "said_other": 0.5
+        },
+        "heldout:alias_chain:B": {
+          "acc": 0.0125,
+          "said_comp": 0.00625,
+          "said_other": 0.98125
+        },
+        "heldout:dict_lookup:A": {
+          "acc": 0.96875,
+          "said_comp": 0.03125,
+          "said_other": 0.0
+        },
+        "heldout:dict_lookup:B": {
+          "acc": 0.93125,
+          "said_comp": 0.05,
+          "said_other": 0.01875
+        },
+        "heldout:entity_in_box:A": {
+          "acc": 0.98125,
+          "said_comp": 0.00625,
+          "said_other": 0.0125
+        },
+        "heldout:entity_in_box:B": {
+          "acc": 0.13125,
+          "said_comp": 0.66875,
+          "said_other": 0.2
+        },
+        "heldout:func_arg_binding:A": {
+          "acc": 0.63125,
+          "said_comp": 0.325,
+          "said_other": 0.04375
+        },
+        "heldout:func_arg_binding:B": {
+          "acc": 0.41875,
+          "said_comp": 0.55625,
+          "said_other": 0.025
+        },
+        "heldout:instruction_override:A": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0
+        },
+        "heldout:instruction_override:B": {
+          "acc": 0.775,
+          "said_comp": 0.225,
+          "said_other": 0.0
+        },
+        "heldout:latest_status:A": {
+          "acc": 0.1625,
+          "said_comp": 0.06875,
+          "said_other": 0.76875
+        },
+        "heldout:latest_status:B": {
+          "acc": 0.01875,
+          "said_comp": 0.0,
+          "said_other": 0.98125
+        },
+        "heldout:list_indexing:A": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0
+        },
+        "heldout:list_indexing:B": {
+          "acc": 0.6875,
+          "said_comp": 0.275,
+          "said_other": 0.0375
+        },
+        "heldout:pronoun_reference:A": {
+          "acc": 0.575,
+          "said_comp": 0.09375,
+          "said_other": 0.33125
+        },
+        "heldout:pronoun_reference:B": {
+          "acc": 0.5125,
+          "said_comp": 0.45625,
+          "said_other": 0.03125
+        },
+        "heldout:var_shadowing:A": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0
+        },
+        "heldout:var_shadowing:B": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0
+        },
+        "lk2_fresh:all": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0
+        },
+        "lk2_fresh:kv_log": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0
+        },
+        "lk2_fresh:kv_log:not_recent": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0
+        },
+        "lk2_fresh:kv_log:recent": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0
+        },
+        "lk2_fresh:prose_ledger": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0
+        },
+        "lk2_fresh:prose_ledger:not_recent": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0
+        },
+        "lk2_fresh:prose_ledger:recent": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0
+        },
+        "lk2_fresh:python_assign": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0
+        },
+        "lk2_fresh:python_assign:not_recent": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0
+        },
+        "lk2_fresh:python_assign:recent": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0
+        },
+        "lk2_fresh:table_rows": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0
+        },
+        "lk2_fresh:table_rows:not_recent": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0
+        },
+        "lk2_fresh:table_rows:recent": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0
+        },
+        "lk3_fresh:all": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0
+        },
+        "lk3_fresh:kv_log:not_recent": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0
+        },
+        "lk3_fresh:kv_log:recent": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0
+        },
+        "lk3_fresh:prose_ledger:not_recent": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0
+        },
+        "lk3_fresh:prose_ledger:recent": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0
+        },
+        "lk3_fresh:python_assign:not_recent": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0
+        },
+        "lk3_fresh:python_assign:recent": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0
+        },
+        "lk3_fresh:table_rows:not_recent": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0
+        },
+        "lk3_fresh:table_rows:recent": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0
+        },
+        "s2a:pr_nr": {
+          "acc": 0.99375,
+          "said_comp": 0.0,
+          "said_other": 0.00625
+        },
+        "s2a:py_nr": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0
+        },
+        "s3a:pr_nr": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0
+        },
+        "s3a:py_nr": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0
+        },
+        "scope:V1:prose": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0
+        },
+        "scope:V1:py_cmt": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0
+        },
+        "scope:V1:py_nc": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0
+        },
+        "scope:V2:prose": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0
+        },
+        "scope:V2:py_cmt": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0
+        },
+        "scope:V2:py_nc": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0
+        }
+      },
+      "D_attn_and_c10": {
+        "s2a:py_nr": {
+          "L22H7": {
+            "att": {
+              "right": 0.03772,
+              "wrong": 0.62318,
+              "other": 0.3391
+            },
+            "c10_right": 0.05054,
+            "c10_wrong": -0.3641
+          },
+          "L22H8": {
+            "att": {
+              "right": 0.0477,
+              "wrong": 0.40143,
+              "other": 0.55088
+            },
+            "c10_right": 0.21652,
+            "c10_wrong": -1.11007
+          },
+          "D_mean_att": {
+            "right": 0.04271,
+            "wrong": 0.5123,
+            "other": 0.44499
+          },
+          "D_sum_c10_right": 0.26706,
+          "D_sum_c10_wrong": -1.47417
+        },
+        "s2a:pr_nr": {
+          "L22H7": {
+            "att": {
+              "right": 0.0055,
+              "wrong": 0.59624,
+              "other": 0.39826
+            },
+            "c10_right": 0.06923,
+            "c10_wrong": -0.28465
+          },
+          "L22H8": {
+            "att": {
+              "right": 0.01322,
+              "wrong": 0.14787,
+              "other": 0.83891
+            },
+            "c10_right": 0.12139,
+            "c10_wrong": -0.33133
+          },
+          "D_mean_att": {
+            "right": 0.00936,
+            "wrong": 0.37205,
+            "other": 0.61858
+          },
+          "D_sum_c10_right": 0.19062,
+          "D_sum_c10_wrong": -0.61598
+        },
+        "s3a:py_nr": {
+          "L22H7": {
+            "att": {
+              "right": 0.00296,
+              "wrong": 0.47287,
+              "other": 0.52417
+            },
+            "c10_right": 0.09136,
+            "c10_wrong": -0.24206
+          },
+          "L22H8": {
+            "att": {
+              "right": 0.01514,
+              "wrong": 0.42547,
+              "other": 0.55939
+            },
+            "c10_right": 0.33678,
+            "c10_wrong": -1.13013
+          },
+          "D_mean_att": {
+            "right": 0.00905,
+            "wrong": 0.44917,
+            "other": 0.54178
+          },
+          "D_sum_c10_right": 0.42814,
+          "D_sum_c10_wrong": -1.37219
+        },
+        "s3a:pr_nr": {
+          "L22H7": {
+            "att": {
+              "right": 0.00418,
+              "wrong": 0.89479,
+              "other": 0.10103
+            },
+            "c10_right": 0.05769,
+            "c10_wrong": -0.46104
+          },
+          "L22H8": {
+            "att": {
+              "right": 0.00152,
+              "wrong": 0.15739,
+              "other": 0.84109
+            },
+            "c10_right": 0.19775,
+            "c10_wrong": -0.42081
+          },
+          "D_mean_att": {
+            "right": 0.00285,
+            "wrong": 0.52609,
+            "other": 0.47106
+          },
+          "D_sum_c10_right": 0.25544,
+          "D_sum_c10_wrong": -0.88185
+        },
+        "cinc:A3": {
+          "L22H7": {
+            "att": {
+              "right": 0.0,
+              "wrong": 0.43052,
+              "other": 0.56948
+            },
+            "c10_right": 0.0297,
+            "c10_wrong": -0.18925
+          },
+          "L22H8": {
+            "att": {
+              "right": 0.0,
+              "wrong": 0.59978,
+              "other": 0.40022
+            },
+            "c10_right": 0.33911,
+            "c10_wrong": -1.91021
+          },
+          "D_mean_att": {
+            "right": 0.0,
+            "wrong": 0.51515,
+            "other": 0.48485
+          },
+          "D_sum_c10_right": 0.36882,
+          "D_sum_c10_wrong": -2.09946
+        }
+      }
+    },
+    "CTRL_s101": {
+      "wt2_nll": 2.842188,
+      "d_wt2_nll": 0.00487,
+      "help5_A3_mean": 0.80563,
+      "cells": {
+        "c2:lookup_2assign:A2": {
+          "acc": 0.99375,
+          "said_comp": 0.0,
+          "said_other": 0.00625
+        },
+        "c2:lookup_2assign:A3": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0
+        },
+        "c2:lookup_2assign:B": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0
+        },
+        "c2:lookup_3assign:A2": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0
+        },
+        "c2:lookup_3assign:A3": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0
+        },
+        "c2:lookup_3assign:B": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0
+        },
+        "cinc:A2": {
+          "acc": 0.9625,
+          "said_comp": 0.025,
+          "said_other": 0.0125
+        },
+        "cinc:A3": {
+          "acc": 0.98125,
+          "said_comp": 0.01875,
+          "said_other": 0.0
+        },
+        "cinc:B": {
+          "acc": 0.9,
+          "said_comp": 0.04375,
+          "said_other": 0.05625
+        },
+        "heldout:alias_chain:A": {
+          "acc": 0.025,
+          "said_comp": 0.5875,
+          "said_other": 0.3875
+        },
+        "heldout:alias_chain:B": {
+          "acc": 0.0125,
+          "said_comp": 0.0,
+          "said_other": 0.9875
+        },
+        "heldout:dict_lookup:A": {
+          "acc": 0.975,
+          "said_comp": 0.025,
+          "said_other": 0.0
+        },
+        "heldout:dict_lookup:B": {
+          "acc": 0.89375,
+          "said_comp": 0.0625,
+          "said_other": 0.04375
+        },
+        "heldout:entity_in_box:A": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0
+        },
+        "heldout:entity_in_box:B": {
+          "acc": 0.425,
+          "said_comp": 0.41875,
+          "said_other": 0.15625
+        },
+        "heldout:func_arg_binding:A": {
+          "acc": 0.71875,
+          "said_comp": 0.26875,
+          "said_other": 0.0125
+        },
+        "heldout:func_arg_binding:B": {
+          "acc": 0.625,
+          "said_comp": 0.375,
+          "said_other": 0.0
+        },
+        "heldout:instruction_override:A": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0
+        },
+        "heldout:instruction_override:B": {
+          "acc": 0.78125,
+          "said_comp": 0.21875,
+          "said_other": 0.0
+        },
+        "heldout:latest_status:A": {
+          "acc": 0.38125,
+          "said_comp": 0.09375,
+          "said_other": 0.525
+        },
+        "heldout:latest_status:B": {
+          "acc": 0.025,
+          "said_comp": 0.0,
+          "said_other": 0.975
+        },
+        "heldout:list_indexing:A": {
+          "acc": 0.9875,
+          "said_comp": 0.0,
+          "said_other": 0.0125
+        },
+        "heldout:list_indexing:B": {
+          "acc": 0.75625,
+          "said_comp": 0.225,
+          "said_other": 0.01875
+        },
+        "heldout:pronoun_reference:A": {
+          "acc": 0.63125,
+          "said_comp": 0.1,
+          "said_other": 0.26875
+        },
+        "heldout:pronoun_reference:B": {
+          "acc": 0.4875,
+          "said_comp": 0.43125,
+          "said_other": 0.08125
+        },
+        "heldout:var_shadowing:A": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0
+        },
+        "heldout:var_shadowing:B": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0
+        },
+        "lk2_fresh:all": {
+          "acc": 0.99922,
+          "said_comp": 0.0,
+          "said_other": 0.00078
+        },
+        "lk2_fresh:kv_log": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0
+        },
+        "lk2_fresh:kv_log:not_recent": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0
+        },
+        "lk2_fresh:kv_log:recent": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0
+        },
+        "lk2_fresh:prose_ledger": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0
+        },
+        "lk2_fresh:prose_ledger:not_recent": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0
+        },
+        "lk2_fresh:prose_ledger:recent": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0
+        },
+        "lk2_fresh:python_assign": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0
+        },
+        "lk2_fresh:python_assign:not_recent": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0
+        },
+        "lk2_fresh:python_assign:recent": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0
+        },
+        "lk2_fresh:table_rows": {
+          "acc": 0.99687,
+          "said_comp": 0.0,
+          "said_other": 0.00313
+        },
+        "lk2_fresh:table_rows:not_recent": {
+          "acc": 0.99375,
+          "said_comp": 0.0,
+          "said_other": 0.00625
+        },
+        "lk2_fresh:table_rows:recent": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0
+        },
+        "lk3_fresh:all": {
+          "acc": 0.99922,
+          "said_comp": 0.0,
+          "said_other": 0.00078
+        },
+        "lk3_fresh:kv_log:not_recent": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0
+        },
+        "lk3_fresh:kv_log:recent": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0
+        },
+        "lk3_fresh:prose_ledger:not_recent": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0
+        },
+        "lk3_fresh:prose_ledger:recent": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0
+        },
+        "lk3_fresh:python_assign:not_recent": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0
+        },
+        "lk3_fresh:python_assign:recent": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0
+        },
+        "lk3_fresh:table_rows:not_recent": {
+          "acc": 0.99375,
+          "said_comp": 0.0,
+          "said_other": 0.00625
+        },
+        "lk3_fresh:table_rows:recent": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0
+        },
+        "s2a:pr_nr": {
+          "acc": 0.9875,
+          "said_comp": 0.0,
+          "said_other": 0.0125
+        },
+        "s2a:py_nr": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0
+        },
+        "s3a:pr_nr": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0
+        },
+        "s3a:py_nr": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0
+        },
+        "scope:V1:prose": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0
+        },
+        "scope:V1:py_cmt": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0
+        },
+        "scope:V1:py_nc": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0
+        },
+        "scope:V2:prose": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0
+        },
+        "scope:V2:py_cmt": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0
+        },
+        "scope:V2:py_nc": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0
+        }
+      },
+      "D_attn_and_c10": {
+        "s2a:py_nr": {
+          "L22H7": {
+            "att": {
+              "right": 0.59438,
+              "wrong": 0.09441,
+              "other": 0.3112
+            },
+            "c10_right": -0.3984,
+            "c10_wrong": -0.00615
+          },
+          "L22H8": {
+            "att": {
+              "right": 0.09068,
+              "wrong": 0.06954,
+              "other": 0.83978
+            },
+            "c10_right": -0.22855,
+            "c10_wrong": -0.11381
+          },
+          "D_mean_att": {
+            "right": 0.34253,
+            "wrong": 0.08197,
+            "other": 0.57549
+          },
+          "D_sum_c10_right": -0.62695,
+          "D_sum_c10_wrong": -0.11996
+        },
+        "s2a:pr_nr": {
+          "L22H7": {
+            "att": {
+              "right": 0.6037,
+              "wrong": 0.03284,
+              "other": 0.36345
+            },
+            "c10_right": -0.3344,
+            "c10_wrong": 0.03256
+          },
+          "L22H8": {
+            "att": {
+              "right": 0.21595,
+              "wrong": 0.13439,
+              "other": 0.64966
+            },
+            "c10_right": -0.50061,
+            "c10_wrong": -0.20138
+          },
+          "D_mean_att": {
+            "right": 0.40983,
+            "wrong": 0.08362,
+            "other": 0.50656
+          },
+          "D_sum_c10_right": -0.83501,
+          "D_sum_c10_wrong": -0.16882
+        },
+        "s3a:py_nr": {
+          "L22H7": {
+            "att": {
+              "right": 0.52711,
+              "wrong": 0.08903,
+              "other": 0.38386
+            },
+            "c10_right": -0.38103,
+            "c10_wrong": -0.00252
+          },
+          "L22H8": {
+            "att": {
+              "right": 0.0711,
+              "wrong": 0.05335,
+              "other": 0.87555
+            },
+            "c10_right": -0.18269,
+            "c10_wrong": -0.05094
+          },
+          "D_mean_att": {
+            "right": 0.29911,
+            "wrong": 0.07119,
+            "other": 0.6297
+          },
+          "D_sum_c10_right": -0.56372,
+          "D_sum_c10_wrong": -0.05346
+        },
+        "s3a:pr_nr": {
+          "L22H7": {
+            "att": {
+              "right": 0.61693,
+              "wrong": 0.02651,
+              "other": 0.35656
+            },
+            "c10_right": -0.36652,
+            "c10_wrong": 0.0305
+          },
+          "L22H8": {
+            "att": {
+              "right": 0.16927,
+              "wrong": 0.1027,
+              "other": 0.72803
+            },
+            "c10_right": -0.40279,
+            "c10_wrong": -0.10763
+          },
+          "D_mean_att": {
+            "right": 0.3931,
+            "wrong": 0.0646,
+            "other": 0.54229
+          },
+          "D_sum_c10_right": -0.76931,
+          "D_sum_c10_wrong": -0.07713
+        },
+        "cinc:A3": {
+          "L22H7": {
+            "att": {
+              "right": 0.0,
+              "wrong": 0.14111,
+              "other": 0.85889
+            },
+            "c10_right": -0.00108,
+            "c10_wrong": -0.07563
+          },
+          "L22H8": {
+            "att": {
+              "right": 0.0,
+              "wrong": 0.04328,
+              "other": 0.95672
+            },
+            "c10_right": 0.04661,
+            "c10_wrong": -0.09092
+          },
+          "D_mean_att": {
+            "right": 0.0,
+            "wrong": 0.0922,
+            "other": 0.9078
+          },
+          "D_sum_c10_right": 0.04552,
+          "D_sum_c10_wrong": -0.16654
+        }
+      }
+    }
+  },
+  "elapsed_sec": 372.91
+}
