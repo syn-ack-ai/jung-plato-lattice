@@ -5451,3 +5451,24 @@ All three gates run **before** any Arm 1–10 training and **never** touch `fres
 - **Referee prediction logged before running (`~09:35 PT`):** held is well above said on both scope cells, less so on key-value. At least two `CHAT_OWN` heads are in `SCOPE_TOP5`.
 - **Power & ETA:** `~2–3 min`, `300.00 W` cap, `OMP/MKL/OPENBLAS_NUM_THREADS=4`, strictly 1 GPU model unloaded strictly before CPU probes, 2 s watchdog (`tag = gemma4_e2b_it_g1f_weak_cells`).
 - **Pre-JSON formatting fix #1 (after `366278c`; only baseline `said` printed, 0 screen/push/zeroout/probe scores prior):** cast 0-d numpy array `scr['row_sum_max_err']` via `float(np.asarray(...).item())` in stdout print and JSON dict. Zero spec, cell, seed, or threshold changes. Updated script `SHA-256: a9119259b0635a9904e6eefdc78779cafb71eec820446174ab5510a580dddb72`.
+
+---
+
+## Pre-Registration: Phase G1(i) — `HOW THE MODEL READS THE TABLE` (`google/gemma-4-E2B-it` & `-Base`, `2026-12-07 ~10:10 PT`)
+
+- **Authority:** `AUTHOR'S NOTE (2026-12-07 ~10:10 PT) (paper agent)`, Phase G1(i) (forward-only, zero training, exploratory, zero `paper/` edits).
+- **Script:** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/scripts/run_exploratory_gemma4_e2b_it_g1i_table_endings_cuda.py` (`SHA-256: b63841d3236871073d1e83660e95a3331bc91df050299a29bf2c71f2428843e6`, `SELF_TEST_PASS`, exact chance `1..9 = 0.27778`, `0..9 = 0.35000`, verdict unit tests, single-token digit boundaries & identical assistant stem verified; privacy clean via `Path.home()`).
+- **Target JSON (zero prompt or reply text stored):** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/v4_reasoning_unlock/exploratory_gemma4_e2b_it_g1i_table_endings_report.json`
+- **Part (i) chance analysis:** exact `c5` (`digit_not_in_prompt`) uniform chance from `1..9` and `0..9` (overall and split by `k_stmts in {6, 7}`) beside observed `G1(h)` counts (`148/160`, `141/160`) and one-sided binomial `p`-values.
+- **Part (ii) endings & placement (`s3a:table_rows_not_recent` & `s3a:table_rows_recent`, `n = 160` each, identical header & rows):**
+  - `E0`: `"now | <name> | "` (as now)
+  - `E1`: `"latest | <name> | "`
+  - `E2`: `"Latest value of <name>: "` (`primary` user turn ends `Latest value of <name>:`, assistant turn prefill identical `Answer: `; `raw` has trailing space matching G1(b))
+  - `E3`: `"In the table above, what is the most recent value of <name>? "` (`primary` user turn ends `...<name>?`, assistant turn prefill identical `Answer: `; `raw` has trailing space matching G1(b); descriptive raw companion `E3_raw_stem` appending `\nAnswer: ` logged with no bar)
+  - Models (**strictly 1 GPU model loaded at a time**, asserting `memory_allocated() == 0` between loads): untouched `google/gemma-4-E2B-it@4adf1574` (`primary` + `raw`), then `google/gemma-4-E2B@433813a6` (`raw` ref).
+- **Registered Readings (`primary`, untouched chat):**
+  - `TABLE_READ_AS_NEW_ROW`: `>= 1` of `E1..E3` gives `acc >= 0.50` on BOTH cells, AND on both cells `c5` is `< 0.15` of all items (OR `n_wrong >= 10` and `c5 / n_wrong < 0.30`).
+  - `TABLE_FAULT_REAL`: every ending stays `< 0.20` on BOTH cells in `primary`.
+  - `MIXED` otherwise.
+- **Referee prediction logged before running (`~10:10 PT`):** `TABLE_READ_AS_NEW_ROW`, observed `c5` rate far above chance (`~0.22–0.33` from `1..9`), `E3` best.
+- **Power & ETA:** `~1 min`, `300.00 W` cap, `OMP/MKL/OPENBLAS_NUM_THREADS=4`, 1 GPU model at a time, 2 s watchdog (`tag = gemma4_e2b_it_g1i_table_endings`).
