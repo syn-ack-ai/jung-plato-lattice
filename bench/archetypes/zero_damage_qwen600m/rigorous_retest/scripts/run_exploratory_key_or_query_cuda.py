@@ -96,10 +96,7 @@ SWAP_LAYERS = (8, 12, 16, 18)
 N_PAIRS = 160
 SEED_2A = 20261321  # strictly disjoint new seed
 
-ENTITY_POOL_1TOK = (
-    "alpha", "beta", "gamma", "delta", "epsilon", "eta",
-    "theta", "sigma", "omega", "lambda", "kappa", "rho",
-)
+ENTITY_POOL_1TOK = ('alpha', 'beta', 'gamma', 'delta', 'epsilon', 'eta', 'theta', 'sigma', 'omega', 'lambda', 'rho', 'tau', 'phi', 'psi', 'mu')
 
 # Exact role indices (verified by assertion on EVERY single one of 160 items!)
 PROSE_ROLES = {
