@@ -100,8 +100,9 @@ BASE_HEADS_3: tuple[tuple[int, int], ...] = ((24, 3), (29, 1), (29, 0))
 M1_LOOKBACK_HEADS: tuple[tuple[int, int], ...] = (
     (27, 7), (21, 6), (21, 2), (29, 5), (29, 4),
     (29, 1), (24, 3), (29, 0),
+    (29, 6), (24, 0), (27, 0), (24, 4),
 )
-PATCH_DEPTHS: tuple[int, ...] = (10, 14, 19, 26, 28)  # 31%, 43%, 57%, pre-L27, pre-L29
+PATCH_DEPTHS: tuple[int, ...] = (10, 14, 19, 23, 26, 28)  # 31%, 43%, 57%, pre-L24 (~10:20 PT), pre-L27, pre-L29
 N_RAND_PUSHES = 5
 
 NUM_WORDS_1_TO_9 = {
@@ -510,7 +511,7 @@ def mode_run(args: argparse.Namespace) -> None:
             }
             print(f"  M1(b) {fm:7s} {tag}: BASE/ge24+={m1_push[fm][tag]['shares_c10_right']['BASE_share_of_ge_L24_pos']:.3f} "
                   f"CHAT/ge27+={m1_push[fm][tag]['shares_c10_right']['CHAT_OWN_share_of_ge_L27_pos']:.3f} "
-                  f"top3={[(x['head'], x['c10_right']) for x in top10_r[:3]]}", flush=True)
+                  f"top3={[(k, v['c10_right']) for k, v in top10_r[:3]]}", flush=True)
 
     # Also capture exact chat raw 280-head screen so we have exact ranks of ALL 8 M1 lookback heads in chat raw!
     print("[M1(c) chat] Quick 280-head raw eager screen on chat for exact ranks of all look-back heads...", flush=True)
@@ -636,7 +637,7 @@ def mode_run(args: argparse.Namespace) -> None:
                 },
             }
 
-        best_val_early = max(depth_tbl[f"L{d}"]["value_lines"]["net_vs_ctrl"] for d in (10, 14, 19))
+        best_val_early = max(depth_tbl[f"L{d}"]["value_lines"]["net_vs_ctrl"] for d in (10, 14, 19, 23))
         best_ans_pre = max(depth_tbl[f"L{d}"]["answer_pos"]["net_vs_ctrl"] for d in (26, 28))
         m2a_res[cn] = {
             "status": "SCORED",
