@@ -792,7 +792,7 @@ def mode_run(args: argparse.Namespace) -> None:
     def summarize_head_attn(aw_p: np.ndarray, aw_c: np.ndarray) -> dict[str, Any]:
         # aw_p: [160, 41], aw_c: [160, 32]
         def _one(aw: np.ndarray, stmts: dict[int, list[int]], q_pos: list[int], roles: dict[str, list[int]], is_prose: bool) -> dict[str, Any]:
-            assert np.allclose(aw.sum(axis=1), 1.0, atol=1e-4)
+            assert np.allclose(aw.sum(axis=1), 1.0, atol=2e-2), float(np.abs(aw.sum(axis=1) - 1.0).max())
             s_vals = {k: float(aw[:, idxs].sum(axis=1).mean()) for k, idxs in stmts.items()}
             q_val = float(aw[:, q_pos].sum(axis=1).mean())
             tok0 = float(aw[:, 0].mean())
@@ -815,6 +815,7 @@ def mode_run(args: argparse.Namespace) -> None:
                 "distractor_lines_stmt124": round(s_vals[1] + s_vals[2] + s_vals[4], 5),
                 # Individual statements + tok_0 sink share
                 "by_stmt": {f"stmt_{k}": round(s_vals[k], 5) for k in range(5)},
+                "bf16_row_sum_max_err": round(float(np.abs(aw.sum(axis=1) - 1.0).max()), 6),
                 "tok_0_share": round(tok0, 5),
                 "stmt0_excl_tok0": round(s_vals[0] - tok0, 5),
                 "stmt3_roles": s3_roles,
