@@ -4782,3 +4782,25 @@ All three gates run **before** any Arm 1–10 training and **never** touch `fres
 - **Target output JSON (zero text stored):** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/v4_reasoning_unlock/exploratory_wording_sets_rule_report.json`
 - **Design:** untouched `Qwen3-0.6B-Base`, `screen 2a (20261245)` & `3a (20261246)` `not_recent` (`prose_ledger` vs `python_assign`): `(a)` 5-fold linear probe per layer `0..27` (+ embed `0`, CPU after GPU unload, `seed = 20261291`), first layer `>= 0.95`; `(b)` add `+a*(mu_prose - mu_python)` at `t_read` after each of `L12..L18` separately & all of `L12..L18`, `a in {0.5, 1.0, 2.0}` (both in-split & cross-split `2a <-> 3a` vectors, plus `div7` diag); `(c)` reverse on `prose_ledger`; `(d)` 5-seed norm-matched random direction (`seeds 20261286..20261290`) + post-`L21` push control. Bonus 1-sec forward-only syntactic token-role attention mass of `S2g_s101..103` `L19H4/L19H5` on `compute_inc A3`.
 - **Rule & prediction logged before running:** `WORDING_SETS_THE_RULE` (`b`: `d_L19H5 >= +0.20` and `d_acc >= +0.20` with random control `|d| < 0.05`, AND `c`: `d_L19H5 <= -0.20`) / `CUES_NOT_WORDING` (both `< 0.05`) / `MIXED`. **Prediction:** `WORDING_SETS_THE_RULE`.
+
+---
+
+## Pre-Registration: `SELECTIVE REPAIR` — Part 2 of 2 (`R1, R1b, S2g_G1, R2, S2g_R2, S2_AIM_SOFT` + Controls + Conditional `R3`)
+
+- **Authority:** `~09:45 PT` Item 3, `~11:00 PT` Item 7, `~12:10 PT` Item 2, `~14:48 PT` Item 1, `~15:10 PT` Item 3.
+- **Primary look-up form:** **`A3`** (`"assert {name} == "`, no comment). `A2` & `A` reported alongside.
+- **Script:** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/scripts/run_exploratory_selective_repair_part2_cuda.py`
+- **Script SHA-256 (committed before scoring):** `a5e015e31def2868815d34f997878bdda6dbf73a13461ac74587577edd1557a8`
+- **Target output JSON (zero text stored):** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/v4_reasoning_unlock/exploratory_selective_repair_part2_report.json`
+- **Shared guarded mix (reused bit-for-bit from Part 1 `79271ba`, SHA asserted):** `5f5641d5a10877c6150b9b6de07faec3ff51109da172980eb8ea5b557ff8c0c0` (`N = 8,000`, `0` overlap with eval; held out: `instruction_override`, `pronoun_reference`, `alias_chain`).
+- **Stage 0 (`Qwen3-8B-Base`, unloaded strictly before loading `0.6B`):** mean `t_read` attention across verified selective heads `{L23H4, L29H11, L24H23, L28H0}`, filtered to `8B`-correct items; kept/removed reported per family & form.
+- **Arms (`3` seeds `101..103`, `500` steps, `warmup=30`, `lambda_kl=1.0`, `kl_top_k=32`):**
+  - `R1` (`4` choosers, `917,504`, `TASK` CE, `lr=3e-4`), `R1b` (`+G1 {L17H1,L17H2,L18H1,L18H2}`, `1,966,080`, CE), `S2g_G1` (`S2+G1`, `1,441,792`, CE).
+  - `R2` (`4` choosers, `917,504`, `8B`-correct `KL(p_t || p_s)`, `lr=1e-4`, **zero answer labels**), `S2g_R2` (`S2`, `393,216`, same **zero answer labels**).
+  - `S2_AIM_SOFT` (`S2`, `393,216`, exact `SEED_REPAIR_TRAIN` 8k lookup mix, per-item head aim loss masked to `0` once `p_h(newest) >= 0.65`, `lr=1e-4`).
+  - Matched controls: `CTRL_R1 = CONTROL_4` (`917,504`, CE), `CTRL_R1b = CONTROL_4 + {L17H11,L17H12,L18H11,L18H12}` (`1,966,080`, CE).
+  - Conditional **`R3`** (`4` choosers, CE + teacher KL, `lr=1e-4`, 3 seeds): trained **only if** both `R1` and `R2` beat `R0 (TASK_3s)` on all 3 guards (`var_shadowing, compute_inc, pronoun_reference`).
+- **Predictions logged before running:**
+  - `~11:00` Item 7: `R1` trades look-up vs `var_shadowing`; `R1b` keeps both (`AGAINST`: `R1` keeps both).
+  - `~15:10` Item 3 (`S2_AIM_SOFT`): `ORDER Δ <= +0.06`, `R1 fresh` within `0.03` of untouched, `lk2_fresh >= 0.85`, `cInc A3 any >= 0.60`; `AIM_LEVEL_SETS_ORDER_PULL` if `ORDER Δ <= +0.06044` (half of `S2_AIM` `+0.12088`) with `lk2_fresh >= 0.83776` (within `0.05` of `0.88776`), else `NOT_THE_LEVEL`.
+- **Power / discipline:** `300.00 W` cap, `OMP/MKL/OPENBLAS_NUM_THREADS=4`, live 2s watchdog (`tag = selective_repair_p2`), GPU unloaded before CPU sandbox, est. `~75–90 min`.
