@@ -5519,3 +5519,50 @@ All three gates run **before** any Arm 1–10 training and **never** touch `fres
 - **Part B — `M2b` Pair #4:** `Q_NEAR -> primary` on `c2:lookup_3assign:A3` split items, `t_read` only, depths `[10, 14, 19, 23, 26, 28]`, controls: different item of same cell (`ctR` `Q_NEAR` donor & `ctW` `primary` donor, fresh `SEED_M2B_QNEAR_DERANG = 20261335`).
 - **Part C — Exact `G1(d)` & `G1(f)` attention ranks (of 280)** for locked Step 2 control heads `L29H6, L24H0, L27H0, L24H4`.
 - **Power & ETA:** `~2–3 min`, `300.00 W` cap, `OMP/MKL/OPENBLAS_NUM_THREADS=4`, strictly 1 GPU model, 2 s watchdog (`tag = gemma4_e2b_it_step0b_m2b_qnear`).
+
+---
+
+## Pre-Registration: Revised Phase G2 Step 2 — Parts A & B (`google/gemma-4-E2B-it`, `2026-12-07 ~09:35 / ~10:10 / ~10:25 / ~10:55 PT`)
+
+- **Authority:** `AUTHOR'S NOTE` chain (`2026-12-07 ~09:35 PT`, `~10:10 PT`, `~10:25 PT`, `~10:55 PT`) (paper agent). Exploratory open-book repair track; stays out of `paper/` (`0` paper diffs). Zero GPA/shape-fit used. Zero raw prompt or reply text stored in git, scripts, reports, or checkpoints.
+- **Model (single GPU model loaded, `bf16`, `sdpa`, `tf32=False`, offline):** `google/gemma-4-E2B-it@4adf15748de9e1a0097b6274cee9c15836c41c37`.
+- **Script:** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/scripts/run_exploratory_gemma4_e2b_it_g2_step2_v0935_cuda.py` (`SHA-256: 79b5a1342f0ff251afa151da8372f47201c57b8f53e81b52ea49f3ba91ae11e7`, `SELF_TEST_PASS` verifying param parity, synthetic 35-layer KV-sharing `L13/L14` delta save→apply→verify round-trip, `format_spec_hashes()`, corrected floor-rule unit tests, all 5 verdict labels, soft-target KL math, `G1(h)` summary + transition keys, `0` overlap & `0` token merges on `ADDED_1600`, and `Path.home()` privacy hygiene).
+- **Target Report JSON:** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/v4_reasoning_unlock/exploratory_gemma4_e2b_it_g2_step2_v0935_report.json` (checkpoints & atomic per-seed eval caches under `~/systemone/saved_livesync_ckpts/gemma4_e2b_it_g2_step2_v0935/`).
+- **Execution Order (`~10:55 PT` Sec 3):** Parts A & B (4 pairs × 6 deltas = 24 deltas, run sequentially one 6-delta pair at a time: `NARROW+CTRL`, `BASE_HEADS+CTRL`, `BROAD+CTRL`, `CONSOLIDATE+CTRL`), then `Step 0c`, then Part C (`LOOP_DISTILL`).
+- **Training Settings (exact `53050c00`, Q rows ONLY, NO looks loss, NO fixed head scaling):**
+  - `STEPS=500`, `WARMUP=30`, cosine decay to `0.1 * LR`, `LR=3e-4`, `WEIGHT_DECAY=0.01`, `GRAD_CLIP=1.0`, `GRAD_ACCUM=2`, `LOOKUP_MB=8` (`8,000` item-passes per seed; `1.0` epoch on `c67f00ed`, `83.3%` sampled without replacement per seed on `BROAD_9600` to keep exact `53050c00` optimizer steps & KL budget matched across all arms), `KL_MB=4`, `KL_TOP_K=32`, `LAMBDA_KL=1.0`, seeds `(101, 102, 103)`.
+  - Stratified 50/50 blend of `primary` chat-template prefill + `raw` single-`BOS=2` prompts (`c67f00ed` 50/50 mask identical across all 4 arms).
+  - KL anchor: untouched `google/gemma-4-E2B-it` (toggleable sparse Q hook), 50/50 single-BOS ordinary text (`2,250`) + chat-template continuation text (`2,250`, `100%` `<|turn>model\n` inside `[:256]`, `0` overlap with `chat50`).
+- **Locked Heads & Controls (`SCOPE_HEADS` NOT triggered — `3/3` `CHAT_OWN` are `#1–#3` in `SCOPE_TOP5` per `e7b69502`; exact ranks of 280 from `00afc155`):**
+  - `CHAT_OWN = (L29H1, L27H7, L29H5)` (`1,966,080` Q params) ↔ `CTRL_CHAT_OWN = (L29H6 [#93 pri/#41 raw/#50 scope], L24H0 [#94/#35/#40], L27H0 [#30/#38/#34])` (`1,966,080` Q params; `L24` stand-in for `L29` because `L34` `layer_scalar=0.167` vs `0.813`).
+  - `BASE_HEADS = (L24H3, L29H1, L29H0)` (`2,359,296` Q params) ↔ `CTRL_BASE_HEADS = (L24H0 [#94/#35/#40], L29H6 [#93/#41/#50], L24H4 [#146/#67/#86])` (`2,359,296` Q params).
+- **8 Groups (`24` deltas):**
+  1. `NARROW` (`CHAT_OWN`, `c67f00ed`, hard CE) + `CTRL_NARROW` (`CTRL_CHAT_OWN`, `c67f00ed`, hard CE)
+  2. `BASE_HEADS` (`BASE_HEADS`, `c67f00ed`, hard CE) + `CTRL_BASE_HEADS` (`CTRL_BASE_HEADS`, `c67f00ed`, hard CE)
+  3. `BROAD` (`CHAT_OWN`, `BROAD_9600`, hard CE) + `CTRL_BROAD` (`CTRL_CHAT_OWN`, `BROAD_9600`, hard CE)
+  4. `CONSOLIDATE` (`CHAT_OWN`, `BROAD_9600`, **NO ANSWER KEY**, soft-target KL only) + `CTRL_CONSOLIDATE` (`CTRL_CHAT_OWN`, `BROAD_9600`, same soft-target KL):
+     - *New behaviour (`5,000` non-prose `c67f00ed` items; `5,000/5,000` mapped, `0` unmapped):* `KL(p_teacher_10 || p_student_10)` where `p_teacher_10` is untouched chat's `fp32` softmax over the **10 bare digit answer tokens `'0'..'9'`** (`final_logit_softcapping=30.0`) on the item's `primary`-form prose twin (pre-cached once before training; same target kind/tokens locked for Part C `LOOP_DISTILL`).
+     - *Old behaviour (`3,000` prose `c67f00ed` + `1,600` added-set = `4,600` items):* exact `fp32` full-vocab (`262,144`) `KL(p_unt || p_cur)` at `t_read` on the same student prompt (`sp["enabled"]=False`), plus ordinary+template `TOP_K=32` KL anchor (`LAMBDA_KL=1.0`).
+     - Hard code invariant: `tr_ans is None` asserted inside `train_one_delta`.
+- **Fresh Disjoint Seeds (prior max `20261335`):** `SEED_ADDED_1600=20261336`, `SEED_SPLIT_NC=20261337`, `SEED_SPLIT_ADDED=20261338`, `SEED_KL_SPLIT=20261339`, `SEED_TRAIN_BASE_NC=20261340` (`+s -> 20261441..20261443`), `SEED_TRAIN_BASE_BROAD=20261350` (`+s -> 20261451..20261453`). Same batch sequence shared between each arm and its recipe-matched control per seed `s`.
+- **Frozen Pre-Training SHA-256 Hashes (recorded before any Step 2 training):**
+  - `c67f00ed` base: `5f5641d5a10877c6150b9b6de07faec3ff51109da172980eb8ea5b557ff8c0c0`
+  - `c67f00ed` nc (`8,000`): `c67f00ed8b893bb26db4964b9e5f5c6b4004a139139049db58997ad9063e66c3`
+  - `nc_8000` tokenized IDs: `b6e943cbe70aec145afc22d399188b9850850630a0738766b8524829251a2e95`
+  - `added_1600` prompts (`400 × 4`, `200 A + 200 B` label-balanced, `0` eval/`c67f00ed` overlap): `ee05b2588afdead6379f1a372700283085d374811accf2f727c972a2ad012cbf`
+  - `added_1600` answers: `122a476a06ba6e05a85a0cf2477d2d68004acec7e2ec7174301b0b316bca9699`
+  - `added_1600` tokenized IDs: `7969c15445fac654861be57bfe1d433f81f5d4d94f8d0c0276efc8d1d7aebc2e`
+  - **`broad_9600` prompts:** `df7ecf1ea612fc94a3fc6d38596aa7ed2a36b1ec91980e8d81c14701d8d9fb11`
+  - **`broad_9600` tokenized IDs:** `db2b515d6bba012c9dda29051da7ad60f90f9aa864d5d1290b6dfa612296cb2b`
+  - `consolidate_twins_5000` prompts: `922e650fb84515addbf4fee06e05f95fee794041c72dbc9022cb413ddc3781f1`
+  - `consolidate_twins_5000` `primary` IDs: `14c0cace83c7288786f55e789d17838be281147bb8cb3e7ad8692b0e814cea59`
+  - `Q_NEAR` eval IDs (`10,880`; `23` single-line cells repeat the single line verbatim, matching Step 0 `CONTROL_VERBATIM`): `ca365a249d39857fa458e23c00eae7f5ae639007569106b141fb6b190178980e`
+  - `E2` table prompts (scored, no bar, NEVER trained): `nr=d15747680311a6ea367c099593f3acd6024a2cc107605f8fb216024942ed5700`, `rc=2c112b31bd5fbf51ff53e12bc6b96f001b55d819fe8d6d5e166b43a1c7a0cc4c`
+  - Mixed KL train IDs (`4,500`): `bf7e8f3a5b9df6220085426edd71694d9e30cd6d215a0be805a1aa81e96ccce0`
+  - Frozen `chat50`: `1551643c2175f721e80e81e7e0a517f20d91de2fd2bb34b722a952bc2376f4b0`
+- **4 Scoring Forms + Cost Bars + Companions (`fp32` readout, `softcap=30.0`, `bs=32`):**
+  - `primary` (registered bar), `raw`, `free` (`<=16` greedy), `Q_NEAR` (no bar, side-by-side gain comparison), plus `E2` table cells (no bar), `chat_alone` weak-8 prose-twin acc in `primary` & `Q_NEAR`, `dWT2` with BOS (`<= +0.01`, base `5.206671`, `%` stated) & without BOS (`9.733856`, companion), `chat50` (48 toks greedy, exact match + full-vocab & top-32 KL on first 32 toks), and paired `G1(h)` newly-broken/fixed class transitions on Python & `kv_log` cells.
+  - Headline co-reported: `WEAK-8` (`0.28203`, half-gap `0.64102`, quarter `0.46152`, split `MOVED_4` / `STUCK_4`) AND `WEAK-6` (`0.37604`, half-gap `0.68802`, quarter `0.53203`), plus `STRONG-TEACHER-5` (`0.25875`, half-gap `0.62938`), `STRONG-TEACHER-3` (`0.43125`, half-gap `0.71563`), `c2:lookup_3assign:A3`.
+  - Cost bars (`primary`, 3-seed mean drops only, `< 0.05` uninf ONLY, `> 0.95` counts): `dWT2_bos <= +0.01`, `STRONG_6 <= 0.05`, `GUARD_8 (var_shadowing:A/B, compute_inc:A/A2/A3/B, pronoun_reference:A/B) <= 0.05`, `ADDED_8 <= 0.10` (`entity_in_box:B = 0.03125` uninf), `STAY_OUT_8 (instruction_override, pronoun_reference, alias_chain, latest_status A/B) <= 0.10`.
+  - Logged blind referee predictions (`~09:35 PT` & `~10:25 PT`): `NARROW` meets `0.641` (tables `< 0.30`, `NOT_SPECIFIC` or `PARTIAL`), `NARROW scope_V1:py_nocmt < 0.50` on `>=2/3` seeds, `BASE_HEADS > NARROW` on `scope_V1:py_nocmt`, `BASE_HEADS` within `0.05` of `NARROW` on `WEAK-8`, `BROAD` smaller drops, `CONSOLIDATE` `BELOW_BAR` & smallest drops, every arm's `WEAK-6` gain `>= 0.15` smaller in `Q_NEAR` than `primary`.
+- **Power & ETA:** `~25–30 min` per 6-delta pair (`~110–120 min` total for 24 deltas), `300.00 W` cap asserted before each pair, `OMP/MKL/OPENBLAS_NUM_THREADS=4`, strictly 1 GPU model, 2 s RAPL+GPU watchdog (`tag = gemma4_e2b_it_g2_step2_pair{1..4}_*`).
