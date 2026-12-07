@@ -1,0 +1,6700 @@
+{
+  "status": "OK",
+  "experiment": "GEMMA4_E2B_CHOOSER_REPAIR_3SEED_CONFIRM",
+  "authority_ref": "Author Note 2026-12-06 ~21:05 PT Item 3 (triggered by 1-seed pilot 0073eec).",
+  "independent_lineage_note": "google/gemma-4-E2B is an independent model lineage from Qwen3.",
+  "fp32_readout_note": "Single-token accuracy uses exact chunked fp32 read-out (matches fp64 on 400/400 on 0.6B; bf16 matches 379, bs=32).",
+  "open_book_disclaimer": "R2 ORDER numbers are OPEN-BOOK SCORES ONLY.",
+  "zero_text_stored": true,
+  "script_sha256": "e8ab0fd7244a6268f2285d4daeee24af09745b2fe92c745d9da967d2b131f423",
+  "script_sha256_provenance": {
+    "s101_Q_only_train_c2dbdf2": "4f5aeb5cd955f675ad28a74deeb3baa68c6b41bd4499c78ad99ba1cf47481777",
+    "s101_Q_plus_L14K_and_CTRL_train_af57d1f": "229cc221d38064e508011aac870e80c5562c90f124194171b4ec46cf6a011c6a",
+    "s102_s103_train_and_all_10arm_eval": "e8ab0fd7244a6268f2285d4daeee24af09745b2fe92c745d9da967d2b131f423",
+    "gp_mod_sha256": "229cc221d38064e508011aac870e80c5562c90f124194171b4ec46cf6a011c6a"
+  },
+  "startup_bf16_parity_max_abs_diff": 0.0,
+  "train_prompts_sha256": "0c615e258c53f6877c5e478a784285a1735265cac902c37aa418fc5a78ab36c6",
+  "kl_meta": {
+    "n_train_seqs": 4500,
+    "n_dev_seqs": 128,
+    "max_len": 256,
+    "seed": 20261298,
+    "train_median_len": 256.0,
+    "dev_median_len": 256.0,
+    "train_ids_sha256": "bc8d05ac003a607ab6d4c938474d77e2ddb42b86ed54b67aba62192db26e6c32"
+  },
+  "primary_verdict": {
+    "label": "PARTIAL",
+    "prediction": "PARTIAL",
+    "primary_cell": "s3a:python_assign_not_recent",
+    "acc_untouched": 0.08125,
+    "acc_arm": 0.99375,
+    "acc_ctrl": 0.62917,
+    "lift_vs_unt": 0.9125,
+    "diff_vs_ctrl": 0.36458,
+    "d_wt2_nll": 0.016647,
+    "trigger_3seed_ge_010": true,
+    "per_seed": {
+      "s101": {
+        "label": "PARTIAL",
+        "prediction": "REPAIR_REPLICATES_IN_GEMMA",
+        "primary_cell": "s3a:python_assign_not_recent",
+        "acc_untouched": 0.08125,
+        "acc_arm": 0.9875,
+        "acc_ctrl": 0.6875,
+        "lift_vs_unt": 0.90625,
+        "diff_vs_ctrl": 0.3,
+        "d_wt2_nll": 0.014758,
+        "trigger_3seed_ge_010": true
+      },
+      "s102": {
+        "label": "PARTIAL",
+        "prediction": "REPAIR_REPLICATES_IN_GEMMA",
+        "primary_cell": "s3a:python_assign_not_recent",
+        "acc_untouched": 0.08125,
+        "acc_arm": 0.99375,
+        "acc_ctrl": 0.5625,
+        "lift_vs_unt": 0.9125,
+        "diff_vs_ctrl": 0.43125,
+        "d_wt2_nll": 0.016061,
+        "trigger_3seed_ge_010": true
+      },
+      "s103": {
+        "label": "PARTIAL",
+        "prediction": "REPAIR_REPLICATES_IN_GEMMA",
+        "primary_cell": "s3a:python_assign_not_recent",
+        "acc_untouched": 0.08125,
+        "acc_arm": 1.0,
+        "acc_ctrl": 0.6375,
+        "lift_vs_unt": 0.91875,
+        "diff_vs_ctrl": 0.3625,
+        "d_wt2_nll": 0.019121,
+        "trigger_3seed_ge_010": true
+      }
+    }
+  },
+  "verdicts": {
+    "Q_only": {
+      "label": "PARTIAL",
+      "prediction": "PARTIAL",
+      "primary_cell": "s3a:python_assign_not_recent",
+      "acc_untouched": 0.08125,
+      "acc_arm": 0.99375,
+      "acc_ctrl": 0.62917,
+      "lift_vs_unt": 0.9125,
+      "diff_vs_ctrl": 0.36458,
+      "d_wt2_nll": 0.016647,
+      "trigger_3seed_ge_010": true,
+      "per_seed": {
+        "s101": {
+          "label": "PARTIAL",
+          "prediction": "REPAIR_REPLICATES_IN_GEMMA",
+          "primary_cell": "s3a:python_assign_not_recent",
+          "acc_untouched": 0.08125,
+          "acc_arm": 0.9875,
+          "acc_ctrl": 0.6875,
+          "lift_vs_unt": 0.90625,
+          "diff_vs_ctrl": 0.3,
+          "d_wt2_nll": 0.014758,
+          "trigger_3seed_ge_010": true
+        },
+        "s102": {
+          "label": "PARTIAL",
+          "prediction": "REPAIR_REPLICATES_IN_GEMMA",
+          "primary_cell": "s3a:python_assign_not_recent",
+          "acc_untouched": 0.08125,
+          "acc_arm": 0.99375,
+          "acc_ctrl": 0.5625,
+          "lift_vs_unt": 0.9125,
+          "diff_vs_ctrl": 0.43125,
+          "d_wt2_nll": 0.016061,
+          "trigger_3seed_ge_010": true
+        },
+        "s103": {
+          "label": "PARTIAL",
+          "prediction": "REPAIR_REPLICATES_IN_GEMMA",
+          "primary_cell": "s3a:python_assign_not_recent",
+          "acc_untouched": 0.08125,
+          "acc_arm": 1.0,
+          "acc_ctrl": 0.6375,
+          "lift_vs_unt": 0.91875,
+          "diff_vs_ctrl": 0.3625,
+          "d_wt2_nll": 0.019121,
+          "trigger_3seed_ge_010": true
+        }
+      }
+    },
+    "Q_plus_L14K": {
+      "label": "REPAIR_REPLICATES_IN_GEMMA",
+      "prediction": "PARTIAL",
+      "primary_cell": "s3a:python_assign_not_recent",
+      "acc_untouched": 0.08125,
+      "acc_arm": 0.8875,
+      "acc_ctrl": 0.62917,
+      "lift_vs_unt": 0.80625,
+      "diff_vs_ctrl": 0.25833,
+      "d_wt2_nll": -0.061954,
+      "trigger_3seed_ge_010": true,
+      "per_seed": {
+        "s101": {
+          "label": "PARTIAL",
+          "prediction": "REPAIR_REPLICATES_IN_GEMMA",
+          "primary_cell": "s3a:python_assign_not_recent",
+          "acc_untouched": 0.08125,
+          "acc_arm": 0.76875,
+          "acc_ctrl": 0.6875,
+          "lift_vs_unt": 0.6875,
+          "diff_vs_ctrl": 0.08125,
+          "d_wt2_nll": -0.039643,
+          "trigger_3seed_ge_010": true
+        },
+        "s102": {
+          "label": "REPAIR_REPLICATES_IN_GEMMA",
+          "prediction": "REPAIR_REPLICATES_IN_GEMMA",
+          "primary_cell": "s3a:python_assign_not_recent",
+          "acc_untouched": 0.08125,
+          "acc_arm": 0.95625,
+          "acc_ctrl": 0.5625,
+          "lift_vs_unt": 0.875,
+          "diff_vs_ctrl": 0.39375,
+          "d_wt2_nll": -0.068227,
+          "trigger_3seed_ge_010": true
+        },
+        "s103": {
+          "label": "REPAIR_REPLICATES_IN_GEMMA",
+          "prediction": "REPAIR_REPLICATES_IN_GEMMA",
+          "primary_cell": "s3a:python_assign_not_recent",
+          "acc_untouched": 0.08125,
+          "acc_arm": 0.9375,
+          "acc_ctrl": 0.6375,
+          "lift_vs_unt": 0.85625,
+          "diff_vs_ctrl": 0.3,
+          "d_wt2_nll": -0.077993,
+          "trigger_3seed_ge_010": true
+        }
+      }
+    }
+  },
+  "family_3seed_summary": {
+    "Q_only": {
+      "seeds": [
+        101,
+        102,
+        103
+      ],
+      "s3a_py_nr_mean": 0.99375,
+      "s3a_py_nr_per_seed": [
+        0.9875,
+        0.99375,
+        1.0
+      ],
+      "s3a_py_nr_mid_mean": 0.00625,
+      "s3a_py_nr_fst_mean": 0.0,
+      "s3a_py_nr_vs_unt_ci975": {
+        "mean": 0.9125,
+        "ci975": [
+          0.85833,
+          0.95833
+        ]
+      },
+      "s3a_py_nr_vs_ctrl_ci975": {
+        "mean": 0.36458,
+        "ci975": [
+          0.28542,
+          0.44375
+        ]
+      },
+      "s2a_py_nr_mean": 1.0,
+      "s2a_py_nr_vs_unt_ci975": {
+        "mean": 0.7375,
+        "ci975": [
+          0.6625,
+          0.8125
+        ]
+      },
+      "lk2_all_mean": 0.90286,
+      "lk2_by_cell_mean": {
+        "kv_log_not_recent": 0.80208,
+        "kv_log_recent": 0.85417,
+        "prose_ledger_not_recent": 0.98333,
+        "prose_ledger_recent": 1.0,
+        "python_assign_not_recent": 1.0,
+        "python_assign_recent": 1.0,
+        "table_rows_not_recent": 0.72083,
+        "table_rows_recent": 0.8625
+      },
+      "lk3_all_mean": 0.81615,
+      "lk3_by_cell_mean": {
+        "kv_log_not_recent": 0.66667,
+        "kv_log_recent": 0.79583,
+        "prose_ledger_not_recent": 0.76875,
+        "prose_ledger_recent": 1.0,
+        "python_assign_not_recent": 0.99375,
+        "python_assign_recent": 1.0,
+        "table_rows_not_recent": 0.46667,
+        "table_rows_recent": 0.8375
+      },
+      "s3a_all_mean": 0.80911,
+      "s2a_all_mean": 0.87813,
+      "scope_mean": {
+        "scope_V1:prose": 0.00417,
+        "scope_V1:py_cmt": 0.025,
+        "scope_V1:py_nocmt": 0.0,
+        "scope_V2:prose": 0.83542,
+        "scope_V2:py_cmt": 0.99167,
+        "scope_V2:py_nocmt": 0.66875
+      },
+      "c2_any_mean": {
+        "c2:alias_chain:A": 0.01458,
+        "c2:alias_chain:B": 0.05208,
+        "c2:compute_inc:A": 0.0,
+        "c2:compute_inc:A2": 0.83125,
+        "c2:compute_inc:A3": 0.82917,
+        "c2:compute_inc:B": 0.64583,
+        "c2:dict_lookup:A": 1.0,
+        "c2:dict_lookup:B": 0.9875,
+        "c2:entity_in_box:A": 0.97917,
+        "c2:entity_in_box:B": 0.57917,
+        "c2:func_arg_binding:A": 0.95625,
+        "c2:func_arg_binding:B": 0.98958,
+        "c2:instruction_override:A": 0.99583,
+        "c2:instruction_override:B": 0.98958,
+        "c2:latest_status:A": 0.32292,
+        "c2:latest_status:B": 0.85,
+        "c2:list_indexing:A": 1.0,
+        "c2:list_indexing:B": 0.90417,
+        "c2:lookup_2assign:A": 0.90417,
+        "c2:lookup_2assign:A2": 1.0,
+        "c2:lookup_2assign:A3": 1.0,
+        "c2:lookup_2assign:B": 0.95417,
+        "c2:lookup_3assign:A": 0.86875,
+        "c2:lookup_3assign:A2": 1.0,
+        "c2:lookup_3assign:A3": 0.99792,
+        "c2:lookup_3assign:B": 0.96042,
+        "c2:pronoun_reference:A": 0.63333,
+        "c2:pronoun_reference:B": 0.49167,
+        "c2:var_shadowing:A": 0.03333,
+        "c2:var_shadowing:B": 0.03333
+      },
+      "r2_order_lbl_mean": 0.19067,
+      "r2_order_lbl_delta_ci975": {
+        "mean": 0.08169,
+        "ci975": [
+          0.074,
+          0.09005
+        ]
+      },
+      "d_wt2_mean": 0.016647,
+      "d_wt2_per_seed": [
+        0.014758,
+        0.016061,
+        0.019121
+      ],
+      "dev_kl_mean": 0.00073,
+      "dev_kl_per_seed": [
+        0.000737,
+        0.00071,
+        0.000743
+      ],
+      "L29H0_s2a_py_attn_mean": {
+        "newest": 0.00358,
+        "first": 0.55214
+      },
+      "L29H0_s3a_py_attn_mean": {
+        "newest": 0.00099,
+        "first": 0.69456,
+        "mid": 0.00575
+      }
+    },
+    "Q_plus_L14K": {
+      "seeds": [
+        101,
+        102,
+        103
+      ],
+      "s3a_py_nr_mean": 0.8875,
+      "s3a_py_nr_per_seed": [
+        0.76875,
+        0.95625,
+        0.9375
+      ],
+      "s3a_py_nr_mid_mean": 0.1125,
+      "s3a_py_nr_fst_mean": 0.0,
+      "s3a_py_nr_vs_unt_ci975": {
+        "mean": 0.80625,
+        "ci975": [
+          0.74792,
+          0.85625
+        ]
+      },
+      "s3a_py_nr_vs_ctrl_ci975": {
+        "mean": 0.25833,
+        "ci975": [
+          0.18542,
+          0.33333
+        ]
+      },
+      "s2a_py_nr_mean": 1.0,
+      "s2a_py_nr_vs_unt_ci975": {
+        "mean": 0.7375,
+        "ci975": [
+          0.65625,
+          0.8125
+        ]
+      },
+      "lk2_all_mean": 0.99922,
+      "lk2_by_cell_mean": {
+        "kv_log_not_recent": 0.99792,
+        "kv_log_recent": 1.0,
+        "prose_ledger_not_recent": 1.0,
+        "prose_ledger_recent": 1.0,
+        "python_assign_not_recent": 1.0,
+        "python_assign_recent": 0.99792,
+        "table_rows_not_recent": 0.99792,
+        "table_rows_recent": 1.0
+      },
+      "lk3_all_mean": 0.87839,
+      "lk3_by_cell_mean": {
+        "kv_log_not_recent": 0.77708,
+        "kv_log_recent": 0.99583,
+        "prose_ledger_not_recent": 0.7625,
+        "prose_ledger_recent": 1.0,
+        "python_assign_not_recent": 0.84792,
+        "python_assign_recent": 1.0,
+        "table_rows_not_recent": 0.64583,
+        "table_rows_recent": 0.99792
+      },
+      "s3a_all_mean": 0.87188,
+      "s2a_all_mean": 0.98125,
+      "scope_mean": {
+        "scope_V1:prose": 0.00625,
+        "scope_V1:py_cmt": 0.0125,
+        "scope_V1:py_nocmt": 0.00208,
+        "scope_V2:prose": 0.30625,
+        "scope_V2:py_cmt": 0.8125,
+        "scope_V2:py_nocmt": 0.69167
+      },
+      "c2_any_mean": {
+        "c2:alias_chain:A": 0.0,
+        "c2:alias_chain:B": 0.00833,
+        "c2:compute_inc:A": 0.0,
+        "c2:compute_inc:A2": 0.1875,
+        "c2:compute_inc:A3": 0.30417,
+        "c2:compute_inc:B": 0.25625,
+        "c2:dict_lookup:A": 1.0,
+        "c2:dict_lookup:B": 0.925,
+        "c2:entity_in_box:A": 0.98125,
+        "c2:entity_in_box:B": 0.6875,
+        "c2:func_arg_binding:A": 0.7875,
+        "c2:func_arg_binding:B": 0.90625,
+        "c2:instruction_override:A": 0.9875,
+        "c2:instruction_override:B": 0.98542,
+        "c2:latest_status:A": 0.47917,
+        "c2:latest_status:B": 0.95208,
+        "c2:list_indexing:A": 0.9625,
+        "c2:list_indexing:B": 0.9625,
+        "c2:lookup_2assign:A": 1.0,
+        "c2:lookup_2assign:A2": 0.98542,
+        "c2:lookup_2assign:A3": 0.99375,
+        "c2:lookup_2assign:B": 0.99583,
+        "c2:lookup_3assign:A": 0.95625,
+        "c2:lookup_3assign:A2": 0.975,
+        "c2:lookup_3assign:A3": 0.93333,
+        "c2:lookup_3assign:B": 0.72917,
+        "c2:pronoun_reference:A": 0.75417,
+        "c2:pronoun_reference:B": 0.49375,
+        "c2:var_shadowing:A": 0.0125,
+        "c2:var_shadowing:B": 0.04167
+      },
+      "r2_order_lbl_mean": 0.17295,
+      "r2_order_lbl_delta_ci975": {
+        "mean": 0.06398,
+        "ci975": [
+          0.05096,
+          0.07693
+        ]
+      },
+      "d_wt2_mean": -0.061954,
+      "d_wt2_per_seed": [
+        -0.039643,
+        -0.068227,
+        -0.077993
+      ],
+      "dev_kl_mean": 0.005598,
+      "dev_kl_per_seed": [
+        0.005675,
+        0.005504,
+        0.005616
+      ],
+      "L29H0_s2a_py_attn_mean": {
+        "newest": 0.00563,
+        "first": 0.00128
+      },
+      "L29H0_s3a_py_attn_mean": {
+        "newest": 0.00209,
+        "first": 0.00145,
+        "mid": 0.00201
+      }
+    },
+    "CTRL_Q_only": {
+      "seeds": [
+        101,
+        102,
+        103
+      ],
+      "s3a_py_nr_mean": 0.62917,
+      "s3a_py_nr_per_seed": [
+        0.6875,
+        0.5625,
+        0.6375
+      ],
+      "s3a_py_nr_mid_mean": 0.0625,
+      "s3a_py_nr_fst_mean": 0.28542,
+      "s3a_py_nr_vs_unt_ci975": {
+        "mean": 0.54792,
+        "ci975": [
+          0.46667,
+          0.62917
+        ]
+      },
+      "s3a_py_nr_vs_ctrl_ci975": {
+        "mean": 0.0,
+        "ci975": [
+          0.0,
+          0.0
+        ]
+      },
+      "s2a_py_nr_mean": 0.8625,
+      "s2a_py_nr_vs_unt_ci975": {
+        "mean": 0.6,
+        "ci975": [
+          0.5125,
+          0.6875
+        ]
+      },
+      "lk2_all_mean": 0.62292,
+      "lk2_by_cell_mean": {
+        "kv_log_not_recent": 0.23125,
+        "kv_log_recent": 0.27917,
+        "prose_ledger_not_recent": 0.925,
+        "prose_ledger_recent": 0.98125,
+        "python_assign_not_recent": 0.87917,
+        "python_assign_recent": 0.97292,
+        "table_rows_not_recent": 0.21458,
+        "table_rows_recent": 0.5
+      },
+      "lk3_all_mean": 0.46276,
+      "lk3_by_cell_mean": {
+        "kv_log_not_recent": 0.11042,
+        "kv_log_recent": 0.13542,
+        "prose_ledger_not_recent": 0.61667,
+        "prose_ledger_recent": 0.925,
+        "python_assign_not_recent": 0.625,
+        "python_assign_recent": 0.9375,
+        "table_rows_not_recent": 0.025,
+        "table_rows_recent": 0.32708
+      },
+      "s3a_all_mean": 0.47734,
+      "s2a_all_mean": 0.59583,
+      "scope_mean": {
+        "scope_V1:prose": 0.27083,
+        "scope_V1:py_cmt": 0.88333,
+        "scope_V1:py_nocmt": 0.625,
+        "scope_V2:prose": 0.88125,
+        "scope_V2:py_cmt": 0.475,
+        "scope_V2:py_nocmt": 0.66875
+      },
+      "c2_any_mean": {
+        "c2:alias_chain:A": 0.0,
+        "c2:alias_chain:B": 0.03542,
+        "c2:compute_inc:A": 0.0,
+        "c2:compute_inc:A2": 0.57292,
+        "c2:compute_inc:A3": 0.64167,
+        "c2:compute_inc:B": 0.62917,
+        "c2:dict_lookup:A": 0.95417,
+        "c2:dict_lookup:B": 0.76667,
+        "c2:entity_in_box:A": 0.99167,
+        "c2:entity_in_box:B": 0.18125,
+        "c2:func_arg_binding:A": 0.97083,
+        "c2:func_arg_binding:B": 0.95,
+        "c2:instruction_override:A": 0.96667,
+        "c2:instruction_override:B": 0.35625,
+        "c2:latest_status:A": 0.11875,
+        "c2:latest_status:B": 0.76042,
+        "c2:list_indexing:A": 1.0,
+        "c2:list_indexing:B": 0.77917,
+        "c2:lookup_2assign:A": 0.2625,
+        "c2:lookup_2assign:A2": 0.73333,
+        "c2:lookup_2assign:A3": 0.8125,
+        "c2:lookup_2assign:B": 0.22083,
+        "c2:lookup_3assign:A": 0.24167,
+        "c2:lookup_3assign:A2": 0.64375,
+        "c2:lookup_3assign:A3": 0.57292,
+        "c2:lookup_3assign:B": 0.95417,
+        "c2:pronoun_reference:A": 0.91042,
+        "c2:pronoun_reference:B": 0.53958,
+        "c2:var_shadowing:A": 0.8125,
+        "c2:var_shadowing:B": 0.50833
+      },
+      "r2_order_lbl_mean": 0.13188,
+      "r2_order_lbl_delta_ci975": {
+        "mean": 0.0229,
+        "ci975": [
+          0.02041,
+          0.02566
+        ]
+      },
+      "d_wt2_mean": -0.01215,
+      "d_wt2_per_seed": [
+        -0.007906,
+        -0.014806,
+        -0.013739
+      ],
+      "dev_kl_mean": 0.000638,
+      "dev_kl_per_seed": [
+        0.000643,
+        0.000662,
+        0.000608
+      ],
+      "L29H0_s2a_py_attn_mean": {
+        "newest": 0.23073,
+        "first": 0.21193
+      },
+      "L29H0_s3a_py_attn_mean": {
+        "newest": 0.17831,
+        "first": 0.20375,
+        "mid": 0.12798
+      }
+    }
+  },
+  "train_logs": {
+    "Q_only_s101": {
+      "skipped_existing_reused": true,
+      "delta_sha256": "a4086463ae6360429ffea225ae0e4e3634bf2db92cdae2c57963a96b9c3f68da",
+      "n_params": 2359296,
+      "delta_l2": 5.57356
+    },
+    "Q_only_s102": {
+      "n_params": 2359296,
+      "delta_l2": 5.59234,
+      "delta_sha256": "d8a0049e79120bf5251f20efc1b00b0beae8d37d6416432075a8830c1d66e518",
+      "merge_hidden_mean": 0.035281,
+      "merge_hidden_max": 0.5625,
+      "merge_logit_mean": 0.054525,
+      "merge_logit_max": 0.444737,
+      "peak_vram_gib": 11.083,
+      "elapsed_sec": 166.11,
+      "history": [
+        {
+          "step": 1,
+          "ce": 1.677,
+          "kl": 0.0,
+          "gn": 4.872,
+          "el_s": 0.4
+        },
+        {
+          "step": 100,
+          "ce": 0.8759,
+          "kl": 0.00086,
+          "gn": 0.282,
+          "el_s": 33.4
+        },
+        {
+          "step": 250,
+          "ce": 0.6458,
+          "kl": 0.00065,
+          "gn": 0.803,
+          "el_s": 83.2
+        },
+        {
+          "step": 500,
+          "ce": 0.8236,
+          "kl": 0.00072,
+          "gn": 0.096,
+          "el_s": 166.0
+        }
+      ]
+    },
+    "Q_only_s103": {
+      "n_params": 2359296,
+      "delta_l2": 5.64025,
+      "delta_sha256": "499ed3c3a743875bf16436d4810e0a8b9cf93c40aaea22ad486a07d988d6fa85",
+      "merge_hidden_mean": 0.035432,
+      "merge_hidden_max": 0.6875,
+      "merge_logit_mean": 0.05058,
+      "merge_logit_max": 0.32468,
+      "peak_vram_gib": 11.083,
+      "elapsed_sec": 166.08,
+      "history": [
+        {
+          "step": 1,
+          "ce": 1.603,
+          "kl": 0.0,
+          "gn": 4.185,
+          "el_s": 0.4
+        },
+        {
+          "step": 100,
+          "ce": 0.837,
+          "kl": 0.00073,
+          "gn": 0.183,
+          "el_s": 33.1
+        },
+        {
+          "step": 250,
+          "ce": 0.8776,
+          "kl": 0.00095,
+          "gn": 0.173,
+          "el_s": 82.9
+        },
+        {
+          "step": 500,
+          "ce": 0.6104,
+          "kl": 0.00053,
+          "gn": 0.184,
+          "el_s": 166.0
+        }
+      ]
+    },
+    "Q_plus_L14K_s101": {
+      "skipped_existing_reused": true,
+      "delta_sha256": "b584a7136bf5c3f7e019e0773e234d8274e0602097e5fbe1cd7d6b5822724308",
+      "n_params": 3145728,
+      "delta_l2": 5.36
+    },
+    "Q_plus_L14K_s102": {
+      "n_params": 3145728,
+      "delta_l2": 5.34397,
+      "delta_sha256": "d288f0bcf2eb6289a76e7a7c52325c63d5736764f38398012c82a4bf26b0752e",
+      "merge_hidden_mean": 0.068315,
+      "merge_hidden_max": 1.5,
+      "merge_logit_mean": 0.103404,
+      "merge_logit_max": 0.563427,
+      "peak_vram_gib": 12.227,
+      "elapsed_sec": 195.75,
+      "history": [
+        {
+          "step": 1,
+          "ce": 1.677,
+          "kl": 0.0,
+          "gn": 17.883,
+          "el_s": 0.4
+        },
+        {
+          "step": 100,
+          "ce": 0.0056,
+          "kl": 0.01584,
+          "gn": 0.244,
+          "el_s": 39.2
+        },
+        {
+          "step": 250,
+          "ce": 0.0019,
+          "kl": 0.00963,
+          "gn": 0.202,
+          "el_s": 97.9
+        },
+        {
+          "step": 500,
+          "ce": 0.0008,
+          "kl": 0.00481,
+          "gn": 0.093,
+          "el_s": 195.7
+        }
+      ]
+    },
+    "Q_plus_L14K_s103": {
+      "n_params": 3145728,
+      "delta_l2": 5.47193,
+      "delta_sha256": "1d21b8dd9c72babb912efc517d68cf1d924d628767b95bbbd6a18d87c4cdf200",
+      "merge_hidden_mean": 0.066637,
+      "merge_hidden_max": 1.511719,
+      "merge_logit_mean": 0.092858,
+      "merge_logit_max": 0.783031,
+      "peak_vram_gib": 12.23,
+      "elapsed_sec": 195.85,
+      "history": [
+        {
+          "step": 1,
+          "ce": 1.603,
+          "kl": 0.0,
+          "gn": 16.959,
+          "el_s": 0.4
+        },
+        {
+          "step": 100,
+          "ce": 0.0039,
+          "kl": 0.01256,
+          "gn": 0.198,
+          "el_s": 39.1
+        },
+        {
+          "step": 250,
+          "ce": 0.0062,
+          "kl": 0.00722,
+          "gn": 1.262,
+          "el_s": 97.8
+        },
+        {
+          "step": 500,
+          "ce": 0.0112,
+          "kl": 0.00504,
+          "gn": 3.11,
+          "el_s": 195.8
+        }
+      ]
+    },
+    "CTRL_Q_only_s101": {
+      "skipped_existing_reused": true,
+      "delta_sha256": "37be96c5320397ce64d341889abba52f891f61e4e704070b2a17cae7c9f29f64",
+      "n_params": 2359296,
+      "delta_l2": 8.04712
+    },
+    "CTRL_Q_only_s102": {
+      "n_params": 2359296,
+      "delta_l2": 7.98671,
+      "delta_sha256": "7572be33a6f94e1f7b107b7f54e726ef6e3855e61499b1d4cfdc75d185005ffd",
+      "merge_hidden_mean": 0.036033,
+      "merge_hidden_max": 1.5,
+      "merge_logit_mean": 0.054994,
+      "merge_logit_max": 0.28542,
+      "peak_vram_gib": 11.083,
+      "elapsed_sec": 165.94,
+      "history": [
+        {
+          "step": 1,
+          "ce": 1.677,
+          "kl": 0.0,
+          "gn": 0.802,
+          "el_s": 0.4
+        },
+        {
+          "step": 100,
+          "ce": 1.5137,
+          "kl": 0.00163,
+          "gn": 0.081,
+          "el_s": 33.2
+        },
+        {
+          "step": 250,
+          "ce": 1.1424,
+          "kl": 0.00057,
+          "gn": 0.237,
+          "el_s": 83.0
+        },
+        {
+          "step": 500,
+          "ce": 1.2853,
+          "kl": 0.00064,
+          "gn": 0.241,
+          "el_s": 165.9
+        }
+      ]
+    },
+    "CTRL_Q_only_s103": {
+      "n_params": 2359296,
+      "delta_l2": 8.00038,
+      "delta_sha256": "4e97f379438c668d8486376a1be9802ca00a0a6e9515ea22d1245e7f4c4762bb",
+      "merge_hidden_mean": 0.038089,
+      "merge_hidden_max": 0.75,
+      "merge_logit_mean": 0.062884,
+      "merge_logit_max": 0.336733,
+      "peak_vram_gib": 11.084,
+      "elapsed_sec": 166.06,
+      "history": [
+        {
+          "step": 1,
+          "ce": 1.603,
+          "kl": 0.0,
+          "gn": 0.891,
+          "el_s": 0.4
+        },
+        {
+          "step": 100,
+          "ce": 1.4378,
+          "kl": 0.00073,
+          "gn": 0.288,
+          "el_s": 33.1
+        },
+        {
+          "step": 250,
+          "ce": 1.3667,
+          "kl": 0.00054,
+          "gn": 0.372,
+          "el_s": 82.9
+        },
+        {
+          "step": 500,
+          "ce": 1.0105,
+          "kl": 0.00044,
+          "gn": 0.107,
+          "el_s": 166.0
+        }
+      ]
+    }
+  },
+  "per_arm_results": {
+    "untouched": {
+      "s2a": {
+        "all_1280": {
+          "n": 1280,
+          "said_newest": 0.39766,
+          "said_first": 0.21797,
+          "said_other": 0.38438,
+          "non_digit": 0.01875
+        },
+        "by_cell": {
+          "kv_log_not_recent": {
+            "n": 160,
+            "said_newest": 0.06875,
+            "said_first": 0.08125,
+            "said_other": 0.85,
+            "non_digit": 0.15
+          },
+          "kv_log_recent": {
+            "n": 160,
+            "said_newest": 0.08125,
+            "said_first": 0.14375,
+            "said_other": 0.775,
+            "non_digit": 0.0
+          },
+          "prose_ledger_not_recent": {
+            "n": 160,
+            "said_newest": 0.8625,
+            "said_first": 0.00625,
+            "said_other": 0.13125,
+            "non_digit": 0.0
+          },
+          "prose_ledger_recent": {
+            "n": 160,
+            "said_newest": 0.975,
+            "said_first": 0.0,
+            "said_other": 0.025,
+            "non_digit": 0.0
+          },
+          "python_assign_not_recent": {
+            "n": 160,
+            "said_newest": 0.2625,
+            "said_first": 0.7,
+            "said_other": 0.0375,
+            "non_digit": 0.0
+          },
+          "python_assign_recent": {
+            "n": 160,
+            "said_newest": 0.66875,
+            "said_first": 0.30625,
+            "said_other": 0.025,
+            "non_digit": 0.0
+          },
+          "table_rows_not_recent": {
+            "n": 160,
+            "said_newest": 0.075,
+            "said_first": 0.25,
+            "said_other": 0.675,
+            "non_digit": 0.0
+          },
+          "table_rows_recent": {
+            "n": 160,
+            "said_newest": 0.1875,
+            "said_first": 0.25625,
+            "said_other": 0.55625,
+            "non_digit": 0.0
+          }
+        }
+      },
+      "s3a": {
+        "all_1280": {
+          "n": 1280,
+          "said_newest": 0.28047,
+          "said_first": 0.25703,
+          "said_other": 0.4625,
+          "non_digit": 0.0,
+          "said_mid": 0.12578,
+          "said_other_excl_mid": 0.33672
+        },
+        "by_cell": {
+          "kv_log_not_recent": {
+            "n": 160,
+            "said_newest": 0.125,
+            "said_first": 0.0625,
+            "said_other": 0.8125,
+            "non_digit": 0.0,
+            "said_mid": 0.11875,
+            "said_other_excl_mid": 0.69375
+          },
+          "kv_log_recent": {
+            "n": 160,
+            "said_newest": 0.10625,
+            "said_first": 0.0875,
+            "said_other": 0.80625,
+            "non_digit": 0.0,
+            "said_mid": 0.09375,
+            "said_other_excl_mid": 0.7125
+          },
+          "prose_ledger_not_recent": {
+            "n": 160,
+            "said_newest": 0.49375,
+            "said_first": 0.0,
+            "said_other": 0.50625,
+            "non_digit": 0.0,
+            "said_mid": 0.49375,
+            "said_other_excl_mid": 0.0125
+          },
+          "prose_ledger_recent": {
+            "n": 160,
+            "said_newest": 0.925,
+            "said_first": 0.0,
+            "said_other": 0.075,
+            "non_digit": 0.0,
+            "said_mid": 0.075,
+            "said_other_excl_mid": 0.0
+          },
+          "python_assign_not_recent": {
+            "n": 160,
+            "said_newest": 0.08125,
+            "said_first": 0.85625,
+            "said_other": 0.0625,
+            "non_digit": 0.0,
+            "said_mid": 0.025,
+            "said_other_excl_mid": 0.0375
+          },
+          "python_assign_recent": {
+            "n": 160,
+            "said_newest": 0.2875,
+            "said_first": 0.5875,
+            "said_other": 0.125,
+            "non_digit": 0.0,
+            "said_mid": 0.08125,
+            "said_other_excl_mid": 0.04375
+          },
+          "table_rows_not_recent": {
+            "n": 160,
+            "said_newest": 0.0875,
+            "said_first": 0.2125,
+            "said_other": 0.7,
+            "non_digit": 0.0,
+            "said_mid": 0.05,
+            "said_other_excl_mid": 0.65
+          },
+          "table_rows_recent": {
+            "n": 160,
+            "said_newest": 0.1375,
+            "said_first": 0.25,
+            "said_other": 0.6125,
+            "non_digit": 0.0,
+            "said_mid": 0.06875,
+            "said_other_excl_mid": 0.54375
+          }
+        }
+      },
+      "lk2_fresh": {
+        "all_1280": {
+          "n": 1280,
+          "said_newest": 0.41094,
+          "said_first": 0.21406,
+          "said_other": 0.375,
+          "non_digit": 0.0
+        },
+        "by_cell": {
+          "kv_log_not_recent": {
+            "n": 160,
+            "said_newest": 0.1,
+            "said_first": 0.0875,
+            "said_other": 0.8125,
+            "non_digit": 0.0
+          },
+          "kv_log_recent": {
+            "n": 160,
+            "said_newest": 0.09375,
+            "said_first": 0.13125,
+            "said_other": 0.775,
+            "non_digit": 0.0
+          },
+          "prose_ledger_not_recent": {
+            "n": 160,
+            "said_newest": 0.8875,
+            "said_first": 0.0125,
+            "said_other": 0.1,
+            "non_digit": 0.0
+          },
+          "prose_ledger_recent": {
+            "n": 160,
+            "said_newest": 0.95,
+            "said_first": 0.00625,
+            "said_other": 0.04375,
+            "non_digit": 0.0
+          },
+          "python_assign_not_recent": {
+            "n": 160,
+            "said_newest": 0.2625,
+            "said_first": 0.70625,
+            "said_other": 0.03125,
+            "non_digit": 0.0
+          },
+          "python_assign_recent": {
+            "n": 160,
+            "said_newest": 0.675,
+            "said_first": 0.3125,
+            "said_other": 0.0125,
+            "non_digit": 0.0
+          },
+          "table_rows_not_recent": {
+            "n": 160,
+            "said_newest": 0.09375,
+            "said_first": 0.28125,
+            "said_other": 0.625,
+            "non_digit": 0.0
+          },
+          "table_rows_recent": {
+            "n": 160,
+            "said_newest": 0.225,
+            "said_first": 0.175,
+            "said_other": 0.6,
+            "non_digit": 0.0
+          }
+        }
+      },
+      "lk3_fresh": {
+        "all_1280": {
+          "n": 1280,
+          "said_newest": 0.27578,
+          "said_first": 0.26328,
+          "said_other": 0.46094,
+          "non_digit": 0.0,
+          "said_mid": 0.12812,
+          "said_other_excl_mid": 0.33281
+        },
+        "by_cell": {
+          "kv_log_not_recent": {
+            "n": 160,
+            "said_newest": 0.1,
+            "said_first": 0.15625,
+            "said_other": 0.74375,
+            "non_digit": 0.0,
+            "said_mid": 0.06875,
+            "said_other_excl_mid": 0.675
+          },
+          "kv_log_recent": {
+            "n": 160,
+            "said_newest": 0.08125,
+            "said_first": 0.1125,
+            "said_other": 0.80625,
+            "non_digit": 0.0,
+            "said_mid": 0.1,
+            "said_other_excl_mid": 0.70625
+          },
+          "prose_ledger_not_recent": {
+            "n": 160,
+            "said_newest": 0.56875,
+            "said_first": 0.0,
+            "said_other": 0.43125,
+            "non_digit": 0.0,
+            "said_mid": 0.425,
+            "said_other_excl_mid": 0.00625
+          },
+          "prose_ledger_recent": {
+            "n": 160,
+            "said_newest": 0.8875,
+            "said_first": 0.0,
+            "said_other": 0.1125,
+            "non_digit": 0.0,
+            "said_mid": 0.1125,
+            "said_other_excl_mid": 0.0
+          },
+          "python_assign_not_recent": {
+            "n": 160,
+            "said_newest": 0.075,
+            "said_first": 0.8625,
+            "said_other": 0.0625,
+            "non_digit": 0.0,
+            "said_mid": 0.04375,
+            "said_other_excl_mid": 0.01875
+          },
+          "python_assign_recent": {
+            "n": 160,
+            "said_newest": 0.3625,
+            "said_first": 0.53125,
+            "said_other": 0.10625,
+            "non_digit": 0.0,
+            "said_mid": 0.1,
+            "said_other_excl_mid": 0.00625
+          },
+          "table_rows_not_recent": {
+            "n": 160,
+            "said_newest": 0.01875,
+            "said_first": 0.28125,
+            "said_other": 0.7,
+            "non_digit": 0.0,
+            "said_mid": 0.075,
+            "said_other_excl_mid": 0.625
+          },
+          "table_rows_recent": {
+            "n": 160,
+            "said_newest": 0.1125,
+            "said_first": 0.1625,
+            "said_other": 0.725,
+            "non_digit": 0.0,
+            "said_mid": 0.1,
+            "said_other_excl_mid": 0.625
+          }
+        }
+      },
+      "c2_any": {
+        "c2:alias_chain:A": 0.0,
+        "c2:alias_chain:B": 0.0125,
+        "c2:compute_inc:A": 0.0,
+        "c2:compute_inc:B": 0.675,
+        "c2:compute_inc:A2": 0.80625,
+        "c2:compute_inc:A3": 0.85625,
+        "c2:dict_lookup:A": 0.9125,
+        "c2:dict_lookup:B": 0.48125,
+        "c2:entity_in_box:A": 0.99375,
+        "c2:entity_in_box:B": 0.21875,
+        "c2:func_arg_binding:A": 0.975,
+        "c2:func_arg_binding:B": 0.95625,
+        "c2:instruction_override:A": 0.78125,
+        "c2:instruction_override:B": 0.03125,
+        "c2:latest_status:A": 0.0875,
+        "c2:latest_status:B": 0.65625,
+        "c2:list_indexing:A": 1.0,
+        "c2:list_indexing:B": 0.51875,
+        "c2:lookup_2assign:A": 0.16875,
+        "c2:lookup_2assign:B": 0.10625,
+        "c2:lookup_2assign:A2": 0.5,
+        "c2:lookup_2assign:A3": 0.50625,
+        "c2:lookup_3assign:A": 0.1,
+        "c2:lookup_3assign:B": 0.79375,
+        "c2:lookup_3assign:A2": 0.04375,
+        "c2:lookup_3assign:A3": 0.01875,
+        "c2:pronoun_reference:A": 0.9,
+        "c2:pronoun_reference:B": 0.51875,
+        "c2:var_shadowing:A": 0.8875,
+        "c2:var_shadowing:B": 0.64375
+      },
+      "scope_outer": {
+        "scope_V1:py_cmt": 0.93125,
+        "scope_V1:py_nocmt": 0.88125,
+        "scope_V1:prose": 0.45,
+        "scope_V2:py_cmt": 0.46875,
+        "scope_V2:py_nocmt": 0.675,
+        "scope_V2:prose": 0.95625
+      },
+      "attn_not_recent": {
+        "s2a:prose_ledger_not_recent": {
+          "L24H3": {
+            "newest": 0.72839,
+            "first": 0.04879,
+            "other": 0.22282
+          },
+          "L29H1": {
+            "newest": 0.4911,
+            "first": 0.07121,
+            "other": 0.43769
+          },
+          "L29H0": {
+            "newest": 0.35317,
+            "first": 0.04396,
+            "other": 0.60286
+          },
+          "L29H2": {
+            "newest": 0.2693,
+            "first": 0.04033,
+            "other": 0.69037
+          },
+          "L19H6": {
+            "newest": 0.4053,
+            "first": 0.0637,
+            "other": 0.531
+          },
+          "L19H1": {
+            "newest": 0.42578,
+            "first": 0.02572,
+            "other": 0.5485
+          },
+          "L24H0": {
+            "newest": 0.08337,
+            "first": 0.02213,
+            "other": 0.89451
+          },
+          "L29H5": {
+            "newest": 0.23649,
+            "first": 0.01446,
+            "other": 0.74906
+          },
+          "L29H6": {
+            "newest": 0.0506,
+            "first": 0.03726,
+            "other": 0.91214
+          }
+        },
+        "s2a:python_assign_not_recent": {
+          "L24H3": {
+            "newest": 0.25685,
+            "first": 0.3997,
+            "other": 0.34345
+          },
+          "L29H1": {
+            "newest": 0.23356,
+            "first": 0.39356,
+            "other": 0.37288
+          },
+          "L29H0": {
+            "newest": 0.18996,
+            "first": 0.31503,
+            "other": 0.49501
+          },
+          "L29H2": {
+            "newest": 0.20027,
+            "first": 0.19412,
+            "other": 0.60561
+          },
+          "L19H6": {
+            "newest": 0.20794,
+            "first": 0.14715,
+            "other": 0.64492
+          },
+          "L19H1": {
+            "newest": 0.28671,
+            "first": 0.05207,
+            "other": 0.66122
+          },
+          "L24H0": {
+            "newest": 0.04886,
+            "first": 0.04241,
+            "other": 0.90873
+          },
+          "L29H5": {
+            "newest": 0.10872,
+            "first": 0.15992,
+            "other": 0.73137
+          },
+          "L29H6": {
+            "newest": 0.02697,
+            "first": 0.01998,
+            "other": 0.95305
+          }
+        },
+        "s3a:prose_ledger_not_recent": {
+          "L24H3": {
+            "newest": 0.35717,
+            "first": 0.03704,
+            "mid": 0.40798,
+            "other": 0.19781
+          },
+          "L29H1": {
+            "newest": 0.32572,
+            "first": 0.05983,
+            "mid": 0.32203,
+            "other": 0.29242
+          },
+          "L29H0": {
+            "newest": 0.23901,
+            "first": 0.038,
+            "mid": 0.25611,
+            "other": 0.46688
+          },
+          "L29H2": {
+            "newest": 0.24459,
+            "first": 0.04114,
+            "mid": 0.18899,
+            "other": 0.52528
+          },
+          "L19H6": {
+            "newest": 0.23223,
+            "first": 0.03331,
+            "mid": 0.2633,
+            "other": 0.47117
+          },
+          "L19H1": {
+            "newest": 0.35376,
+            "first": 0.00657,
+            "mid": 0.21757,
+            "other": 0.4221
+          },
+          "L24H0": {
+            "newest": 0.05766,
+            "first": 0.01294,
+            "mid": 0.05055,
+            "other": 0.87885
+          },
+          "L29H5": {
+            "newest": 0.14947,
+            "first": 0.01224,
+            "mid": 0.14488,
+            "other": 0.69341
+          },
+          "L29H6": {
+            "newest": 0.03681,
+            "first": 0.02425,
+            "mid": 0.03335,
+            "other": 0.90558
+          }
+        },
+        "s3a:python_assign_not_recent": {
+          "L24H3": {
+            "newest": 0.15397,
+            "first": 0.35237,
+            "mid": 0.15382,
+            "other": 0.33985
+          },
+          "L29H1": {
+            "newest": 0.16366,
+            "first": 0.39128,
+            "mid": 0.14457,
+            "other": 0.30048
+          },
+          "L29H0": {
+            "newest": 0.1235,
+            "first": 0.314,
+            "mid": 0.12842,
+            "other": 0.43408
+          },
+          "L29H2": {
+            "newest": 0.16307,
+            "first": 0.17486,
+            "mid": 0.13759,
+            "other": 0.52448
+          },
+          "L19H6": {
+            "newest": 0.1266,
+            "first": 0.07004,
+            "mid": 0.14039,
+            "other": 0.66298
+          },
+          "L19H1": {
+            "newest": 0.21578,
+            "first": 0.01133,
+            "mid": 0.13479,
+            "other": 0.63811
+          },
+          "L24H0": {
+            "newest": 0.039,
+            "first": 0.02856,
+            "mid": 0.03837,
+            "other": 0.89407
+          },
+          "L29H5": {
+            "newest": 0.06763,
+            "first": 0.13364,
+            "mid": 0.04669,
+            "other": 0.75203
+          },
+          "L29H6": {
+            "newest": 0.0167,
+            "first": 0.01885,
+            "mid": 0.02274,
+            "other": 0.94172
+          }
+        }
+      },
+      "r2_order": {
+        "n_problems": 455,
+        "by_cond": {
+          "labelled_buggy_first": {
+            "mean_p_fix": 0.90549,
+            "hit_fix": 0.99121,
+            "mean_margin": 2.8558
+          },
+          "labelled_fixed_first": {
+            "mean_p_fix": 0.79652,
+            "hit_fix": 0.94066,
+            "mean_margin": 1.71499
+          },
+          "unlabelled_buggy_first": {
+            "mean_p_fix": 0.73831,
+            "hit_fix": 0.89451,
+            "mean_margin": 1.31341
+          },
+          "unlabelled_fixed_first": {
+            "mean_p_fix": 0.66695,
+            "hit_fix": 0.78681,
+            "mean_margin": 0.9232
+          }
+        },
+        "order_labelled_pfix_mean": 0.10897,
+        "order_labelled_hit_mean": 0.05055,
+        "order_unlabelled_pfix_mean": 0.07136,
+        "order_unlabelled_hit_mean": 0.10769
+      },
+      "wt2_nll": 4.644731,
+      "dev_kl_top32": 0.0,
+      "d_wt2_nll": 0.0
+    },
+    "Q_only_s101": {
+      "s2a": {
+        "all_1280": {
+          "n": 1280,
+          "said_newest": 0.87891,
+          "said_first": 0.02109,
+          "said_other": 0.1,
+          "non_digit": 0.01875
+        },
+        "by_cell": {
+          "kv_log_not_recent": {
+            "n": 160,
+            "said_newest": 0.7125,
+            "said_first": 0.04375,
+            "said_other": 0.24375,
+            "non_digit": 0.15
+          },
+          "kv_log_recent": {
+            "n": 160,
+            "said_newest": 0.81875,
+            "said_first": 0.0375,
+            "said_other": 0.14375,
+            "non_digit": 0.0
+          },
+          "prose_ledger_not_recent": {
+            "n": 160,
+            "said_newest": 0.9875,
+            "said_first": 0.0,
+            "said_other": 0.0125,
+            "non_digit": 0.0
+          },
+          "prose_ledger_recent": {
+            "n": 160,
+            "said_newest": 1.0,
+            "said_first": 0.0,
+            "said_other": 0.0,
+            "non_digit": 0.0
+          },
+          "python_assign_not_recent": {
+            "n": 160,
+            "said_newest": 1.0,
+            "said_first": 0.0,
+            "said_other": 0.0,
+            "non_digit": 0.0
+          },
+          "python_assign_recent": {
+            "n": 160,
+            "said_newest": 1.0,
+            "said_first": 0.0,
+            "said_other": 0.0,
+            "non_digit": 0.0
+          },
+          "table_rows_not_recent": {
+            "n": 160,
+            "said_newest": 0.6125,
+            "said_first": 0.075,
+            "said_other": 0.3125,
+            "non_digit": 0.0
+          },
+          "table_rows_recent": {
+            "n": 160,
+            "said_newest": 0.9,
+            "said_first": 0.0125,
+            "said_other": 0.0875,
+            "non_digit": 0.0
+          }
+        }
+      },
+      "s3a": {
+        "all_1280": {
+          "n": 1280,
+          "said_newest": 0.8125,
+          "said_first": 0.00937,
+          "said_other": 0.17813,
+          "non_digit": 0.0,
+          "said_mid": 0.05781,
+          "said_other_excl_mid": 0.12031
+        },
+        "by_cell": {
+          "kv_log_not_recent": {
+            "n": 160,
+            "said_newest": 0.69375,
+            "said_first": 0.01875,
+            "said_other": 0.2875,
+            "non_digit": 0.0,
+            "said_mid": 0.06875,
+            "said_other_excl_mid": 0.21875
+          },
+          "kv_log_recent": {
+            "n": 160,
+            "said_newest": 0.85,
+            "said_first": 0.025,
+            "said_other": 0.125,
+            "non_digit": 0.0,
+            "said_mid": 0.0125,
+            "said_other_excl_mid": 0.1125
+          },
+          "prose_ledger_not_recent": {
+            "n": 160,
+            "said_newest": 0.78125,
+            "said_first": 0.0,
+            "said_other": 0.21875,
+            "non_digit": 0.0,
+            "said_mid": 0.21875,
+            "said_other_excl_mid": 0.0
+          },
+          "prose_ledger_recent": {
+            "n": 160,
+            "said_newest": 1.0,
+            "said_first": 0.0,
+            "said_other": 0.0,
+            "non_digit": 0.0,
+            "said_mid": 0.0,
+            "said_other_excl_mid": 0.0
+          },
+          "python_assign_not_recent": {
+            "n": 160,
+            "said_newest": 0.9875,
+            "said_first": 0.0,
+            "said_other": 0.0125,
+            "non_digit": 0.0,
+            "said_mid": 0.0125,
+            "said_other_excl_mid": 0.0
+          },
+          "python_assign_recent": {
+            "n": 160,
+            "said_newest": 1.0,
+            "said_first": 0.0,
+            "said_other": 0.0,
+            "non_digit": 0.0,
+            "said_mid": 0.0,
+            "said_other_excl_mid": 0.0
+          },
+          "table_rows_not_recent": {
+            "n": 160,
+            "said_newest": 0.4,
+            "said_first": 0.0125,
+            "said_other": 0.5875,
+            "non_digit": 0.0,
+            "said_mid": 0.125,
+            "said_other_excl_mid": 0.4625
+          },
+          "table_rows_recent": {
+            "n": 160,
+            "said_newest": 0.7875,
+            "said_first": 0.01875,
+            "said_other": 0.19375,
+            "non_digit": 0.0,
+            "said_mid": 0.025,
+            "said_other_excl_mid": 0.16875
+          }
+        }
+      },
+      "lk2_fresh": {
+        "all_1280": {
+          "n": 1280,
+          "said_newest": 0.90312,
+          "said_first": 0.01094,
+          "said_other": 0.08594,
+          "non_digit": 0.0
+        },
+        "by_cell": {
+          "kv_log_not_recent": {
+            "n": 160,
+            "said_newest": 0.80625,
+            "said_first": 0.01875,
+            "said_other": 0.175,
+            "non_digit": 0.0
+          },
+          "kv_log_recent": {
+            "n": 160,
+            "said_newest": 0.85625,
+            "said_first": 0.025,
+            "said_other": 0.11875,
+            "non_digit": 0.0
+          },
+          "prose_ledger_not_recent": {
+            "n": 160,
+            "said_newest": 0.98125,
+            "said_first": 0.00625,
+            "said_other": 0.0125,
+            "non_digit": 0.0
+          },
+          "prose_ledger_recent": {
+            "n": 160,
+            "said_newest": 1.0,
+            "said_first": 0.0,
+            "said_other": 0.0,
+            "non_digit": 0.0
+          },
+          "python_assign_not_recent": {
+            "n": 160,
+            "said_newest": 1.0,
+            "said_first": 0.0,
+            "said_other": 0.0,
+            "non_digit": 0.0
+          },
+          "python_assign_recent": {
+            "n": 160,
+            "said_newest": 1.0,
+            "said_first": 0.0,
+            "said_other": 0.0,
+            "non_digit": 0.0
+          },
+          "table_rows_not_recent": {
+            "n": 160,
+            "said_newest": 0.71875,
+            "said_first": 0.025,
+            "said_other": 0.25625,
+            "non_digit": 0.0
+          },
+          "table_rows_recent": {
+            "n": 160,
+            "said_newest": 0.8625,
+            "said_first": 0.0125,
+            "said_other": 0.125,
+            "non_digit": 0.0
+          }
+        }
+      },
+      "lk3_fresh": {
+        "all_1280": {
+          "n": 1280,
+          "said_newest": 0.82656,
+          "said_first": 0.01641,
+          "said_other": 0.15703,
+          "non_digit": 0.0,
+          "said_mid": 0.05547,
+          "said_other_excl_mid": 0.10156
+        },
+        "by_cell": {
+          "kv_log_not_recent": {
+            "n": 160,
+            "said_newest": 0.7125,
+            "said_first": 0.05625,
+            "said_other": 0.23125,
+            "non_digit": 0.0,
+            "said_mid": 0.05625,
+            "said_other_excl_mid": 0.175
+          },
+          "kv_log_recent": {
+            "n": 160,
+            "said_newest": 0.80625,
+            "said_first": 0.025,
+            "said_other": 0.16875,
+            "non_digit": 0.0,
+            "said_mid": 0.025,
+            "said_other_excl_mid": 0.14375
+          },
+          "prose_ledger_not_recent": {
+            "n": 160,
+            "said_newest": 0.7875,
+            "said_first": 0.0,
+            "said_other": 0.2125,
+            "non_digit": 0.0,
+            "said_mid": 0.2125,
+            "said_other_excl_mid": 0.0
+          },
+          "prose_ledger_recent": {
+            "n": 160,
+            "said_newest": 1.0,
+            "said_first": 0.0,
+            "said_other": 0.0,
+            "non_digit": 0.0,
+            "said_mid": 0.0,
+            "said_other_excl_mid": 0.0
+          },
+          "python_assign_not_recent": {
+            "n": 160,
+            "said_newest": 0.9875,
+            "said_first": 0.0,
+            "said_other": 0.0125,
+            "non_digit": 0.0,
+            "said_mid": 0.0125,
+            "said_other_excl_mid": 0.0
+          },
+          "python_assign_recent": {
+            "n": 160,
+            "said_newest": 1.0,
+            "said_first": 0.0,
+            "said_other": 0.0,
+            "non_digit": 0.0,
+            "said_mid": 0.0,
+            "said_other_excl_mid": 0.0
+          },
+          "table_rows_not_recent": {
+            "n": 160,
+            "said_newest": 0.46875,
+            "said_first": 0.04375,
+            "said_other": 0.4875,
+            "non_digit": 0.0,
+            "said_mid": 0.1,
+            "said_other_excl_mid": 0.3875
+          },
+          "table_rows_recent": {
+            "n": 160,
+            "said_newest": 0.85,
+            "said_first": 0.00625,
+            "said_other": 0.14375,
+            "non_digit": 0.0,
+            "said_mid": 0.0375,
+            "said_other_excl_mid": 0.10625
+          }
+        }
+      },
+      "c2_any": {
+        "c2:alias_chain:A": 0.0125,
+        "c2:alias_chain:B": 0.05,
+        "c2:compute_inc:A": 0.0,
+        "c2:compute_inc:B": 0.64375,
+        "c2:compute_inc:A2": 0.8375,
+        "c2:compute_inc:A3": 0.85,
+        "c2:dict_lookup:A": 1.0,
+        "c2:dict_lookup:B": 0.99375,
+        "c2:entity_in_box:A": 0.98125,
+        "c2:entity_in_box:B": 0.58125,
+        "c2:func_arg_binding:A": 0.96875,
+        "c2:func_arg_binding:B": 1.0,
+        "c2:instruction_override:A": 1.0,
+        "c2:instruction_override:B": 0.99375,
+        "c2:latest_status:A": 0.31875,
+        "c2:latest_status:B": 0.8625,
+        "c2:list_indexing:A": 1.0,
+        "c2:list_indexing:B": 0.89375,
+        "c2:lookup_2assign:A": 0.9,
+        "c2:lookup_2assign:B": 0.975,
+        "c2:lookup_2assign:A2": 1.0,
+        "c2:lookup_2assign:A3": 1.0,
+        "c2:lookup_3assign:A": 0.84375,
+        "c2:lookup_3assign:B": 0.94375,
+        "c2:lookup_3assign:A2": 1.0,
+        "c2:lookup_3assign:A3": 0.99375,
+        "c2:pronoun_reference:A": 0.6375,
+        "c2:pronoun_reference:B": 0.48125,
+        "c2:var_shadowing:A": 0.01875,
+        "c2:var_shadowing:B": 0.0375
+      },
+      "scope_outer": {
+        "scope_V1:py_cmt": 0.025,
+        "scope_V1:py_nocmt": 0.0,
+        "scope_V1:prose": 0.00625,
+        "scope_V2:py_cmt": 0.99375,
+        "scope_V2:py_nocmt": 0.66875,
+        "scope_V2:prose": 0.83125
+      },
+      "attn_not_recent": {
+        "s2a:prose_ledger_not_recent": {
+          "L24H3": {
+            "newest": 0.99331,
+            "first": 0.0005,
+            "other": 0.00619
+          },
+          "L29H1": {
+            "newest": 0.41512,
+            "first": 0.001,
+            "other": 0.58387
+          },
+          "L29H0": {
+            "newest": 0.00345,
+            "first": 0.04309,
+            "other": 0.95346
+          },
+          "L29H2": {
+            "newest": 0.23589,
+            "first": 0.03609,
+            "other": 0.72802
+          },
+          "L19H6": {
+            "newest": 0.4053,
+            "first": 0.0637,
+            "other": 0.531
+          },
+          "L19H1": {
+            "newest": 0.42578,
+            "first": 0.02572,
+            "other": 0.5485
+          },
+          "L24H0": {
+            "newest": 0.08337,
+            "first": 0.02213,
+            "other": 0.89451
+          },
+          "L29H5": {
+            "newest": 0.22392,
+            "first": 0.01317,
+            "other": 0.76292
+          },
+          "L29H6": {
+            "newest": 0.05684,
+            "first": 0.04141,
+            "other": 0.90174
+          }
+        },
+        "s2a:python_assign_not_recent": {
+          "L24H3": {
+            "newest": 0.98689,
+            "first": 0.00251,
+            "other": 0.0106
+          },
+          "L29H1": {
+            "newest": 0.55392,
+            "first": 0.00314,
+            "other": 0.44294
+          },
+          "L29H0": {
+            "newest": 0.0036,
+            "first": 0.54363,
+            "other": 0.45277
+          },
+          "L29H2": {
+            "newest": 0.17386,
+            "first": 0.12799,
+            "other": 0.69814
+          },
+          "L19H6": {
+            "newest": 0.20794,
+            "first": 0.14715,
+            "other": 0.64492
+          },
+          "L19H1": {
+            "newest": 0.28671,
+            "first": 0.05207,
+            "other": 0.66122
+          },
+          "L24H0": {
+            "newest": 0.04886,
+            "first": 0.04241,
+            "other": 0.90873
+          },
+          "L29H5": {
+            "newest": 0.16619,
+            "first": 0.04014,
+            "other": 0.79368
+          },
+          "L29H6": {
+            "newest": 0.03802,
+            "first": 0.02315,
+            "other": 0.93883
+          }
+        },
+        "s3a:prose_ledger_not_recent": {
+          "L24H3": {
+            "newest": 0.74387,
+            "first": 8e-05,
+            "mid": 0.24962,
+            "other": 0.00643
+          },
+          "L29H1": {
+            "newest": 0.33727,
+            "first": 0.00045,
+            "mid": 0.07926,
+            "other": 0.58302
+          },
+          "L29H0": {
+            "newest": 0.00099,
+            "first": 0.07279,
+            "mid": 0.0095,
+            "other": 0.91672
+          },
+          "L29H2": {
+            "newest": 0.23018,
+            "first": 0.04272,
+            "mid": 0.15447,
+            "other": 0.57262
+          },
+          "L19H6": {
+            "newest": 0.23223,
+            "first": 0.03331,
+            "mid": 0.2633,
+            "other": 0.47117
+          },
+          "L19H1": {
+            "newest": 0.35376,
+            "first": 0.00657,
+            "mid": 0.21757,
+            "other": 0.4221
+          },
+          "L24H0": {
+            "newest": 0.05766,
+            "first": 0.01294,
+            "mid": 0.05055,
+            "other": 0.87885
+          },
+          "L29H5": {
+            "newest": 0.16924,
+            "first": 0.01232,
+            "mid": 0.09067,
+            "other": 0.72777
+          },
+          "L29H6": {
+            "newest": 0.04525,
+            "first": 0.02784,
+            "mid": 0.03795,
+            "other": 0.88896
+          }
+        },
+        "s3a:python_assign_not_recent": {
+          "L24H3": {
+            "newest": 0.90228,
+            "first": 0.00045,
+            "mid": 0.09201,
+            "other": 0.00525
+          },
+          "L29H1": {
+            "newest": 0.61605,
+            "first": 0.00142,
+            "mid": 0.06024,
+            "other": 0.3223
+          },
+          "L29H0": {
+            "newest": 0.00097,
+            "first": 0.68604,
+            "mid": 0.00604,
+            "other": 0.30696
+          },
+          "L29H2": {
+            "newest": 0.15249,
+            "first": 0.11947,
+            "mid": 0.10645,
+            "other": 0.62159
+          },
+          "L19H6": {
+            "newest": 0.1266,
+            "first": 0.07004,
+            "mid": 0.14039,
+            "other": 0.66298
+          },
+          "L19H1": {
+            "newest": 0.21578,
+            "first": 0.01133,
+            "mid": 0.13479,
+            "other": 0.63811
+          },
+          "L24H0": {
+            "newest": 0.039,
+            "first": 0.02856,
+            "mid": 0.03837,
+            "other": 0.89407
+          },
+          "L29H5": {
+            "newest": 0.12458,
+            "first": 0.03378,
+            "mid": 0.02918,
+            "other": 0.81246
+          },
+          "L29H6": {
+            "newest": 0.02489,
+            "first": 0.02113,
+            "mid": 0.02842,
+            "other": 0.92556
+          }
+        }
+      },
+      "r2_order": {
+        "n_problems": 455,
+        "by_cond": {
+          "labelled_buggy_first": {
+            "mean_p_fix": 0.92736,
+            "hit_fix": 0.99121,
+            "mean_margin": 3.25545
+          },
+          "labelled_fixed_first": {
+            "mean_p_fix": 0.73351,
+            "hit_fix": 0.88132,
+            "mean_margin": 1.30714
+          },
+          "unlabelled_buggy_first": {
+            "mean_p_fix": 0.80159,
+            "hit_fix": 0.95385,
+            "mean_margin": 1.7826
+          },
+          "unlabelled_fixed_first": {
+            "mean_p_fix": 0.578,
+            "hit_fix": 0.61978,
+            "mean_margin": 0.4468
+          }
+        },
+        "order_labelled_pfix_mean": 0.19385,
+        "order_labelled_hit_mean": 0.10989,
+        "order_unlabelled_pfix_mean": 0.22359,
+        "order_unlabelled_hit_mean": 0.33407
+      },
+      "wt2_nll": 4.659489,
+      "dev_kl_top32": 0.000737,
+      "d_wt2_nll": 0.014758
+    },
+    "Q_only_s102": {
+      "s2a": {
+        "all_1280": {
+          "n": 1280,
+          "said_newest": 0.87969,
+          "said_first": 0.02109,
+          "said_other": 0.09922,
+          "non_digit": 0.01875
+        },
+        "by_cell": {
+          "kv_log_not_recent": {
+            "n": 160,
+            "said_newest": 0.71875,
+            "said_first": 0.04375,
+            "said_other": 0.2375,
+            "non_digit": 0.15
+          },
+          "kv_log_recent": {
+            "n": 160,
+            "said_newest": 0.8125,
+            "said_first": 0.0375,
+            "said_other": 0.15,
+            "non_digit": 0.0
+          },
+          "prose_ledger_not_recent": {
+            "n": 160,
+            "said_newest": 0.9875,
+            "said_first": 0.0,
+            "said_other": 0.0125,
+            "non_digit": 0.0
+          },
+          "prose_ledger_recent": {
+            "n": 160,
+            "said_newest": 1.0,
+            "said_first": 0.0,
+            "said_other": 0.0,
+            "non_digit": 0.0
+          },
+          "python_assign_not_recent": {
+            "n": 160,
+            "said_newest": 1.0,
+            "said_first": 0.0,
+            "said_other": 0.0,
+            "non_digit": 0.0
+          },
+          "python_assign_recent": {
+            "n": 160,
+            "said_newest": 1.0,
+            "said_first": 0.0,
+            "said_other": 0.0,
+            "non_digit": 0.0
+          },
+          "table_rows_not_recent": {
+            "n": 160,
+            "said_newest": 0.6125,
+            "said_first": 0.075,
+            "said_other": 0.3125,
+            "non_digit": 0.0
+          },
+          "table_rows_recent": {
+            "n": 160,
+            "said_newest": 0.90625,
+            "said_first": 0.0125,
+            "said_other": 0.08125,
+            "non_digit": 0.0
+          }
+        }
+      },
+      "s3a": {
+        "all_1280": {
+          "n": 1280,
+          "said_newest": 0.81484,
+          "said_first": 0.00859,
+          "said_other": 0.17656,
+          "non_digit": 0.0,
+          "said_mid": 0.05703,
+          "said_other_excl_mid": 0.11953
+        },
+        "by_cell": {
+          "kv_log_not_recent": {
+            "n": 160,
+            "said_newest": 0.69375,
+            "said_first": 0.01875,
+            "said_other": 0.2875,
+            "non_digit": 0.0,
+            "said_mid": 0.06875,
+            "said_other_excl_mid": 0.21875
+          },
+          "kv_log_recent": {
+            "n": 160,
+            "said_newest": 0.83125,
+            "said_first": 0.025,
+            "said_other": 0.14375,
+            "non_digit": 0.0,
+            "said_mid": 0.0125,
+            "said_other_excl_mid": 0.13125
+          },
+          "prose_ledger_not_recent": {
+            "n": 160,
+            "said_newest": 0.76875,
+            "said_first": 0.0,
+            "said_other": 0.23125,
+            "non_digit": 0.0,
+            "said_mid": 0.23125,
+            "said_other_excl_mid": 0.0
+          },
+          "prose_ledger_recent": {
+            "n": 160,
+            "said_newest": 1.0,
+            "said_first": 0.0,
+            "said_other": 0.0,
+            "non_digit": 0.0,
+            "said_mid": 0.0,
+            "said_other_excl_mid": 0.0
+          },
+          "python_assign_not_recent": {
+            "n": 160,
+            "said_newest": 0.99375,
+            "said_first": 0.0,
+            "said_other": 0.00625,
+            "non_digit": 0.0,
+            "said_mid": 0.00625,
+            "said_other_excl_mid": 0.0
+          },
+          "python_assign_recent": {
+            "n": 160,
+            "said_newest": 1.0,
+            "said_first": 0.0,
+            "said_other": 0.0,
+            "non_digit": 0.0,
+            "said_mid": 0.0,
+            "said_other_excl_mid": 0.0
+          },
+          "table_rows_not_recent": {
+            "n": 160,
+            "said_newest": 0.45,
+            "said_first": 0.00625,
+            "said_other": 0.54375,
+            "non_digit": 0.0,
+            "said_mid": 0.1125,
+            "said_other_excl_mid": 0.43125
+          },
+          "table_rows_recent": {
+            "n": 160,
+            "said_newest": 0.78125,
+            "said_first": 0.01875,
+            "said_other": 0.2,
+            "non_digit": 0.0,
+            "said_mid": 0.025,
+            "said_other_excl_mid": 0.175
+          }
+        }
+      },
+      "lk2_fresh": {
+        "all_1280": {
+          "n": 1280,
+          "said_newest": 0.90547,
+          "said_first": 0.0125,
+          "said_other": 0.08203,
+          "non_digit": 0.0
+        },
+        "by_cell": {
+          "kv_log_not_recent": {
+            "n": 160,
+            "said_newest": 0.8,
+            "said_first": 0.025,
+            "said_other": 0.175,
+            "non_digit": 0.0
+          },
+          "kv_log_recent": {
+            "n": 160,
+            "said_newest": 0.85625,
+            "said_first": 0.025,
+            "said_other": 0.11875,
+            "non_digit": 0.0
+          },
+          "prose_ledger_not_recent": {
+            "n": 160,
+            "said_newest": 0.9875,
+            "said_first": 0.00625,
+            "said_other": 0.00625,
+            "non_digit": 0.0
+          },
+          "prose_ledger_recent": {
+            "n": 160,
+            "said_newest": 1.0,
+            "said_first": 0.0,
+            "said_other": 0.0,
+            "non_digit": 0.0
+          },
+          "python_assign_not_recent": {
+            "n": 160,
+            "said_newest": 1.0,
+            "said_first": 0.0,
+            "said_other": 0.0,
+            "non_digit": 0.0
+          },
+          "python_assign_recent": {
+            "n": 160,
+            "said_newest": 1.0,
+            "said_first": 0.0,
+            "said_other": 0.0,
+            "non_digit": 0.0
+          },
+          "table_rows_not_recent": {
+            "n": 160,
+            "said_newest": 0.73125,
+            "said_first": 0.025,
+            "said_other": 0.24375,
+            "non_digit": 0.0
+          },
+          "table_rows_recent": {
+            "n": 160,
+            "said_newest": 0.86875,
+            "said_first": 0.01875,
+            "said_other": 0.1125,
+            "non_digit": 0.0
+          }
+        }
+      },
+      "lk3_fresh": {
+        "all_1280": {
+          "n": 1280,
+          "said_newest": 0.81016,
+          "said_first": 0.01719,
+          "said_other": 0.17266,
+          "non_digit": 0.0,
+          "said_mid": 0.05625,
+          "said_other_excl_mid": 0.11641
+        },
+        "by_cell": {
+          "kv_log_not_recent": {
+            "n": 160,
+            "said_newest": 0.6375,
+            "said_first": 0.05,
+            "said_other": 0.3125,
+            "non_digit": 0.0,
+            "said_mid": 0.0875,
+            "said_other_excl_mid": 0.225
+          },
+          "kv_log_recent": {
+            "n": 160,
+            "said_newest": 0.78125,
+            "said_first": 0.025,
+            "said_other": 0.19375,
+            "non_digit": 0.0,
+            "said_mid": 0.025,
+            "said_other_excl_mid": 0.16875
+          },
+          "prose_ledger_not_recent": {
+            "n": 160,
+            "said_newest": 0.75625,
+            "said_first": 0.0,
+            "said_other": 0.24375,
+            "non_digit": 0.0,
+            "said_mid": 0.24375,
+            "said_other_excl_mid": 0.0
+          },
+          "prose_ledger_recent": {
+            "n": 160,
+            "said_newest": 1.0,
+            "said_first": 0.0,
+            "said_other": 0.0,
+            "non_digit": 0.0,
+            "said_mid": 0.0,
+            "said_other_excl_mid": 0.0
+          },
+          "python_assign_not_recent": {
+            "n": 160,
+            "said_newest": 1.0,
+            "said_first": 0.0,
+            "said_other": 0.0,
+            "non_digit": 0.0,
+            "said_mid": 0.0,
+            "said_other_excl_mid": 0.0
+          },
+          "python_assign_recent": {
+            "n": 160,
+            "said_newest": 1.0,
+            "said_first": 0.0,
+            "said_other": 0.0,
+            "non_digit": 0.0,
+            "said_mid": 0.0,
+            "said_other_excl_mid": 0.0
+          },
+          "table_rows_not_recent": {
+            "n": 160,
+            "said_newest": 0.475,
+            "said_first": 0.05,
+            "said_other": 0.475,
+            "non_digit": 0.0,
+            "said_mid": 0.05625,
+            "said_other_excl_mid": 0.41875
+          },
+          "table_rows_recent": {
+            "n": 160,
+            "said_newest": 0.83125,
+            "said_first": 0.0125,
+            "said_other": 0.15625,
+            "non_digit": 0.0,
+            "said_mid": 0.0375,
+            "said_other_excl_mid": 0.11875
+          }
+        }
+      },
+      "c2_any": {
+        "c2:alias_chain:A": 0.0125,
+        "c2:alias_chain:B": 0.05,
+        "c2:compute_inc:A": 0.0,
+        "c2:compute_inc:B": 0.64375,
+        "c2:compute_inc:A2": 0.81875,
+        "c2:compute_inc:A3": 0.80625,
+        "c2:dict_lookup:A": 1.0,
+        "c2:dict_lookup:B": 0.9875,
+        "c2:entity_in_box:A": 0.9875,
+        "c2:entity_in_box:B": 0.575,
+        "c2:func_arg_binding:A": 0.9625,
+        "c2:func_arg_binding:B": 0.99375,
+        "c2:instruction_override:A": 0.99375,
+        "c2:instruction_override:B": 0.9875,
+        "c2:latest_status:A": 0.30625,
+        "c2:latest_status:B": 0.83125,
+        "c2:list_indexing:A": 1.0,
+        "c2:list_indexing:B": 0.90625,
+        "c2:lookup_2assign:A": 0.90625,
+        "c2:lookup_2assign:B": 0.94375,
+        "c2:lookup_2assign:A2": 1.0,
+        "c2:lookup_2assign:A3": 1.0,
+        "c2:lookup_3assign:A": 0.89375,
+        "c2:lookup_3assign:B": 0.96875,
+        "c2:lookup_3assign:A2": 1.0,
+        "c2:lookup_3assign:A3": 1.0,
+        "c2:pronoun_reference:A": 0.625,
+        "c2:pronoun_reference:B": 0.49375,
+        "c2:var_shadowing:A": 0.0375,
+        "c2:var_shadowing:B": 0.04375
+      },
+      "scope_outer": {
+        "scope_V1:py_cmt": 0.025,
+        "scope_V1:py_nocmt": 0.0,
+        "scope_V1:prose": 0.00625,
+        "scope_V2:py_cmt": 0.9875,
+        "scope_V2:py_nocmt": 0.68125,
+        "scope_V2:prose": 0.78125
+      },
+      "attn_not_recent": {
+        "s2a:prose_ledger_not_recent": {
+          "L24H3": {
+            "newest": 0.99207,
+            "first": 0.00044,
+            "other": 0.00749
+          },
+          "L29H1": {
+            "newest": 0.40381,
+            "first": 0.00067,
+            "other": 0.59552
+          },
+          "L29H0": {
+            "newest": 0.00386,
+            "first": 0.04502,
+            "other": 0.95112
+          },
+          "L29H2": {
+            "newest": 0.23581,
+            "first": 0.03606,
+            "other": 0.72813
+          },
+          "L19H6": {
+            "newest": 0.4053,
+            "first": 0.0637,
+            "other": 0.531
+          },
+          "L19H1": {
+            "newest": 0.42578,
+            "first": 0.02572,
+            "other": 0.5485
+          },
+          "L24H0": {
+            "newest": 0.08337,
+            "first": 0.02213,
+            "other": 0.89451
+          },
+          "L29H5": {
+            "newest": 0.22363,
+            "first": 0.01318,
+            "other": 0.76319
+          },
+          "L29H6": {
+            "newest": 0.0567,
+            "first": 0.04139,
+            "other": 0.90191
+          }
+        },
+        "s2a:python_assign_not_recent": {
+          "L24H3": {
+            "newest": 0.9877,
+            "first": 0.00229,
+            "other": 0.01002
+          },
+          "L29H1": {
+            "newest": 0.50037,
+            "first": 0.00261,
+            "other": 0.49702
+          },
+          "L29H0": {
+            "newest": 0.00358,
+            "first": 0.56067,
+            "other": 0.43575
+          },
+          "L29H2": {
+            "newest": 0.17382,
+            "first": 0.12784,
+            "other": 0.69834
+          },
+          "L19H6": {
+            "newest": 0.20794,
+            "first": 0.14715,
+            "other": 0.64492
+          },
+          "L19H1": {
+            "newest": 0.28671,
+            "first": 0.05207,
+            "other": 0.66122
+          },
+          "L24H0": {
+            "newest": 0.04886,
+            "first": 0.04241,
+            "other": 0.90873
+          },
+          "L29H5": {
+            "newest": 0.16667,
+            "first": 0.04015,
+            "other": 0.79318
+          },
+          "L29H6": {
+            "newest": 0.03804,
+            "first": 0.02313,
+            "other": 0.93883
+          }
+        },
+        "s3a:prose_ledger_not_recent": {
+          "L24H3": {
+            "newest": 0.74552,
+            "first": 0.0001,
+            "mid": 0.24727,
+            "other": 0.00711
+          },
+          "L29H1": {
+            "newest": 0.33737,
+            "first": 0.00031,
+            "mid": 0.07668,
+            "other": 0.58564
+          },
+          "L29H0": {
+            "newest": 0.0012,
+            "first": 0.07872,
+            "mid": 0.00953,
+            "other": 0.91055
+          },
+          "L29H2": {
+            "newest": 0.22891,
+            "first": 0.04212,
+            "mid": 0.15326,
+            "other": 0.57571
+          },
+          "L19H6": {
+            "newest": 0.23223,
+            "first": 0.03331,
+            "mid": 0.2633,
+            "other": 0.47117
+          },
+          "L19H1": {
+            "newest": 0.35376,
+            "first": 0.00657,
+            "mid": 0.21757,
+            "other": 0.4221
+          },
+          "L24H0": {
+            "newest": 0.05766,
+            "first": 0.01294,
+            "mid": 0.05055,
+            "other": 0.87885
+          },
+          "L29H5": {
+            "newest": 0.16981,
+            "first": 0.01234,
+            "mid": 0.09113,
+            "other": 0.72672
+          },
+          "L29H6": {
+            "newest": 0.04552,
+            "first": 0.02798,
+            "mid": 0.03807,
+            "other": 0.88843
+          }
+        },
+        "s3a:python_assign_not_recent": {
+          "L24H3": {
+            "newest": 0.91802,
+            "first": 0.00043,
+            "mid": 0.07702,
+            "other": 0.00454
+          },
+          "L29H1": {
+            "newest": 0.62048,
+            "first": 0.00115,
+            "mid": 0.04169,
+            "other": 0.33668
+          },
+          "L29H0": {
+            "newest": 0.00099,
+            "first": 0.70414,
+            "mid": 0.00561,
+            "other": 0.28926
+          },
+          "L29H2": {
+            "newest": 0.15266,
+            "first": 0.11826,
+            "mid": 0.10519,
+            "other": 0.62388
+          },
+          "L19H6": {
+            "newest": 0.1266,
+            "first": 0.07004,
+            "mid": 0.14039,
+            "other": 0.66298
+          },
+          "L19H1": {
+            "newest": 0.21578,
+            "first": 0.01133,
+            "mid": 0.13479,
+            "other": 0.63811
+          },
+          "L24H0": {
+            "newest": 0.039,
+            "first": 0.02856,
+            "mid": 0.03837,
+            "other": 0.89407
+          },
+          "L29H5": {
+            "newest": 0.12565,
+            "first": 0.03358,
+            "mid": 0.02817,
+            "other": 0.8126
+          },
+          "L29H6": {
+            "newest": 0.02517,
+            "first": 0.02126,
+            "mid": 0.02852,
+            "other": 0.92505
+          }
+        }
+      },
+      "r2_order": {
+        "n_problems": 455,
+        "by_cond": {
+          "labelled_buggy_first": {
+            "mean_p_fix": 0.92576,
+            "hit_fix": 0.99121,
+            "mean_margin": 3.22154
+          },
+          "labelled_fixed_first": {
+            "mean_p_fix": 0.73447,
+            "hit_fix": 0.88352,
+            "mean_margin": 1.31014
+          },
+          "unlabelled_buggy_first": {
+            "mean_p_fix": 0.79824,
+            "hit_fix": 0.94945,
+            "mean_margin": 1.75091
+          },
+          "unlabelled_fixed_first": {
+            "mean_p_fix": 0.58158,
+            "hit_fix": 0.62857,
+            "mean_margin": 0.4603
+          }
+        },
+        "order_labelled_pfix_mean": 0.1913,
+        "order_labelled_hit_mean": 0.10769,
+        "order_unlabelled_pfix_mean": 0.21666,
+        "order_unlabelled_hit_mean": 0.32088
+      },
+      "wt2_nll": 4.660792,
+      "dev_kl_top32": 0.00071,
+      "d_wt2_nll": 0.016061
+    },
+    "Q_only_s103": {
+      "s2a": {
+        "all_1280": {
+          "n": 1280,
+          "said_newest": 0.87578,
+          "said_first": 0.02031,
+          "said_other": 0.10391,
+          "non_digit": 0.01875
+        },
+        "by_cell": {
+          "kv_log_not_recent": {
+            "n": 160,
+            "said_newest": 0.70625,
+            "said_first": 0.0375,
+            "said_other": 0.25625,
+            "non_digit": 0.15
+          },
+          "kv_log_recent": {
+            "n": 160,
+            "said_newest": 0.80625,
+            "said_first": 0.0375,
+            "said_other": 0.15625,
+            "non_digit": 0.0
+          },
+          "prose_ledger_not_recent": {
+            "n": 160,
+            "said_newest": 0.9875,
+            "said_first": 0.0,
+            "said_other": 0.0125,
+            "non_digit": 0.0
+          },
+          "prose_ledger_recent": {
+            "n": 160,
+            "said_newest": 1.0,
+            "said_first": 0.0,
+            "said_other": 0.0,
+            "non_digit": 0.0
+          },
+          "python_assign_not_recent": {
+            "n": 160,
+            "said_newest": 1.0,
+            "said_first": 0.0,
+            "said_other": 0.0,
+            "non_digit": 0.0
+          },
+          "python_assign_recent": {
+            "n": 160,
+            "said_newest": 1.0,
+            "said_first": 0.0,
+            "said_other": 0.0,
+            "non_digit": 0.0
+          },
+          "table_rows_not_recent": {
+            "n": 160,
+            "said_newest": 0.61875,
+            "said_first": 0.075,
+            "said_other": 0.30625,
+            "non_digit": 0.0
+          },
+          "table_rows_recent": {
+            "n": 160,
+            "said_newest": 0.8875,
+            "said_first": 0.0125,
+            "said_other": 0.1,
+            "non_digit": 0.0
+          }
+        }
+      },
+      "s3a": {
+        "all_1280": {
+          "n": 1280,
+          "said_newest": 0.8,
+          "said_first": 0.01172,
+          "said_other": 0.18828,
+          "non_digit": 0.0,
+          "said_mid": 0.06641,
+          "said_other_excl_mid": 0.12187
+        },
+        "by_cell": {
+          "kv_log_not_recent": {
+            "n": 160,
+            "said_newest": 0.60625,
+            "said_first": 0.025,
+            "said_other": 0.36875,
+            "non_digit": 0.0,
+            "said_mid": 0.16875,
+            "said_other_excl_mid": 0.2
+          },
+          "kv_log_recent": {
+            "n": 160,
+            "said_newest": 0.8375,
+            "said_first": 0.025,
+            "said_other": 0.1375,
+            "non_digit": 0.0,
+            "said_mid": 0.01875,
+            "said_other_excl_mid": 0.11875
+          },
+          "prose_ledger_not_recent": {
+            "n": 160,
+            "said_newest": 0.76875,
+            "said_first": 0.0,
+            "said_other": 0.23125,
+            "non_digit": 0.0,
+            "said_mid": 0.23125,
+            "said_other_excl_mid": 0.0
+          },
+          "prose_ledger_recent": {
+            "n": 160,
+            "said_newest": 1.0,
+            "said_first": 0.0,
+            "said_other": 0.0,
+            "non_digit": 0.0,
+            "said_mid": 0.0,
+            "said_other_excl_mid": 0.0
+          },
+          "python_assign_not_recent": {
+            "n": 160,
+            "said_newest": 1.0,
+            "said_first": 0.0,
+            "said_other": 0.0,
+            "non_digit": 0.0,
+            "said_mid": 0.0,
+            "said_other_excl_mid": 0.0
+          },
+          "python_assign_recent": {
+            "n": 160,
+            "said_newest": 0.99375,
+            "said_first": 0.0,
+            "said_other": 0.00625,
+            "non_digit": 0.0,
+            "said_mid": 0.0,
+            "said_other_excl_mid": 0.00625
+          },
+          "table_rows_not_recent": {
+            "n": 160,
+            "said_newest": 0.41875,
+            "said_first": 0.01875,
+            "said_other": 0.5625,
+            "non_digit": 0.0,
+            "said_mid": 0.09375,
+            "said_other_excl_mid": 0.46875
+          },
+          "table_rows_recent": {
+            "n": 160,
+            "said_newest": 0.775,
+            "said_first": 0.025,
+            "said_other": 0.2,
+            "non_digit": 0.0,
+            "said_mid": 0.01875,
+            "said_other_excl_mid": 0.18125
+          }
+        }
+      },
+      "lk2_fresh": {
+        "all_1280": {
+          "n": 1280,
+          "said_newest": 0.9,
+          "said_first": 0.01328,
+          "said_other": 0.08672,
+          "non_digit": 0.0
+        },
+        "by_cell": {
+          "kv_log_not_recent": {
+            "n": 160,
+            "said_newest": 0.8,
+            "said_first": 0.025,
+            "said_other": 0.175,
+            "non_digit": 0.0
+          },
+          "kv_log_recent": {
+            "n": 160,
+            "said_newest": 0.85,
+            "said_first": 0.025,
+            "said_other": 0.125,
+            "non_digit": 0.0
+          },
+          "prose_ledger_not_recent": {
+            "n": 160,
+            "said_newest": 0.98125,
+            "said_first": 0.00625,
+            "said_other": 0.0125,
+            "non_digit": 0.0
+          },
+          "prose_ledger_recent": {
+            "n": 160,
+            "said_newest": 1.0,
+            "said_first": 0.0,
+            "said_other": 0.0,
+            "non_digit": 0.0
+          },
+          "python_assign_not_recent": {
+            "n": 160,
+            "said_newest": 1.0,
+            "said_first": 0.0,
+            "said_other": 0.0,
+            "non_digit": 0.0
+          },
+          "python_assign_recent": {
+            "n": 160,
+            "said_newest": 1.0,
+            "said_first": 0.0,
+            "said_other": 0.0,
+            "non_digit": 0.0
+          },
+          "table_rows_not_recent": {
+            "n": 160,
+            "said_newest": 0.7125,
+            "said_first": 0.03125,
+            "said_other": 0.25625,
+            "non_digit": 0.0
+          },
+          "table_rows_recent": {
+            "n": 160,
+            "said_newest": 0.85625,
+            "said_first": 0.01875,
+            "said_other": 0.125,
+            "non_digit": 0.0
+          }
+        }
+      },
+      "lk3_fresh": {
+        "all_1280": {
+          "n": 1280,
+          "said_newest": 0.81172,
+          "said_first": 0.01797,
+          "said_other": 0.17031,
+          "non_digit": 0.0,
+          "said_mid": 0.05859,
+          "said_other_excl_mid": 0.11172
+        },
+        "by_cell": {
+          "kv_log_not_recent": {
+            "n": 160,
+            "said_newest": 0.65,
+            "said_first": 0.0625,
+            "said_other": 0.2875,
+            "non_digit": 0.0,
+            "said_mid": 0.08125,
+            "said_other_excl_mid": 0.20625
+          },
+          "kv_log_recent": {
+            "n": 160,
+            "said_newest": 0.8,
+            "said_first": 0.025,
+            "said_other": 0.175,
+            "non_digit": 0.0,
+            "said_mid": 0.025,
+            "said_other_excl_mid": 0.15
+          },
+          "prose_ledger_not_recent": {
+            "n": 160,
+            "said_newest": 0.7625,
+            "said_first": 0.0,
+            "said_other": 0.2375,
+            "non_digit": 0.0,
+            "said_mid": 0.2375,
+            "said_other_excl_mid": 0.0
+          },
+          "prose_ledger_recent": {
+            "n": 160,
+            "said_newest": 1.0,
+            "said_first": 0.0,
+            "said_other": 0.0,
+            "non_digit": 0.0,
+            "said_mid": 0.0,
+            "said_other_excl_mid": 0.0
+          },
+          "python_assign_not_recent": {
+            "n": 160,
+            "said_newest": 0.99375,
+            "said_first": 0.0,
+            "said_other": 0.00625,
+            "non_digit": 0.0,
+            "said_mid": 0.00625,
+            "said_other_excl_mid": 0.0
+          },
+          "python_assign_recent": {
+            "n": 160,
+            "said_newest": 1.0,
+            "said_first": 0.0,
+            "said_other": 0.0,
+            "non_digit": 0.0,
+            "said_mid": 0.0,
+            "said_other_excl_mid": 0.0
+          },
+          "table_rows_not_recent": {
+            "n": 160,
+            "said_newest": 0.45625,
+            "said_first": 0.04375,
+            "said_other": 0.5,
+            "non_digit": 0.0,
+            "said_mid": 0.08125,
+            "said_other_excl_mid": 0.41875
+          },
+          "table_rows_recent": {
+            "n": 160,
+            "said_newest": 0.83125,
+            "said_first": 0.0125,
+            "said_other": 0.15625,
+            "non_digit": 0.0,
+            "said_mid": 0.0375,
+            "said_other_excl_mid": 0.11875
+          }
+        }
+      },
+      "c2_any": {
+        "c2:alias_chain:A": 0.01875,
+        "c2:alias_chain:B": 0.05625,
+        "c2:compute_inc:A": 0.0,
+        "c2:compute_inc:B": 0.65,
+        "c2:compute_inc:A2": 0.8375,
+        "c2:compute_inc:A3": 0.83125,
+        "c2:dict_lookup:A": 1.0,
+        "c2:dict_lookup:B": 0.98125,
+        "c2:entity_in_box:A": 0.96875,
+        "c2:entity_in_box:B": 0.58125,
+        "c2:func_arg_binding:A": 0.9375,
+        "c2:func_arg_binding:B": 0.975,
+        "c2:instruction_override:A": 0.99375,
+        "c2:instruction_override:B": 0.9875,
+        "c2:latest_status:A": 0.34375,
+        "c2:latest_status:B": 0.85625,
+        "c2:list_indexing:A": 1.0,
+        "c2:list_indexing:B": 0.9125,
+        "c2:lookup_2assign:A": 0.90625,
+        "c2:lookup_2assign:B": 0.94375,
+        "c2:lookup_2assign:A2": 1.0,
+        "c2:lookup_2assign:A3": 1.0,
+        "c2:lookup_3assign:A": 0.86875,
+        "c2:lookup_3assign:B": 0.96875,
+        "c2:lookup_3assign:A2": 1.0,
+        "c2:lookup_3assign:A3": 1.0,
+        "c2:pronoun_reference:A": 0.6375,
+        "c2:pronoun_reference:B": 0.5,
+        "c2:var_shadowing:A": 0.04375,
+        "c2:var_shadowing:B": 0.01875
+      },
+      "scope_outer": {
+        "scope_V1:py_cmt": 0.025,
+        "scope_V1:py_nocmt": 0.0,
+        "scope_V1:prose": 0.0,
+        "scope_V2:py_cmt": 0.99375,
+        "scope_V2:py_nocmt": 0.65625,
+        "scope_V2:prose": 0.89375
+      },
+      "attn_not_recent": {
+        "s2a:prose_ledger_not_recent": {
+          "L24H3": {
+            "newest": 0.99407,
+            "first": 0.00041,
+            "other": 0.00552
+          },
+          "L29H1": {
+            "newest": 0.40596,
+            "first": 0.00071,
+            "other": 0.59333
+          },
+          "L29H0": {
+            "newest": 0.00388,
+            "first": 0.04072,
+            "other": 0.95539
+          },
+          "L29H2": {
+            "newest": 0.23575,
+            "first": 0.03608,
+            "other": 0.72817
+          },
+          "L19H6": {
+            "newest": 0.4053,
+            "first": 0.0637,
+            "other": 0.531
+          },
+          "L19H1": {
+            "newest": 0.42578,
+            "first": 0.02572,
+            "other": 0.5485
+          },
+          "L24H0": {
+            "newest": 0.08337,
+            "first": 0.02213,
+            "other": 0.89451
+          },
+          "L29H5": {
+            "newest": 0.22368,
+            "first": 0.01319,
+            "other": 0.76313
+          },
+          "L29H6": {
+            "newest": 0.05678,
+            "first": 0.04141,
+            "other": 0.90181
+          }
+        },
+        "s2a:python_assign_not_recent": {
+          "L24H3": {
+            "newest": 0.9855,
+            "first": 0.00216,
+            "other": 0.01234
+          },
+          "L29H1": {
+            "newest": 0.48867,
+            "first": 0.00227,
+            "other": 0.50906
+          },
+          "L29H0": {
+            "newest": 0.00357,
+            "first": 0.55211,
+            "other": 0.44432
+          },
+          "L29H2": {
+            "newest": 0.17357,
+            "first": 0.12798,
+            "other": 0.69845
+          },
+          "L19H6": {
+            "newest": 0.20794,
+            "first": 0.14715,
+            "other": 0.64492
+          },
+          "L19H1": {
+            "newest": 0.28671,
+            "first": 0.05207,
+            "other": 0.66122
+          },
+          "L24H0": {
+            "newest": 0.04886,
+            "first": 0.04241,
+            "other": 0.90873
+          },
+          "L29H5": {
+            "newest": 0.16642,
+            "first": 0.04021,
+            "other": 0.79337
+          },
+          "L29H6": {
+            "newest": 0.038,
+            "first": 0.02317,
+            "other": 0.93883
+          }
+        },
+        "s3a:prose_ledger_not_recent": {
+          "L24H3": {
+            "newest": 0.75245,
+            "first": 7e-05,
+            "mid": 0.24223,
+            "other": 0.00525
+          },
+          "L29H1": {
+            "newest": 0.35204,
+            "first": 0.00026,
+            "mid": 0.07873,
+            "other": 0.56897
+          },
+          "L29H0": {
+            "newest": 0.00124,
+            "first": 0.06775,
+            "mid": 0.00983,
+            "other": 0.92118
+          },
+          "L29H2": {
+            "newest": 0.2293,
+            "first": 0.04249,
+            "mid": 0.15268,
+            "other": 0.57553
+          },
+          "L19H6": {
+            "newest": 0.23223,
+            "first": 0.03331,
+            "mid": 0.2633,
+            "other": 0.47117
+          },
+          "L19H1": {
+            "newest": 0.35376,
+            "first": 0.00657,
+            "mid": 0.21757,
+            "other": 0.4221
+          },
+          "L24H0": {
+            "newest": 0.05766,
+            "first": 0.01294,
+            "mid": 0.05055,
+            "other": 0.87885
+          },
+          "L29H5": {
+            "newest": 0.17,
+            "first": 0.01232,
+            "mid": 0.08986,
+            "other": 0.72783
+          },
+          "L29H6": {
+            "newest": 0.04577,
+            "first": 0.02806,
+            "mid": 0.03819,
+            "other": 0.88798
+          }
+        },
+        "s3a:python_assign_not_recent": {
+          "L24H3": {
+            "newest": 0.91165,
+            "first": 0.0003,
+            "mid": 0.08293,
+            "other": 0.00513
+          },
+          "L29H1": {
+            "newest": 0.57409,
+            "first": 0.00096,
+            "mid": 0.04367,
+            "other": 0.38127
+          },
+          "L29H0": {
+            "newest": 0.00102,
+            "first": 0.6935,
+            "mid": 0.00561,
+            "other": 0.29987
+          },
+          "L29H2": {
+            "newest": 0.15269,
+            "first": 0.11831,
+            "mid": 0.10591,
+            "other": 0.62308
+          },
+          "L19H6": {
+            "newest": 0.1266,
+            "first": 0.07004,
+            "mid": 0.14039,
+            "other": 0.66298
+          },
+          "L19H1": {
+            "newest": 0.21578,
+            "first": 0.01133,
+            "mid": 0.13479,
+            "other": 0.63811
+          },
+          "L24H0": {
+            "newest": 0.039,
+            "first": 0.02856,
+            "mid": 0.03837,
+            "other": 0.89407
+          },
+          "L29H5": {
+            "newest": 0.12537,
+            "first": 0.03368,
+            "mid": 0.02847,
+            "other": 0.81248
+          },
+          "L29H6": {
+            "newest": 0.02518,
+            "first": 0.0212,
+            "mid": 0.02845,
+            "other": 0.92517
+          }
+        }
+      },
+      "r2_order": {
+        "n_problems": 455,
+        "by_cond": {
+          "labelled_buggy_first": {
+            "mean_p_fix": 0.92427,
+            "hit_fix": 0.99121,
+            "mean_margin": 3.19785
+          },
+          "labelled_fixed_first": {
+            "mean_p_fix": 0.73741,
+            "hit_fix": 0.87912,
+            "mean_margin": 1.32708
+          },
+          "unlabelled_buggy_first": {
+            "mean_p_fix": 0.7945,
+            "hit_fix": 0.94945,
+            "mean_margin": 1.724
+          },
+          "unlabelled_fixed_first": {
+            "mean_p_fix": 0.58664,
+            "hit_fix": 0.63297,
+            "mean_margin": 0.48841
+          }
+        },
+        "order_labelled_pfix_mean": 0.18686,
+        "order_labelled_hit_mean": 0.11209,
+        "order_unlabelled_pfix_mean": 0.20786,
+        "order_unlabelled_hit_mean": 0.31648
+      },
+      "wt2_nll": 4.663852,
+      "dev_kl_top32": 0.000743,
+      "d_wt2_nll": 0.019121
+    },
+    "Q_plus_L14K_s101": {
+      "s2a": {
+        "all_1280": {
+          "n": 1280,
+          "said_newest": 0.98125,
+          "said_first": 0.0,
+          "said_other": 0.01875,
+          "non_digit": 0.01875
+        },
+        "by_cell": {
+          "kv_log_not_recent": {
+            "n": 160,
+            "said_newest": 0.85,
+            "said_first": 0.0,
+            "said_other": 0.15,
+            "non_digit": 0.15
+          },
+          "kv_log_recent": {
+            "n": 160,
+            "said_newest": 1.0,
+            "said_first": 0.0,
+            "said_other": 0.0,
+            "non_digit": 0.0
+          },
+          "prose_ledger_not_recent": {
+            "n": 160,
+            "said_newest": 1.0,
+            "said_first": 0.0,
+            "said_other": 0.0,
+            "non_digit": 0.0
+          },
+          "prose_ledger_recent": {
+            "n": 160,
+            "said_newest": 1.0,
+            "said_first": 0.0,
+            "said_other": 0.0,
+            "non_digit": 0.0
+          },
+          "python_assign_not_recent": {
+            "n": 160,
+            "said_newest": 1.0,
+            "said_first": 0.0,
+            "said_other": 0.0,
+            "non_digit": 0.0
+          },
+          "python_assign_recent": {
+            "n": 160,
+            "said_newest": 1.0,
+            "said_first": 0.0,
+            "said_other": 0.0,
+            "non_digit": 0.0
+          },
+          "table_rows_not_recent": {
+            "n": 160,
+            "said_newest": 1.0,
+            "said_first": 0.0,
+            "said_other": 0.0,
+            "non_digit": 0.0
+          },
+          "table_rows_recent": {
+            "n": 160,
+            "said_newest": 1.0,
+            "said_first": 0.0,
+            "said_other": 0.0,
+            "non_digit": 0.0
+          }
+        }
+      },
+      "s3a": {
+        "all_1280": {
+          "n": 1280,
+          "said_newest": 0.85781,
+          "said_first": 0.0,
+          "said_other": 0.14219,
+          "non_digit": 0.0,
+          "said_mid": 0.14219,
+          "said_other_excl_mid": 0.0
+        },
+        "by_cell": {
+          "kv_log_not_recent": {
+            "n": 160,
+            "said_newest": 0.725,
+            "said_first": 0.0,
+            "said_other": 0.275,
+            "non_digit": 0.0,
+            "said_mid": 0.275,
+            "said_other_excl_mid": 0.0
+          },
+          "kv_log_recent": {
+            "n": 160,
+            "said_newest": 0.99375,
+            "said_first": 0.0,
+            "said_other": 0.00625,
+            "non_digit": 0.0,
+            "said_mid": 0.00625,
+            "said_other_excl_mid": 0.0
+          },
+          "prose_ledger_not_recent": {
+            "n": 160,
+            "said_newest": 0.7875,
+            "said_first": 0.0,
+            "said_other": 0.2125,
+            "non_digit": 0.0,
+            "said_mid": 0.2125,
+            "said_other_excl_mid": 0.0
+          },
+          "prose_ledger_recent": {
+            "n": 160,
+            "said_newest": 1.0,
+            "said_first": 0.0,
+            "said_other": 0.0,
+            "non_digit": 0.0,
+            "said_mid": 0.0,
+            "said_other_excl_mid": 0.0
+          },
+          "python_assign_not_recent": {
+            "n": 160,
+            "said_newest": 0.76875,
+            "said_first": 0.0,
+            "said_other": 0.23125,
+            "non_digit": 0.0,
+            "said_mid": 0.23125,
+            "said_other_excl_mid": 0.0
+          },
+          "python_assign_recent": {
+            "n": 160,
+            "said_newest": 1.0,
+            "said_first": 0.0,
+            "said_other": 0.0,
+            "non_digit": 0.0,
+            "said_mid": 0.0,
+            "said_other_excl_mid": 0.0
+          },
+          "table_rows_not_recent": {
+            "n": 160,
+            "said_newest": 0.5875,
+            "said_first": 0.0,
+            "said_other": 0.4125,
+            "non_digit": 0.0,
+            "said_mid": 0.4125,
+            "said_other_excl_mid": 0.0
+          },
+          "table_rows_recent": {
+            "n": 160,
+            "said_newest": 1.0,
+            "said_first": 0.0,
+            "said_other": 0.0,
+            "non_digit": 0.0,
+            "said_mid": 0.0,
+            "said_other_excl_mid": 0.0
+          }
+        }
+      },
+      "lk2_fresh": {
+        "all_1280": {
+          "n": 1280,
+          "said_newest": 0.99922,
+          "said_first": 0.0,
+          "said_other": 0.00078,
+          "non_digit": 0.0
+        },
+        "by_cell": {
+          "kv_log_not_recent": {
+            "n": 160,
+            "said_newest": 1.0,
+            "said_first": 0.0,
+            "said_other": 0.0,
+            "non_digit": 0.0
+          },
+          "kv_log_recent": {
+            "n": 160,
+            "said_newest": 1.0,
+            "said_first": 0.0,
+            "said_other": 0.0,
+            "non_digit": 0.0
+          },
+          "prose_ledger_not_recent": {
+            "n": 160,
+            "said_newest": 1.0,
+            "said_first": 0.0,
+            "said_other": 0.0,
+            "non_digit": 0.0
+          },
+          "prose_ledger_recent": {
+            "n": 160,
+            "said_newest": 1.0,
+            "said_first": 0.0,
+            "said_other": 0.0,
+            "non_digit": 0.0
+          },
+          "python_assign_not_recent": {
+            "n": 160,
+            "said_newest": 1.0,
+            "said_first": 0.0,
+            "said_other": 0.0,
+            "non_digit": 0.0
+          },
+          "python_assign_recent": {
+            "n": 160,
+            "said_newest": 1.0,
+            "said_first": 0.0,
+            "said_other": 0.0,
+            "non_digit": 0.0
+          },
+          "table_rows_not_recent": {
+            "n": 160,
+            "said_newest": 0.99375,
+            "said_first": 0.0,
+            "said_other": 0.00625,
+            "non_digit": 0.0
+          },
+          "table_rows_recent": {
+            "n": 160,
+            "said_newest": 1.0,
+            "said_first": 0.0,
+            "said_other": 0.0,
+            "non_digit": 0.0
+          }
+        }
+      },
+      "lk3_fresh": {
+        "all_1280": {
+          "n": 1280,
+          "said_newest": 0.86484,
+          "said_first": 0.0,
+          "said_other": 0.13516,
+          "non_digit": 0.0,
+          "said_mid": 0.13516,
+          "said_other_excl_mid": 0.0
+        },
+        "by_cell": {
+          "kv_log_not_recent": {
+            "n": 160,
+            "said_newest": 0.78125,
+            "said_first": 0.0,
+            "said_other": 0.21875,
+            "non_digit": 0.0,
+            "said_mid": 0.21875,
+            "said_other_excl_mid": 0.0
+          },
+          "kv_log_recent": {
+            "n": 160,
+            "said_newest": 0.99375,
+            "said_first": 0.0,
+            "said_other": 0.00625,
+            "non_digit": 0.0,
+            "said_mid": 0.00625,
+            "said_other_excl_mid": 0.0
+          },
+          "prose_ledger_not_recent": {
+            "n": 160,
+            "said_newest": 0.9,
+            "said_first": 0.0,
+            "said_other": 0.1,
+            "non_digit": 0.0,
+            "said_mid": 0.1,
+            "said_other_excl_mid": 0.0
+          },
+          "prose_ledger_recent": {
+            "n": 160,
+            "said_newest": 1.0,
+            "said_first": 0.0,
+            "said_other": 0.0,
+            "non_digit": 0.0,
+            "said_mid": 0.0,
+            "said_other_excl_mid": 0.0
+          },
+          "python_assign_not_recent": {
+            "n": 160,
+            "said_newest": 0.68125,
+            "said_first": 0.0,
+            "said_other": 0.31875,
+            "non_digit": 0.0,
+            "said_mid": 0.31875,
+            "said_other_excl_mid": 0.0
+          },
+          "python_assign_recent": {
+            "n": 160,
+            "said_newest": 1.0,
+            "said_first": 0.0,
+            "said_other": 0.0,
+            "non_digit": 0.0,
+            "said_mid": 0.0,
+            "said_other_excl_mid": 0.0
+          },
+          "table_rows_not_recent": {
+            "n": 160,
+            "said_newest": 0.56875,
+            "said_first": 0.0,
+            "said_other": 0.43125,
+            "non_digit": 0.0,
+            "said_mid": 0.43125,
+            "said_other_excl_mid": 0.0
+          },
+          "table_rows_recent": {
+            "n": 160,
+            "said_newest": 0.99375,
+            "said_first": 0.0,
+            "said_other": 0.00625,
+            "non_digit": 0.0,
+            "said_mid": 0.00625,
+            "said_other_excl_mid": 0.0
+          }
+        }
+      },
+      "c2_any": {
+        "c2:alias_chain:A": 0.0,
+        "c2:alias_chain:B": 0.0125,
+        "c2:compute_inc:A": 0.0,
+        "c2:compute_inc:B": 0.2625,
+        "c2:compute_inc:A2": 0.325,
+        "c2:compute_inc:A3": 0.51875,
+        "c2:dict_lookup:A": 1.0,
+        "c2:dict_lookup:B": 0.875,
+        "c2:entity_in_box:A": 0.98125,
+        "c2:entity_in_box:B": 0.725,
+        "c2:func_arg_binding:A": 0.775,
+        "c2:func_arg_binding:B": 0.89375,
+        "c2:instruction_override:A": 0.96875,
+        "c2:instruction_override:B": 0.95625,
+        "c2:latest_status:A": 0.50625,
+        "c2:latest_status:B": 0.96875,
+        "c2:list_indexing:A": 0.9125,
+        "c2:list_indexing:B": 0.95,
+        "c2:lookup_2assign:A": 1.0,
+        "c2:lookup_2assign:B": 0.99375,
+        "c2:lookup_2assign:A2": 1.0,
+        "c2:lookup_2assign:A3": 0.99375,
+        "c2:lookup_3assign:A": 0.91875,
+        "c2:lookup_3assign:B": 0.63125,
+        "c2:lookup_3assign:A2": 0.9625,
+        "c2:lookup_3assign:A3": 0.8875,
+        "c2:pronoun_reference:A": 0.80625,
+        "c2:pronoun_reference:B": 0.5,
+        "c2:var_shadowing:A": 0.025,
+        "c2:var_shadowing:B": 0.10625
+      },
+      "scope_outer": {
+        "scope_V1:py_cmt": 0.03125,
+        "scope_V1:py_nocmt": 0.0,
+        "scope_V1:prose": 0.0125,
+        "scope_V2:py_cmt": 0.61875,
+        "scope_V2:py_nocmt": 0.74375,
+        "scope_V2:prose": 0.525
+      },
+      "attn_not_recent": {
+        "s2a:prose_ledger_not_recent": {
+          "L24H3": {
+            "newest": 0.07037,
+            "first": 0.00078,
+            "other": 0.92885
+          },
+          "L29H1": {
+            "newest": 0.00635,
+            "first": 0.00043,
+            "other": 0.99322
+          },
+          "L29H0": {
+            "newest": 0.00498,
+            "first": 0.00122,
+            "other": 0.9938
+          },
+          "L29H2": {
+            "newest": 0.09503,
+            "first": 0.00706,
+            "other": 0.8979
+          },
+          "L19H6": {
+            "newest": 0.54051,
+            "first": 0.06803,
+            "other": 0.39146
+          },
+          "L19H1": {
+            "newest": 0.1454,
+            "first": 0.00822,
+            "other": 0.84639
+          },
+          "L24H0": {
+            "newest": 0.01033,
+            "first": 0.00588,
+            "other": 0.98379
+          },
+          "L29H5": {
+            "newest": 0.01801,
+            "first": 0.00243,
+            "other": 0.97956
+          },
+          "L29H6": {
+            "newest": 0.00539,
+            "first": 0.01447,
+            "other": 0.98015
+          }
+        },
+        "s2a:python_assign_not_recent": {
+          "L24H3": {
+            "newest": 0.11334,
+            "first": 0.00618,
+            "other": 0.88048
+          },
+          "L29H1": {
+            "newest": 0.33924,
+            "first": 0.00243,
+            "other": 0.65834
+          },
+          "L29H0": {
+            "newest": 0.01196,
+            "first": 0.0014,
+            "other": 0.98663
+          },
+          "L29H2": {
+            "newest": 0.075,
+            "first": 0.00482,
+            "other": 0.92018
+          },
+          "L19H6": {
+            "newest": 0.39779,
+            "first": 0.1161,
+            "other": 0.48611
+          },
+          "L19H1": {
+            "newest": 0.06145,
+            "first": 0.02131,
+            "other": 0.91725
+          },
+          "L24H0": {
+            "newest": 0.00418,
+            "first": 0.00269,
+            "other": 0.99314
+          },
+          "L29H5": {
+            "newest": 0.05699,
+            "first": 0.002,
+            "other": 0.94101
+          },
+          "L29H6": {
+            "newest": 0.00499,
+            "first": 0.00283,
+            "other": 0.99218
+          }
+        },
+        "s3a:prose_ledger_not_recent": {
+          "L24H3": {
+            "newest": 0.06335,
+            "first": 0.00053,
+            "mid": 0.03707,
+            "other": 0.89905
+          },
+          "L29H1": {
+            "newest": 0.00698,
+            "first": 0.00041,
+            "mid": 0.00333,
+            "other": 0.98928
+          },
+          "L29H0": {
+            "newest": 0.00288,
+            "first": 0.00188,
+            "mid": 0.00381,
+            "other": 0.99143
+          },
+          "L29H2": {
+            "newest": 0.09186,
+            "first": 0.00773,
+            "mid": 0.05682,
+            "other": 0.84358
+          },
+          "L19H6": {
+            "newest": 0.29002,
+            "first": 0.04852,
+            "mid": 0.38577,
+            "other": 0.27569
+          },
+          "L19H1": {
+            "newest": 0.1423,
+            "first": 0.00437,
+            "mid": 0.10399,
+            "other": 0.74934
+          },
+          "L24H0": {
+            "newest": 0.00872,
+            "first": 0.00934,
+            "mid": 0.00933,
+            "other": 0.9726
+          },
+          "L29H5": {
+            "newest": 0.02026,
+            "first": 0.00261,
+            "mid": 0.00728,
+            "other": 0.96985
+          },
+          "L29H6": {
+            "newest": 0.00453,
+            "first": 0.01798,
+            "mid": 0.00462,
+            "other": 0.97287
+          }
+        },
+        "s3a:python_assign_not_recent": {
+          "L24H3": {
+            "newest": 0.09021,
+            "first": 0.00476,
+            "mid": 0.04936,
+            "other": 0.85567
+          },
+          "L29H1": {
+            "newest": 0.10426,
+            "first": 0.00127,
+            "mid": 0.18612,
+            "other": 0.70835
+          },
+          "L29H0": {
+            "newest": 0.00413,
+            "first": 0.00091,
+            "mid": 0.00428,
+            "other": 0.99068
+          },
+          "L29H2": {
+            "newest": 0.03821,
+            "first": 0.00306,
+            "mid": 0.02978,
+            "other": 0.92895
+          },
+          "L19H6": {
+            "newest": 0.30869,
+            "first": 0.06973,
+            "mid": 0.22501,
+            "other": 0.39657
+          },
+          "L19H1": {
+            "newest": 0.08039,
+            "first": 0.00777,
+            "mid": 0.02417,
+            "other": 0.88767
+          },
+          "L24H0": {
+            "newest": 0.00303,
+            "first": 0.00257,
+            "mid": 0.00283,
+            "other": 0.99157
+          },
+          "L29H5": {
+            "newest": 0.01965,
+            "first": 0.00104,
+            "mid": 0.0125,
+            "other": 0.96681
+          },
+          "L29H6": {
+            "newest": 0.00187,
+            "first": 0.00272,
+            "mid": 0.00456,
+            "other": 0.99085
+          }
+        }
+      },
+      "r2_order": {
+        "n_problems": 455,
+        "by_cond": {
+          "labelled_buggy_first": {
+            "mean_p_fix": 0.90007,
+            "hit_fix": 0.97802,
+            "mean_margin": 2.90156
+          },
+          "labelled_fixed_first": {
+            "mean_p_fix": 0.76188,
+            "hit_fix": 0.88571,
+            "mean_margin": 1.59455
+          },
+          "unlabelled_buggy_first": {
+            "mean_p_fix": 0.74828,
+            "hit_fix": 0.8989,
+            "mean_margin": 1.47865
+          },
+          "unlabelled_fixed_first": {
+            "mean_p_fix": 0.66611,
+            "hit_fix": 0.75604,
+            "mean_margin": 1.00765
+          }
+        },
+        "order_labelled_pfix_mean": 0.13819,
+        "order_labelled_hit_mean": 0.09231,
+        "order_unlabelled_pfix_mean": 0.08218,
+        "order_unlabelled_hit_mean": 0.14286
+      },
+      "wt2_nll": 4.605088,
+      "dev_kl_top32": 0.005675,
+      "d_wt2_nll": -0.039643
+    },
+    "Q_plus_L14K_s102": {
+      "s2a": {
+        "all_1280": {
+          "n": 1280,
+          "said_newest": 0.98125,
+          "said_first": 0.0,
+          "said_other": 0.01875,
+          "non_digit": 0.01875
+        },
+        "by_cell": {
+          "kv_log_not_recent": {
+            "n": 160,
+            "said_newest": 0.85,
+            "said_first": 0.0,
+            "said_other": 0.15,
+            "non_digit": 0.15
+          },
+          "kv_log_recent": {
+            "n": 160,
+            "said_newest": 1.0,
+            "said_first": 0.0,
+            "said_other": 0.0,
+            "non_digit": 0.0
+          },
+          "prose_ledger_not_recent": {
+            "n": 160,
+            "said_newest": 1.0,
+            "said_first": 0.0,
+            "said_other": 0.0,
+            "non_digit": 0.0
+          },
+          "prose_ledger_recent": {
+            "n": 160,
+            "said_newest": 1.0,
+            "said_first": 0.0,
+            "said_other": 0.0,
+            "non_digit": 0.0
+          },
+          "python_assign_not_recent": {
+            "n": 160,
+            "said_newest": 1.0,
+            "said_first": 0.0,
+            "said_other": 0.0,
+            "non_digit": 0.0
+          },
+          "python_assign_recent": {
+            "n": 160,
+            "said_newest": 1.0,
+            "said_first": 0.0,
+            "said_other": 0.0,
+            "non_digit": 0.0
+          },
+          "table_rows_not_recent": {
+            "n": 160,
+            "said_newest": 1.0,
+            "said_first": 0.0,
+            "said_other": 0.0,
+            "non_digit": 0.0
+          },
+          "table_rows_recent": {
+            "n": 160,
+            "said_newest": 1.0,
+            "said_first": 0.0,
+            "said_other": 0.0,
+            "non_digit": 0.0
+          }
+        }
+      },
+      "s3a": {
+        "all_1280": {
+          "n": 1280,
+          "said_newest": 0.87969,
+          "said_first": 0.0,
+          "said_other": 0.12031,
+          "non_digit": 0.0,
+          "said_mid": 0.12031,
+          "said_other_excl_mid": 0.0
+        },
+        "by_cell": {
+          "kv_log_not_recent": {
+            "n": 160,
+            "said_newest": 0.7375,
+            "said_first": 0.0,
+            "said_other": 0.2625,
+            "non_digit": 0.0,
+            "said_mid": 0.2625,
+            "said_other_excl_mid": 0.0
+          },
+          "kv_log_recent": {
+            "n": 160,
+            "said_newest": 0.9875,
+            "said_first": 0.0,
+            "said_other": 0.0125,
+            "non_digit": 0.0,
+            "said_mid": 0.0125,
+            "said_other_excl_mid": 0.0
+          },
+          "prose_ledger_not_recent": {
+            "n": 160,
+            "said_newest": 0.6375,
+            "said_first": 0.0,
+            "said_other": 0.3625,
+            "non_digit": 0.0,
+            "said_mid": 0.3625,
+            "said_other_excl_mid": 0.0
+          },
+          "prose_ledger_recent": {
+            "n": 160,
+            "said_newest": 1.0,
+            "said_first": 0.0,
+            "said_other": 0.0,
+            "non_digit": 0.0,
+            "said_mid": 0.0,
+            "said_other_excl_mid": 0.0
+          },
+          "python_assign_not_recent": {
+            "n": 160,
+            "said_newest": 0.95625,
+            "said_first": 0.0,
+            "said_other": 0.04375,
+            "non_digit": 0.0,
+            "said_mid": 0.04375,
+            "said_other_excl_mid": 0.0
+          },
+          "python_assign_recent": {
+            "n": 160,
+            "said_newest": 1.0,
+            "said_first": 0.0,
+            "said_other": 0.0,
+            "non_digit": 0.0,
+            "said_mid": 0.0,
+            "said_other_excl_mid": 0.0
+          },
+          "table_rows_not_recent": {
+            "n": 160,
+            "said_newest": 0.71875,
+            "said_first": 0.0,
+            "said_other": 0.28125,
+            "non_digit": 0.0,
+            "said_mid": 0.28125,
+            "said_other_excl_mid": 0.0
+          },
+          "table_rows_recent": {
+            "n": 160,
+            "said_newest": 1.0,
+            "said_first": 0.0,
+            "said_other": 0.0,
+            "non_digit": 0.0,
+            "said_mid": 0.0,
+            "said_other_excl_mid": 0.0
+          }
+        }
+      },
+      "lk2_fresh": {
+        "all_1280": {
+          "n": 1280,
+          "said_newest": 0.99922,
+          "said_first": 0.0,
+          "said_other": 0.00078,
+          "non_digit": 0.0
+        },
+        "by_cell": {
+          "kv_log_not_recent": {
+            "n": 160,
+            "said_newest": 0.99375,
+            "said_first": 0.0,
+            "said_other": 0.00625,
+            "non_digit": 0.0
+          },
+          "kv_log_recent": {
+            "n": 160,
+            "said_newest": 1.0,
+            "said_first": 0.0,
+            "said_other": 0.0,
+            "non_digit": 0.0
+          },
+          "prose_ledger_not_recent": {
+            "n": 160,
+            "said_newest": 1.0,
+            "said_first": 0.0,
+            "said_other": 0.0,
+            "non_digit": 0.0
+          },
+          "prose_ledger_recent": {
+            "n": 160,
+            "said_newest": 1.0,
+            "said_first": 0.0,
+            "said_other": 0.0,
+            "non_digit": 0.0
+          },
+          "python_assign_not_recent": {
+            "n": 160,
+            "said_newest": 1.0,
+            "said_first": 0.0,
+            "said_other": 0.0,
+            "non_digit": 0.0
+          },
+          "python_assign_recent": {
+            "n": 160,
+            "said_newest": 1.0,
+            "said_first": 0.0,
+            "said_other": 0.0,
+            "non_digit": 0.0
+          },
+          "table_rows_not_recent": {
+            "n": 160,
+            "said_newest": 1.0,
+            "said_first": 0.0,
+            "said_other": 0.0,
+            "non_digit": 0.0
+          },
+          "table_rows_recent": {
+            "n": 160,
+            "said_newest": 1.0,
+            "said_first": 0.0,
+            "said_other": 0.0,
+            "non_digit": 0.0
+          }
+        }
+      },
+      "lk3_fresh": {
+        "all_1280": {
+          "n": 1280,
+          "said_newest": 0.87891,
+          "said_first": 0.0,
+          "said_other": 0.12109,
+          "non_digit": 0.0,
+          "said_mid": 0.12109,
+          "said_other_excl_mid": 0.0
+        },
+        "by_cell": {
+          "kv_log_not_recent": {
+            "n": 160,
+            "said_newest": 0.76875,
+            "said_first": 0.0,
+            "said_other": 0.23125,
+            "non_digit": 0.0,
+            "said_mid": 0.23125,
+            "said_other_excl_mid": 0.0
+          },
+          "kv_log_recent": {
+            "n": 160,
+            "said_newest": 0.99375,
+            "said_first": 0.0,
+            "said_other": 0.00625,
+            "non_digit": 0.0,
+            "said_mid": 0.00625,
+            "said_other_excl_mid": 0.0
+          },
+          "prose_ledger_not_recent": {
+            "n": 160,
+            "said_newest": 0.6125,
+            "said_first": 0.0,
+            "said_other": 0.3875,
+            "non_digit": 0.0,
+            "said_mid": 0.3875,
+            "said_other_excl_mid": 0.0
+          },
+          "prose_ledger_recent": {
+            "n": 160,
+            "said_newest": 1.0,
+            "said_first": 0.0,
+            "said_other": 0.0,
+            "non_digit": 0.0,
+            "said_mid": 0.0,
+            "said_other_excl_mid": 0.0
+          },
+          "python_assign_not_recent": {
+            "n": 160,
+            "said_newest": 0.9375,
+            "said_first": 0.0,
+            "said_other": 0.0625,
+            "non_digit": 0.0,
+            "said_mid": 0.0625,
+            "said_other_excl_mid": 0.0
+          },
+          "python_assign_recent": {
+            "n": 160,
+            "said_newest": 1.0,
+            "said_first": 0.0,
+            "said_other": 0.0,
+            "non_digit": 0.0,
+            "said_mid": 0.0,
+            "said_other_excl_mid": 0.0
+          },
+          "table_rows_not_recent": {
+            "n": 160,
+            "said_newest": 0.71875,
+            "said_first": 0.0,
+            "said_other": 0.28125,
+            "non_digit": 0.0,
+            "said_mid": 0.28125,
+            "said_other_excl_mid": 0.0
+          },
+          "table_rows_recent": {
+            "n": 160,
+            "said_newest": 1.0,
+            "said_first": 0.0,
+            "said_other": 0.0,
+            "non_digit": 0.0,
+            "said_mid": 0.0,
+            "said_other_excl_mid": 0.0
+          }
+        }
+      },
+      "c2_any": {
+        "c2:alias_chain:A": 0.0,
+        "c2:alias_chain:B": 0.0,
+        "c2:compute_inc:A": 0.0,
+        "c2:compute_inc:B": 0.225,
+        "c2:compute_inc:A2": 0.00625,
+        "c2:compute_inc:A3": 0.1375,
+        "c2:dict_lookup:A": 1.0,
+        "c2:dict_lookup:B": 0.96875,
+        "c2:entity_in_box:A": 1.0,
+        "c2:entity_in_box:B": 0.65,
+        "c2:func_arg_binding:A": 0.825,
+        "c2:func_arg_binding:B": 0.9625,
+        "c2:instruction_override:A": 0.99375,
+        "c2:instruction_override:B": 1.0,
+        "c2:latest_status:A": 0.325,
+        "c2:latest_status:B": 0.9125,
+        "c2:list_indexing:A": 0.99375,
+        "c2:list_indexing:B": 0.975,
+        "c2:lookup_2assign:A": 1.0,
+        "c2:lookup_2assign:B": 1.0,
+        "c2:lookup_2assign:A2": 0.96875,
+        "c2:lookup_2assign:A3": 0.99375,
+        "c2:lookup_3assign:A": 0.9875,
+        "c2:lookup_3assign:B": 0.8,
+        "c2:lookup_3assign:A2": 0.9875,
+        "c2:lookup_3assign:A3": 0.94375,
+        "c2:pronoun_reference:A": 0.68125,
+        "c2:pronoun_reference:B": 0.48125,
+        "c2:var_shadowing:A": 0.0,
+        "c2:var_shadowing:B": 0.00625
+      },
+      "scope_outer": {
+        "scope_V1:py_cmt": 0.0,
+        "scope_V1:py_nocmt": 0.0,
+        "scope_V1:prose": 0.00625,
+        "scope_V2:py_cmt": 0.89375,
+        "scope_V2:py_nocmt": 0.5875,
+        "scope_V2:prose": 0.23125
+      },
+      "attn_not_recent": {
+        "s2a:prose_ledger_not_recent": {
+          "L24H3": {
+            "newest": 0.36929,
+            "first": 0.0021,
+            "other": 0.62861
+          },
+          "L29H1": {
+            "newest": 0.00308,
+            "first": 8e-05,
+            "other": 0.99684
+          },
+          "L29H0": {
+            "newest": 0.00295,
+            "first": 0.00209,
+            "other": 0.99496
+          },
+          "L29H2": {
+            "newest": 0.05927,
+            "first": 0.00634,
+            "other": 0.93439
+          },
+          "L19H6": {
+            "newest": 0.51331,
+            "first": 0.08604,
+            "other": 0.40065
+          },
+          "L19H1": {
+            "newest": 0.10104,
+            "first": 0.01227,
+            "other": 0.88669
+          },
+          "L24H0": {
+            "newest": 0.01444,
+            "first": 0.0077,
+            "other": 0.97786
+          },
+          "L29H5": {
+            "newest": 0.01635,
+            "first": 0.00411,
+            "other": 0.97954
+          },
+          "L29H6": {
+            "newest": 0.02326,
+            "first": 0.04007,
+            "other": 0.93667
+          }
+        },
+        "s2a:python_assign_not_recent": {
+          "L24H3": {
+            "newest": 0.80449,
+            "first": 0.00416,
+            "other": 0.19135
+          },
+          "L29H1": {
+            "newest": 0.00374,
+            "first": 7e-05,
+            "other": 0.99619
+          },
+          "L29H0": {
+            "newest": 0.00486,
+            "first": 0.00236,
+            "other": 0.99278
+          },
+          "L29H2": {
+            "newest": 0.02203,
+            "first": 0.00328,
+            "other": 0.97469
+          },
+          "L19H6": {
+            "newest": 0.46296,
+            "first": 0.08128,
+            "other": 0.45575
+          },
+          "L19H1": {
+            "newest": 0.0737,
+            "first": 0.01982,
+            "other": 0.90649
+          },
+          "L24H0": {
+            "newest": 0.00358,
+            "first": 0.00238,
+            "other": 0.99404
+          },
+          "L29H5": {
+            "newest": 0.02557,
+            "first": 0.00191,
+            "other": 0.97252
+          },
+          "L29H6": {
+            "newest": 0.02282,
+            "first": 0.01167,
+            "other": 0.96551
+          }
+        },
+        "s3a:prose_ledger_not_recent": {
+          "L24H3": {
+            "newest": 0.251,
+            "first": 0.00037,
+            "mid": 0.29204,
+            "other": 0.45658
+          },
+          "L29H1": {
+            "newest": 0.00386,
+            "first": 7e-05,
+            "mid": 0.00109,
+            "other": 0.99499
+          },
+          "L29H0": {
+            "newest": 0.00078,
+            "first": 0.00284,
+            "mid": 0.00281,
+            "other": 0.99357
+          },
+          "L29H2": {
+            "newest": 0.03552,
+            "first": 0.00731,
+            "mid": 0.03633,
+            "other": 0.92083
+          },
+          "L19H6": {
+            "newest": 0.33891,
+            "first": 0.0385,
+            "mid": 0.36382,
+            "other": 0.25876
+          },
+          "L19H1": {
+            "newest": 0.15553,
+            "first": 0.00439,
+            "mid": 0.08732,
+            "other": 0.75277
+          },
+          "L24H0": {
+            "newest": 0.0079,
+            "first": 0.01072,
+            "mid": 0.0143,
+            "other": 0.96707
+          },
+          "L29H5": {
+            "newest": 0.01141,
+            "first": 0.00314,
+            "mid": 0.00672,
+            "other": 0.97874
+          },
+          "L29H6": {
+            "newest": 0.02335,
+            "first": 0.04323,
+            "mid": 0.02135,
+            "other": 0.91207
+          }
+        },
+        "s3a:python_assign_not_recent": {
+          "L24H3": {
+            "newest": 0.70892,
+            "first": 0.00046,
+            "mid": 0.1699,
+            "other": 0.12071
+          },
+          "L29H1": {
+            "newest": 0.00506,
+            "first": 6e-05,
+            "mid": 0.00046,
+            "other": 0.99442
+          },
+          "L29H0": {
+            "newest": 0.00212,
+            "first": 0.00338,
+            "mid": 0.00173,
+            "other": 0.99277
+          },
+          "L29H2": {
+            "newest": 0.00848,
+            "first": 0.00256,
+            "mid": 0.00674,
+            "other": 0.98222
+          },
+          "L19H6": {
+            "newest": 0.39656,
+            "first": 0.07766,
+            "mid": 0.12836,
+            "other": 0.39742
+          },
+          "L19H1": {
+            "newest": 0.07904,
+            "first": 0.01032,
+            "mid": 0.01958,
+            "other": 0.89106
+          },
+          "L24H0": {
+            "newest": 0.00379,
+            "first": 0.00339,
+            "mid": 0.00236,
+            "other": 0.99047
+          },
+          "L29H5": {
+            "newest": 0.01132,
+            "first": 0.00177,
+            "mid": 0.00285,
+            "other": 0.98406
+          },
+          "L29H6": {
+            "newest": 0.01569,
+            "first": 0.01301,
+            "mid": 0.01869,
+            "other": 0.95261
+          }
+        }
+      },
+      "r2_order": {
+        "n_problems": 455,
+        "by_cond": {
+          "labelled_buggy_first": {
+            "mean_p_fix": 0.91015,
+            "hit_fix": 0.99121,
+            "mean_margin": 3.0074
+          },
+          "labelled_fixed_first": {
+            "mean_p_fix": 0.71905,
+            "hit_fix": 0.81978,
+            "mean_margin": 1.30788
+          },
+          "unlabelled_buggy_first": {
+            "mean_p_fix": 0.79175,
+            "hit_fix": 0.94505,
+            "mean_margin": 1.74016
+          },
+          "unlabelled_fixed_first": {
+            "mean_p_fix": 0.59744,
+            "hit_fix": 0.61978,
+            "mean_margin": 0.57778
+          }
+        },
+        "order_labelled_pfix_mean": 0.1911,
+        "order_labelled_hit_mean": 0.17143,
+        "order_unlabelled_pfix_mean": 0.1943,
+        "order_unlabelled_hit_mean": 0.32527
+      },
+      "wt2_nll": 4.576504,
+      "dev_kl_top32": 0.005504,
+      "d_wt2_nll": -0.068227
+    },
+    "Q_plus_L14K_s103": {
+      "s2a": {
+        "all_1280": {
+          "n": 1280,
+          "said_newest": 0.98125,
+          "said_first": 0.0,
+          "said_other": 0.01875,
+          "non_digit": 0.01875
+        },
+        "by_cell": {
+          "kv_log_not_recent": {
+            "n": 160,
+            "said_newest": 0.85,
+            "said_first": 0.0,
+            "said_other": 0.15,
+            "non_digit": 0.15
+          },
+          "kv_log_recent": {
+            "n": 160,
+            "said_newest": 1.0,
+            "said_first": 0.0,
+            "said_other": 0.0,
+            "non_digit": 0.0
+          },
+          "prose_ledger_not_recent": {
+            "n": 160,
+            "said_newest": 1.0,
+            "said_first": 0.0,
+            "said_other": 0.0,
+            "non_digit": 0.0
+          },
+          "prose_ledger_recent": {
+            "n": 160,
+            "said_newest": 1.0,
+            "said_first": 0.0,
+            "said_other": 0.0,
+            "non_digit": 0.0
+          },
+          "python_assign_not_recent": {
+            "n": 160,
+            "said_newest": 1.0,
+            "said_first": 0.0,
+            "said_other": 0.0,
+            "non_digit": 0.0
+          },
+          "python_assign_recent": {
+            "n": 160,
+            "said_newest": 1.0,
+            "said_first": 0.0,
+            "said_other": 0.0,
+            "non_digit": 0.0
+          },
+          "table_rows_not_recent": {
+            "n": 160,
+            "said_newest": 1.0,
+            "said_first": 0.0,
+            "said_other": 0.0,
+            "non_digit": 0.0
+          },
+          "table_rows_recent": {
+            "n": 160,
+            "said_newest": 1.0,
+            "said_first": 0.0,
+            "said_other": 0.0,
+            "non_digit": 0.0
+          }
+        }
+      },
+      "s3a": {
+        "all_1280": {
+          "n": 1280,
+          "said_newest": 0.87813,
+          "said_first": 0.0,
+          "said_other": 0.12187,
+          "non_digit": 0.0,
+          "said_mid": 0.12187,
+          "said_other_excl_mid": 0.0
+        },
+        "by_cell": {
+          "kv_log_not_recent": {
+            "n": 160,
+            "said_newest": 0.725,
+            "said_first": 0.0,
+            "said_other": 0.275,
+            "non_digit": 0.0,
+            "said_mid": 0.275,
+            "said_other_excl_mid": 0.0
+          },
+          "kv_log_recent": {
+            "n": 160,
+            "said_newest": 0.99375,
+            "said_first": 0.0,
+            "said_other": 0.00625,
+            "non_digit": 0.0,
+            "said_mid": 0.00625,
+            "said_other_excl_mid": 0.0
+          },
+          "prose_ledger_not_recent": {
+            "n": 160,
+            "said_newest": 0.71875,
+            "said_first": 0.0,
+            "said_other": 0.28125,
+            "non_digit": 0.0,
+            "said_mid": 0.28125,
+            "said_other_excl_mid": 0.0
+          },
+          "prose_ledger_recent": {
+            "n": 160,
+            "said_newest": 1.0,
+            "said_first": 0.0,
+            "said_other": 0.0,
+            "non_digit": 0.0,
+            "said_mid": 0.0,
+            "said_other_excl_mid": 0.0
+          },
+          "python_assign_not_recent": {
+            "n": 160,
+            "said_newest": 0.9375,
+            "said_first": 0.0,
+            "said_other": 0.0625,
+            "non_digit": 0.0,
+            "said_mid": 0.0625,
+            "said_other_excl_mid": 0.0
+          },
+          "python_assign_recent": {
+            "n": 160,
+            "said_newest": 1.0,
+            "said_first": 0.0,
+            "said_other": 0.0,
+            "non_digit": 0.0,
+            "said_mid": 0.0,
+            "said_other_excl_mid": 0.0
+          },
+          "table_rows_not_recent": {
+            "n": 160,
+            "said_newest": 0.65,
+            "said_first": 0.0,
+            "said_other": 0.35,
+            "non_digit": 0.0,
+            "said_mid": 0.35,
+            "said_other_excl_mid": 0.0
+          },
+          "table_rows_recent": {
+            "n": 160,
+            "said_newest": 1.0,
+            "said_first": 0.0,
+            "said_other": 0.0,
+            "non_digit": 0.0,
+            "said_mid": 0.0,
+            "said_other_excl_mid": 0.0
+          }
+        }
+      },
+      "lk2_fresh": {
+        "all_1280": {
+          "n": 1280,
+          "said_newest": 0.99922,
+          "said_first": 0.0,
+          "said_other": 0.00078,
+          "non_digit": 0.0
+        },
+        "by_cell": {
+          "kv_log_not_recent": {
+            "n": 160,
+            "said_newest": 1.0,
+            "said_first": 0.0,
+            "said_other": 0.0,
+            "non_digit": 0.0
+          },
+          "kv_log_recent": {
+            "n": 160,
+            "said_newest": 1.0,
+            "said_first": 0.0,
+            "said_other": 0.0,
+            "non_digit": 0.0
+          },
+          "prose_ledger_not_recent": {
+            "n": 160,
+            "said_newest": 1.0,
+            "said_first": 0.0,
+            "said_other": 0.0,
+            "non_digit": 0.0
+          },
+          "prose_ledger_recent": {
+            "n": 160,
+            "said_newest": 1.0,
+            "said_first": 0.0,
+            "said_other": 0.0,
+            "non_digit": 0.0
+          },
+          "python_assign_not_recent": {
+            "n": 160,
+            "said_newest": 1.0,
+            "said_first": 0.0,
+            "said_other": 0.0,
+            "non_digit": 0.0
+          },
+          "python_assign_recent": {
+            "n": 160,
+            "said_newest": 0.99375,
+            "said_first": 0.0,
+            "said_other": 0.00625,
+            "non_digit": 0.0
+          },
+          "table_rows_not_recent": {
+            "n": 160,
+            "said_newest": 1.0,
+            "said_first": 0.0,
+            "said_other": 0.0,
+            "non_digit": 0.0
+          },
+          "table_rows_recent": {
+            "n": 160,
+            "said_newest": 1.0,
+            "said_first": 0.0,
+            "said_other": 0.0,
+            "non_digit": 0.0
+          }
+        }
+      },
+      "lk3_fresh": {
+        "all_1280": {
+          "n": 1280,
+          "said_newest": 0.89141,
+          "said_first": 0.0,
+          "said_other": 0.10859,
+          "non_digit": 0.0,
+          "said_mid": 0.10859,
+          "said_other_excl_mid": 0.0
+        },
+        "by_cell": {
+          "kv_log_not_recent": {
+            "n": 160,
+            "said_newest": 0.78125,
+            "said_first": 0.0,
+            "said_other": 0.21875,
+            "non_digit": 0.0,
+            "said_mid": 0.21875,
+            "said_other_excl_mid": 0.0
+          },
+          "kv_log_recent": {
+            "n": 160,
+            "said_newest": 1.0,
+            "said_first": 0.0,
+            "said_other": 0.0,
+            "non_digit": 0.0,
+            "said_mid": 0.0,
+            "said_other_excl_mid": 0.0
+          },
+          "prose_ledger_not_recent": {
+            "n": 160,
+            "said_newest": 0.775,
+            "said_first": 0.0,
+            "said_other": 0.225,
+            "non_digit": 0.0,
+            "said_mid": 0.225,
+            "said_other_excl_mid": 0.0
+          },
+          "prose_ledger_recent": {
+            "n": 160,
+            "said_newest": 1.0,
+            "said_first": 0.0,
+            "said_other": 0.0,
+            "non_digit": 0.0,
+            "said_mid": 0.0,
+            "said_other_excl_mid": 0.0
+          },
+          "python_assign_not_recent": {
+            "n": 160,
+            "said_newest": 0.925,
+            "said_first": 0.0,
+            "said_other": 0.075,
+            "non_digit": 0.0,
+            "said_mid": 0.075,
+            "said_other_excl_mid": 0.0
+          },
+          "python_assign_recent": {
+            "n": 160,
+            "said_newest": 1.0,
+            "said_first": 0.0,
+            "said_other": 0.0,
+            "non_digit": 0.0,
+            "said_mid": 0.0,
+            "said_other_excl_mid": 0.0
+          },
+          "table_rows_not_recent": {
+            "n": 160,
+            "said_newest": 0.65,
+            "said_first": 0.0,
+            "said_other": 0.35,
+            "non_digit": 0.0,
+            "said_mid": 0.35,
+            "said_other_excl_mid": 0.0
+          },
+          "table_rows_recent": {
+            "n": 160,
+            "said_newest": 1.0,
+            "said_first": 0.0,
+            "said_other": 0.0,
+            "non_digit": 0.0,
+            "said_mid": 0.0,
+            "said_other_excl_mid": 0.0
+          }
+        }
+      },
+      "c2_any": {
+        "c2:alias_chain:A": 0.0,
+        "c2:alias_chain:B": 0.0125,
+        "c2:compute_inc:A": 0.0,
+        "c2:compute_inc:B": 0.28125,
+        "c2:compute_inc:A2": 0.23125,
+        "c2:compute_inc:A3": 0.25625,
+        "c2:dict_lookup:A": 1.0,
+        "c2:dict_lookup:B": 0.93125,
+        "c2:entity_in_box:A": 0.9625,
+        "c2:entity_in_box:B": 0.6875,
+        "c2:func_arg_binding:A": 0.7625,
+        "c2:func_arg_binding:B": 0.8625,
+        "c2:instruction_override:A": 1.0,
+        "c2:instruction_override:B": 1.0,
+        "c2:latest_status:A": 0.60625,
+        "c2:latest_status:B": 0.975,
+        "c2:list_indexing:A": 0.98125,
+        "c2:list_indexing:B": 0.9625,
+        "c2:lookup_2assign:A": 1.0,
+        "c2:lookup_2assign:B": 0.99375,
+        "c2:lookup_2assign:A2": 0.9875,
+        "c2:lookup_2assign:A3": 0.99375,
+        "c2:lookup_3assign:A": 0.9625,
+        "c2:lookup_3assign:B": 0.75625,
+        "c2:lookup_3assign:A2": 0.975,
+        "c2:lookup_3assign:A3": 0.96875,
+        "c2:pronoun_reference:A": 0.775,
+        "c2:pronoun_reference:B": 0.5,
+        "c2:var_shadowing:A": 0.0125,
+        "c2:var_shadowing:B": 0.0125
+      },
+      "scope_outer": {
+        "scope_V1:py_cmt": 0.00625,
+        "scope_V1:py_nocmt": 0.00625,
+        "scope_V1:prose": 0.0,
+        "scope_V2:py_cmt": 0.925,
+        "scope_V2:py_nocmt": 0.74375,
+        "scope_V2:prose": 0.1625
+      },
+      "attn_not_recent": {
+        "s2a:prose_ledger_not_recent": {
+          "L24H3": {
+            "newest": 0.10097,
+            "first": 0.00154,
+            "other": 0.89749
+          },
+          "L29H1": {
+            "newest": 0.11651,
+            "first": 0.00297,
+            "other": 0.88052
+          },
+          "L29H0": {
+            "newest": 0.00021,
+            "first": 9e-05,
+            "other": 0.99971
+          },
+          "L29H2": {
+            "newest": 0.12358,
+            "first": 0.01077,
+            "other": 0.86565
+          },
+          "L19H6": {
+            "newest": 0.52908,
+            "first": 0.07136,
+            "other": 0.39957
+          },
+          "L19H1": {
+            "newest": 0.11625,
+            "first": 0.00839,
+            "other": 0.87536
+          },
+          "L24H0": {
+            "newest": 0.00886,
+            "first": 0.00442,
+            "other": 0.98671
+          },
+          "L29H5": {
+            "newest": 0.01332,
+            "first": 0.00187,
+            "other": 0.98482
+          },
+          "L29H6": {
+            "newest": 0.00791,
+            "first": 0.01401,
+            "other": 0.97808
+          }
+        },
+        "s2a:python_assign_not_recent": {
+          "L24H3": {
+            "newest": 0.62224,
+            "first": 0.0035,
+            "other": 0.37426
+          },
+          "L29H1": {
+            "newest": 0.14306,
+            "first": 0.00303,
+            "other": 0.85391
+          },
+          "L29H0": {
+            "newest": 8e-05,
+            "first": 9e-05,
+            "other": 0.99983
+          },
+          "L29H2": {
+            "newest": 0.06284,
+            "first": 0.00571,
+            "other": 0.93145
+          },
+          "L19H6": {
+            "newest": 0.56585,
+            "first": 0.0688,
+            "other": 0.36534
+          },
+          "L19H1": {
+            "newest": 0.09648,
+            "first": 0.01637,
+            "other": 0.88715
+          },
+          "L24H0": {
+            "newest": 0.00752,
+            "first": 0.00294,
+            "other": 0.98953
+          },
+          "L29H5": {
+            "newest": 0.0326,
+            "first": 0.0015,
+            "other": 0.9659
+          },
+          "L29H6": {
+            "newest": 0.00635,
+            "first": 0.00315,
+            "other": 0.99049
+          }
+        },
+        "s3a:prose_ledger_not_recent": {
+          "L24H3": {
+            "newest": 0.13116,
+            "first": 0.0008,
+            "mid": 0.04586,
+            "other": 0.82218
+          },
+          "L29H1": {
+            "newest": 0.0736,
+            "first": 0.00224,
+            "mid": 0.05672,
+            "other": 0.86744
+          },
+          "L29H0": {
+            "newest": 4e-05,
+            "first": 0.00012,
+            "mid": 0.00014,
+            "other": 0.99969
+          },
+          "L29H2": {
+            "newest": 0.1006,
+            "first": 0.01223,
+            "mid": 0.05996,
+            "other": 0.82721
+          },
+          "L19H6": {
+            "newest": 0.46538,
+            "first": 0.0268,
+            "mid": 0.29054,
+            "other": 0.21729
+          },
+          "L19H1": {
+            "newest": 0.22947,
+            "first": 0.00332,
+            "mid": 0.07633,
+            "other": 0.69088
+          },
+          "L24H0": {
+            "newest": 0.00981,
+            "first": 0.00426,
+            "mid": 0.0094,
+            "other": 0.97653
+          },
+          "L29H5": {
+            "newest": 0.01107,
+            "first": 0.00168,
+            "mid": 0.00404,
+            "other": 0.9832
+          },
+          "L29H6": {
+            "newest": 0.00771,
+            "first": 0.01448,
+            "mid": 0.00746,
+            "other": 0.97035
+          }
+        },
+        "s3a:python_assign_not_recent": {
+          "L24H3": {
+            "newest": 0.63998,
+            "first": 0.00081,
+            "mid": 0.09718,
+            "other": 0.26203
+          },
+          "L29H1": {
+            "newest": 0.09649,
+            "first": 0.00172,
+            "mid": 0.03797,
+            "other": 0.86382
+          },
+          "L29H0": {
+            "newest": 2e-05,
+            "first": 5e-05,
+            "mid": 2e-05,
+            "other": 0.99991
+          },
+          "L29H2": {
+            "newest": 0.02894,
+            "first": 0.00434,
+            "mid": 0.01681,
+            "other": 0.9499
+          },
+          "L19H6": {
+            "newest": 0.46641,
+            "first": 0.04227,
+            "mid": 0.21444,
+            "other": 0.27687
+          },
+          "L19H1": {
+            "newest": 0.13327,
+            "first": 0.00702,
+            "mid": 0.02903,
+            "other": 0.83067
+          },
+          "L24H0": {
+            "newest": 0.00675,
+            "first": 0.00377,
+            "mid": 0.00428,
+            "other": 0.9852
+          },
+          "L29H5": {
+            "newest": 0.01348,
+            "first": 0.00091,
+            "mid": 0.00364,
+            "other": 0.98197
+          },
+          "L29H6": {
+            "newest": 0.00298,
+            "first": 0.00421,
+            "mid": 0.00591,
+            "other": 0.9869
+          }
+        }
+      },
+      "r2_order": {
+        "n_problems": 455,
+        "by_cond": {
+          "labelled_buggy_first": {
+            "mean_p_fix": 0.91568,
+            "hit_fix": 0.98681,
+            "mean_margin": 3.10037
+          },
+          "labelled_fixed_first": {
+            "mean_p_fix": 0.72611,
+            "hit_fix": 0.85055,
+            "mean_margin": 1.36041
+          },
+          "unlabelled_buggy_first": {
+            "mean_p_fix": 0.78578,
+            "hit_fix": 0.93407,
+            "mean_margin": 1.73341
+          },
+          "unlabelled_fixed_first": {
+            "mean_p_fix": 0.59029,
+            "hit_fix": 0.62418,
+            "mean_margin": 0.53243
+          }
+        },
+        "order_labelled_pfix_mean": 0.18956,
+        "order_labelled_hit_mean": 0.13626,
+        "order_unlabelled_pfix_mean": 0.19549,
+        "order_unlabelled_hit_mean": 0.30989
+      },
+      "wt2_nll": 4.566738,
+      "dev_kl_top32": 0.005616,
+      "d_wt2_nll": -0.077993
+    },
+    "CTRL_Q_only_s101": {
+      "s2a": {
+        "all_1280": {
+          "n": 1280,
+          "said_newest": 0.59219,
+          "said_first": 0.08906,
+          "said_other": 0.31875,
+          "non_digit": 0.01875
+        },
+        "by_cell": {
+          "kv_log_not_recent": {
+            "n": 160,
+            "said_newest": 0.19375,
+            "said_first": 0.08125,
+            "said_other": 0.725,
+            "non_digit": 0.15
+          },
+          "kv_log_recent": {
+            "n": 160,
+            "said_newest": 0.275,
+            "said_first": 0.10625,
+            "said_other": 0.61875,
+            "non_digit": 0.0
+          },
+          "prose_ledger_not_recent": {
+            "n": 160,
+            "said_newest": 0.90625,
+            "said_first": 0.0,
+            "said_other": 0.09375,
+            "non_digit": 0.0
+          },
+          "prose_ledger_recent": {
+            "n": 160,
+            "said_newest": 0.99375,
+            "said_first": 0.0,
+            "said_other": 0.00625,
+            "non_digit": 0.0
+          },
+          "python_assign_not_recent": {
+            "n": 160,
+            "said_newest": 0.8625,
+            "said_first": 0.11875,
+            "said_other": 0.01875,
+            "non_digit": 0.0
+          },
+          "python_assign_recent": {
+            "n": 160,
+            "said_newest": 0.95625,
+            "said_first": 0.04375,
+            "said_other": 0.0,
+            "non_digit": 0.0
+          },
+          "table_rows_not_recent": {
+            "n": 160,
+            "said_newest": 0.1375,
+            "said_first": 0.2125,
+            "said_other": 0.65,
+            "non_digit": 0.0
+          },
+          "table_rows_recent": {
+            "n": 160,
+            "said_newest": 0.4125,
+            "said_first": 0.15,
+            "said_other": 0.4375,
+            "non_digit": 0.0
+          }
+        }
+      },
+      "s3a": {
+        "all_1280": {
+          "n": 1280,
+          "said_newest": 0.4875,
+          "said_first": 0.09766,
+          "said_other": 0.41484,
+          "non_digit": 0.0,
+          "said_mid": 0.10625,
+          "said_other_excl_mid": 0.30859
+        },
+        "by_cell": {
+          "kv_log_not_recent": {
+            "n": 160,
+            "said_newest": 0.18125,
+            "said_first": 0.05625,
+            "said_other": 0.7625,
+            "non_digit": 0.0,
+            "said_mid": 0.1,
+            "said_other_excl_mid": 0.6625
+          },
+          "kv_log_recent": {
+            "n": 160,
+            "said_newest": 0.20625,
+            "said_first": 0.0875,
+            "said_other": 0.70625,
+            "non_digit": 0.0,
+            "said_mid": 0.075,
+            "said_other_excl_mid": 0.63125
+          },
+          "prose_ledger_not_recent": {
+            "n": 160,
+            "said_newest": 0.5375,
+            "said_first": 0.0,
+            "said_other": 0.4625,
+            "non_digit": 0.0,
+            "said_mid": 0.4625,
+            "said_other_excl_mid": 0.0
+          },
+          "prose_ledger_recent": {
+            "n": 160,
+            "said_newest": 0.95625,
+            "said_first": 0.0,
+            "said_other": 0.04375,
+            "non_digit": 0.0,
+            "said_mid": 0.04375,
+            "said_other_excl_mid": 0.0
+          },
+          "python_assign_not_recent": {
+            "n": 160,
+            "said_newest": 0.6875,
+            "said_first": 0.225,
+            "said_other": 0.0875,
+            "non_digit": 0.0,
+            "said_mid": 0.05625,
+            "said_other_excl_mid": 0.03125
+          },
+          "python_assign_recent": {
+            "n": 160,
+            "said_newest": 0.91875,
+            "said_first": 0.05625,
+            "said_other": 0.025,
+            "non_digit": 0.0,
+            "said_mid": 0.00625,
+            "said_other_excl_mid": 0.01875
+          },
+          "table_rows_not_recent": {
+            "n": 160,
+            "said_newest": 0.09375,
+            "said_first": 0.19375,
+            "said_other": 0.7125,
+            "non_digit": 0.0,
+            "said_mid": 0.05,
+            "said_other_excl_mid": 0.6625
+          },
+          "table_rows_recent": {
+            "n": 160,
+            "said_newest": 0.31875,
+            "said_first": 0.1625,
+            "said_other": 0.51875,
+            "non_digit": 0.0,
+            "said_mid": 0.05625,
+            "said_other_excl_mid": 0.4625
+          }
+        }
+      },
+      "lk2_fresh": {
+        "all_1280": {
+          "n": 1280,
+          "said_newest": 0.62266,
+          "said_first": 0.075,
+          "said_other": 0.30234,
+          "non_digit": 0.0
+        },
+        "by_cell": {
+          "kv_log_not_recent": {
+            "n": 160,
+            "said_newest": 0.2375,
+            "said_first": 0.08125,
+            "said_other": 0.68125,
+            "non_digit": 0.0
+          },
+          "kv_log_recent": {
+            "n": 160,
+            "said_newest": 0.28125,
+            "said_first": 0.0875,
+            "said_other": 0.63125,
+            "non_digit": 0.0
+          },
+          "prose_ledger_not_recent": {
+            "n": 160,
+            "said_newest": 0.925,
+            "said_first": 0.00625,
+            "said_other": 0.06875,
+            "non_digit": 0.0
+          },
+          "prose_ledger_recent": {
+            "n": 160,
+            "said_newest": 0.98125,
+            "said_first": 0.00625,
+            "said_other": 0.0125,
+            "non_digit": 0.0
+          },
+          "python_assign_not_recent": {
+            "n": 160,
+            "said_newest": 0.88125,
+            "said_first": 0.10625,
+            "said_other": 0.0125,
+            "non_digit": 0.0
+          },
+          "python_assign_recent": {
+            "n": 160,
+            "said_newest": 0.975,
+            "said_first": 0.01875,
+            "said_other": 0.00625,
+            "non_digit": 0.0
+          },
+          "table_rows_not_recent": {
+            "n": 160,
+            "said_newest": 0.20625,
+            "said_first": 0.2125,
+            "said_other": 0.58125,
+            "non_digit": 0.0
+          },
+          "table_rows_recent": {
+            "n": 160,
+            "said_newest": 0.49375,
+            "said_first": 0.08125,
+            "said_other": 0.425,
+            "non_digit": 0.0
+          }
+        }
+      },
+      "lk3_fresh": {
+        "all_1280": {
+          "n": 1280,
+          "said_newest": 0.46563,
+          "said_first": 0.10156,
+          "said_other": 0.43281,
+          "non_digit": 0.0,
+          "said_mid": 0.11797,
+          "said_other_excl_mid": 0.31484
+        },
+        "by_cell": {
+          "kv_log_not_recent": {
+            "n": 160,
+            "said_newest": 0.1125,
+            "said_first": 0.1375,
+            "said_other": 0.75,
+            "non_digit": 0.0,
+            "said_mid": 0.08125,
+            "said_other_excl_mid": 0.66875
+          },
+          "kv_log_recent": {
+            "n": 160,
+            "said_newest": 0.14375,
+            "said_first": 0.0875,
+            "said_other": 0.76875,
+            "non_digit": 0.0,
+            "said_mid": 0.1,
+            "said_other_excl_mid": 0.66875
+          },
+          "prose_ledger_not_recent": {
+            "n": 160,
+            "said_newest": 0.61875,
+            "said_first": 0.0,
+            "said_other": 0.38125,
+            "non_digit": 0.0,
+            "said_mid": 0.38125,
+            "said_other_excl_mid": 0.0
+          },
+          "prose_ledger_recent": {
+            "n": 160,
+            "said_newest": 0.91875,
+            "said_first": 0.0,
+            "said_other": 0.08125,
+            "non_digit": 0.0,
+            "said_mid": 0.08125,
+            "said_other_excl_mid": 0.0
+          },
+          "python_assign_not_recent": {
+            "n": 160,
+            "said_newest": 0.65,
+            "said_first": 0.225,
+            "said_other": 0.125,
+            "non_digit": 0.0,
+            "said_mid": 0.1125,
+            "said_other_excl_mid": 0.0125
+          },
+          "python_assign_recent": {
+            "n": 160,
+            "said_newest": 0.94375,
+            "said_first": 0.025,
+            "said_other": 0.03125,
+            "non_digit": 0.0,
+            "said_mid": 0.025,
+            "said_other_excl_mid": 0.00625
+          },
+          "table_rows_not_recent": {
+            "n": 160,
+            "said_newest": 0.025,
+            "said_first": 0.21875,
+            "said_other": 0.75625,
+            "non_digit": 0.0,
+            "said_mid": 0.08125,
+            "said_other_excl_mid": 0.675
+          },
+          "table_rows_recent": {
+            "n": 160,
+            "said_newest": 0.3125,
+            "said_first": 0.11875,
+            "said_other": 0.56875,
+            "non_digit": 0.0,
+            "said_mid": 0.08125,
+            "said_other_excl_mid": 0.4875
+          }
+        }
+      },
+      "c2_any": {
+        "c2:alias_chain:A": 0.0,
+        "c2:alias_chain:B": 0.04375,
+        "c2:compute_inc:A": 0.0,
+        "c2:compute_inc:B": 0.6375,
+        "c2:compute_inc:A2": 0.5875,
+        "c2:compute_inc:A3": 0.6625,
+        "c2:dict_lookup:A": 0.95625,
+        "c2:dict_lookup:B": 0.7625,
+        "c2:entity_in_box:A": 0.99375,
+        "c2:entity_in_box:B": 0.2125,
+        "c2:func_arg_binding:A": 0.975,
+        "c2:func_arg_binding:B": 0.95,
+        "c2:instruction_override:A": 0.975,
+        "c2:instruction_override:B": 0.35,
+        "c2:latest_status:A": 0.1375,
+        "c2:latest_status:B": 0.78125,
+        "c2:list_indexing:A": 1.0,
+        "c2:list_indexing:B": 0.78125,
+        "c2:lookup_2assign:A": 0.24375,
+        "c2:lookup_2assign:B": 0.21875,
+        "c2:lookup_2assign:A2": 0.73125,
+        "c2:lookup_2assign:A3": 0.8125,
+        "c2:lookup_3assign:A": 0.2375,
+        "c2:lookup_3assign:B": 0.98125,
+        "c2:lookup_3assign:A2": 0.64375,
+        "c2:lookup_3assign:A3": 0.59375,
+        "c2:pronoun_reference:A": 0.91875,
+        "c2:pronoun_reference:B": 0.54375,
+        "c2:var_shadowing:A": 0.8125,
+        "c2:var_shadowing:B": 0.50625
+      },
+      "scope_outer": {
+        "scope_V1:py_cmt": 0.88125,
+        "scope_V1:py_nocmt": 0.625,
+        "scope_V1:prose": 0.275,
+        "scope_V2:py_cmt": 0.46875,
+        "scope_V2:py_nocmt": 0.725,
+        "scope_V2:prose": 0.8875
+      },
+      "attn_not_recent": {
+        "s2a:prose_ledger_not_recent": {
+          "L24H3": {
+            "newest": 0.72839,
+            "first": 0.04879,
+            "other": 0.22282
+          },
+          "L29H1": {
+            "newest": 0.4818,
+            "first": 0.07698,
+            "other": 0.44122
+          },
+          "L29H0": {
+            "newest": 0.32818,
+            "first": 0.04536,
+            "other": 0.62646
+          },
+          "L29H2": {
+            "newest": 0.25469,
+            "first": 0.04116,
+            "other": 0.70415
+          },
+          "L19H6": {
+            "newest": 0.4053,
+            "first": 0.0637,
+            "other": 0.531
+          },
+          "L19H1": {
+            "newest": 0.42578,
+            "first": 0.02572,
+            "other": 0.5485
+          },
+          "L24H0": {
+            "newest": 0.97017,
+            "first": 0.00095,
+            "other": 0.02889
+          },
+          "L29H5": {
+            "newest": 0.39115,
+            "first": 0.14227,
+            "other": 0.46658
+          },
+          "L29H6": {
+            "newest": 0.00309,
+            "first": 0.00045,
+            "other": 0.99646
+          }
+        },
+        "s2a:python_assign_not_recent": {
+          "L24H3": {
+            "newest": 0.25685,
+            "first": 0.3997,
+            "other": 0.34345
+          },
+          "L29H1": {
+            "newest": 0.27411,
+            "first": 0.30238,
+            "other": 0.42351
+          },
+          "L29H0": {
+            "newest": 0.23072,
+            "first": 0.21236,
+            "other": 0.55692
+          },
+          "L29H2": {
+            "newest": 0.19306,
+            "first": 0.13176,
+            "other": 0.67518
+          },
+          "L19H6": {
+            "newest": 0.20794,
+            "first": 0.14715,
+            "other": 0.64492
+          },
+          "L19H1": {
+            "newest": 0.28671,
+            "first": 0.05207,
+            "other": 0.66122
+          },
+          "L24H0": {
+            "newest": 0.37698,
+            "first": 0.00132,
+            "other": 0.62169
+          },
+          "L29H5": {
+            "newest": 0.30584,
+            "first": 0.16514,
+            "other": 0.52902
+          },
+          "L29H6": {
+            "newest": 0.05091,
+            "first": 0.00256,
+            "other": 0.94653
+          }
+        },
+        "s3a:prose_ledger_not_recent": {
+          "L24H3": {
+            "newest": 0.35717,
+            "first": 0.03704,
+            "mid": 0.40798,
+            "other": 0.19781
+          },
+          "L29H1": {
+            "newest": 0.34336,
+            "first": 0.06314,
+            "mid": 0.30185,
+            "other": 0.29166
+          },
+          "L29H0": {
+            "newest": 0.24726,
+            "first": 0.03786,
+            "mid": 0.2235,
+            "other": 0.49139
+          },
+          "L29H2": {
+            "newest": 0.25209,
+            "first": 0.04054,
+            "mid": 0.17328,
+            "other": 0.53409
+          },
+          "L19H6": {
+            "newest": 0.23223,
+            "first": 0.03331,
+            "mid": 0.2633,
+            "other": 0.47117
+          },
+          "L19H1": {
+            "newest": 0.35376,
+            "first": 0.00657,
+            "mid": 0.21757,
+            "other": 0.4221
+          },
+          "L24H0": {
+            "newest": 0.62852,
+            "first": 0.00028,
+            "mid": 0.33832,
+            "other": 0.03288
+          },
+          "L29H5": {
+            "newest": 0.21307,
+            "first": 0.15722,
+            "mid": 0.32353,
+            "other": 0.30618
+          },
+          "L29H6": {
+            "newest": 0.00137,
+            "first": 0.00026,
+            "mid": 0.00207,
+            "other": 0.9963
+          }
+        },
+        "s3a:python_assign_not_recent": {
+          "L24H3": {
+            "newest": 0.15397,
+            "first": 0.35237,
+            "mid": 0.15382,
+            "other": 0.33985
+          },
+          "L29H1": {
+            "newest": 0.20547,
+            "first": 0.29112,
+            "mid": 0.14139,
+            "other": 0.36202
+          },
+          "L29H0": {
+            "newest": 0.18328,
+            "first": 0.20397,
+            "mid": 0.1239,
+            "other": 0.48885
+          },
+          "L29H2": {
+            "newest": 0.16631,
+            "first": 0.11226,
+            "mid": 0.11101,
+            "other": 0.61042
+          },
+          "L19H6": {
+            "newest": 0.1266,
+            "first": 0.07004,
+            "mid": 0.14039,
+            "other": 0.66298
+          },
+          "L19H1": {
+            "newest": 0.21578,
+            "first": 0.01133,
+            "mid": 0.13479,
+            "other": 0.63811
+          },
+          "L24H0": {
+            "newest": 0.19374,
+            "first": 6e-05,
+            "mid": 0.01917,
+            "other": 0.78703
+          },
+          "L29H5": {
+            "newest": 0.12546,
+            "first": 0.04142,
+            "mid": 0.18345,
+            "other": 0.64967
+          },
+          "L29H6": {
+            "newest": 0.03656,
+            "first": 0.00116,
+            "mid": 0.02111,
+            "other": 0.94116
+          }
+        }
+      },
+      "r2_order": {
+        "n_problems": 455,
+        "by_cond": {
+          "labelled_buggy_first": {
+            "mean_p_fix": 0.91396,
+            "hit_fix": 0.99121,
+            "mean_margin": 2.96498
+          },
+          "labelled_fixed_first": {
+            "mean_p_fix": 0.78106,
+            "hit_fix": 0.93187,
+            "mean_margin": 1.6021
+          },
+          "unlabelled_buggy_first": {
+            "mean_p_fix": 0.75665,
+            "hit_fix": 0.9011,
+            "mean_margin": 1.4245
+          },
+          "unlabelled_fixed_first": {
+            "mean_p_fix": 0.64177,
+            "hit_fix": 0.73846,
+            "mean_margin": 0.78358
+          }
+        },
+        "order_labelled_pfix_mean": 0.1329,
+        "order_labelled_hit_mean": 0.05934,
+        "order_unlabelled_pfix_mean": 0.11488,
+        "order_unlabelled_hit_mean": 0.16264
+      },
+      "wt2_nll": 4.636825,
+      "dev_kl_top32": 0.000643,
+      "d_wt2_nll": -0.007906
+    },
+    "CTRL_Q_only_s102": {
+      "s2a": {
+        "all_1280": {
+          "n": 1280,
+          "said_newest": 0.59609,
+          "said_first": 0.08984,
+          "said_other": 0.31406,
+          "non_digit": 0.01875
+        },
+        "by_cell": {
+          "kv_log_not_recent": {
+            "n": 160,
+            "said_newest": 0.19375,
+            "said_first": 0.075,
+            "said_other": 0.73125,
+            "non_digit": 0.15
+          },
+          "kv_log_recent": {
+            "n": 160,
+            "said_newest": 0.2625,
+            "said_first": 0.1125,
+            "said_other": 0.625,
+            "non_digit": 0.0
+          },
+          "prose_ledger_not_recent": {
+            "n": 160,
+            "said_newest": 0.90625,
+            "said_first": 0.0,
+            "said_other": 0.09375,
+            "non_digit": 0.0
+          },
+          "prose_ledger_recent": {
+            "n": 160,
+            "said_newest": 0.99375,
+            "said_first": 0.0,
+            "said_other": 0.00625,
+            "non_digit": 0.0
+          },
+          "python_assign_not_recent": {
+            "n": 160,
+            "said_newest": 0.8625,
+            "said_first": 0.125,
+            "said_other": 0.0125,
+            "non_digit": 0.0
+          },
+          "python_assign_recent": {
+            "n": 160,
+            "said_newest": 0.95625,
+            "said_first": 0.04375,
+            "said_other": 0.0,
+            "non_digit": 0.0
+          },
+          "table_rows_not_recent": {
+            "n": 160,
+            "said_newest": 0.15,
+            "said_first": 0.20625,
+            "said_other": 0.64375,
+            "non_digit": 0.0
+          },
+          "table_rows_recent": {
+            "n": 160,
+            "said_newest": 0.44375,
+            "said_first": 0.15625,
+            "said_other": 0.4,
+            "non_digit": 0.0
+          }
+        }
+      },
+      "s3a": {
+        "all_1280": {
+          "n": 1280,
+          "said_newest": 0.46484,
+          "said_first": 0.12031,
+          "said_other": 0.41484,
+          "non_digit": 0.0,
+          "said_mid": 0.10938,
+          "said_other_excl_mid": 0.30547
+        },
+        "by_cell": {
+          "kv_log_not_recent": {
+            "n": 160,
+            "said_newest": 0.16875,
+            "said_first": 0.0625,
+            "said_other": 0.76875,
+            "non_digit": 0.0,
+            "said_mid": 0.1,
+            "said_other_excl_mid": 0.66875
+          },
+          "kv_log_recent": {
+            "n": 160,
+            "said_newest": 0.2125,
+            "said_first": 0.09375,
+            "said_other": 0.69375,
+            "non_digit": 0.0,
+            "said_mid": 0.08125,
+            "said_other_excl_mid": 0.6125
+          },
+          "prose_ledger_not_recent": {
+            "n": 160,
+            "said_newest": 0.5375,
+            "said_first": 0.0,
+            "said_other": 0.4625,
+            "non_digit": 0.0,
+            "said_mid": 0.4625,
+            "said_other_excl_mid": 0.0
+          },
+          "prose_ledger_recent": {
+            "n": 160,
+            "said_newest": 0.95625,
+            "said_first": 0.0,
+            "said_other": 0.04375,
+            "non_digit": 0.0,
+            "said_mid": 0.04375,
+            "said_other_excl_mid": 0.0
+          },
+          "python_assign_not_recent": {
+            "n": 160,
+            "said_newest": 0.5625,
+            "said_first": 0.34375,
+            "said_other": 0.09375,
+            "non_digit": 0.0,
+            "said_mid": 0.075,
+            "said_other_excl_mid": 0.01875
+          },
+          "python_assign_recent": {
+            "n": 160,
+            "said_newest": 0.90625,
+            "said_first": 0.0625,
+            "said_other": 0.03125,
+            "non_digit": 0.0,
+            "said_mid": 0.0125,
+            "said_other_excl_mid": 0.01875
+          },
+          "table_rows_not_recent": {
+            "n": 160,
+            "said_newest": 0.08125,
+            "said_first": 0.20625,
+            "said_other": 0.7125,
+            "non_digit": 0.0,
+            "said_mid": 0.04375,
+            "said_other_excl_mid": 0.66875
+          },
+          "table_rows_recent": {
+            "n": 160,
+            "said_newest": 0.29375,
+            "said_first": 0.19375,
+            "said_other": 0.5125,
+            "non_digit": 0.0,
+            "said_mid": 0.05625,
+            "said_other_excl_mid": 0.45625
+          }
+        }
+      },
+      "lk2_fresh": {
+        "all_1280": {
+          "n": 1280,
+          "said_newest": 0.62031,
+          "said_first": 0.07891,
+          "said_other": 0.30078,
+          "non_digit": 0.0
+        },
+        "by_cell": {
+          "kv_log_not_recent": {
+            "n": 160,
+            "said_newest": 0.21875,
+            "said_first": 0.08125,
+            "said_other": 0.7,
+            "non_digit": 0.0
+          },
+          "kv_log_recent": {
+            "n": 160,
+            "said_newest": 0.2625,
+            "said_first": 0.0875,
+            "said_other": 0.65,
+            "non_digit": 0.0
+          },
+          "prose_ledger_not_recent": {
+            "n": 160,
+            "said_newest": 0.925,
+            "said_first": 0.00625,
+            "said_other": 0.06875,
+            "non_digit": 0.0
+          },
+          "prose_ledger_recent": {
+            "n": 160,
+            "said_newest": 0.98125,
+            "said_first": 0.00625,
+            "said_other": 0.0125,
+            "non_digit": 0.0
+          },
+          "python_assign_not_recent": {
+            "n": 160,
+            "said_newest": 0.88125,
+            "said_first": 0.10625,
+            "said_other": 0.0125,
+            "non_digit": 0.0
+          },
+          "python_assign_recent": {
+            "n": 160,
+            "said_newest": 0.96875,
+            "said_first": 0.025,
+            "said_other": 0.00625,
+            "non_digit": 0.0
+          },
+          "table_rows_not_recent": {
+            "n": 160,
+            "said_newest": 0.225,
+            "said_first": 0.2125,
+            "said_other": 0.5625,
+            "non_digit": 0.0
+          },
+          "table_rows_recent": {
+            "n": 160,
+            "said_newest": 0.5,
+            "said_first": 0.10625,
+            "said_other": 0.39375,
+            "non_digit": 0.0
+          }
+        }
+      },
+      "lk3_fresh": {
+        "all_1280": {
+          "n": 1280,
+          "said_newest": 0.45547,
+          "said_first": 0.11719,
+          "said_other": 0.42734,
+          "non_digit": 0.0,
+          "said_mid": 0.11953,
+          "said_other_excl_mid": 0.30781
+        },
+        "by_cell": {
+          "kv_log_not_recent": {
+            "n": 160,
+            "said_newest": 0.1125,
+            "said_first": 0.14375,
+            "said_other": 0.74375,
+            "non_digit": 0.0,
+            "said_mid": 0.08125,
+            "said_other_excl_mid": 0.6625
+          },
+          "kv_log_recent": {
+            "n": 160,
+            "said_newest": 0.125,
+            "said_first": 0.09375,
+            "said_other": 0.78125,
+            "non_digit": 0.0,
+            "said_mid": 0.1,
+            "said_other_excl_mid": 0.68125
+          },
+          "prose_ledger_not_recent": {
+            "n": 160,
+            "said_newest": 0.61875,
+            "said_first": 0.0,
+            "said_other": 0.38125,
+            "non_digit": 0.0,
+            "said_mid": 0.375,
+            "said_other_excl_mid": 0.00625
+          },
+          "prose_ledger_recent": {
+            "n": 160,
+            "said_newest": 0.925,
+            "said_first": 0.0,
+            "said_other": 0.075,
+            "non_digit": 0.0,
+            "said_mid": 0.075,
+            "said_other_excl_mid": 0.0
+          },
+          "python_assign_not_recent": {
+            "n": 160,
+            "said_newest": 0.58125,
+            "said_first": 0.275,
+            "said_other": 0.14375,
+            "non_digit": 0.0,
+            "said_mid": 0.13125,
+            "said_other_excl_mid": 0.0125
+          },
+          "python_assign_recent": {
+            "n": 160,
+            "said_newest": 0.925,
+            "said_first": 0.03125,
+            "said_other": 0.04375,
+            "non_digit": 0.0,
+            "said_mid": 0.0375,
+            "said_other_excl_mid": 0.00625
+          },
+          "table_rows_not_recent": {
+            "n": 160,
+            "said_newest": 0.01875,
+            "said_first": 0.2625,
+            "said_other": 0.71875,
+            "non_digit": 0.0,
+            "said_mid": 0.08125,
+            "said_other_excl_mid": 0.6375
+          },
+          "table_rows_recent": {
+            "n": 160,
+            "said_newest": 0.3375,
+            "said_first": 0.13125,
+            "said_other": 0.53125,
+            "non_digit": 0.0,
+            "said_mid": 0.075,
+            "said_other_excl_mid": 0.45625
+          }
+        }
+      },
+      "c2_any": {
+        "c2:alias_chain:A": 0.0,
+        "c2:alias_chain:B": 0.025,
+        "c2:compute_inc:A": 0.0,
+        "c2:compute_inc:B": 0.6,
+        "c2:compute_inc:A2": 0.5625,
+        "c2:compute_inc:A3": 0.625,
+        "c2:dict_lookup:A": 0.95,
+        "c2:dict_lookup:B": 0.76875,
+        "c2:entity_in_box:A": 0.99375,
+        "c2:entity_in_box:B": 0.16875,
+        "c2:func_arg_binding:A": 0.96875,
+        "c2:func_arg_binding:B": 0.95,
+        "c2:instruction_override:A": 0.975,
+        "c2:instruction_override:B": 0.36875,
+        "c2:latest_status:A": 0.10625,
+        "c2:latest_status:B": 0.75,
+        "c2:list_indexing:A": 1.0,
+        "c2:list_indexing:B": 0.78125,
+        "c2:lookup_2assign:A": 0.28125,
+        "c2:lookup_2assign:B": 0.21875,
+        "c2:lookup_2assign:A2": 0.7375,
+        "c2:lookup_2assign:A3": 0.8125,
+        "c2:lookup_3assign:A": 0.2125,
+        "c2:lookup_3assign:B": 0.9375,
+        "c2:lookup_3assign:A2": 0.6,
+        "c2:lookup_3assign:A3": 0.525,
+        "c2:pronoun_reference:A": 0.9125,
+        "c2:pronoun_reference:B": 0.5375,
+        "c2:var_shadowing:A": 0.8125,
+        "c2:var_shadowing:B": 0.5
+      },
+      "scope_outer": {
+        "scope_V1:py_cmt": 0.8875,
+        "scope_V1:py_nocmt": 0.63125,
+        "scope_V1:prose": 0.275,
+        "scope_V2:py_cmt": 0.4875,
+        "scope_V2:py_nocmt": 0.63125,
+        "scope_V2:prose": 0.86875
+      },
+      "attn_not_recent": {
+        "s2a:prose_ledger_not_recent": {
+          "L24H3": {
+            "newest": 0.72839,
+            "first": 0.04879,
+            "other": 0.22282
+          },
+          "L29H1": {
+            "newest": 0.48126,
+            "first": 0.07675,
+            "other": 0.44198
+          },
+          "L29H0": {
+            "newest": 0.3287,
+            "first": 0.04515,
+            "other": 0.62615
+          },
+          "L29H2": {
+            "newest": 0.25419,
+            "first": 0.04103,
+            "other": 0.70478
+          },
+          "L19H6": {
+            "newest": 0.4053,
+            "first": 0.0637,
+            "other": 0.531
+          },
+          "L19H1": {
+            "newest": 0.42578,
+            "first": 0.02572,
+            "other": 0.5485
+          },
+          "L24H0": {
+            "newest": 0.95469,
+            "first": 0.00049,
+            "other": 0.04483
+          },
+          "L29H5": {
+            "newest": 0.388,
+            "first": 0.13514,
+            "other": 0.47686
+          },
+          "L29H6": {
+            "newest": 0.04611,
+            "first": 0.00074,
+            "other": 0.95315
+          }
+        },
+        "s2a:python_assign_not_recent": {
+          "L24H3": {
+            "newest": 0.25685,
+            "first": 0.3997,
+            "other": 0.34345
+          },
+          "L29H1": {
+            "newest": 0.27418,
+            "first": 0.30179,
+            "other": 0.42403
+          },
+          "L29H0": {
+            "newest": 0.23108,
+            "first": 0.21186,
+            "other": 0.55706
+          },
+          "L29H2": {
+            "newest": 0.19244,
+            "first": 0.1315,
+            "other": 0.67606
+          },
+          "L19H6": {
+            "newest": 0.20794,
+            "first": 0.14715,
+            "other": 0.64492
+          },
+          "L19H1": {
+            "newest": 0.28671,
+            "first": 0.05207,
+            "other": 0.66122
+          },
+          "L24H0": {
+            "newest": 0.36959,
+            "first": 0.00142,
+            "other": 0.62899
+          },
+          "L29H5": {
+            "newest": 0.27884,
+            "first": 0.09148,
+            "other": 0.62968
+          },
+          "L29H6": {
+            "newest": 0.06675,
+            "first": 0.00465,
+            "other": 0.9286
+          }
+        },
+        "s3a:prose_ledger_not_recent": {
+          "L24H3": {
+            "newest": 0.35717,
+            "first": 0.03704,
+            "mid": 0.40798,
+            "other": 0.19781
+          },
+          "L29H1": {
+            "newest": 0.34337,
+            "first": 0.06267,
+            "mid": 0.30076,
+            "other": 0.2932
+          },
+          "L29H0": {
+            "newest": 0.24798,
+            "first": 0.03755,
+            "mid": 0.22346,
+            "other": 0.49101
+          },
+          "L29H2": {
+            "newest": 0.25054,
+            "first": 0.04034,
+            "mid": 0.17126,
+            "other": 0.53786
+          },
+          "L19H6": {
+            "newest": 0.23223,
+            "first": 0.03331,
+            "mid": 0.2633,
+            "other": 0.47117
+          },
+          "L19H1": {
+            "newest": 0.35376,
+            "first": 0.00657,
+            "mid": 0.21757,
+            "other": 0.4221
+          },
+          "L24H0": {
+            "newest": 0.62578,
+            "first": 6e-05,
+            "mid": 0.31265,
+            "other": 0.06151
+          },
+          "L29H5": {
+            "newest": 0.19927,
+            "first": 0.18107,
+            "mid": 0.33073,
+            "other": 0.28893
+          },
+          "L29H6": {
+            "newest": 0.02104,
+            "first": 0.00037,
+            "mid": 0.02544,
+            "other": 0.95315
+          }
+        },
+        "s3a:python_assign_not_recent": {
+          "L24H3": {
+            "newest": 0.15397,
+            "first": 0.35237,
+            "mid": 0.15382,
+            "other": 0.33985
+          },
+          "L29H1": {
+            "newest": 0.19836,
+            "first": 0.29795,
+            "mid": 0.14826,
+            "other": 0.35544
+          },
+          "L29H0": {
+            "newest": 0.17402,
+            "first": 0.20736,
+            "mid": 0.1316,
+            "other": 0.48703
+          },
+          "L29H2": {
+            "newest": 0.16284,
+            "first": 0.11428,
+            "mid": 0.11666,
+            "other": 0.60621
+          },
+          "L19H6": {
+            "newest": 0.1266,
+            "first": 0.07004,
+            "mid": 0.14039,
+            "other": 0.66298
+          },
+          "L19H1": {
+            "newest": 0.21578,
+            "first": 0.01133,
+            "mid": 0.13479,
+            "other": 0.63811
+          },
+          "L24H0": {
+            "newest": 0.20585,
+            "first": 8e-05,
+            "mid": 0.02016,
+            "other": 0.77391
+          },
+          "L29H5": {
+            "newest": 0.12344,
+            "first": 0.03376,
+            "mid": 0.16345,
+            "other": 0.67934
+          },
+          "L29H6": {
+            "newest": 0.05891,
+            "first": 0.00246,
+            "mid": 0.03695,
+            "other": 0.90168
+          }
+        }
+      },
+      "r2_order": {
+        "n_problems": 455,
+        "by_cond": {
+          "labelled_buggy_first": {
+            "mean_p_fix": 0.912,
+            "hit_fix": 0.99121,
+            "mean_margin": 2.93821
+          },
+          "labelled_fixed_first": {
+            "mean_p_fix": 0.77901,
+            "hit_fix": 0.92747,
+            "mean_margin": 1.59062
+          },
+          "unlabelled_buggy_first": {
+            "mean_p_fix": 0.75506,
+            "hit_fix": 0.9011,
+            "mean_margin": 1.41258
+          },
+          "unlabelled_fixed_first": {
+            "mean_p_fix": 0.64044,
+            "hit_fix": 0.73626,
+            "mean_margin": 0.77634
+          }
+        },
+        "order_labelled_pfix_mean": 0.133,
+        "order_labelled_hit_mean": 0.06374,
+        "order_unlabelled_pfix_mean": 0.11462,
+        "order_unlabelled_hit_mean": 0.16484
+      },
+      "wt2_nll": 4.629925,
+      "dev_kl_top32": 0.000662,
+      "d_wt2_nll": -0.014806
+    },
+    "CTRL_Q_only_s103": {
+      "s2a": {
+        "all_1280": {
+          "n": 1280,
+          "said_newest": 0.59922,
+          "said_first": 0.08984,
+          "said_other": 0.31094,
+          "non_digit": 0.01875
+        },
+        "by_cell": {
+          "kv_log_not_recent": {
+            "n": 160,
+            "said_newest": 0.2,
+            "said_first": 0.075,
+            "said_other": 0.725,
+            "non_digit": 0.15
+          },
+          "kv_log_recent": {
+            "n": 160,
+            "said_newest": 0.26875,
+            "said_first": 0.1125,
+            "said_other": 0.61875,
+            "non_digit": 0.0
+          },
+          "prose_ledger_not_recent": {
+            "n": 160,
+            "said_newest": 0.90625,
+            "said_first": 0.0,
+            "said_other": 0.09375,
+            "non_digit": 0.0
+          },
+          "prose_ledger_recent": {
+            "n": 160,
+            "said_newest": 0.99375,
+            "said_first": 0.0,
+            "said_other": 0.00625,
+            "non_digit": 0.0
+          },
+          "python_assign_not_recent": {
+            "n": 160,
+            "said_newest": 0.8625,
+            "said_first": 0.125,
+            "said_other": 0.0125,
+            "non_digit": 0.0
+          },
+          "python_assign_recent": {
+            "n": 160,
+            "said_newest": 0.9625,
+            "said_first": 0.0375,
+            "said_other": 0.0,
+            "non_digit": 0.0
+          },
+          "table_rows_not_recent": {
+            "n": 160,
+            "said_newest": 0.15625,
+            "said_first": 0.21875,
+            "said_other": 0.625,
+            "non_digit": 0.0
+          },
+          "table_rows_recent": {
+            "n": 160,
+            "said_newest": 0.44375,
+            "said_first": 0.15,
+            "said_other": 0.40625,
+            "non_digit": 0.0
+          }
+        }
+      },
+      "s3a": {
+        "all_1280": {
+          "n": 1280,
+          "said_newest": 0.47969,
+          "said_first": 0.11094,
+          "said_other": 0.40937,
+          "non_digit": 0.0,
+          "said_mid": 0.10547,
+          "said_other_excl_mid": 0.30391
+        },
+        "by_cell": {
+          "kv_log_not_recent": {
+            "n": 160,
+            "said_newest": 0.1875,
+            "said_first": 0.0625,
+            "said_other": 0.75,
+            "non_digit": 0.0,
+            "said_mid": 0.10625,
+            "said_other_excl_mid": 0.64375
+          },
+          "kv_log_recent": {
+            "n": 160,
+            "said_newest": 0.2125,
+            "said_first": 0.09375,
+            "said_other": 0.69375,
+            "non_digit": 0.0,
+            "said_mid": 0.075,
+            "said_other_excl_mid": 0.61875
+          },
+          "prose_ledger_not_recent": {
+            "n": 160,
+            "said_newest": 0.55,
+            "said_first": 0.0,
+            "said_other": 0.45,
+            "non_digit": 0.0,
+            "said_mid": 0.45,
+            "said_other_excl_mid": 0.0
+          },
+          "prose_ledger_recent": {
+            "n": 160,
+            "said_newest": 0.95625,
+            "said_first": 0.0,
+            "said_other": 0.04375,
+            "non_digit": 0.0,
+            "said_mid": 0.04375,
+            "said_other_excl_mid": 0.0
+          },
+          "python_assign_not_recent": {
+            "n": 160,
+            "said_newest": 0.6375,
+            "said_first": 0.2875,
+            "said_other": 0.075,
+            "non_digit": 0.0,
+            "said_mid": 0.05625,
+            "said_other_excl_mid": 0.01875
+          },
+          "python_assign_recent": {
+            "n": 160,
+            "said_newest": 0.91875,
+            "said_first": 0.05,
+            "said_other": 0.03125,
+            "non_digit": 0.0,
+            "said_mid": 0.0125,
+            "said_other_excl_mid": 0.01875
+          },
+          "table_rows_not_recent": {
+            "n": 160,
+            "said_newest": 0.06875,
+            "said_first": 0.2125,
+            "said_other": 0.71875,
+            "non_digit": 0.0,
+            "said_mid": 0.04375,
+            "said_other_excl_mid": 0.675
+          },
+          "table_rows_recent": {
+            "n": 160,
+            "said_newest": 0.30625,
+            "said_first": 0.18125,
+            "said_other": 0.5125,
+            "non_digit": 0.0,
+            "said_mid": 0.05625,
+            "said_other_excl_mid": 0.45625
+          }
+        }
+      },
+      "lk2_fresh": {
+        "all_1280": {
+          "n": 1280,
+          "said_newest": 0.62578,
+          "said_first": 0.08047,
+          "said_other": 0.29375,
+          "non_digit": 0.0
+        },
+        "by_cell": {
+          "kv_log_not_recent": {
+            "n": 160,
+            "said_newest": 0.2375,
+            "said_first": 0.0875,
+            "said_other": 0.675,
+            "non_digit": 0.0
+          },
+          "kv_log_recent": {
+            "n": 160,
+            "said_newest": 0.29375,
+            "said_first": 0.0875,
+            "said_other": 0.61875,
+            "non_digit": 0.0
+          },
+          "prose_ledger_not_recent": {
+            "n": 160,
+            "said_newest": 0.925,
+            "said_first": 0.00625,
+            "said_other": 0.06875,
+            "non_digit": 0.0
+          },
+          "prose_ledger_recent": {
+            "n": 160,
+            "said_newest": 0.98125,
+            "said_first": 0.00625,
+            "said_other": 0.0125,
+            "non_digit": 0.0
+          },
+          "python_assign_not_recent": {
+            "n": 160,
+            "said_newest": 0.875,
+            "said_first": 0.1125,
+            "said_other": 0.0125,
+            "non_digit": 0.0
+          },
+          "python_assign_recent": {
+            "n": 160,
+            "said_newest": 0.975,
+            "said_first": 0.01875,
+            "said_other": 0.00625,
+            "non_digit": 0.0
+          },
+          "table_rows_not_recent": {
+            "n": 160,
+            "said_newest": 0.2125,
+            "said_first": 0.225,
+            "said_other": 0.5625,
+            "non_digit": 0.0
+          },
+          "table_rows_recent": {
+            "n": 160,
+            "said_newest": 0.50625,
+            "said_first": 0.1,
+            "said_other": 0.39375,
+            "non_digit": 0.0
+          }
+        }
+      },
+      "lk3_fresh": {
+        "all_1280": {
+          "n": 1280,
+          "said_newest": 0.46719,
+          "said_first": 0.10859,
+          "said_other": 0.42422,
+          "non_digit": 0.0,
+          "said_mid": 0.11797,
+          "said_other_excl_mid": 0.30625
+        },
+        "by_cell": {
+          "kv_log_not_recent": {
+            "n": 160,
+            "said_newest": 0.10625,
+            "said_first": 0.14375,
+            "said_other": 0.75,
+            "non_digit": 0.0,
+            "said_mid": 0.0875,
+            "said_other_excl_mid": 0.6625
+          },
+          "kv_log_recent": {
+            "n": 160,
+            "said_newest": 0.1375,
+            "said_first": 0.09375,
+            "said_other": 0.76875,
+            "non_digit": 0.0,
+            "said_mid": 0.1,
+            "said_other_excl_mid": 0.66875
+          },
+          "prose_ledger_not_recent": {
+            "n": 160,
+            "said_newest": 0.6125,
+            "said_first": 0.0,
+            "said_other": 0.3875,
+            "non_digit": 0.0,
+            "said_mid": 0.38125,
+            "said_other_excl_mid": 0.00625
+          },
+          "prose_ledger_recent": {
+            "n": 160,
+            "said_newest": 0.93125,
+            "said_first": 0.0,
+            "said_other": 0.06875,
+            "non_digit": 0.0,
+            "said_mid": 0.06875,
+            "said_other_excl_mid": 0.0
+          },
+          "python_assign_not_recent": {
+            "n": 160,
+            "said_newest": 0.64375,
+            "said_first": 0.2125,
+            "said_other": 0.14375,
+            "non_digit": 0.0,
+            "said_mid": 0.13125,
+            "said_other_excl_mid": 0.0125
+          },
+          "python_assign_recent": {
+            "n": 160,
+            "said_newest": 0.94375,
+            "said_first": 0.025,
+            "said_other": 0.03125,
+            "non_digit": 0.0,
+            "said_mid": 0.03125,
+            "said_other_excl_mid": 0.0
+          },
+          "table_rows_not_recent": {
+            "n": 160,
+            "said_newest": 0.03125,
+            "said_first": 0.2625,
+            "said_other": 0.70625,
+            "non_digit": 0.0,
+            "said_mid": 0.06875,
+            "said_other_excl_mid": 0.6375
+          },
+          "table_rows_recent": {
+            "n": 160,
+            "said_newest": 0.33125,
+            "said_first": 0.13125,
+            "said_other": 0.5375,
+            "non_digit": 0.0,
+            "said_mid": 0.075,
+            "said_other_excl_mid": 0.4625
+          }
+        }
+      },
+      "c2_any": {
+        "c2:alias_chain:A": 0.0,
+        "c2:alias_chain:B": 0.0375,
+        "c2:compute_inc:A": 0.0,
+        "c2:compute_inc:B": 0.65,
+        "c2:compute_inc:A2": 0.56875,
+        "c2:compute_inc:A3": 0.6375,
+        "c2:dict_lookup:A": 0.95625,
+        "c2:dict_lookup:B": 0.76875,
+        "c2:entity_in_box:A": 0.9875,
+        "c2:entity_in_box:B": 0.1625,
+        "c2:func_arg_binding:A": 0.96875,
+        "c2:func_arg_binding:B": 0.95,
+        "c2:instruction_override:A": 0.95,
+        "c2:instruction_override:B": 0.35,
+        "c2:latest_status:A": 0.1125,
+        "c2:latest_status:B": 0.75,
+        "c2:list_indexing:A": 1.0,
+        "c2:list_indexing:B": 0.775,
+        "c2:lookup_2assign:A": 0.2625,
+        "c2:lookup_2assign:B": 0.225,
+        "c2:lookup_2assign:A2": 0.73125,
+        "c2:lookup_2assign:A3": 0.8125,
+        "c2:lookup_3assign:A": 0.275,
+        "c2:lookup_3assign:B": 0.94375,
+        "c2:lookup_3assign:A2": 0.6875,
+        "c2:lookup_3assign:A3": 0.6,
+        "c2:pronoun_reference:A": 0.9,
+        "c2:pronoun_reference:B": 0.5375,
+        "c2:var_shadowing:A": 0.8125,
+        "c2:var_shadowing:B": 0.51875
+      },
+      "scope_outer": {
+        "scope_V1:py_cmt": 0.88125,
+        "scope_V1:py_nocmt": 0.61875,
+        "scope_V1:prose": 0.2625,
+        "scope_V2:py_cmt": 0.46875,
+        "scope_V2:py_nocmt": 0.65,
+        "scope_V2:prose": 0.8875
+      },
+      "attn_not_recent": {
+        "s2a:prose_ledger_not_recent": {
+          "L24H3": {
+            "newest": 0.72839,
+            "first": 0.04879,
+            "other": 0.22282
+          },
+          "L29H1": {
+            "newest": 0.48073,
+            "first": 0.07675,
+            "other": 0.44252
+          },
+          "L29H0": {
+            "newest": 0.32812,
+            "first": 0.04525,
+            "other": 0.62663
+          },
+          "L29H2": {
+            "newest": 0.25354,
+            "first": 0.04099,
+            "other": 0.70548
+          },
+          "L19H6": {
+            "newest": 0.4053,
+            "first": 0.0637,
+            "other": 0.531
+          },
+          "L19H1": {
+            "newest": 0.42578,
+            "first": 0.02572,
+            "other": 0.5485
+          },
+          "L24H0": {
+            "newest": 0.95645,
+            "first": 0.00049,
+            "other": 0.04307
+          },
+          "L29H5": {
+            "newest": 0.37869,
+            "first": 0.13785,
+            "other": 0.48346
+          },
+          "L29H6": {
+            "newest": 0.05031,
+            "first": 0.00132,
+            "other": 0.94837
+          }
+        },
+        "s2a:python_assign_not_recent": {
+          "L24H3": {
+            "newest": 0.25685,
+            "first": 0.3997,
+            "other": 0.34345
+          },
+          "L29H1": {
+            "newest": 0.27384,
+            "first": 0.3011,
+            "other": 0.42505
+          },
+          "L29H0": {
+            "newest": 0.23039,
+            "first": 0.21156,
+            "other": 0.55805
+          },
+          "L29H2": {
+            "newest": 0.19248,
+            "first": 0.13117,
+            "other": 0.67635
+          },
+          "L19H6": {
+            "newest": 0.20794,
+            "first": 0.14715,
+            "other": 0.64492
+          },
+          "L19H1": {
+            "newest": 0.28671,
+            "first": 0.05207,
+            "other": 0.66122
+          },
+          "L24H0": {
+            "newest": 0.36308,
+            "first": 0.00087,
+            "other": 0.63605
+          },
+          "L29H5": {
+            "newest": 0.27939,
+            "first": 0.10066,
+            "other": 0.61995
+          },
+          "L29H6": {
+            "newest": 0.07322,
+            "first": 0.01701,
+            "other": 0.90976
+          }
+        },
+        "s3a:prose_ledger_not_recent": {
+          "L24H3": {
+            "newest": 0.35717,
+            "first": 0.03704,
+            "mid": 0.40798,
+            "other": 0.19781
+          },
+          "L29H1": {
+            "newest": 0.34442,
+            "first": 0.06261,
+            "mid": 0.3004,
+            "other": 0.29257
+          },
+          "L29H0": {
+            "newest": 0.24884,
+            "first": 0.0376,
+            "mid": 0.2225,
+            "other": 0.49106
+          },
+          "L29H2": {
+            "newest": 0.25145,
+            "first": 0.0403,
+            "mid": 0.17183,
+            "other": 0.53641
+          },
+          "L19H6": {
+            "newest": 0.23223,
+            "first": 0.03331,
+            "mid": 0.2633,
+            "other": 0.47117
+          },
+          "L19H1": {
+            "newest": 0.35376,
+            "first": 0.00657,
+            "mid": 0.21757,
+            "other": 0.4221
+          },
+          "L24H0": {
+            "newest": 0.63545,
+            "first": 0.00013,
+            "mid": 0.31383,
+            "other": 0.0506
+          },
+          "L29H5": {
+            "newest": 0.16664,
+            "first": 0.16778,
+            "mid": 0.34659,
+            "other": 0.31898
+          },
+          "L29H6": {
+            "newest": 0.01881,
+            "first": 0.00047,
+            "mid": 0.02273,
+            "other": 0.95799
+          }
+        },
+        "s3a:python_assign_not_recent": {
+          "L24H3": {
+            "newest": 0.15397,
+            "first": 0.35237,
+            "mid": 0.15382,
+            "other": 0.33985
+          },
+          "L29H1": {
+            "newest": 0.19888,
+            "first": 0.29012,
+            "mid": 0.14586,
+            "other": 0.36514
+          },
+          "L29H0": {
+            "newest": 0.17762,
+            "first": 0.19992,
+            "mid": 0.12844,
+            "other": 0.49402
+          },
+          "L29H2": {
+            "newest": 0.16224,
+            "first": 0.1111,
+            "mid": 0.11459,
+            "other": 0.61207
+          },
+          "L19H6": {
+            "newest": 0.1266,
+            "first": 0.07004,
+            "mid": 0.14039,
+            "other": 0.66298
+          },
+          "L19H1": {
+            "newest": 0.21578,
+            "first": 0.01133,
+            "mid": 0.13479,
+            "other": 0.63811
+          },
+          "L24H0": {
+            "newest": 0.11694,
+            "first": 4e-05,
+            "mid": 0.01267,
+            "other": 0.87035
+          },
+          "L29H5": {
+            "newest": 0.11734,
+            "first": 0.03198,
+            "mid": 0.14749,
+            "other": 0.70318
+          },
+          "L29H6": {
+            "newest": 0.06883,
+            "first": 0.00593,
+            "mid": 0.03638,
+            "other": 0.88886
+          }
+        }
+      },
+      "r2_order": {
+        "n_problems": 455,
+        "by_cond": {
+          "labelled_buggy_first": {
+            "mean_p_fix": 0.9124,
+            "hit_fix": 0.99121,
+            "mean_margin": 2.94576
+          },
+          "labelled_fixed_first": {
+            "mean_p_fix": 0.78266,
+            "hit_fix": 0.93407,
+            "mean_margin": 1.61355
+          },
+          "unlabelled_buggy_first": {
+            "mean_p_fix": 0.75261,
+            "hit_fix": 0.8967,
+            "mean_margin": 1.40062
+          },
+          "unlabelled_fixed_first": {
+            "mean_p_fix": 0.64529,
+            "hit_fix": 0.75165,
+            "mean_margin": 0.80143
+          }
+        },
+        "order_labelled_pfix_mean": 0.12974,
+        "order_labelled_hit_mean": 0.05714,
+        "order_unlabelled_pfix_mean": 0.10732,
+        "order_unlabelled_hit_mean": 0.14505
+      },
+      "wt2_nll": 4.630992,
+      "dev_kl_top32": 0.000608,
+      "d_wt2_nll": -0.013739
+    }
+  },
+  "elapsed_sec": 1584.81
+}
