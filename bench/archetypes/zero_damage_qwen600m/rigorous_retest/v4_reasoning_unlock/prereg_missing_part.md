@@ -4971,3 +4971,19 @@ All three gates run **before** any Arm 1–10 training and **never** touch `fres
 - **Power:** `300.00 W` cap, `OMP/MKL/OPENBLAS_NUM_THREADS=4`, 2s watchdog (`tag = damper_gemma4_e2b`).
 - **Pre-scoring NumPy fancy-index fix (`20:42 PT`, 0 JSON written):** removed stray `.transpose(0, 1)` on `d10_raw[sidx, :, cur_bidxs, :]` (NumPy puts mixed fancy index `cur_bidxs` first, shape `(B, 8, 10)`). Updated script SHA-256: `0646ae1bdc485693ef2479d068243e4eb08da8c0dd5cfd83fdf111d7dd6eb1d7`.
 - **Pre-scoring 8-head layer control-pool fix (`20:45 PT`, 0 JSON written):** all top-3 heads of `L30..L34` fell in the single 8-head full-attention layer `L34` (`L34H5, L34H3, L34H6`), leaving `5` free heads in `L34` (`< 6` for two fully disjoint 3-head same-layer draws). Updated `sample_layer_matched_controls` to remain strictly disjoint whenever `len(pool) >= 2*cnt` (`TOP3_L25_34` and `TOP3_L24_34_ALL` stay 100% disjoint!) and otherwise minimize inter-control overlap to `1` head while keeping both controls 100% disjoint from target and exact layer-matched in `L34`. Updated script SHA-256: `afa70bb41a6ba19f25d8a27ada096774d8e4619ff0719c3246b22b7dc57c0649`.
+
+---
+
+## Pre-Registration: `TEACHER LOOKS, FILTERED BY LOOK` (`R2_LOOK` & `R3_LOOK`, `~19:45 PT` Item 5)
+
+- **Authority:** Author Note `2026-12-06 ~19:45 PT` Item 5 + Item 1e (explicit `WORSE` label) + `~17:05 PT` Item 1b (`par_err` & `fp32` attention / `bf16` forward note).
+- **Script:** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/scripts/run_exploratory_teacher_look_filter_cuda.py` (`SHA-256: b5a53f10901b03d0eadb88618b6a50a4ab1e9f78737a0b329fbf0a5eae906175`, reusing `p2_mod.train_p2_arm` from `c453a099...`)
+- **Target output JSON (zero text stored):** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/v4_reasoning_unlock/exploratory_teacher_look_filter_report.json`
+- **Mix choice note:** Uses exact Part 2 guarded mix `5f5641d5a10877c6150b9b6de07faec3ff51109da172980eb8ea5b557ff8c0c0` (`N = 8,000`) to isolate the Stage 0 filter change (`attn_right >= 0.50` vs `top-1 correct`) directly against Part 2 `R2` and `R3` (`d0b1217`). (`R2_LOOK` uses zero answer labels; `compute_inc, lk2, lk3`, and prose scope are identical to `c67f00ed...`; both `python_A` and `python_A_nocomment_diag` are scored side by side. Future pure-answer-trained arms use `c67f00ed...` per `~20:20 PT` Item 1d.)
+- **Stage 0 filter (`Qwen3-8B-Base@49e3418f`, unloaded strictly before loading `0.6B`):**
+  - `6,000` value-copy items (`lk2, lk3, scope V1/V2 A & B`): keep iff 4-head `{L23H4, L29H11, L24H23, L28H0}` mean `t_read` attention on `right_value >= 0.50` (ignoring `8B` top-1 token!).
+  - `2,000` `compute_inc` items (`A3, B`, `x+1` not in prompt): keep iff `8B` top-1 token == `ans_tid`.
+  - Per-cell kept counts, mean `8B` right-value attention, and threshold sweep `{0.30..0.70}` printed & logged BEFORE training.
+- **Arms (`3` seeds `101..103`, `{L19H4, L19H5, L20H14, L21H8}`, `917,504` params, `lr=1e-4`, `500` steps, `warmup=30`, `lambda_kl=1.0`, `kl_top_k=32`):** `R2_LOOK` (`TEACHER_KL`, zero answer labels; exact `bf16` parity `< 1e-4` run on all 3 seeds) and `R3_LOOK` (`R3_CE_PLUS_TKL`). Full Part 2 eval suite (disjoint bootstrap seeds `202613020+`).
+- **Verdict (`R2_LOOK` vs Part 2 `R2` `d0b1217` `kv_nr 0.142, kv_r 0.079, tbl_nr 0.073, tbl_r 0.031`; `WORSE` checked first):** `WORSE` (`Py_NoCmt V1 < 0.80`) / `FILTER_WAS_THE_LIMIT` (all 4 `kv/tbl` `lk2_fresh` cells rise `>= +0.30` over `R2` AND `Py_NoCmt >= 0.90/0.90`) / `TEACHER_IS_THE_LIMIT` (all 4 rise `< +0.10`) / `PARTIAL`. Also reports `label_mean4` and `R3_LOOK` vs `R3`. **Prediction logged first:** `FILTER_WAS_THE_LIMIT`.
+- **Power:** `300.00 W` cap, `OMP/MKL/OPENBLAS_NUM_THREADS=4`, 2s watchdog (`tag = teacher_look_filter`), GPU unloaded before CPU sandbox.
