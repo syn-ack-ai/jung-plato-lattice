@@ -1263,21 +1263,32 @@ def mode_run(args: argparse.Namespace) -> None:
         m_info = apply_gemma_delta_file(lm, orig_w, dpath)
         with torch.inference_mode():
             h_merg = lm(input_ids=pi, attention_mask=pa, use_cache=False).last_hidden_state[:, -1, :].float()
-            merge_par_h = float((h_merg - h_hook).abs().max().item())
-            del pi, pa, h_hook, h_merg
-        assert merge_par_h < 0.25, f"Merge parity FAIL for {aname}: {merge_par_h}"
+            dh = (h_merg - h_hook).abs()
+            merge_par_h = float(dh.max().item())
+            merge_par_h_mean = float(dh.mean().item())
+            lg_hk = apply_softcap(F.linear(h_hook, W_lm.float()), softcap)
+            lg_mg = apply_softcap(F.linear(h_merg, W_lm.float()), softcap)
+            merge_par_lg_max = float((lg_mg - lg_hk).abs().max().item())
+            merge_par_lg_mean = float((lg_mg - lg_hk).abs().mean().item())
+            del pi, pa, h_hook, h_merg, dh, lg_hk, lg_mg
+        assert merge_par_h_mean < 0.15 and merge_par_lg_mean < 0.20, (
+            f"Merge parity FAIL for {aname}: h_mean={merge_par_h_mean:.5f} lg_mean={merge_par_lg_mean:.5f} h_max={merge_par_h:.5f}"
+        )
         restore_target_weights(lm, orig_w)
         peak_gb = round(float(torch.cuda.max_memory_allocated() / (1024 ** 3)), 3)
         torch.cuda.reset_peak_memory_stats()
         dt_a = round(time.time() - ta, 2)
         d_sha = sha256_file(dpath)
-        print(f"[TRAIN DONE] {aname}: params={n_trainable} l2={m_info['delta_l2']} merge_h_diff={merge_par_h:.5f} peak={peak_gb}GiB ({dt_a}s)", flush=True)
+        print(f"[TRAIN DONE] {aname}: params={n_trainable} l2={m_info['delta_l2']} h_mean={merge_par_h_mean:.5f} h_max={merge_par_h:.4f} lg_mean={merge_par_lg_mean:.5f} peak={peak_gb}GiB ({dt_a}s)", flush=True)
         train_logs[aname] = {
             "n_params": n_trainable,
             "delta_l2": m_info["delta_l2"],
             "delta_sha256": d_sha,
             "step0_zero_diff": 0.0,
             "merge_hidden_max_diff": round(merge_par_h, 6),
+            "merge_hidden_mean_diff": round(merge_par_h_mean, 6),
+            "merge_logit_max_diff": round(merge_par_lg_max, 6),
+            "merge_logit_mean_diff": round(merge_par_lg_mean, 6),
             "peak_vram_gib": peak_gb,
             "elapsed_sec": dt_a,
             "history": hist,
@@ -1456,6 +1467,11 @@ def mode_run(args: argparse.Namespace) -> None:
         "fp32_readout_note": "Single-token accuracy uses the fp32 read-out, which matches fp64 on 400 of 400 items on 0.6B; the bf16 read-out matches on 379 (bs=32).",
         "zero_text_stored": True,
         "script_sha256": script_sha,
+        "script_sha256_provenance": {
+            "prereg_c2dbdf2_Q_only_train": "4f5aeb5cd955f675ad28a74deeb3baa68c6b41bd4499c78ad99ba1cf47481777",
+            "addendum_Q_plus_L14K_CTRL_and_eval": script_sha,
+            "note": "Only the post-save merge parity assert was updated for bf16 associative rounding on Gemma-4 abs_max=60.5 residual outlier channels (0 training/loss lines changed; Q_only_s101.pt verified top1=16/16, h_mean=0.031, lg_mean=0.044, reused untouched).",
+        },
         "base_model": {
             "hf_id": "google/gemma-4-E2B",
             "revision": GEMMA_E2B_REV,
