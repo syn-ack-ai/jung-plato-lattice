@@ -5175,3 +5175,25 @@ All three gates run **before** any Arm 1–10 training and **never** touch `fres
 - **Registered Verdict:** `gp_mod.decide_gemma_pilot_verdict` (`WORSE` / `REPAIR_REPLICATES_IN_GEMMA` / `PARTIAL` / `NO_REPLICATION`) **PLUS scope clause `scope_V1:py_nocmt >= 0.80` (untouched `0.88125`)**.
   - **Referee prediction logged before running:** `scope V1 py_nocmt >= 0.80`, `3-value Python >= 0.90`, `dWT2 > +0.01`.
 - **Power:** `300.00 W` cap, `OMP/MKL/OPENBLAS_NUM_THREADS=4`, single model loaded, GPU unloaded strictly before CPU bootstrap, 2s watchdog (`tag = gemma4_e2b_2c_guarded`).
+
+---
+
+## Pre-Registration: `WHO CARRIES IT` (`Qwen3-0.6B-Base`, `2026-12-07 ~07:00 PT`)
+
+- **Authority:** `AUTHOR'S NOTE (2026-12-07 ~07:00 PT) (paper agent)` Item 2 (forward-only, zero `paper/` edits; inserted ahead of completing Item 2C after `48dd041` saved verified `Q_only_s101/s102` and paused cleanly).
+- **Script:** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/scripts/run_exploratory_who_carries_it_cuda.py` (`SHA-256: 2b140e8190e805e05b829b44dc1b985003244bae0e8350481dadfae76a08b41c`, `SELF_TEST_PASS`, exact `bf16` startup parity `< 1e-3`, exact `self_attn.o_proj.bias is None` & self-identity patch `d_margin < 1e-5`, exact Item 2A `L18` residual swap anchor assertions `+0.91875` / `+0.87500`).
+- **Target JSON (zero raw text stored):** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/v4_reasoning_unlock/exploratory_who_carries_it_report.json`
+- **Model & Twin Pairs:** Untouched `Qwen/Qwen3-0.6B-Base@da87bfb608c14b7cf20ba1ce41287e8de496c0cd`, exact 160 twin pairs from Item 2A (`SEED_2A = 20261321`, `prompts_sha256 = 47b92c3ea108e217e0541906ebcabda65fe2e8bb9e1d394f4481e312536f8770`). Caution per lock `1b`: a twin swap also carries item-specific content, not only a format flag.
+- **Intervention (item-matched, not means; exact head-output replacement via `o_proj` pre-hook):**
+  - Primary position: `answer_pos` only (`[40]` prose ↔ `[31]` code).
+  - Companion position: every question-line position (`q_all_7`: `[34..40]` ↔ `[25..31]`), plus band sanity check on the exact-identical 6-token tail (`q_tail_6`: `[35..40]` ↔ `[26..31]`, excluding `' The'` vs `'The'`).
+  - Both directions: `prose_into_code` (scored on `d_said_newest`) and `code_into_prose` (scored on `d_said_first`). Also reports `said_other`, `non_digit`, `margin`, `L19H5` look (`newest/first/other`), and ratio vs Item 2A `L18` answer-position swap (`+0.91875` / `+0.87500`).
+  - Bands (all 16 heads/layer): `L9-L12`, `L13-L16`, `L17-L18`, `L9-L18` (plus diagnostic `L13-L18`, `L0-L8`, `L0-L18`, `L17`, `L18`).
+  - Single heads: all 96 heads in `L13-L18` individually (ranked by primary binary target delta, tie-breaking by signed `d_margin`, then target `L19H5` attention; companion margin-only ranking co-reported). Evaluates `top_4`, `top_8` (both rankings), `early_4 = {L17H1, L17H2, L18H1, L18H2}`, and `{L13H7, L14H12}`. Reports exact single-head ranks (1..96) of all six spotlight heads.
+- **Controls:** same-wording twins (`same_q_diff_dist` & `diff_all_names`); 5 random sets of 4 and 5 random sets of 8 heads from `L13-L18` (fresh disjoint seed **`SEED_WCI_RAND = 20261323`**).
+- **Registered Readings (primary: `prose_into_code`, `answer_pos`, band `L9-L18`, `d_said_newest`):**
+  - `HEADS_CARRY_IT` if `d(L9-L18) >= +0.60`; then `FEW_HEADS` if `d(top_4) >= 0.60 * d(L9-L18)`, else `SPREAD`.
+  - `NOT_AT_THIS_POSITION` if `d(L9-L18) < +0.20` (report `question_all_7` companion as lead).
+  - `PARTIAL` if `+0.20 <= d(L9-L18) < +0.60`. Explicit `worse_diagnostic` if `< -0.05`.
+  - **Referee predictions logged before running:** `HEADS_CARRY_IT`; `L17-L18 >= 0.50 * L9-L18`; `SPREAD`.
+- **Power:** `300.00 W` cap, `OMP/MKL/OPENBLAS_NUM_THREADS=4`, 2s watchdog (`tag = qwen06b_who_carries_it`).
