@@ -790,9 +790,9 @@ def mode_run(args: argparse.Namespace) -> None:
     assert nc_meta["mix_prompts_sha256_nc"] == EXPECTED_NC_MIX_SHA, nc_meta["mix_prompts_sha256_nc"]
     assert nc_meta["n_eval_overlap_cmt_and_stripped"] == 0
     # Also confirm zero overlap with s2_scr and s3_scr
-    nc_pset = {x["prompt"] for x in nc_items}
-    assert all(x["prompt"] not in nc_pset for x in s2_scr)
-    assert all(x["prompt"] not in nc_pset for x in s3_scr)
+    nc_idset = {tuple(x["input_ids"]) for x in nc_items}
+    assert all(tuple(tok.encode(x["prompt"], add_special_tokens=True)) not in nc_idset for x in s2_scr)
+    assert all(tuple(tok.encode(x["prompt"], add_special_tokens=True)) not in nc_idset for x in s3_scr)
     print(
         f"  [NC MIX OK] sha={nc_meta['mix_prompts_sha256_nc']} N={len(nc_items)} "
         f"stripped_py={nc_meta['n_scope_py_stripped']} ov=0",
