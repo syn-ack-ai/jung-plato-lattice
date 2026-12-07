@@ -5239,3 +5239,22 @@ All three gates run **before** any Arm 1–10 training and **never** touch `fres
 - **Tolerance fix (0 JSON written prior; zero spec/seed/head/formula change):** relaxed `bf16` eager softmax row-sum assertion in Part (b) from `1e-4` to `2e-2` (because `eager_attention_forward` casts softmax output to `bfloat16`, where `1 ULP` near `0.5` is `~0.0039`), logging exact `bf16_row_sum_max_err` per head. Updated `SHA-256: 06bb2c6eb065524f128c8b7365928616c777f56e2b6bbb8c08d62268157c7ad0`.
 
 - **Causal-mask hook fix (0 JSON written prior; caught by 0.0 ULP self-identity assert; zero spec/seed/head/formula change):** in `transformers 5.13.1`, registering a custom `_attn_implementation` name (`"wtr_reaim"`) caused `create_causal_mask` to omit the 4D causal mask. Fixed by keeping `_attn_implementation = "eager"` and temporarily wrapping `eager_attention_forward` (restored in `finally:`). Updated `SHA-256: 7700b2aadbeba75497d1904b1cb18057865bf5eda88a69344a7c9863a9a5e7b2`.
+
+---
+
+## Pre-Registration: `CHAT'S ROUTE` (`Qwen3-0.6B` chat vs `-Base`, `2026-12-07 ~07:50 PT` Item 1)
+
+- **Authority:** `AUTHOR'S NOTE (2026-12-07 ~07:50 PT) (paper agent)` Item 1 (forward-only, zero `paper/` edits, raw prompts with NO chat template, exact same 160 Item 2A twins as `bf0ef2f`).
+- **Script:** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/scripts/run_exploratory_chats_route_cuda.py` (`SHA-256: 3ae9945faff84e6f032e375993487fa737cae685a9ad46f3140bdc7786b6cb14`, `SELF_TEST_PASS`, per-pass startup `bf16` parity `< 1e-3`, exact `base -> base` self-identity check for both `post_o` and `pre_o`).
+- **Target JSON (zero raw text stored):** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/v4_reasoning_unlock/exploratory_chats_route_report.json`
+- **Models (strictly ONE loaded on GPU at a time; CPU cache between loads):**
+  - `Qwen/Qwen3-0.6B@c1899de289a04d12100db370d81485cdf75e47ca` (chat)
+  - `Qwen/Qwen3-0.6B-Base@da87bfb608c14b7cf20ba1ce41287e8de496c0cd` (`-Base`)
+- **Patch basis:** **Primary** = exact `post-o_proj` residual head output replacement (`o_proj_out += sum_h (u_donor[h] - u_rec[h])`, since `W_O` differs between chat and `-Base` with `rel_l2 = 0.120` in `429c8a5`). Companion = `pre-o_proj` (`z_donor` mapped through recipient's `W_O`), plus full `L18` residual swap anchor and `prose` twin `L9-L18` sanity check.
+- **Parts:** `(a)` unpatched `L19H5` & `L19H4` attention (`newest/first/other`) + `said_newest` on code & prose twins; `(b)` `chat -> -Base` on code twin at `answer_pos` for bands `L9-L18, L13-L16, L17-L18, L0-L8` (plus diagnostic `L9-L12, L13-L18, L0-L18`), the 4 relay heads (`L17H1, L16H0, L18H7, L17H9`), solo relay heads, `top_8`, and the exact 5 `rand_4` sets from `bf0ef2f`; `(c)` reverse `-Base -> chat` on code twin, same bands & sets.
+- **Registered Readings (Part `(b)`, `post_o`, code twin, `answer_pos`, `d_said_newest`):**
+  - `DELIVERY_REPAIRED`: `d(L9-L18) >= +0.35`, `d(L0-L8) < +0.10`, and `mean(rand_4) < +0.10`.
+  - `NOT_DELIVERY`: `d(L9-L18) < +0.15`.
+  - `MIXED`: otherwise. (`worse_diagnostic` if `< -0.05`.)
+  - **Referee prediction logged before running:** `(a)` chat code `L19H5 newest >= 0.35`; `(b)` `L9-L18 >= +0.30` and 4 relay heads `< 0.50 * band`; `(c)` `-Base -> chat L9-L18 <= -0.30` → `DELIVERY_REPAIRED` or `MIXED`.
+- **Power:** `300.00 W` cap, `OMP/MKL/OPENBLAS_NUM_THREADS=4`, strictly 1 model on GPU at a time, 2s watchdog (`tag = qwen06b_chats_route`).
