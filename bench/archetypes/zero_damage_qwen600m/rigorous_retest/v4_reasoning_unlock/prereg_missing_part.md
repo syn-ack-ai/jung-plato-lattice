@@ -4829,3 +4829,17 @@ All three gates run **before** any Arm 1–10 training and **never** touch `fres
 - **Pre-run hook fix (`18:28 PT`, batch 0, 0 JSON written):** Replaced `op_m(...)` with `F.linear(..., op_m.weight)` inside `o_proj` pre-hook decomposition assert to avoid recursive hook re-entry. Updated script SHA-256: `a43c65e3df27fd129778a183efcd77deea1b6243b838d30f3222a30e62675a60`.
 - **Pre-run RMSNorm parity fix (`18:32 PT`, 0 JSON written):** Added exact `bf16` `Qwen3RMSNorm` parity assert (`< 1e-4`) alongside `fp32`-vs-`bf16` outlier-channel ULP bound (`< 0.5`; observed `0.228` on `N=3,520`). Updated script SHA-256: `012ebadd5ce5875bd5ac7b8460aa60b51760568e2f525fd7ee20d654a763baf2`.
 - **Pre-run `o_proj` decomp fix (`18:33 PT`, 0 JSON written):** Added exact `fp32` `o_proj` head-sum assert (`< 1e-4`) alongside `bf16`-vs-`fp32` matmul ULP bound (`< 0.1`; observed `0.0300`). Exact `bf16` RMSNorm parity (`< 1e-4`) passed on all `3,520` items. Updated script SHA-256: `f85961c4f88867c7ca8ce71fdfa3ee4ee62c553068b0c7c532701690730c82ea`.
+
+---
+
+## Pre-Registration: `IS THE CODE PUSH SPECIFIC` (`~16:50 PT` Item 4 + `~17:00 PT` Item 3 `AFTER_L21` & `QUERY_ONLY`)
+
+- **Authority:** Author Notes `2026-12-06 ~16:50 PT` Item 4 and `~17:00 PT` Item 3a (`AFTER_L21`) & Item 3b (`QUERY_ONLY`).
+- **Script:** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/scripts/run_exploratory_code_push_specific_cuda.py`
+- **Script SHA-256 (committed before scoring):** `f4cb5c699c5db12df9385b6df1df677e121cba29924687f579619e3e6ea1036a`
+- **Target output JSON (zero text stored):** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/v4_reasoning_unlock/exploratory_code_push_specific_report.json`
+- **Model / datasets / seeds:** untouched `Qwen3-0.6B-Base` (`fp32` read-out), exact `2a` (`20261245`) & `3a` (`20261246`) `not_recent` `prose_ledger` & `python_assign` (`160`/cell), exact 5 random seeds `(20261286..20261290)` matching `1fd980b2`.
+- **Three registered checks (predictions written before running):**
+  1. `CODE_PUSH_SPECIFIC` (`~16:50` Item 4, `L18 a=2.0`, both `2a` & `3a`): real `L19H5 first >= 0.40` & `said_first >= 0.50`, every random seed `L19H5 first < 0.20` & newest drop `< 0.5 * real_drop` (`PUSH_NOT_SPECIFIC` if any seed `>= 0.40`; else `MIXED`). Includes `L15..L18` + `all_L12_L18_div7` in both directions (`a in {1.0, 2.0}`) with `said_first` & `said_newest` on every row. **Prediction:** `CODE_PUSH_SPECIFIC`.
+  2. `AFTER_L21` (`~17:00` Item 3a, `prose_ledger`, `a in {1.0, 2.0}`, 5 random seeds + late copy heads `L22H9, L24H12, L22H6`): `LATE_STAGE_IS_SPECIFIC` iff real `a=1.0` lifts `2a >= +0.25` & `3a >= +0.20` while every random seed `< +0.10`. **Prediction:** `LATE_STAGE_IS_SPECIFIC`.
+  3. `QUERY_ONLY` (`~17:00` Item 3b, `+/- a * (mu_prose - mu_python)` at `t_read` **only** to `q_proj` input of `L19H4, L19H5, L20H14`; primary `post_input_layernorm` + companion `pre_input_layernorm`; residual stream & all other heads untouched, isolation asserted `== 0.0`): `WORDING_SETS_THE_RULE_AT_THE_QUERY` / `ONE_WAY` / `NOT_AT_THE_QUERY`. **Prediction:** `ONE_WAY (prose_to_code)`.
