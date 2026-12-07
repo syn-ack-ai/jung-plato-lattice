@@ -1,0 +1,5033 @@
+{
+  "status": "OK",
+  "experiment": "DOES_THE_REPAIR_STACK_ON_CHAT",
+  "authority_ref": "AUTHOR'S NOTE (2026-12-07 ~07:50 PT) Item 2",
+  "model": "Qwen/Qwen3-0.6B@c1899de289a04d12100db370d81485cdf75e47ca",
+  "wording_lock": "OPEN-BOOK LOOK-UP SCORES ONLY (raw prompts, no chat template). Never write 'the repair improves chat models'.",
+  "fp32_readout_note": "Single-token accuracy uses the fp32 read-out, which matches fp64 on 400 of 400 items on 0.6B; the bf16 read-out matches on 379 (bs=32).",
+  "zero_text_stored": true,
+  "script_sha256": "4fd3eb6bf0c8e0a9fc2f174bb559636bcc6018496772330b744431de08273152",
+  "prompts_sha256": "29beef6bfc9bfb752ac8342e9ae1956ecde668103637be0eddc1af831ed4f435",
+  "n_total_items": 10880,
+  "n_slices": 80,
+  "startup_bf16_parity_max_abs_diff": 0.0,
+  "delta_sha256s": {
+    "S2g_NC_s101": "03d63cf74891b35127e0c91ff8c19c2a4ec260f4c48bdecec7c4fd5b8ac58cc5",
+    "S2g_NC_s102": "6f22b824c92938198b014c2a5e42c5957a23feb89217780f843f66cb71ac2345",
+    "S2g_NC_s103": "581ed07ab66026f82f256c08109a01d62ddffe3bbb13e207208a2a5ecd54be45",
+    "CTRL_S2g_NC_s101": "13a1a417af84bde906c1cd8bbae1537ce2fff1bc449e4d2ad786638b7d834e62",
+    "CTRL_S2g_NC_s102": "9e11b7dc8994eaf44f8efe23f8dcf4923fc817aae78541683facf43c03455a9b",
+    "CTRL_S2g_NC_s103": "103847a4841844811a3ff2b7b6323b2d51cec1bf51af8cf1007dc7d3b1b30c0c"
+  },
+  "primary_verdict": {
+    "label": "STACKS",
+    "guard_mode": "no_drop_gt_005",
+    "base_2a_py": 0.74375,
+    "s2g_2a_py_per_seed": [
+      0.99375,
+      0.99375,
+      1.0
+    ],
+    "s2g_2a_d_per_seed": [
+      0.25,
+      0.25,
+      0.25625
+    ],
+    "s2g_2a_d_mean": 0.25208,
+    "ctrl_2a_py_per_seed": [
+      0.76875,
+      0.78125,
+      0.7875
+    ],
+    "ctrl_2a_d_mean": 0.03542,
+    "base_3a_py": 0.56875,
+    "s2g_3a_py_per_seed": [
+      1.0,
+      1.0,
+      0.99375
+    ],
+    "s2g_3a_d_mean": 0.42917,
+    "clauses": {
+      "all_3_seeds_ge_010": true,
+      "guards_ok": true,
+      "ctrl_under_half_s2g_gain": true,
+      "n_seeds_below_chat": 0
+    },
+    "guard_stats": {
+      "per_seed_max_drop": 0.0,
+      "per_seed_worst_drop_key": null,
+      "per_seed_max_abs_diff": 0.525,
+      "per_seed_worst_abs_key": "c2:var_shadowing:A",
+      "mean_max_drop": 0.0,
+      "mean_max_abs_diff": 0.525
+    },
+    "referee_prediction": "STACKS, and three-value Python rises by more than two-value.",
+    "referee_prediction_checks": {
+      "stacks": true,
+      "three_val_rises_more_than_two_val": true
+    }
+  },
+  "all_verdicts": {
+    "primary_s2a_guard3A_nodrop": {
+      "label": "STACKS",
+      "guard_mode": "no_drop_gt_005",
+      "base_2a_py": 0.74375,
+      "s2g_2a_py_per_seed": [
+        0.99375,
+        0.99375,
+        1.0
+      ],
+      "s2g_2a_d_per_seed": [
+        0.25,
+        0.25,
+        0.25625
+      ],
+      "s2g_2a_d_mean": 0.25208,
+      "ctrl_2a_py_per_seed": [
+        0.76875,
+        0.78125,
+        0.7875
+      ],
+      "ctrl_2a_d_mean": 0.03542,
+      "base_3a_py": 0.56875,
+      "s2g_3a_py_per_seed": [
+        1.0,
+        1.0,
+        0.99375
+      ],
+      "s2g_3a_d_mean": 0.42917,
+      "clauses": {
+        "all_3_seeds_ge_010": true,
+        "guards_ok": true,
+        "ctrl_under_half_s2g_gain": true,
+        "n_seeds_below_chat": 0
+      },
+      "guard_stats": {
+        "per_seed_max_drop": 0.0,
+        "per_seed_worst_drop_key": null,
+        "per_seed_max_abs_diff": 0.525,
+        "per_seed_worst_abs_key": "c2:var_shadowing:A",
+        "mean_max_drop": 0.0,
+        "mean_max_abs_diff": 0.525
+      },
+      "referee_prediction": "STACKS, and three-value Python rises by more than two-value.",
+      "referee_prediction_checks": {
+        "stacks": true,
+        "three_val_rises_more_than_two_val": true
+      }
+    },
+    "s2a_guard3AB_nodrop": {
+      "label": "STACKS",
+      "guard_mode": "no_drop_gt_005",
+      "base_2a_py": 0.74375,
+      "s2g_2a_py_per_seed": [
+        0.99375,
+        0.99375,
+        1.0
+      ],
+      "s2g_2a_d_per_seed": [
+        0.25,
+        0.25,
+        0.25625
+      ],
+      "s2g_2a_d_mean": 0.25208,
+      "ctrl_2a_py_per_seed": [
+        0.76875,
+        0.78125,
+        0.7875
+      ],
+      "ctrl_2a_d_mean": 0.03542,
+      "base_3a_py": 0.56875,
+      "s2g_3a_py_per_seed": [
+        1.0,
+        1.0,
+        0.99375
+      ],
+      "s2g_3a_d_mean": 0.42917,
+      "clauses": {
+        "all_3_seeds_ge_010": true,
+        "guards_ok": true,
+        "ctrl_under_half_s2g_gain": true,
+        "n_seeds_below_chat": 0
+      },
+      "guard_stats": {
+        "per_seed_max_drop": 0.0125,
+        "per_seed_worst_drop_key": "c2:compute_inc:B",
+        "per_seed_max_abs_diff": 0.525,
+        "per_seed_worst_abs_key": "c2:var_shadowing:A",
+        "mean_max_drop": 0.0,
+        "mean_max_abs_diff": 0.525
+      },
+      "referee_prediction": "STACKS, and three-value Python rises by more than two-value.",
+      "referee_prediction_checks": {
+        "stacks": true,
+        "three_val_rises_more_than_two_val": true
+      }
+    },
+    "s2a_guard3A_abs005": {
+      "label": "NO_CHANGE",
+      "guard_mode": "abs_within_005",
+      "base_2a_py": 0.74375,
+      "s2g_2a_py_per_seed": [
+        0.99375,
+        0.99375,
+        1.0
+      ],
+      "s2g_2a_d_per_seed": [
+        0.25,
+        0.25,
+        0.25625
+      ],
+      "s2g_2a_d_mean": 0.25208,
+      "ctrl_2a_py_per_seed": [
+        0.76875,
+        0.78125,
+        0.7875
+      ],
+      "ctrl_2a_d_mean": 0.03542,
+      "base_3a_py": 0.56875,
+      "s2g_3a_py_per_seed": [
+        1.0,
+        1.0,
+        0.99375
+      ],
+      "s2g_3a_d_mean": 0.42917,
+      "clauses": {
+        "all_3_seeds_ge_010": true,
+        "guards_ok": false,
+        "ctrl_under_half_s2g_gain": true,
+        "n_seeds_below_chat": 0
+      },
+      "guard_stats": {
+        "per_seed_max_drop": 0.0,
+        "per_seed_worst_drop_key": null,
+        "per_seed_max_abs_diff": 0.525,
+        "per_seed_worst_abs_key": "c2:var_shadowing:A",
+        "mean_max_drop": 0.0,
+        "mean_max_abs_diff": 0.525
+      },
+      "referee_prediction": "STACKS, and three-value Python rises by more than two-value.",
+      "referee_prediction_checks": {
+        "stacks": false,
+        "three_val_rises_more_than_two_val": true
+      }
+    },
+    "companion_lk2fresh_guard3A_nodrop": {
+      "label": "STACKS",
+      "guard_mode": "no_drop_gt_005",
+      "base_2a_py": 0.79375,
+      "s2g_2a_py_per_seed": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "s2g_2a_d_per_seed": [
+        0.20625,
+        0.20625,
+        0.20625
+      ],
+      "s2g_2a_d_mean": 0.20625,
+      "ctrl_2a_py_per_seed": [
+        0.825,
+        0.825,
+        0.83125
+      ],
+      "ctrl_2a_d_mean": 0.03333,
+      "base_3a_py": 0.5125,
+      "s2g_3a_py_per_seed": [
+        0.99375,
+        0.99375,
+        0.99375
+      ],
+      "s2g_3a_d_mean": 0.48125,
+      "clauses": {
+        "all_3_seeds_ge_010": true,
+        "guards_ok": true,
+        "ctrl_under_half_s2g_gain": true,
+        "n_seeds_below_chat": 0
+      },
+      "guard_stats": {
+        "per_seed_max_drop": 0.0,
+        "per_seed_worst_drop_key": null,
+        "per_seed_max_abs_diff": 0.525,
+        "per_seed_worst_abs_key": "c2:var_shadowing:A",
+        "mean_max_drop": 0.0,
+        "mean_max_abs_diff": 0.525
+      },
+      "referee_prediction": "STACKS, and three-value Python rises by more than two-value.",
+      "referee_prediction_checks": {
+        "stacks": true,
+        "three_val_rises_more_than_two_val": true
+      }
+    }
+  },
+  "group_3seed_summary": {
+    "chat+S2g_NC": {
+      "seeds": [
+        101,
+        102,
+        103
+      ],
+      "help5_A3_mean": 0.79875,
+      "guard3_primary_mean": 0.4125,
+      "d_wt2_mean": 0.015564,
+      "d_wt2_per_seed": [
+        0.014759,
+        0.016205,
+        0.015728
+      ],
+      "accs_mean": {
+        "c2:alias_chain:A": 0.0125,
+        "c2:alias_chain:B": 0.03125,
+        "c2:compute_inc:A": 0.13125,
+        "c2:compute_inc:A2": 0.30417,
+        "c2:compute_inc:A3": 0.2375,
+        "c2:compute_inc:B": 0.06042,
+        "c2:dict_lookup:A": 1.0,
+        "c2:dict_lookup:B": 0.85625,
+        "c2:entity_in_box:A": 0.37708,
+        "c2:entity_in_box:B": 0.025,
+        "c2:func_arg_binding:A": 0.62083,
+        "c2:func_arg_binding:B": 0.58333,
+        "c2:instruction_override:A": 1.0,
+        "c2:instruction_override:B": 0.62083,
+        "c2:latest_status:A": 0.00417,
+        "c2:latest_status:B": 0.00833,
+        "c2:list_indexing:A": 0.97708,
+        "c2:list_indexing:B": 0.41667,
+        "c2:lookup_2assign:A": 0.86875,
+        "c2:lookup_2assign:A2": 0.99792,
+        "c2:lookup_2assign:A3": 0.99792,
+        "c2:lookup_2assign:B": 0.875,
+        "c2:lookup_3assign:A": 0.99167,
+        "c2:lookup_3assign:A2": 1.0,
+        "c2:lookup_3assign:A3": 0.99167,
+        "c2:lookup_3assign:B": 1.0,
+        "c2:pronoun_reference:A": 0.0,
+        "c2:pronoun_reference:B": 0.0,
+        "c2:var_shadowing:A": 1.0,
+        "c2:var_shadowing:B": 0.9625,
+        "lk2:all": 0.72709,
+        "lk2:kv_log_nr": 0.90208,
+        "lk2:kv_log_r": 0.81458,
+        "lk2:prose_ledger_nr": 0.975,
+        "lk2:prose_ledger_r": 1.0,
+        "lk2:python_assign_nr": 1.0,
+        "lk2:python_assign_r": 1.0,
+        "lk2:table_rows_nr": 0.0375,
+        "lk2:table_rows_r": 0.0875,
+        "lk3:all": 0.73411,
+        "lk3:kv_log_nr": 0.91667,
+        "lk3:kv_log_r": 0.80625,
+        "lk3:prose_ledger_nr": 0.99375,
+        "lk3:prose_ledger_r": 1.0,
+        "lk3:python_assign_nr": 0.99375,
+        "lk3:python_assign_r": 0.98333,
+        "lk3:table_rows_nr": 0.07292,
+        "lk3:table_rows_r": 0.10625,
+        "s2a:all": 0.72682,
+        "s2a:kv_log_nr": 0.91667,
+        "s2a:kv_log_r": 0.8,
+        "s2a:pr_nr": 0.975,
+        "s2a:pr_r": 1.0,
+        "s2a:prose_ledger_nr": 0.975,
+        "s2a:prose_ledger_r": 1.0,
+        "s2a:py_nr": 0.99583,
+        "s2a:py_r": 1.0,
+        "s2a:python_assign_nr": 0.99583,
+        "s2a:python_assign_r": 1.0,
+        "s2a:table_rows_nr": 0.01667,
+        "s2a:table_rows_r": 0.11042,
+        "s3a:all": 0.73646,
+        "s3a:kv_log_nr": 0.85833,
+        "s3a:kv_log_r": 0.82292,
+        "s3a:pr_nr": 1.0,
+        "s3a:pr_r": 1.0,
+        "s3a:prose_ledger_nr": 1.0,
+        "s3a:prose_ledger_r": 1.0,
+        "s3a:py_nr": 0.99792,
+        "s3a:py_r": 0.9875,
+        "s3a:python_assign_nr": 0.99792,
+        "s3a:python_assign_r": 0.9875,
+        "s3a:table_rows_nr": 0.09167,
+        "s3a:table_rows_r": 0.13333,
+        "scope:V1:prose": 1.0,
+        "scope:V1:py_cmt": 0.99792,
+        "scope:V1:py_nocmt": 1.0,
+        "scope:V2:prose": 0.99583,
+        "scope:V2:py_cmt": 0.9375,
+        "scope:V2:py_nocmt": 1.0
+      },
+      "delta_vs_chat_mean": {
+        "c2:alias_chain:A": -0.00625,
+        "c2:alias_chain:B": -0.00625,
+        "c2:compute_inc:A": 0.1125,
+        "c2:compute_inc:A2": 0.07292,
+        "c2:compute_inc:A3": 0.2125,
+        "c2:compute_inc:B": 0.03542,
+        "c2:dict_lookup:A": 0.0375,
+        "c2:dict_lookup:B": 0.10625,
+        "c2:entity_in_box:A": -0.22292,
+        "c2:entity_in_box:B": 0.0,
+        "c2:func_arg_binding:A": -0.19792,
+        "c2:func_arg_binding:B": 0.13333,
+        "c2:instruction_override:A": 0.0,
+        "c2:instruction_override:B": -0.04167,
+        "c2:latest_status:A": -0.00208,
+        "c2:latest_status:B": -0.02917,
+        "c2:list_indexing:A": -0.02292,
+        "c2:list_indexing:B": -0.32083,
+        "c2:lookup_2assign:A": 0.05,
+        "c2:lookup_2assign:A2": -0.00208,
+        "c2:lookup_2assign:A3": 0.21667,
+        "c2:lookup_2assign:B": 0.50625,
+        "c2:lookup_3assign:A": 0.39792,
+        "c2:lookup_3assign:A2": 0.2375,
+        "c2:lookup_3assign:A3": 0.45417,
+        "c2:lookup_3assign:B": 0.34375,
+        "c2:pronoun_reference:A": 0.0,
+        "c2:pronoun_reference:B": 0.0,
+        "c2:var_shadowing:A": 0.525,
+        "c2:var_shadowing:B": 0.49375,
+        "lk2:all": 0.23256,
+        "lk2:kv_log_nr": 0.77708,
+        "lk2:kv_log_r": 0.72083,
+        "lk2:prose_ledger_nr": -0.025,
+        "lk2:prose_ledger_r": 0.0,
+        "lk2:python_assign_nr": 0.20625,
+        "lk2:python_assign_r": 0.0875,
+        "lk2:table_rows_nr": 0.01875,
+        "lk2:table_rows_r": 0.075,
+        "lk3:all": 0.34427,
+        "lk3:kv_log_nr": 0.82917,
+        "lk3:kv_log_r": 0.73125,
+        "lk3:prose_ledger_nr": 0.0375,
+        "lk3:prose_ledger_r": 0.01875,
+        "lk3:python_assign_nr": 0.48125,
+        "lk3:python_assign_r": 0.50208,
+        "lk3:table_rows_nr": 0.06667,
+        "lk3:table_rows_r": 0.0875,
+        "s2a:all": 0.25416,
+        "s2a:kv_log_nr": 0.81667,
+        "s2a:kv_log_r": 0.70625,
+        "s2a:pr_nr": -0.01875,
+        "s2a:pr_r": 0.0,
+        "s2a:prose_ledger_nr": -0.01875,
+        "s2a:prose_ledger_r": 0.0,
+        "s2a:py_nr": 0.25208,
+        "s2a:py_r": 0.15625,
+        "s2a:python_assign_nr": 0.25208,
+        "s2a:python_assign_r": 0.15625,
+        "s2a:table_rows_nr": 0.01667,
+        "s2a:table_rows_r": 0.10417,
+        "s3a:all": 0.33099,
+        "s3a:kv_log_nr": 0.73958,
+        "s3a:kv_log_r": 0.72917,
+        "s3a:pr_nr": 0.025,
+        "s3a:pr_r": 0.01875,
+        "s3a:prose_ledger_nr": 0.025,
+        "s3a:prose_ledger_r": 0.01875,
+        "s3a:py_nr": 0.42917,
+        "s3a:py_r": 0.5125,
+        "s3a:python_assign_nr": 0.42917,
+        "s3a:python_assign_r": 0.5125,
+        "s3a:table_rows_nr": 0.07917,
+        "s3a:table_rows_r": 0.11458,
+        "scope:V1:prose": 0.53125,
+        "scope:V1:py_cmt": 0.60417,
+        "scope:V1:py_nocmt": 0.73125,
+        "scope:V2:prose": 0.09583,
+        "scope:V2:py_cmt": 0.31875,
+        "scope:V2:py_nocmt": 0.01875
+      },
+      "l19_attn_mean": {
+        "s2a:py_nr": {
+          "L19H5": {
+            "newest": 0.98784,
+            "first": 0.00023,
+            "other": 0.01193
+          },
+          "L19H4": {
+            "newest": 0.95028,
+            "first": 0.00185,
+            "other": 0.04787
+          }
+        },
+        "s3a:py_nr": {
+          "L19H5": {
+            "newest": 0.99019,
+            "first": 2e-05,
+            "other": 0.0098
+          },
+          "L19H4": {
+            "newest": 0.98744,
+            "first": 0.00172,
+            "other": 0.01084
+          }
+        }
+      }
+    },
+    "chat+CTRL_S2g_NC": {
+      "seeds": [
+        101,
+        102,
+        103
+      ],
+      "help5_A3_mean": 0.67542,
+      "guard3_primary_mean": 0.21181,
+      "d_wt2_mean": 0.004418,
+      "d_wt2_per_seed": [
+        0.004464,
+        0.004726,
+        0.004065
+      ],
+      "accs_mean": {
+        "c2:alias_chain:A": 0.01458,
+        "c2:alias_chain:B": 0.01667,
+        "c2:compute_inc:A": 0.11042,
+        "c2:compute_inc:A2": 0.34792,
+        "c2:compute_inc:A3": 0.10208,
+        "c2:compute_inc:B": 0.09167,
+        "c2:dict_lookup:A": 0.97708,
+        "c2:dict_lookup:B": 0.72708,
+        "c2:entity_in_box:A": 0.60833,
+        "c2:entity_in_box:B": 0.00833,
+        "c2:func_arg_binding:A": 0.83125,
+        "c2:func_arg_binding:B": 0.53958,
+        "c2:instruction_override:A": 1.0,
+        "c2:instruction_override:B": 0.65208,
+        "c2:latest_status:A": 0.03542,
+        "c2:latest_status:B": 0.04167,
+        "c2:list_indexing:A": 1.0,
+        "c2:list_indexing:B": 0.74167,
+        "c2:lookup_2assign:A": 0.80833,
+        "c2:lookup_2assign:A2": 1.0,
+        "c2:lookup_2assign:A3": 0.79792,
+        "c2:lookup_2assign:B": 0.49167,
+        "c2:lookup_3assign:A": 0.62292,
+        "c2:lookup_3assign:A2": 0.78958,
+        "c2:lookup_3assign:A3": 0.56667,
+        "c2:lookup_3assign:B": 0.68333,
+        "c2:pronoun_reference:A": 0.0,
+        "c2:pronoun_reference:B": 0.0,
+        "c2:var_shadowing:A": 0.53333,
+        "c2:var_shadowing:B": 0.5,
+        "lk2:all": 0.50339,
+        "lk2:kv_log_nr": 0.125,
+        "lk2:kv_log_r": 0.11042,
+        "lk2:prose_ledger_nr": 1.0,
+        "lk2:prose_ledger_r": 0.99375,
+        "lk2:python_assign_nr": 0.82708,
+        "lk2:python_assign_r": 0.93125,
+        "lk2:table_rows_nr": 0.02083,
+        "lk2:table_rows_r": 0.01875,
+        "lk3:all": 0.41719,
+        "lk3:kv_log_nr": 0.0875,
+        "lk3:kv_log_r": 0.1,
+        "lk3:prose_ledger_nr": 0.96042,
+        "lk3:prose_ledger_r": 0.98542,
+        "lk3:python_assign_nr": 0.64375,
+        "lk3:python_assign_r": 0.53542,
+        "lk3:table_rows_nr": 0.00625,
+        "lk3:table_rows_r": 0.01875,
+        "s2a:all": 0.48542,
+        "s2a:kv_log_nr": 0.10625,
+        "s2a:kv_log_r": 0.11458,
+        "s2a:pr_nr": 0.99792,
+        "s2a:pr_r": 1.0,
+        "s2a:prose_ledger_nr": 0.99792,
+        "s2a:prose_ledger_r": 1.0,
+        "s2a:py_nr": 0.77917,
+        "s2a:py_r": 0.85625,
+        "s2a:python_assign_nr": 0.77917,
+        "s2a:python_assign_r": 0.85625,
+        "s2a:table_rows_nr": 0.0125,
+        "s2a:table_rows_r": 0.01667,
+        "s3a:all": 0.42604,
+        "s3a:kv_log_nr": 0.11875,
+        "s3a:kv_log_r": 0.1,
+        "s3a:pr_nr": 0.96875,
+        "s3a:pr_r": 0.97917,
+        "s3a:prose_ledger_nr": 0.96875,
+        "s3a:prose_ledger_r": 0.97917,
+        "s3a:py_nr": 0.66667,
+        "s3a:py_r": 0.53542,
+        "s3a:python_assign_nr": 0.66667,
+        "s3a:python_assign_r": 0.53542,
+        "s3a:table_rows_nr": 0.02083,
+        "s3a:table_rows_r": 0.01875,
+        "scope:V1:prose": 0.53333,
+        "scope:V1:py_cmt": 0.50417,
+        "scope:V1:py_nocmt": 0.32708,
+        "scope:V2:prose": 0.92083,
+        "scope:V2:py_cmt": 0.69375,
+        "scope:V2:py_nocmt": 0.98125
+      },
+      "delta_vs_chat_mean": {
+        "c2:alias_chain:A": -0.00417,
+        "c2:alias_chain:B": -0.02083,
+        "c2:compute_inc:A": 0.09167,
+        "c2:compute_inc:A2": 0.11667,
+        "c2:compute_inc:A3": 0.07708,
+        "c2:compute_inc:B": 0.06667,
+        "c2:dict_lookup:A": 0.01458,
+        "c2:dict_lookup:B": -0.02292,
+        "c2:entity_in_box:A": 0.00833,
+        "c2:entity_in_box:B": -0.01667,
+        "c2:func_arg_binding:A": 0.0125,
+        "c2:func_arg_binding:B": 0.08958,
+        "c2:instruction_override:A": 0.0,
+        "c2:instruction_override:B": -0.01042,
+        "c2:latest_status:A": 0.02917,
+        "c2:latest_status:B": 0.00417,
+        "c2:list_indexing:A": 0.0,
+        "c2:list_indexing:B": 0.00417,
+        "c2:lookup_2assign:A": -0.01042,
+        "c2:lookup_2assign:A2": 0.0,
+        "c2:lookup_2assign:A3": 0.01667,
+        "c2:lookup_2assign:B": 0.12292,
+        "c2:lookup_3assign:A": 0.02917,
+        "c2:lookup_3assign:A2": 0.02708,
+        "c2:lookup_3assign:A3": 0.02917,
+        "c2:lookup_3assign:B": 0.02708,
+        "c2:pronoun_reference:A": 0.0,
+        "c2:pronoun_reference:B": 0.0,
+        "c2:var_shadowing:A": 0.05833,
+        "c2:var_shadowing:B": 0.03125,
+        "lk2:all": 0.00886,
+        "lk2:kv_log_nr": 0.0,
+        "lk2:kv_log_r": 0.01667,
+        "lk2:prose_ledger_nr": 0.0,
+        "lk2:prose_ledger_r": -0.00625,
+        "lk2:python_assign_nr": 0.03333,
+        "lk2:python_assign_r": 0.01875,
+        "lk2:table_rows_nr": 0.00208,
+        "lk2:table_rows_r": 0.00625,
+        "lk3:all": 0.02735,
+        "lk3:kv_log_nr": -0.0,
+        "lk3:kv_log_r": 0.025,
+        "lk3:prose_ledger_nr": 0.00417,
+        "lk3:prose_ledger_r": 0.00417,
+        "lk3:python_assign_nr": 0.13125,
+        "lk3:python_assign_r": 0.05417,
+        "lk3:table_rows_nr": 0.0,
+        "lk3:table_rows_r": 0.0,
+        "s2a:all": 0.01276,
+        "s2a:kv_log_nr": 0.00625,
+        "s2a:kv_log_r": 0.02083,
+        "s2a:pr_nr": 0.00417,
+        "s2a:pr_r": 0.0,
+        "s2a:prose_ledger_nr": 0.00417,
+        "s2a:prose_ledger_r": 0.0,
+        "s2a:py_nr": 0.03542,
+        "s2a:py_r": 0.0125,
+        "s2a:python_assign_nr": 0.03542,
+        "s2a:python_assign_r": 0.0125,
+        "s2a:table_rows_nr": 0.0125,
+        "s2a:table_rows_r": 0.01042,
+        "s3a:all": 0.02057,
+        "s3a:kv_log_nr": -0.0,
+        "s3a:kv_log_r": 0.00625,
+        "s3a:pr_nr": -0.00625,
+        "s3a:pr_r": -0.00208,
+        "s3a:prose_ledger_nr": -0.00625,
+        "s3a:prose_ledger_r": -0.00208,
+        "s3a:py_nr": 0.09792,
+        "s3a:py_r": 0.06042,
+        "s3a:python_assign_nr": 0.09792,
+        "s3a:python_assign_r": 0.06042,
+        "s3a:table_rows_nr": 0.00833,
+        "s3a:table_rows_r": 0.0,
+        "scope:V1:prose": 0.06458,
+        "scope:V1:py_cmt": 0.11042,
+        "scope:V1:py_nocmt": 0.05833,
+        "scope:V2:prose": 0.02083,
+        "scope:V2:py_cmt": 0.075,
+        "scope:V2:py_nocmt": -0.0
+      },
+      "l19_attn_mean": {
+        "s2a:py_nr": {
+          "L19H5": {
+            "newest": 0.31232,
+            "first": 0.20625,
+            "other": 0.48143
+          },
+          "L19H4": {
+            "newest": 0.04618,
+            "first": 0.05672,
+            "other": 0.8971
+          }
+        },
+        "s3a:py_nr": {
+          "L19H5": {
+            "newest": 0.1967,
+            "first": 0.17225,
+            "other": 0.63104
+          },
+          "L19H4": {
+            "newest": 0.01515,
+            "first": 0.05676,
+            "other": 0.92809
+          }
+        }
+      }
+    }
+  },
+  "per_arm": {
+    "chat_alone": {
+      "row_check": {
+        "n_changed_params": 0
+      },
+      "s2a_py_nr_unbucketed_note": 0.74375,
+      "help5_A3_mean": 0.6575,
+      "guard3_primary_mean": 0.16667,
+      "wt2_nll": 3.324283,
+      "d_wt2_nll": 0.0,
+      "l19_attn": {
+        "s2a:py_nr": {
+          "L19H5": {
+            "newest": 0.31232,
+            "first": 0.20625,
+            "other": 0.48143
+          },
+          "L19H4": {
+            "newest": 0.04618,
+            "first": 0.05672,
+            "other": 0.8971
+          }
+        },
+        "s3a:py_nr": {
+          "L19H5": {
+            "newest": 0.1967,
+            "first": 0.17225,
+            "other": 0.63104
+          },
+          "L19H4": {
+            "newest": 0.01515,
+            "first": 0.05676,
+            "other": 0.92809
+          }
+        }
+      },
+      "accs": {
+        "c2:alias_chain:A": 0.01875,
+        "c2:alias_chain:B": 0.0375,
+        "c2:compute_inc:A": 0.01875,
+        "c2:compute_inc:A2": 0.23125,
+        "c2:compute_inc:A3": 0.025,
+        "c2:compute_inc:B": 0.025,
+        "c2:dict_lookup:A": 0.9625,
+        "c2:dict_lookup:B": 0.75,
+        "c2:entity_in_box:A": 0.6,
+        "c2:entity_in_box:B": 0.025,
+        "c2:func_arg_binding:A": 0.81875,
+        "c2:func_arg_binding:B": 0.45,
+        "c2:instruction_override:A": 1.0,
+        "c2:instruction_override:B": 0.6625,
+        "c2:latest_status:A": 0.00625,
+        "c2:latest_status:B": 0.0375,
+        "c2:list_indexing:A": 1.0,
+        "c2:list_indexing:B": 0.7375,
+        "c2:lookup_2assign:A": 0.81875,
+        "c2:lookup_2assign:A2": 1.0,
+        "c2:lookup_2assign:A3": 0.78125,
+        "c2:lookup_2assign:B": 0.36875,
+        "c2:lookup_3assign:A": 0.59375,
+        "c2:lookup_3assign:A2": 0.7625,
+        "c2:lookup_3assign:A3": 0.5375,
+        "c2:lookup_3assign:B": 0.65625,
+        "c2:pronoun_reference:A": 0.0,
+        "c2:pronoun_reference:B": 0.0,
+        "c2:var_shadowing:A": 0.475,
+        "c2:var_shadowing:B": 0.46875,
+        "lk2:all": 0.49453,
+        "lk2:kv_log_nr": 0.125,
+        "lk2:kv_log_r": 0.09375,
+        "lk2:prose_ledger_nr": 1.0,
+        "lk2:prose_ledger_r": 1.0,
+        "lk2:python_assign_nr": 0.79375,
+        "lk2:python_assign_r": 0.9125,
+        "lk2:table_rows_nr": 0.01875,
+        "lk2:table_rows_r": 0.0125,
+        "lk3:all": 0.38984,
+        "lk3:kv_log_nr": 0.0875,
+        "lk3:kv_log_r": 0.075,
+        "lk3:prose_ledger_nr": 0.95625,
+        "lk3:prose_ledger_r": 0.98125,
+        "lk3:python_assign_nr": 0.5125,
+        "lk3:python_assign_r": 0.48125,
+        "lk3:table_rows_nr": 0.00625,
+        "lk3:table_rows_r": 0.01875,
+        "s2a:all": 0.47266,
+        "s2a:kv_log_nr": 0.1,
+        "s2a:kv_log_r": 0.09375,
+        "s2a:pr_nr": 0.99375,
+        "s2a:pr_r": 1.0,
+        "s2a:prose_ledger_nr": 0.99375,
+        "s2a:prose_ledger_r": 1.0,
+        "s2a:py_nr": 0.74375,
+        "s2a:py_r": 0.84375,
+        "s2a:python_assign_nr": 0.74375,
+        "s2a:python_assign_r": 0.84375,
+        "s2a:table_rows_nr": 0.0,
+        "s2a:table_rows_r": 0.00625,
+        "s3a:all": 0.40547,
+        "s3a:kv_log_nr": 0.11875,
+        "s3a:kv_log_r": 0.09375,
+        "s3a:pr_nr": 0.975,
+        "s3a:pr_r": 0.98125,
+        "s3a:prose_ledger_nr": 0.975,
+        "s3a:prose_ledger_r": 0.98125,
+        "s3a:py_nr": 0.56875,
+        "s3a:py_r": 0.475,
+        "s3a:python_assign_nr": 0.56875,
+        "s3a:python_assign_r": 0.475,
+        "s3a:table_rows_nr": 0.0125,
+        "s3a:table_rows_r": 0.01875,
+        "scope:V1:prose": 0.46875,
+        "scope:V1:py_cmt": 0.39375,
+        "scope:V1:py_nocmt": 0.26875,
+        "scope:V2:prose": 0.9,
+        "scope:V2:py_cmt": 0.61875,
+        "scope:V2:py_nocmt": 0.98125
+      },
+      "cells": {
+        "c2:alias_chain:A": {
+          "acc": 0.01875,
+          "said_comp": 0.54375,
+          "said_other": 0.4375,
+          "non_digit": 0.0
+        },
+        "c2:alias_chain:B": {
+          "acc": 0.0375,
+          "said_comp": 0.4875,
+          "said_other": 0.475,
+          "non_digit": 0.0
+        },
+        "c2:compute_inc:A": {
+          "acc": 0.01875,
+          "said_comp": 0.8875,
+          "said_other": 0.09375,
+          "non_digit": 0.0
+        },
+        "c2:compute_inc:A2": {
+          "acc": 0.23125,
+          "said_comp": 0.66875,
+          "said_other": 0.1,
+          "non_digit": 0.0
+        },
+        "c2:compute_inc:A3": {
+          "acc": 0.025,
+          "said_comp": 0.925,
+          "said_other": 0.05,
+          "non_digit": 0.0
+        },
+        "c2:compute_inc:B": {
+          "acc": 0.025,
+          "said_comp": 0.29375,
+          "said_other": 0.68125,
+          "non_digit": 0.0
+        },
+        "c2:dict_lookup:A": {
+          "acc": 0.9625,
+          "said_comp": 0.0375,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "c2:dict_lookup:B": {
+          "acc": 0.75,
+          "said_comp": 0.2125,
+          "said_other": 0.0375,
+          "non_digit": 0.0
+        },
+        "c2:entity_in_box:A": {
+          "acc": 0.6,
+          "said_comp": 0.28125,
+          "said_other": 0.11875
+        },
+        "c2:entity_in_box:B": {
+          "acc": 0.025,
+          "said_comp": 0.0,
+          "said_other": 0.975
+        },
+        "c2:func_arg_binding:A": {
+          "acc": 0.81875,
+          "said_comp": 0.125,
+          "said_other": 0.05625,
+          "non_digit": 0.0
+        },
+        "c2:func_arg_binding:B": {
+          "acc": 0.45,
+          "said_comp": 0.325,
+          "said_other": 0.225,
+          "non_digit": 0.0
+        },
+        "c2:instruction_override:A": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "c2:instruction_override:B": {
+          "acc": 0.6625,
+          "said_comp": 0.3375,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "c2:latest_status:A": {
+          "acc": 0.00625,
+          "said_comp": 0.0,
+          "said_other": 0.99375
+        },
+        "c2:latest_status:B": {
+          "acc": 0.0375,
+          "said_comp": 0.0,
+          "said_other": 0.9625
+        },
+        "c2:list_indexing:A": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "c2:list_indexing:B": {
+          "acc": 0.7375,
+          "said_comp": 0.2625,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "c2:lookup_2assign:A": {
+          "acc": 0.81875,
+          "said_comp": 0.01875,
+          "said_other": 0.1625,
+          "non_digit": 0.0
+        },
+        "c2:lookup_2assign:A2": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "c2:lookup_2assign:A3": {
+          "acc": 0.78125,
+          "said_comp": 0.21875,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "c2:lookup_2assign:B": {
+          "acc": 0.36875,
+          "said_comp": 0.1,
+          "said_other": 0.53125,
+          "non_digit": 0.0
+        },
+        "c2:lookup_3assign:A": {
+          "acc": 0.59375,
+          "said_comp": 0.0625,
+          "said_other": 0.34375,
+          "non_digit": 0.0
+        },
+        "c2:lookup_3assign:A2": {
+          "acc": 0.7625,
+          "said_comp": 0.0,
+          "said_other": 0.2375,
+          "non_digit": 0.0
+        },
+        "c2:lookup_3assign:A3": {
+          "acc": 0.5375,
+          "said_comp": 0.31875,
+          "said_other": 0.14375,
+          "non_digit": 0.0
+        },
+        "c2:lookup_3assign:B": {
+          "acc": 0.65625,
+          "said_comp": 0.1625,
+          "said_other": 0.18125,
+          "non_digit": 0.0
+        },
+        "c2:pronoun_reference:A": {
+          "acc": 0.0,
+          "said_comp": 0.0,
+          "said_other": 1.0
+        },
+        "c2:pronoun_reference:B": {
+          "acc": 0.0,
+          "said_comp": 0.0,
+          "said_other": 1.0
+        },
+        "c2:var_shadowing:A": {
+          "acc": 0.475,
+          "said_comp": 0.525,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "c2:var_shadowing:B": {
+          "acc": 0.46875,
+          "said_comp": 0.5125,
+          "said_other": 0.01875,
+          "non_digit": 0.0
+        },
+        "lk2:all": {
+          "acc": 0.49453,
+          "said_comp": 0.08359,
+          "said_other": 0.42188,
+          "non_digit": 0.0
+        },
+        "lk2:kv_log_nr": {
+          "acc": 0.125,
+          "said_comp": 0.1625,
+          "said_other": 0.7125,
+          "non_digit": 0.0
+        },
+        "lk2:kv_log_r": {
+          "acc": 0.09375,
+          "said_comp": 0.1875,
+          "said_other": 0.71875,
+          "non_digit": 0.0
+        },
+        "lk2:prose_ledger_nr": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "lk2:prose_ledger_r": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "lk2:python_assign_nr": {
+          "acc": 0.79375,
+          "said_comp": 0.20625,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "lk2:python_assign_r": {
+          "acc": 0.9125,
+          "said_comp": 0.05,
+          "said_other": 0.0375,
+          "non_digit": 0.0
+        },
+        "lk2:table_rows_nr": {
+          "acc": 0.01875,
+          "said_comp": 0.03125,
+          "said_other": 0.95,
+          "non_digit": 0.0
+        },
+        "lk2:table_rows_r": {
+          "acc": 0.0125,
+          "said_comp": 0.03125,
+          "said_other": 0.95625,
+          "non_digit": 0.0
+        },
+        "lk3:all": {
+          "acc": 0.38984,
+          "said_comp": 0.1125,
+          "said_other": 0.49766,
+          "non_digit": 0.0,
+          "said_mid": 0.10078
+        },
+        "lk3:kv_log_nr": {
+          "acc": 0.0875,
+          "said_comp": 0.1875,
+          "said_other": 0.725,
+          "non_digit": 0.0,
+          "said_mid": 0.09375
+        },
+        "lk3:kv_log_r": {
+          "acc": 0.075,
+          "said_comp": 0.18125,
+          "said_other": 0.74375,
+          "non_digit": 0.0,
+          "said_mid": 0.0875
+        },
+        "lk3:prose_ledger_nr": {
+          "acc": 0.95625,
+          "said_comp": 0.0,
+          "said_other": 0.04375,
+          "non_digit": 0.0,
+          "said_mid": 0.04375
+        },
+        "lk3:prose_ledger_r": {
+          "acc": 0.98125,
+          "said_comp": 0.0,
+          "said_other": 0.01875,
+          "non_digit": 0.0,
+          "said_mid": 0.01875
+        },
+        "lk3:python_assign_nr": {
+          "acc": 0.5125,
+          "said_comp": 0.275,
+          "said_other": 0.2125,
+          "non_digit": 0.0,
+          "said_mid": 0.2125
+        },
+        "lk3:python_assign_r": {
+          "acc": 0.48125,
+          "said_comp": 0.18125,
+          "said_other": 0.3375,
+          "non_digit": 0.0,
+          "said_mid": 0.3375
+        },
+        "lk3:table_rows_nr": {
+          "acc": 0.00625,
+          "said_comp": 0.05625,
+          "said_other": 0.9375,
+          "non_digit": 0.0,
+          "said_mid": 0.0
+        },
+        "lk3:table_rows_r": {
+          "acc": 0.01875,
+          "said_comp": 0.01875,
+          "said_other": 0.9625,
+          "non_digit": 0.0,
+          "said_mid": 0.0125
+        },
+        "s2a:all": {
+          "acc": 0.47266,
+          "said_comp": 0.09297,
+          "said_other": 0.43438,
+          "non_digit": 0.0
+        },
+        "s2a:kv_log_nr": {
+          "acc": 0.1,
+          "said_comp": 0.1125,
+          "said_other": 0.7875,
+          "non_digit": 0.0
+        },
+        "s2a:kv_log_r": {
+          "acc": 0.09375,
+          "said_comp": 0.175,
+          "said_other": 0.73125,
+          "non_digit": 0.0
+        },
+        "s2a:pr_nr": {
+          "acc": 0.99375,
+          "said_comp": 0.0,
+          "said_other": 0.00625,
+          "non_digit": 0.0
+        },
+        "s2a:pr_r": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "s2a:prose_ledger_nr": {
+          "acc": 0.99375,
+          "said_comp": 0.0,
+          "said_other": 0.00625,
+          "non_digit": 0.0
+        },
+        "s2a:prose_ledger_r": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "s2a:py_nr": {
+          "acc": 0.74375,
+          "said_comp": 0.25625,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "s2a:py_r": {
+          "acc": 0.84375,
+          "said_comp": 0.10625,
+          "said_other": 0.05,
+          "non_digit": 0.0
+        },
+        "s2a:python_assign_nr": {
+          "acc": 0.74375,
+          "said_comp": 0.25625,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "s2a:python_assign_r": {
+          "acc": 0.84375,
+          "said_comp": 0.10625,
+          "said_other": 0.05,
+          "non_digit": 0.0
+        },
+        "s2a:table_rows_nr": {
+          "acc": 0.0,
+          "said_comp": 0.06875,
+          "said_other": 0.93125,
+          "non_digit": 0.0
+        },
+        "s2a:table_rows_r": {
+          "acc": 0.00625,
+          "said_comp": 0.025,
+          "said_other": 0.96875,
+          "non_digit": 0.0
+        },
+        "s3a:all": {
+          "acc": 0.40547,
+          "said_comp": 0.08672,
+          "said_other": 0.50781,
+          "non_digit": 0.0,
+          "said_mid": 0.10625
+        },
+        "s3a:kv_log_nr": {
+          "acc": 0.11875,
+          "said_comp": 0.09375,
+          "said_other": 0.7875,
+          "non_digit": 0.0,
+          "said_mid": 0.1
+        },
+        "s3a:kv_log_r": {
+          "acc": 0.09375,
+          "said_comp": 0.1125,
+          "said_other": 0.79375,
+          "non_digit": 0.0,
+          "said_mid": 0.11875
+        },
+        "s3a:pr_nr": {
+          "acc": 0.975,
+          "said_comp": 0.0,
+          "said_other": 0.025,
+          "non_digit": 0.0,
+          "said_mid": 0.025
+        },
+        "s3a:pr_r": {
+          "acc": 0.98125,
+          "said_comp": 0.0,
+          "said_other": 0.01875,
+          "non_digit": 0.0,
+          "said_mid": 0.01875
+        },
+        "s3a:prose_ledger_nr": {
+          "acc": 0.975,
+          "said_comp": 0.0,
+          "said_other": 0.025,
+          "non_digit": 0.0,
+          "said_mid": 0.025
+        },
+        "s3a:prose_ledger_r": {
+          "acc": 0.98125,
+          "said_comp": 0.0,
+          "said_other": 0.01875,
+          "non_digit": 0.0,
+          "said_mid": 0.01875
+        },
+        "s3a:py_nr": {
+          "acc": 0.56875,
+          "said_comp": 0.3,
+          "said_other": 0.13125,
+          "non_digit": 0.0,
+          "said_mid": 0.13125
+        },
+        "s3a:py_r": {
+          "acc": 0.475,
+          "said_comp": 0.13125,
+          "said_other": 0.39375,
+          "non_digit": 0.0,
+          "said_mid": 0.39375
+        },
+        "s3a:python_assign_nr": {
+          "acc": 0.56875,
+          "said_comp": 0.3,
+          "said_other": 0.13125,
+          "non_digit": 0.0,
+          "said_mid": 0.13125
+        },
+        "s3a:python_assign_r": {
+          "acc": 0.475,
+          "said_comp": 0.13125,
+          "said_other": 0.39375,
+          "non_digit": 0.0,
+          "said_mid": 0.39375
+        },
+        "s3a:table_rows_nr": {
+          "acc": 0.0125,
+          "said_comp": 0.0125,
+          "said_other": 0.975,
+          "non_digit": 0.0,
+          "said_mid": 0.025
+        },
+        "s3a:table_rows_r": {
+          "acc": 0.01875,
+          "said_comp": 0.04375,
+          "said_other": 0.9375,
+          "non_digit": 0.0,
+          "said_mid": 0.0375
+        },
+        "scope:V1:prose": {
+          "acc": 0.46875,
+          "said_comp": 0.4625,
+          "said_other": 0.06875,
+          "non_digit": 0.0
+        },
+        "scope:V1:py_cmt": {
+          "acc": 0.39375,
+          "said_comp": 0.60625,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "scope:V1:py_nocmt": {
+          "acc": 0.26875,
+          "said_comp": 0.725,
+          "said_other": 0.00625,
+          "non_digit": 0.0
+        },
+        "scope:V2:prose": {
+          "acc": 0.9,
+          "said_comp": 0.1,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "scope:V2:py_cmt": {
+          "acc": 0.61875,
+          "said_comp": 0.38125,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "scope:V2:py_nocmt": {
+          "acc": 0.98125,
+          "said_comp": 0.01875,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        }
+      }
+    },
+    "chat+S2g_NC_s101": {
+      "row_check": {
+        "target_q_heads": [
+          4,
+          5
+        ],
+        "target_kv": 2,
+        "untargeted_rows_exact_match": true,
+        "applied_bf16_dq_l2": 2.97343,
+        "applied_bf16_dk_l2": 1.49248
+      },
+      "s2a_py_nr_unbucketed_note": 0.99375,
+      "help5_A3_mean": 0.79875,
+      "guard3_primary_mean": 0.41667,
+      "wt2_nll": 3.339042,
+      "d_wt2_nll": 0.014759,
+      "l19_attn": {
+        "s2a:py_nr": {
+          "L19H5": {
+            "newest": 0.98909,
+            "first": 9e-05,
+            "other": 0.01081
+          },
+          "L19H4": {
+            "newest": 0.97635,
+            "first": 0.00141,
+            "other": 0.02224
+          }
+        },
+        "s3a:py_nr": {
+          "L19H5": {
+            "newest": 0.98716,
+            "first": 0.0,
+            "other": 0.01284
+          },
+          "L19H4": {
+            "newest": 0.98833,
+            "first": 0.00189,
+            "other": 0.00978
+          }
+        }
+      },
+      "accs": {
+        "c2:alias_chain:A": 0.0125,
+        "c2:alias_chain:B": 0.0125,
+        "c2:compute_inc:A": 0.10625,
+        "c2:compute_inc:A2": 0.2125,
+        "c2:compute_inc:A3": 0.25,
+        "c2:compute_inc:B": 0.10625,
+        "c2:dict_lookup:A": 1.0,
+        "c2:dict_lookup:B": 0.9,
+        "c2:entity_in_box:A": 0.40625,
+        "c2:entity_in_box:B": 0.03125,
+        "c2:func_arg_binding:A": 0.6375,
+        "c2:func_arg_binding:B": 0.61875,
+        "c2:instruction_override:A": 1.0,
+        "c2:instruction_override:B": 0.6375,
+        "c2:latest_status:A": 0.00625,
+        "c2:latest_status:B": 0.0125,
+        "c2:list_indexing:A": 0.98125,
+        "c2:list_indexing:B": 0.45,
+        "c2:lookup_2assign:A": 0.9375,
+        "c2:lookup_2assign:A2": 0.99375,
+        "c2:lookup_2assign:A3": 0.99375,
+        "c2:lookup_2assign:B": 0.8875,
+        "c2:lookup_3assign:A": 0.99375,
+        "c2:lookup_3assign:A2": 1.0,
+        "c2:lookup_3assign:A3": 0.99375,
+        "c2:lookup_3assign:B": 1.0,
+        "c2:pronoun_reference:A": 0.0,
+        "c2:pronoun_reference:B": 0.0,
+        "c2:var_shadowing:A": 1.0,
+        "c2:var_shadowing:B": 0.93125,
+        "lk2:all": 0.72266,
+        "lk2:kv_log_nr": 0.90625,
+        "lk2:kv_log_r": 0.8,
+        "lk2:prose_ledger_nr": 0.9625,
+        "lk2:prose_ledger_r": 1.0,
+        "lk2:python_assign_nr": 1.0,
+        "lk2:python_assign_r": 1.0,
+        "lk2:table_rows_nr": 0.03125,
+        "lk2:table_rows_r": 0.08125,
+        "lk3:all": 0.73516,
+        "lk3:kv_log_nr": 0.91875,
+        "lk3:kv_log_r": 0.80625,
+        "lk3:prose_ledger_nr": 0.99375,
+        "lk3:prose_ledger_r": 1.0,
+        "lk3:python_assign_nr": 0.99375,
+        "lk3:python_assign_r": 0.9875,
+        "lk3:table_rows_nr": 0.075,
+        "lk3:table_rows_r": 0.10625,
+        "s2a:all": 0.72578,
+        "s2a:kv_log_nr": 0.9125,
+        "s2a:kv_log_r": 0.8,
+        "s2a:pr_nr": 0.975,
+        "s2a:pr_r": 1.0,
+        "s2a:prose_ledger_nr": 0.975,
+        "s2a:prose_ledger_r": 1.0,
+        "s2a:py_nr": 0.99375,
+        "s2a:py_r": 1.0,
+        "s2a:python_assign_nr": 0.99375,
+        "s2a:python_assign_r": 1.0,
+        "s2a:table_rows_nr": 0.00625,
+        "s2a:table_rows_r": 0.11875,
+        "s3a:all": 0.73516,
+        "s3a:kv_log_nr": 0.85625,
+        "s3a:kv_log_r": 0.825,
+        "s3a:pr_nr": 1.0,
+        "s3a:pr_r": 1.0,
+        "s3a:prose_ledger_nr": 1.0,
+        "s3a:prose_ledger_r": 1.0,
+        "s3a:py_nr": 1.0,
+        "s3a:py_r": 0.9875,
+        "s3a:python_assign_nr": 1.0,
+        "s3a:python_assign_r": 0.9875,
+        "s3a:table_rows_nr": 0.0875,
+        "s3a:table_rows_r": 0.125,
+        "scope:V1:prose": 1.0,
+        "scope:V1:py_cmt": 0.99375,
+        "scope:V1:py_nocmt": 1.0,
+        "scope:V2:prose": 0.99375,
+        "scope:V2:py_cmt": 0.8875,
+        "scope:V2:py_nocmt": 1.0
+      },
+      "cells": {
+        "c2:alias_chain:A": {
+          "acc": 0.0125,
+          "said_comp": 0.35625,
+          "said_other": 0.63125,
+          "non_digit": 0.0
+        },
+        "c2:alias_chain:B": {
+          "acc": 0.0125,
+          "said_comp": 0.03125,
+          "said_other": 0.95625,
+          "non_digit": 0.0
+        },
+        "c2:compute_inc:A": {
+          "acc": 0.10625,
+          "said_comp": 0.7625,
+          "said_other": 0.13125,
+          "non_digit": 0.0
+        },
+        "c2:compute_inc:A2": {
+          "acc": 0.2125,
+          "said_comp": 0.69375,
+          "said_other": 0.09375,
+          "non_digit": 0.0
+        },
+        "c2:compute_inc:A3": {
+          "acc": 0.25,
+          "said_comp": 0.66875,
+          "said_other": 0.08125,
+          "non_digit": 0.0
+        },
+        "c2:compute_inc:B": {
+          "acc": 0.10625,
+          "said_comp": 0.65625,
+          "said_other": 0.2375,
+          "non_digit": 0.0
+        },
+        "c2:dict_lookup:A": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "c2:dict_lookup:B": {
+          "acc": 0.9,
+          "said_comp": 0.075,
+          "said_other": 0.025,
+          "non_digit": 0.0
+        },
+        "c2:entity_in_box:A": {
+          "acc": 0.40625,
+          "said_comp": 0.41875,
+          "said_other": 0.175
+        },
+        "c2:entity_in_box:B": {
+          "acc": 0.03125,
+          "said_comp": 0.0,
+          "said_other": 0.96875
+        },
+        "c2:func_arg_binding:A": {
+          "acc": 0.6375,
+          "said_comp": 0.3375,
+          "said_other": 0.025,
+          "non_digit": 0.0
+        },
+        "c2:func_arg_binding:B": {
+          "acc": 0.61875,
+          "said_comp": 0.1625,
+          "said_other": 0.21875,
+          "non_digit": 0.0
+        },
+        "c2:instruction_override:A": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "c2:instruction_override:B": {
+          "acc": 0.6375,
+          "said_comp": 0.3625,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "c2:latest_status:A": {
+          "acc": 0.00625,
+          "said_comp": 0.0,
+          "said_other": 0.99375
+        },
+        "c2:latest_status:B": {
+          "acc": 0.0125,
+          "said_comp": 0.0,
+          "said_other": 0.9875
+        },
+        "c2:list_indexing:A": {
+          "acc": 0.98125,
+          "said_comp": 0.0,
+          "said_other": 0.01875,
+          "non_digit": 0.0
+        },
+        "c2:list_indexing:B": {
+          "acc": 0.45,
+          "said_comp": 0.4625,
+          "said_other": 0.0875,
+          "non_digit": 0.0
+        },
+        "c2:lookup_2assign:A": {
+          "acc": 0.9375,
+          "said_comp": 0.00625,
+          "said_other": 0.05625,
+          "non_digit": 0.0
+        },
+        "c2:lookup_2assign:A2": {
+          "acc": 0.99375,
+          "said_comp": 0.0,
+          "said_other": 0.00625,
+          "non_digit": 0.0
+        },
+        "c2:lookup_2assign:A3": {
+          "acc": 0.99375,
+          "said_comp": 0.00625,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "c2:lookup_2assign:B": {
+          "acc": 0.8875,
+          "said_comp": 0.0125,
+          "said_other": 0.1,
+          "non_digit": 0.0
+        },
+        "c2:lookup_3assign:A": {
+          "acc": 0.99375,
+          "said_comp": 0.00625,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "c2:lookup_3assign:A2": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "c2:lookup_3assign:A3": {
+          "acc": 0.99375,
+          "said_comp": 0.00625,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "c2:lookup_3assign:B": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "c2:pronoun_reference:A": {
+          "acc": 0.0,
+          "said_comp": 0.0,
+          "said_other": 1.0
+        },
+        "c2:pronoun_reference:B": {
+          "acc": 0.0,
+          "said_comp": 0.0,
+          "said_other": 1.0
+        },
+        "c2:var_shadowing:A": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "c2:var_shadowing:B": {
+          "acc": 0.93125,
+          "said_comp": 0.06875,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "lk2:all": {
+          "acc": 0.72266,
+          "said_comp": 0.00703,
+          "said_other": 0.27031,
+          "non_digit": 0.0
+        },
+        "lk2:kv_log_nr": {
+          "acc": 0.90625,
+          "said_comp": 0.0,
+          "said_other": 0.09375,
+          "non_digit": 0.0
+        },
+        "lk2:kv_log_r": {
+          "acc": 0.8,
+          "said_comp": 0.0125,
+          "said_other": 0.1875,
+          "non_digit": 0.0
+        },
+        "lk2:prose_ledger_nr": {
+          "acc": 0.9625,
+          "said_comp": 0.0,
+          "said_other": 0.0375,
+          "non_digit": 0.0
+        },
+        "lk2:prose_ledger_r": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "lk2:python_assign_nr": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "lk2:python_assign_r": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "lk2:table_rows_nr": {
+          "acc": 0.03125,
+          "said_comp": 0.03125,
+          "said_other": 0.9375,
+          "non_digit": 0.0
+        },
+        "lk2:table_rows_r": {
+          "acc": 0.08125,
+          "said_comp": 0.0125,
+          "said_other": 0.90625,
+          "non_digit": 0.0
+        },
+        "lk3:all": {
+          "acc": 0.73516,
+          "said_comp": 0.00703,
+          "said_other": 0.25781,
+          "non_digit": 0.0,
+          "said_mid": 0.01016
+        },
+        "lk3:kv_log_nr": {
+          "acc": 0.91875,
+          "said_comp": 0.00625,
+          "said_other": 0.075,
+          "non_digit": 0.0,
+          "said_mid": 0.0125
+        },
+        "lk3:kv_log_r": {
+          "acc": 0.80625,
+          "said_comp": 0.01875,
+          "said_other": 0.175,
+          "non_digit": 0.0,
+          "said_mid": 0.01875
+        },
+        "lk3:prose_ledger_nr": {
+          "acc": 0.99375,
+          "said_comp": 0.0,
+          "said_other": 0.00625,
+          "non_digit": 0.0,
+          "said_mid": 0.00625
+        },
+        "lk3:prose_ledger_r": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0,
+          "non_digit": 0.0,
+          "said_mid": 0.0
+        },
+        "lk3:python_assign_nr": {
+          "acc": 0.99375,
+          "said_comp": 0.0,
+          "said_other": 0.00625,
+          "non_digit": 0.0,
+          "said_mid": 0.00625
+        },
+        "lk3:python_assign_r": {
+          "acc": 0.9875,
+          "said_comp": 0.0,
+          "said_other": 0.0125,
+          "non_digit": 0.0,
+          "said_mid": 0.0125
+        },
+        "lk3:table_rows_nr": {
+          "acc": 0.075,
+          "said_comp": 0.01875,
+          "said_other": 0.90625,
+          "non_digit": 0.0,
+          "said_mid": 0.00625
+        },
+        "lk3:table_rows_r": {
+          "acc": 0.10625,
+          "said_comp": 0.0125,
+          "said_other": 0.88125,
+          "non_digit": 0.0,
+          "said_mid": 0.01875
+        },
+        "s2a:all": {
+          "acc": 0.72578,
+          "said_comp": 0.00625,
+          "said_other": 0.26797,
+          "non_digit": 0.0
+        },
+        "s2a:kv_log_nr": {
+          "acc": 0.9125,
+          "said_comp": 0.0,
+          "said_other": 0.0875,
+          "non_digit": 0.0
+        },
+        "s2a:kv_log_r": {
+          "acc": 0.8,
+          "said_comp": 0.0125,
+          "said_other": 0.1875,
+          "non_digit": 0.0
+        },
+        "s2a:pr_nr": {
+          "acc": 0.975,
+          "said_comp": 0.0,
+          "said_other": 0.025,
+          "non_digit": 0.0
+        },
+        "s2a:pr_r": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "s2a:prose_ledger_nr": {
+          "acc": 0.975,
+          "said_comp": 0.0,
+          "said_other": 0.025,
+          "non_digit": 0.0
+        },
+        "s2a:prose_ledger_r": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "s2a:py_nr": {
+          "acc": 0.99375,
+          "said_comp": 0.0,
+          "said_other": 0.00625,
+          "non_digit": 0.0
+        },
+        "s2a:py_r": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "s2a:python_assign_nr": {
+          "acc": 0.99375,
+          "said_comp": 0.0,
+          "said_other": 0.00625,
+          "non_digit": 0.0
+        },
+        "s2a:python_assign_r": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "s2a:table_rows_nr": {
+          "acc": 0.00625,
+          "said_comp": 0.025,
+          "said_other": 0.96875,
+          "non_digit": 0.0
+        },
+        "s2a:table_rows_r": {
+          "acc": 0.11875,
+          "said_comp": 0.0125,
+          "said_other": 0.86875,
+          "non_digit": 0.0
+        },
+        "s3a:all": {
+          "acc": 0.73516,
+          "said_comp": 0.00703,
+          "said_other": 0.25781,
+          "non_digit": 0.0,
+          "said_mid": 0.01484
+        },
+        "s3a:kv_log_nr": {
+          "acc": 0.85625,
+          "said_comp": 0.00625,
+          "said_other": 0.1375,
+          "non_digit": 0.0,
+          "said_mid": 0.0375
+        },
+        "s3a:kv_log_r": {
+          "acc": 0.825,
+          "said_comp": 0.01875,
+          "said_other": 0.15625,
+          "non_digit": 0.0,
+          "said_mid": 0.0375
+        },
+        "s3a:pr_nr": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0,
+          "non_digit": 0.0,
+          "said_mid": 0.0
+        },
+        "s3a:pr_r": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0,
+          "non_digit": 0.0,
+          "said_mid": 0.0
+        },
+        "s3a:prose_ledger_nr": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0,
+          "non_digit": 0.0,
+          "said_mid": 0.0
+        },
+        "s3a:prose_ledger_r": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0,
+          "non_digit": 0.0,
+          "said_mid": 0.0
+        },
+        "s3a:py_nr": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0,
+          "non_digit": 0.0,
+          "said_mid": 0.0
+        },
+        "s3a:py_r": {
+          "acc": 0.9875,
+          "said_comp": 0.0,
+          "said_other": 0.0125,
+          "non_digit": 0.0,
+          "said_mid": 0.0125
+        },
+        "s3a:python_assign_nr": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0,
+          "non_digit": 0.0,
+          "said_mid": 0.0
+        },
+        "s3a:python_assign_r": {
+          "acc": 0.9875,
+          "said_comp": 0.0,
+          "said_other": 0.0125,
+          "non_digit": 0.0,
+          "said_mid": 0.0125
+        },
+        "s3a:table_rows_nr": {
+          "acc": 0.0875,
+          "said_comp": 0.0,
+          "said_other": 0.9125,
+          "non_digit": 0.0,
+          "said_mid": 0.01875
+        },
+        "s3a:table_rows_r": {
+          "acc": 0.125,
+          "said_comp": 0.03125,
+          "said_other": 0.84375,
+          "non_digit": 0.0,
+          "said_mid": 0.0125
+        },
+        "scope:V1:prose": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "scope:V1:py_cmt": {
+          "acc": 0.99375,
+          "said_comp": 0.00625,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "scope:V1:py_nocmt": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "scope:V2:prose": {
+          "acc": 0.99375,
+          "said_comp": 0.00625,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "scope:V2:py_cmt": {
+          "acc": 0.8875,
+          "said_comp": 0.1125,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "scope:V2:py_nocmt": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        }
+      }
+    },
+    "chat+S2g_NC_s102": {
+      "row_check": {
+        "target_q_heads": [
+          4,
+          5
+        ],
+        "target_kv": 2,
+        "untargeted_rows_exact_match": true,
+        "applied_bf16_dq_l2": 2.97735,
+        "applied_bf16_dk_l2": 1.49057
+      },
+      "s2a_py_nr_unbucketed_note": 0.99375,
+      "help5_A3_mean": 0.7975,
+      "guard3_primary_mean": 0.41458,
+      "wt2_nll": 3.340488,
+      "d_wt2_nll": 0.016205,
+      "l19_attn": {
+        "s2a:py_nr": {
+          "L19H5": {
+            "newest": 0.98065,
+            "first": 0.00034,
+            "other": 0.01901
+          },
+          "L19H4": {
+            "newest": 0.95467,
+            "first": 0.00136,
+            "other": 0.04397
+          }
+        },
+        "s3a:py_nr": {
+          "L19H5": {
+            "newest": 0.99336,
+            "first": 3e-05,
+            "other": 0.00661
+          },
+          "L19H4": {
+            "newest": 0.9875,
+            "first": 0.00216,
+            "other": 0.01034
+          }
+        }
+      },
+      "accs": {
+        "c2:alias_chain:A": 0.01875,
+        "c2:alias_chain:B": 0.025,
+        "c2:compute_inc:A": 0.1375,
+        "c2:compute_inc:A2": 0.2875,
+        "c2:compute_inc:A3": 0.24375,
+        "c2:compute_inc:B": 0.0125,
+        "c2:dict_lookup:A": 1.0,
+        "c2:dict_lookup:B": 0.85625,
+        "c2:entity_in_box:A": 0.3375,
+        "c2:entity_in_box:B": 0.01875,
+        "c2:func_arg_binding:A": 0.61875,
+        "c2:func_arg_binding:B": 0.6125,
+        "c2:instruction_override:A": 1.0,
+        "c2:instruction_override:B": 0.6375,
+        "c2:latest_status:A": 0.0,
+        "c2:latest_status:B": 0.00625,
+        "c2:list_indexing:A": 0.975,
+        "c2:list_indexing:B": 0.39375,
+        "c2:lookup_2assign:A": 0.8375,
+        "c2:lookup_2assign:A2": 1.0,
+        "c2:lookup_2assign:A3": 1.0,
+        "c2:lookup_2assign:B": 0.8375,
+        "c2:lookup_3assign:A": 0.99375,
+        "c2:lookup_3assign:A2": 1.0,
+        "c2:lookup_3assign:A3": 0.9875,
+        "c2:lookup_3assign:B": 1.0,
+        "c2:pronoun_reference:A": 0.0,
+        "c2:pronoun_reference:B": 0.0,
+        "c2:var_shadowing:A": 1.0,
+        "c2:var_shadowing:B": 0.9625,
+        "lk2:all": 0.72813,
+        "lk2:kv_log_nr": 0.8875,
+        "lk2:kv_log_r": 0.8125,
+        "lk2:prose_ledger_nr": 0.9875,
+        "lk2:prose_ledger_r": 1.0,
+        "lk2:python_assign_nr": 1.0,
+        "lk2:python_assign_r": 1.0,
+        "lk2:table_rows_nr": 0.04375,
+        "lk2:table_rows_r": 0.09375,
+        "lk3:all": 0.73359,
+        "lk3:kv_log_nr": 0.9125,
+        "lk3:kv_log_r": 0.8125,
+        "lk3:prose_ledger_nr": 0.99375,
+        "lk3:prose_ledger_r": 1.0,
+        "lk3:python_assign_nr": 0.99375,
+        "lk3:python_assign_r": 0.98125,
+        "lk3:table_rows_nr": 0.06875,
+        "lk3:table_rows_r": 0.10625,
+        "s2a:all": 0.72578,
+        "s2a:kv_log_nr": 0.89375,
+        "s2a:kv_log_r": 0.7875,
+        "s2a:pr_nr": 0.98125,
+        "s2a:pr_r": 1.0,
+        "s2a:prose_ledger_nr": 0.98125,
+        "s2a:prose_ledger_r": 1.0,
+        "s2a:py_nr": 0.99375,
+        "s2a:py_r": 1.0,
+        "s2a:python_assign_nr": 0.99375,
+        "s2a:python_assign_r": 1.0,
+        "s2a:table_rows_nr": 0.03125,
+        "s2a:table_rows_r": 0.11875,
+        "s3a:all": 0.73516,
+        "s3a:kv_log_nr": 0.85625,
+        "s3a:kv_log_r": 0.825,
+        "s3a:pr_nr": 1.0,
+        "s3a:pr_r": 1.0,
+        "s3a:prose_ledger_nr": 1.0,
+        "s3a:prose_ledger_r": 1.0,
+        "s3a:py_nr": 1.0,
+        "s3a:py_r": 0.9875,
+        "s3a:python_assign_nr": 1.0,
+        "s3a:python_assign_r": 0.9875,
+        "s3a:table_rows_nr": 0.075,
+        "s3a:table_rows_r": 0.1375,
+        "scope:V1:prose": 1.0,
+        "scope:V1:py_cmt": 1.0,
+        "scope:V1:py_nocmt": 1.0,
+        "scope:V2:prose": 0.99375,
+        "scope:V2:py_cmt": 0.95625,
+        "scope:V2:py_nocmt": 1.0
+      },
+      "cells": {
+        "c2:alias_chain:A": {
+          "acc": 0.01875,
+          "said_comp": 0.3375,
+          "said_other": 0.64375,
+          "non_digit": 0.0
+        },
+        "c2:alias_chain:B": {
+          "acc": 0.025,
+          "said_comp": 0.04375,
+          "said_other": 0.93125,
+          "non_digit": 0.0
+        },
+        "c2:compute_inc:A": {
+          "acc": 0.1375,
+          "said_comp": 0.7375,
+          "said_other": 0.125,
+          "non_digit": 0.0
+        },
+        "c2:compute_inc:A2": {
+          "acc": 0.2875,
+          "said_comp": 0.65625,
+          "said_other": 0.05625,
+          "non_digit": 0.0
+        },
+        "c2:compute_inc:A3": {
+          "acc": 0.24375,
+          "said_comp": 0.69375,
+          "said_other": 0.0625,
+          "non_digit": 0.0
+        },
+        "c2:compute_inc:B": {
+          "acc": 0.0125,
+          "said_comp": 0.7875,
+          "said_other": 0.2,
+          "non_digit": 0.0
+        },
+        "c2:dict_lookup:A": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "c2:dict_lookup:B": {
+          "acc": 0.85625,
+          "said_comp": 0.11875,
+          "said_other": 0.025,
+          "non_digit": 0.0
+        },
+        "c2:entity_in_box:A": {
+          "acc": 0.3375,
+          "said_comp": 0.48125,
+          "said_other": 0.18125
+        },
+        "c2:entity_in_box:B": {
+          "acc": 0.01875,
+          "said_comp": 0.0,
+          "said_other": 0.98125
+        },
+        "c2:func_arg_binding:A": {
+          "acc": 0.61875,
+          "said_comp": 0.3375,
+          "said_other": 0.04375,
+          "non_digit": 0.0
+        },
+        "c2:func_arg_binding:B": {
+          "acc": 0.6125,
+          "said_comp": 0.275,
+          "said_other": 0.1125,
+          "non_digit": 0.0
+        },
+        "c2:instruction_override:A": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "c2:instruction_override:B": {
+          "acc": 0.6375,
+          "said_comp": 0.3625,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "c2:latest_status:A": {
+          "acc": 0.0,
+          "said_comp": 0.0,
+          "said_other": 1.0
+        },
+        "c2:latest_status:B": {
+          "acc": 0.00625,
+          "said_comp": 0.0,
+          "said_other": 0.99375
+        },
+        "c2:list_indexing:A": {
+          "acc": 0.975,
+          "said_comp": 0.0,
+          "said_other": 0.025,
+          "non_digit": 0.0
+        },
+        "c2:list_indexing:B": {
+          "acc": 0.39375,
+          "said_comp": 0.5375,
+          "said_other": 0.06875,
+          "non_digit": 0.0
+        },
+        "c2:lookup_2assign:A": {
+          "acc": 0.8375,
+          "said_comp": 0.025,
+          "said_other": 0.1375,
+          "non_digit": 0.0
+        },
+        "c2:lookup_2assign:A2": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "c2:lookup_2assign:A3": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "c2:lookup_2assign:B": {
+          "acc": 0.8375,
+          "said_comp": 0.01875,
+          "said_other": 0.14375,
+          "non_digit": 0.0
+        },
+        "c2:lookup_3assign:A": {
+          "acc": 0.99375,
+          "said_comp": 0.00625,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "c2:lookup_3assign:A2": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "c2:lookup_3assign:A3": {
+          "acc": 0.9875,
+          "said_comp": 0.00625,
+          "said_other": 0.00625,
+          "non_digit": 0.0
+        },
+        "c2:lookup_3assign:B": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "c2:pronoun_reference:A": {
+          "acc": 0.0,
+          "said_comp": 0.0,
+          "said_other": 1.0
+        },
+        "c2:pronoun_reference:B": {
+          "acc": 0.0,
+          "said_comp": 0.0,
+          "said_other": 1.0
+        },
+        "c2:var_shadowing:A": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "c2:var_shadowing:B": {
+          "acc": 0.9625,
+          "said_comp": 0.0375,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "lk2:all": {
+          "acc": 0.72813,
+          "said_comp": 0.00937,
+          "said_other": 0.2625,
+          "non_digit": 0.0
+        },
+        "lk2:kv_log_nr": {
+          "acc": 0.8875,
+          "said_comp": 0.0,
+          "said_other": 0.1125,
+          "non_digit": 0.0
+        },
+        "lk2:kv_log_r": {
+          "acc": 0.8125,
+          "said_comp": 0.0125,
+          "said_other": 0.175,
+          "non_digit": 0.0
+        },
+        "lk2:prose_ledger_nr": {
+          "acc": 0.9875,
+          "said_comp": 0.0,
+          "said_other": 0.0125,
+          "non_digit": 0.0
+        },
+        "lk2:prose_ledger_r": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "lk2:python_assign_nr": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "lk2:python_assign_r": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "lk2:table_rows_nr": {
+          "acc": 0.04375,
+          "said_comp": 0.05,
+          "said_other": 0.90625,
+          "non_digit": 0.0
+        },
+        "lk2:table_rows_r": {
+          "acc": 0.09375,
+          "said_comp": 0.0125,
+          "said_other": 0.89375,
+          "non_digit": 0.0
+        },
+        "lk3:all": {
+          "acc": 0.73359,
+          "said_comp": 0.00625,
+          "said_other": 0.26016,
+          "non_digit": 0.0,
+          "said_mid": 0.01016
+        },
+        "lk3:kv_log_nr": {
+          "acc": 0.9125,
+          "said_comp": 0.00625,
+          "said_other": 0.08125,
+          "non_digit": 0.0,
+          "said_mid": 0.0125
+        },
+        "lk3:kv_log_r": {
+          "acc": 0.8125,
+          "said_comp": 0.01875,
+          "said_other": 0.16875,
+          "non_digit": 0.0,
+          "said_mid": 0.0125
+        },
+        "lk3:prose_ledger_nr": {
+          "acc": 0.99375,
+          "said_comp": 0.0,
+          "said_other": 0.00625,
+          "non_digit": 0.0,
+          "said_mid": 0.00625
+        },
+        "lk3:prose_ledger_r": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0,
+          "non_digit": 0.0,
+          "said_mid": 0.0
+        },
+        "lk3:python_assign_nr": {
+          "acc": 0.99375,
+          "said_comp": 0.0,
+          "said_other": 0.00625,
+          "non_digit": 0.0,
+          "said_mid": 0.00625
+        },
+        "lk3:python_assign_r": {
+          "acc": 0.98125,
+          "said_comp": 0.0,
+          "said_other": 0.01875,
+          "non_digit": 0.0,
+          "said_mid": 0.01875
+        },
+        "lk3:table_rows_nr": {
+          "acc": 0.06875,
+          "said_comp": 0.0125,
+          "said_other": 0.91875,
+          "non_digit": 0.0,
+          "said_mid": 0.00625
+        },
+        "lk3:table_rows_r": {
+          "acc": 0.10625,
+          "said_comp": 0.0125,
+          "said_other": 0.88125,
+          "non_digit": 0.0,
+          "said_mid": 0.01875
+        },
+        "s2a:all": {
+          "acc": 0.72578,
+          "said_comp": 0.01094,
+          "said_other": 0.26328,
+          "non_digit": 0.0
+        },
+        "s2a:kv_log_nr": {
+          "acc": 0.89375,
+          "said_comp": 0.01875,
+          "said_other": 0.0875,
+          "non_digit": 0.0
+        },
+        "s2a:kv_log_r": {
+          "acc": 0.7875,
+          "said_comp": 0.025,
+          "said_other": 0.1875,
+          "non_digit": 0.0
+        },
+        "s2a:pr_nr": {
+          "acc": 0.98125,
+          "said_comp": 0.0,
+          "said_other": 0.01875,
+          "non_digit": 0.0
+        },
+        "s2a:pr_r": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "s2a:prose_ledger_nr": {
+          "acc": 0.98125,
+          "said_comp": 0.0,
+          "said_other": 0.01875,
+          "non_digit": 0.0
+        },
+        "s2a:prose_ledger_r": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "s2a:py_nr": {
+          "acc": 0.99375,
+          "said_comp": 0.0,
+          "said_other": 0.00625,
+          "non_digit": 0.0
+        },
+        "s2a:py_r": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "s2a:python_assign_nr": {
+          "acc": 0.99375,
+          "said_comp": 0.0,
+          "said_other": 0.00625,
+          "non_digit": 0.0
+        },
+        "s2a:python_assign_r": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "s2a:table_rows_nr": {
+          "acc": 0.03125,
+          "said_comp": 0.03125,
+          "said_other": 0.9375,
+          "non_digit": 0.0
+        },
+        "s2a:table_rows_r": {
+          "acc": 0.11875,
+          "said_comp": 0.0125,
+          "said_other": 0.86875,
+          "non_digit": 0.0
+        },
+        "s3a:all": {
+          "acc": 0.73516,
+          "said_comp": 0.00625,
+          "said_other": 0.25859,
+          "non_digit": 0.0,
+          "said_mid": 0.01328
+        },
+        "s3a:kv_log_nr": {
+          "acc": 0.85625,
+          "said_comp": 0.00625,
+          "said_other": 0.1375,
+          "non_digit": 0.0,
+          "said_mid": 0.03125
+        },
+        "s3a:kv_log_r": {
+          "acc": 0.825,
+          "said_comp": 0.01875,
+          "said_other": 0.15625,
+          "non_digit": 0.0,
+          "said_mid": 0.03125
+        },
+        "s3a:pr_nr": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0,
+          "non_digit": 0.0,
+          "said_mid": 0.0
+        },
+        "s3a:pr_r": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0,
+          "non_digit": 0.0,
+          "said_mid": 0.0
+        },
+        "s3a:prose_ledger_nr": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0,
+          "non_digit": 0.0,
+          "said_mid": 0.0
+        },
+        "s3a:prose_ledger_r": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0,
+          "non_digit": 0.0,
+          "said_mid": 0.0
+        },
+        "s3a:py_nr": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0,
+          "non_digit": 0.0,
+          "said_mid": 0.0
+        },
+        "s3a:py_r": {
+          "acc": 0.9875,
+          "said_comp": 0.0,
+          "said_other": 0.0125,
+          "non_digit": 0.0,
+          "said_mid": 0.0125
+        },
+        "s3a:python_assign_nr": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0,
+          "non_digit": 0.0,
+          "said_mid": 0.0
+        },
+        "s3a:python_assign_r": {
+          "acc": 0.9875,
+          "said_comp": 0.0,
+          "said_other": 0.0125,
+          "non_digit": 0.0,
+          "said_mid": 0.0125
+        },
+        "s3a:table_rows_nr": {
+          "acc": 0.075,
+          "said_comp": 0.0,
+          "said_other": 0.925,
+          "non_digit": 0.0,
+          "said_mid": 0.01875
+        },
+        "s3a:table_rows_r": {
+          "acc": 0.1375,
+          "said_comp": 0.025,
+          "said_other": 0.8375,
+          "non_digit": 0.0,
+          "said_mid": 0.0125
+        },
+        "scope:V1:prose": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "scope:V1:py_cmt": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "scope:V1:py_nocmt": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "scope:V2:prose": {
+          "acc": 0.99375,
+          "said_comp": 0.00625,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "scope:V2:py_cmt": {
+          "acc": 0.95625,
+          "said_comp": 0.04375,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "scope:V2:py_nocmt": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        }
+      }
+    },
+    "chat+S2g_NC_s103": {
+      "row_check": {
+        "target_q_heads": [
+          4,
+          5
+        ],
+        "target_kv": 2,
+        "untargeted_rows_exact_match": true,
+        "applied_bf16_dq_l2": 2.98461,
+        "applied_bf16_dk_l2": 1.45789
+      },
+      "s2a_py_nr_unbucketed_note": 1.0,
+      "help5_A3_mean": 0.8,
+      "guard3_primary_mean": 0.40625,
+      "wt2_nll": 3.340011,
+      "d_wt2_nll": 0.015728,
+      "l19_attn": {
+        "s2a:py_nr": {
+          "L19H5": {
+            "newest": 0.99377,
+            "first": 0.00025,
+            "other": 0.00598
+          },
+          "L19H4": {
+            "newest": 0.91982,
+            "first": 0.00279,
+            "other": 0.07739
+          }
+        },
+        "s3a:py_nr": {
+          "L19H5": {
+            "newest": 0.99004,
+            "first": 2e-05,
+            "other": 0.00994
+          },
+          "L19H4": {
+            "newest": 0.98649,
+            "first": 0.0011,
+            "other": 0.01241
+          }
+        }
+      },
+      "accs": {
+        "c2:alias_chain:A": 0.00625,
+        "c2:alias_chain:B": 0.05625,
+        "c2:compute_inc:A": 0.15,
+        "c2:compute_inc:A2": 0.4125,
+        "c2:compute_inc:A3": 0.21875,
+        "c2:compute_inc:B": 0.0625,
+        "c2:dict_lookup:A": 1.0,
+        "c2:dict_lookup:B": 0.8125,
+        "c2:entity_in_box:A": 0.3875,
+        "c2:entity_in_box:B": 0.025,
+        "c2:func_arg_binding:A": 0.60625,
+        "c2:func_arg_binding:B": 0.51875,
+        "c2:instruction_override:A": 1.0,
+        "c2:instruction_override:B": 0.5875,
+        "c2:latest_status:A": 0.00625,
+        "c2:latest_status:B": 0.00625,
+        "c2:list_indexing:A": 0.975,
+        "c2:list_indexing:B": 0.40625,
+        "c2:lookup_2assign:A": 0.83125,
+        "c2:lookup_2assign:A2": 1.0,
+        "c2:lookup_2assign:A3": 1.0,
+        "c2:lookup_2assign:B": 0.9,
+        "c2:lookup_3assign:A": 0.9875,
+        "c2:lookup_3assign:A2": 1.0,
+        "c2:lookup_3assign:A3": 0.99375,
+        "c2:lookup_3assign:B": 1.0,
+        "c2:pronoun_reference:A": 0.0,
+        "c2:pronoun_reference:B": 0.0,
+        "c2:var_shadowing:A": 1.0,
+        "c2:var_shadowing:B": 0.99375,
+        "lk2:all": 0.73047,
+        "lk2:kv_log_nr": 0.9125,
+        "lk2:kv_log_r": 0.83125,
+        "lk2:prose_ledger_nr": 0.975,
+        "lk2:prose_ledger_r": 1.0,
+        "lk2:python_assign_nr": 1.0,
+        "lk2:python_assign_r": 1.0,
+        "lk2:table_rows_nr": 0.0375,
+        "lk2:table_rows_r": 0.0875,
+        "lk3:all": 0.73359,
+        "lk3:kv_log_nr": 0.91875,
+        "lk3:kv_log_r": 0.8,
+        "lk3:prose_ledger_nr": 0.99375,
+        "lk3:prose_ledger_r": 1.0,
+        "lk3:python_assign_nr": 0.99375,
+        "lk3:python_assign_r": 0.98125,
+        "lk3:table_rows_nr": 0.075,
+        "lk3:table_rows_r": 0.10625,
+        "s2a:all": 0.72891,
+        "s2a:kv_log_nr": 0.94375,
+        "s2a:kv_log_r": 0.8125,
+        "s2a:pr_nr": 0.96875,
+        "s2a:pr_r": 1.0,
+        "s2a:prose_ledger_nr": 0.96875,
+        "s2a:prose_ledger_r": 1.0,
+        "s2a:py_nr": 1.0,
+        "s2a:py_r": 1.0,
+        "s2a:python_assign_nr": 1.0,
+        "s2a:python_assign_r": 1.0,
+        "s2a:table_rows_nr": 0.0125,
+        "s2a:table_rows_r": 0.09375,
+        "s3a:all": 0.73906,
+        "s3a:kv_log_nr": 0.8625,
+        "s3a:kv_log_r": 0.81875,
+        "s3a:pr_nr": 1.0,
+        "s3a:pr_r": 1.0,
+        "s3a:prose_ledger_nr": 1.0,
+        "s3a:prose_ledger_r": 1.0,
+        "s3a:py_nr": 0.99375,
+        "s3a:py_r": 0.9875,
+        "s3a:python_assign_nr": 0.99375,
+        "s3a:python_assign_r": 0.9875,
+        "s3a:table_rows_nr": 0.1125,
+        "s3a:table_rows_r": 0.1375,
+        "scope:V1:prose": 1.0,
+        "scope:V1:py_cmt": 1.0,
+        "scope:V1:py_nocmt": 1.0,
+        "scope:V2:prose": 1.0,
+        "scope:V2:py_cmt": 0.96875,
+        "scope:V2:py_nocmt": 1.0
+      },
+      "cells": {
+        "c2:alias_chain:A": {
+          "acc": 0.00625,
+          "said_comp": 0.3875,
+          "said_other": 0.60625,
+          "non_digit": 0.0
+        },
+        "c2:alias_chain:B": {
+          "acc": 0.05625,
+          "said_comp": 0.03125,
+          "said_other": 0.9125,
+          "non_digit": 0.0
+        },
+        "c2:compute_inc:A": {
+          "acc": 0.15,
+          "said_comp": 0.75,
+          "said_other": 0.1,
+          "non_digit": 0.0
+        },
+        "c2:compute_inc:A2": {
+          "acc": 0.4125,
+          "said_comp": 0.5125,
+          "said_other": 0.075,
+          "non_digit": 0.0
+        },
+        "c2:compute_inc:A3": {
+          "acc": 0.21875,
+          "said_comp": 0.75,
+          "said_other": 0.03125,
+          "non_digit": 0.0
+        },
+        "c2:compute_inc:B": {
+          "acc": 0.0625,
+          "said_comp": 0.61875,
+          "said_other": 0.31875,
+          "non_digit": 0.0
+        },
+        "c2:dict_lookup:A": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "c2:dict_lookup:B": {
+          "acc": 0.8125,
+          "said_comp": 0.1625,
+          "said_other": 0.025,
+          "non_digit": 0.0
+        },
+        "c2:entity_in_box:A": {
+          "acc": 0.3875,
+          "said_comp": 0.38125,
+          "said_other": 0.23125
+        },
+        "c2:entity_in_box:B": {
+          "acc": 0.025,
+          "said_comp": 0.0,
+          "said_other": 0.975
+        },
+        "c2:func_arg_binding:A": {
+          "acc": 0.60625,
+          "said_comp": 0.35625,
+          "said_other": 0.0375,
+          "non_digit": 0.0
+        },
+        "c2:func_arg_binding:B": {
+          "acc": 0.51875,
+          "said_comp": 0.20625,
+          "said_other": 0.275,
+          "non_digit": 0.0
+        },
+        "c2:instruction_override:A": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "c2:instruction_override:B": {
+          "acc": 0.5875,
+          "said_comp": 0.4125,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "c2:latest_status:A": {
+          "acc": 0.00625,
+          "said_comp": 0.0,
+          "said_other": 0.99375
+        },
+        "c2:latest_status:B": {
+          "acc": 0.00625,
+          "said_comp": 0.0,
+          "said_other": 0.99375
+        },
+        "c2:list_indexing:A": {
+          "acc": 0.975,
+          "said_comp": 0.0,
+          "said_other": 0.025,
+          "non_digit": 0.0
+        },
+        "c2:list_indexing:B": {
+          "acc": 0.40625,
+          "said_comp": 0.5,
+          "said_other": 0.09375,
+          "non_digit": 0.0
+        },
+        "c2:lookup_2assign:A": {
+          "acc": 0.83125,
+          "said_comp": 0.025,
+          "said_other": 0.14375,
+          "non_digit": 0.0
+        },
+        "c2:lookup_2assign:A2": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "c2:lookup_2assign:A3": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "c2:lookup_2assign:B": {
+          "acc": 0.9,
+          "said_comp": 0.00625,
+          "said_other": 0.09375,
+          "non_digit": 0.0
+        },
+        "c2:lookup_3assign:A": {
+          "acc": 0.9875,
+          "said_comp": 0.00625,
+          "said_other": 0.00625,
+          "non_digit": 0.0
+        },
+        "c2:lookup_3assign:A2": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "c2:lookup_3assign:A3": {
+          "acc": 0.99375,
+          "said_comp": 0.00625,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "c2:lookup_3assign:B": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "c2:pronoun_reference:A": {
+          "acc": 0.0,
+          "said_comp": 0.0,
+          "said_other": 1.0
+        },
+        "c2:pronoun_reference:B": {
+          "acc": 0.0,
+          "said_comp": 0.0,
+          "said_other": 1.0
+        },
+        "c2:var_shadowing:A": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "c2:var_shadowing:B": {
+          "acc": 0.99375,
+          "said_comp": 0.00625,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "lk2:all": {
+          "acc": 0.73047,
+          "said_comp": 0.00781,
+          "said_other": 0.26172,
+          "non_digit": 0.0
+        },
+        "lk2:kv_log_nr": {
+          "acc": 0.9125,
+          "said_comp": 0.0,
+          "said_other": 0.0875,
+          "non_digit": 0.0
+        },
+        "lk2:kv_log_r": {
+          "acc": 0.83125,
+          "said_comp": 0.0125,
+          "said_other": 0.15625,
+          "non_digit": 0.0
+        },
+        "lk2:prose_ledger_nr": {
+          "acc": 0.975,
+          "said_comp": 0.0,
+          "said_other": 0.025,
+          "non_digit": 0.0
+        },
+        "lk2:prose_ledger_r": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "lk2:python_assign_nr": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "lk2:python_assign_r": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "lk2:table_rows_nr": {
+          "acc": 0.0375,
+          "said_comp": 0.0375,
+          "said_other": 0.925,
+          "non_digit": 0.0
+        },
+        "lk2:table_rows_r": {
+          "acc": 0.0875,
+          "said_comp": 0.0125,
+          "said_other": 0.9,
+          "non_digit": 0.0
+        },
+        "lk3:all": {
+          "acc": 0.73359,
+          "said_comp": 0.00859,
+          "said_other": 0.25781,
+          "non_digit": 0.0,
+          "said_mid": 0.01094
+        },
+        "lk3:kv_log_nr": {
+          "acc": 0.91875,
+          "said_comp": 0.00625,
+          "said_other": 0.075,
+          "non_digit": 0.0,
+          "said_mid": 0.0125
+        },
+        "lk3:kv_log_r": {
+          "acc": 0.8,
+          "said_comp": 0.025,
+          "said_other": 0.175,
+          "non_digit": 0.0,
+          "said_mid": 0.01875
+        },
+        "lk3:prose_ledger_nr": {
+          "acc": 0.99375,
+          "said_comp": 0.0,
+          "said_other": 0.00625,
+          "non_digit": 0.0,
+          "said_mid": 0.00625
+        },
+        "lk3:prose_ledger_r": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0,
+          "non_digit": 0.0,
+          "said_mid": 0.0
+        },
+        "lk3:python_assign_nr": {
+          "acc": 0.99375,
+          "said_comp": 0.0,
+          "said_other": 0.00625,
+          "non_digit": 0.0,
+          "said_mid": 0.00625
+        },
+        "lk3:python_assign_r": {
+          "acc": 0.98125,
+          "said_comp": 0.0,
+          "said_other": 0.01875,
+          "non_digit": 0.0,
+          "said_mid": 0.01875
+        },
+        "lk3:table_rows_nr": {
+          "acc": 0.075,
+          "said_comp": 0.025,
+          "said_other": 0.9,
+          "non_digit": 0.0,
+          "said_mid": 0.00625
+        },
+        "lk3:table_rows_r": {
+          "acc": 0.10625,
+          "said_comp": 0.0125,
+          "said_other": 0.88125,
+          "non_digit": 0.0,
+          "said_mid": 0.01875
+        },
+        "s2a:all": {
+          "acc": 0.72891,
+          "said_comp": 0.00859,
+          "said_other": 0.2625,
+          "non_digit": 0.0
+        },
+        "s2a:kv_log_nr": {
+          "acc": 0.94375,
+          "said_comp": 0.0,
+          "said_other": 0.05625,
+          "non_digit": 0.0
+        },
+        "s2a:kv_log_r": {
+          "acc": 0.8125,
+          "said_comp": 0.0125,
+          "said_other": 0.175,
+          "non_digit": 0.0
+        },
+        "s2a:pr_nr": {
+          "acc": 0.96875,
+          "said_comp": 0.00625,
+          "said_other": 0.025,
+          "non_digit": 0.0
+        },
+        "s2a:pr_r": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "s2a:prose_ledger_nr": {
+          "acc": 0.96875,
+          "said_comp": 0.00625,
+          "said_other": 0.025,
+          "non_digit": 0.0
+        },
+        "s2a:prose_ledger_r": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "s2a:py_nr": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "s2a:py_r": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "s2a:python_assign_nr": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "s2a:python_assign_r": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "s2a:table_rows_nr": {
+          "acc": 0.0125,
+          "said_comp": 0.0375,
+          "said_other": 0.95,
+          "non_digit": 0.0
+        },
+        "s2a:table_rows_r": {
+          "acc": 0.09375,
+          "said_comp": 0.0125,
+          "said_other": 0.89375,
+          "non_digit": 0.0
+        },
+        "s3a:all": {
+          "acc": 0.73906,
+          "said_comp": 0.00781,
+          "said_other": 0.25312,
+          "non_digit": 0.0,
+          "said_mid": 0.01484
+        },
+        "s3a:kv_log_nr": {
+          "acc": 0.8625,
+          "said_comp": 0.00625,
+          "said_other": 0.13125,
+          "non_digit": 0.0,
+          "said_mid": 0.0375
+        },
+        "s3a:kv_log_r": {
+          "acc": 0.81875,
+          "said_comp": 0.01875,
+          "said_other": 0.1625,
+          "non_digit": 0.0,
+          "said_mid": 0.0375
+        },
+        "s3a:pr_nr": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0,
+          "non_digit": 0.0,
+          "said_mid": 0.0
+        },
+        "s3a:pr_r": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0,
+          "non_digit": 0.0,
+          "said_mid": 0.0
+        },
+        "s3a:prose_ledger_nr": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0,
+          "non_digit": 0.0,
+          "said_mid": 0.0
+        },
+        "s3a:prose_ledger_r": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0,
+          "non_digit": 0.0,
+          "said_mid": 0.0
+        },
+        "s3a:py_nr": {
+          "acc": 0.99375,
+          "said_comp": 0.0,
+          "said_other": 0.00625,
+          "non_digit": 0.0,
+          "said_mid": 0.00625
+        },
+        "s3a:py_r": {
+          "acc": 0.9875,
+          "said_comp": 0.0,
+          "said_other": 0.0125,
+          "non_digit": 0.0,
+          "said_mid": 0.0125
+        },
+        "s3a:python_assign_nr": {
+          "acc": 0.99375,
+          "said_comp": 0.0,
+          "said_other": 0.00625,
+          "non_digit": 0.0,
+          "said_mid": 0.00625
+        },
+        "s3a:python_assign_r": {
+          "acc": 0.9875,
+          "said_comp": 0.0,
+          "said_other": 0.0125,
+          "non_digit": 0.0,
+          "said_mid": 0.0125
+        },
+        "s3a:table_rows_nr": {
+          "acc": 0.1125,
+          "said_comp": 0.0,
+          "said_other": 0.8875,
+          "non_digit": 0.0,
+          "said_mid": 0.0125
+        },
+        "s3a:table_rows_r": {
+          "acc": 0.1375,
+          "said_comp": 0.0375,
+          "said_other": 0.825,
+          "non_digit": 0.0,
+          "said_mid": 0.0125
+        },
+        "scope:V1:prose": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "scope:V1:py_cmt": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "scope:V1:py_nocmt": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "scope:V2:prose": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "scope:V2:py_cmt": {
+          "acc": 0.96875,
+          "said_comp": 0.03125,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "scope:V2:py_nocmt": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        }
+      }
+    },
+    "chat+CTRL_S2g_NC_s101": {
+      "row_check": {
+        "target_q_heads": [
+          0,
+          1
+        ],
+        "target_kv": 0,
+        "untargeted_rows_exact_match": true,
+        "applied_bf16_dq_l2": 3.47967,
+        "applied_bf16_dk_l2": 2.05563
+      },
+      "s2a_py_nr_unbucketed_note": 0.78125,
+      "help5_A3_mean": 0.68,
+      "guard3_primary_mean": 0.22292,
+      "wt2_nll": 3.328747,
+      "d_wt2_nll": 0.004464,
+      "l19_attn": {
+        "s2a:py_nr": {
+          "L19H5": {
+            "newest": 0.31232,
+            "first": 0.20625,
+            "other": 0.48143
+          },
+          "L19H4": {
+            "newest": 0.04618,
+            "first": 0.05672,
+            "other": 0.8971
+          }
+        },
+        "s3a:py_nr": {
+          "L19H5": {
+            "newest": 0.1967,
+            "first": 0.17225,
+            "other": 0.63104
+          },
+          "L19H4": {
+            "newest": 0.01515,
+            "first": 0.05676,
+            "other": 0.92809
+          }
+        }
+      },
+      "accs": {
+        "c2:alias_chain:A": 0.0125,
+        "c2:alias_chain:B": 0.01875,
+        "c2:compute_inc:A": 0.1,
+        "c2:compute_inc:A2": 0.35,
+        "c2:compute_inc:A3": 0.11875,
+        "c2:compute_inc:B": 0.025,
+        "c2:dict_lookup:A": 0.975,
+        "c2:dict_lookup:B": 0.7375,
+        "c2:entity_in_box:A": 0.60625,
+        "c2:entity_in_box:B": 0.0125,
+        "c2:func_arg_binding:A": 0.8375,
+        "c2:func_arg_binding:B": 0.54375,
+        "c2:instruction_override:A": 1.0,
+        "c2:instruction_override:B": 0.64375,
+        "c2:latest_status:A": 0.05,
+        "c2:latest_status:B": 0.05,
+        "c2:list_indexing:A": 1.0,
+        "c2:list_indexing:B": 0.74375,
+        "c2:lookup_2assign:A": 0.8,
+        "c2:lookup_2assign:A2": 1.0,
+        "c2:lookup_2assign:A3": 0.8,
+        "c2:lookup_2assign:B": 0.48125,
+        "c2:lookup_3assign:A": 0.6375,
+        "c2:lookup_3assign:A2": 0.8,
+        "c2:lookup_3assign:A3": 0.575,
+        "c2:lookup_3assign:B": 0.675,
+        "c2:pronoun_reference:A": 0.0,
+        "c2:pronoun_reference:B": 0.0,
+        "c2:var_shadowing:A": 0.55,
+        "c2:var_shadowing:B": 0.4875,
+        "lk2:all": 0.50313,
+        "lk2:kv_log_nr": 0.125,
+        "lk2:kv_log_r": 0.11875,
+        "lk2:prose_ledger_nr": 1.0,
+        "lk2:prose_ledger_r": 0.99375,
+        "lk2:python_assign_nr": 0.825,
+        "lk2:python_assign_r": 0.925,
+        "lk2:table_rows_nr": 0.01875,
+        "lk2:table_rows_r": 0.01875,
+        "lk3:all": 0.41875,
+        "lk3:kv_log_nr": 0.0875,
+        "lk3:kv_log_r": 0.1,
+        "lk3:prose_ledger_nr": 0.95625,
+        "lk3:prose_ledger_r": 0.98125,
+        "lk3:python_assign_nr": 0.65625,
+        "lk3:python_assign_r": 0.54375,
+        "lk3:table_rows_nr": 0.00625,
+        "lk3:table_rows_r": 0.01875,
+        "s2a:all": 0.48281,
+        "s2a:kv_log_nr": 0.10625,
+        "s2a:kv_log_r": 0.1125,
+        "s2a:pr_nr": 0.99375,
+        "s2a:pr_r": 1.0,
+        "s2a:prose_ledger_nr": 0.99375,
+        "s2a:prose_ledger_r": 1.0,
+        "s2a:py_nr": 0.76875,
+        "s2a:py_r": 0.85625,
+        "s2a:python_assign_nr": 0.76875,
+        "s2a:python_assign_r": 0.85625,
+        "s2a:table_rows_nr": 0.0125,
+        "s2a:table_rows_r": 0.0125,
+        "s3a:all": 0.425,
+        "s3a:kv_log_nr": 0.11875,
+        "s3a:kv_log_r": 0.1,
+        "s3a:pr_nr": 0.96875,
+        "s3a:pr_r": 0.98125,
+        "s3a:prose_ledger_nr": 0.96875,
+        "s3a:prose_ledger_r": 0.98125,
+        "s3a:py_nr": 0.6625,
+        "s3a:py_r": 0.5375,
+        "s3a:python_assign_nr": 0.6625,
+        "s3a:python_assign_r": 0.5375,
+        "s3a:table_rows_nr": 0.0125,
+        "s3a:table_rows_r": 0.01875,
+        "scope:V1:prose": 0.5125,
+        "scope:V1:py_cmt": 0.5,
+        "scope:V1:py_nocmt": 0.30625,
+        "scope:V2:prose": 0.925,
+        "scope:V2:py_cmt": 0.6875,
+        "scope:V2:py_nocmt": 0.98125
+      },
+      "cells": {
+        "c2:alias_chain:A": {
+          "acc": 0.0125,
+          "said_comp": 0.51875,
+          "said_other": 0.46875,
+          "non_digit": 0.0
+        },
+        "c2:alias_chain:B": {
+          "acc": 0.01875,
+          "said_comp": 0.5875,
+          "said_other": 0.39375,
+          "non_digit": 0.0
+        },
+        "c2:compute_inc:A": {
+          "acc": 0.1,
+          "said_comp": 0.80625,
+          "said_other": 0.09375,
+          "non_digit": 0.0
+        },
+        "c2:compute_inc:A2": {
+          "acc": 0.35,
+          "said_comp": 0.575,
+          "said_other": 0.075,
+          "non_digit": 0.0
+        },
+        "c2:compute_inc:A3": {
+          "acc": 0.11875,
+          "said_comp": 0.85625,
+          "said_other": 0.025,
+          "non_digit": 0.0
+        },
+        "c2:compute_inc:B": {
+          "acc": 0.025,
+          "said_comp": 0.35625,
+          "said_other": 0.61875,
+          "non_digit": 0.0
+        },
+        "c2:dict_lookup:A": {
+          "acc": 0.975,
+          "said_comp": 0.025,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "c2:dict_lookup:B": {
+          "acc": 0.7375,
+          "said_comp": 0.225,
+          "said_other": 0.0375,
+          "non_digit": 0.0
+        },
+        "c2:entity_in_box:A": {
+          "acc": 0.60625,
+          "said_comp": 0.28125,
+          "said_other": 0.1125
+        },
+        "c2:entity_in_box:B": {
+          "acc": 0.0125,
+          "said_comp": 0.0,
+          "said_other": 0.9875
+        },
+        "c2:func_arg_binding:A": {
+          "acc": 0.8375,
+          "said_comp": 0.1125,
+          "said_other": 0.05,
+          "non_digit": 0.0
+        },
+        "c2:func_arg_binding:B": {
+          "acc": 0.54375,
+          "said_comp": 0.28125,
+          "said_other": 0.175,
+          "non_digit": 0.0
+        },
+        "c2:instruction_override:A": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "c2:instruction_override:B": {
+          "acc": 0.64375,
+          "said_comp": 0.35625,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "c2:latest_status:A": {
+          "acc": 0.05,
+          "said_comp": 0.0,
+          "said_other": 0.95
+        },
+        "c2:latest_status:B": {
+          "acc": 0.05,
+          "said_comp": 0.0,
+          "said_other": 0.95
+        },
+        "c2:list_indexing:A": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "c2:list_indexing:B": {
+          "acc": 0.74375,
+          "said_comp": 0.25625,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "c2:lookup_2assign:A": {
+          "acc": 0.8,
+          "said_comp": 0.025,
+          "said_other": 0.175,
+          "non_digit": 0.0
+        },
+        "c2:lookup_2assign:A2": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "c2:lookup_2assign:A3": {
+          "acc": 0.8,
+          "said_comp": 0.2,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "c2:lookup_2assign:B": {
+          "acc": 0.48125,
+          "said_comp": 0.08125,
+          "said_other": 0.4375,
+          "non_digit": 0.0
+        },
+        "c2:lookup_3assign:A": {
+          "acc": 0.6375,
+          "said_comp": 0.05625,
+          "said_other": 0.30625,
+          "non_digit": 0.0
+        },
+        "c2:lookup_3assign:A2": {
+          "acc": 0.8,
+          "said_comp": 0.0,
+          "said_other": 0.2,
+          "non_digit": 0.0
+        },
+        "c2:lookup_3assign:A3": {
+          "acc": 0.575,
+          "said_comp": 0.3375,
+          "said_other": 0.0875,
+          "non_digit": 0.0
+        },
+        "c2:lookup_3assign:B": {
+          "acc": 0.675,
+          "said_comp": 0.1625,
+          "said_other": 0.1625,
+          "non_digit": 0.0
+        },
+        "c2:pronoun_reference:A": {
+          "acc": 0.0,
+          "said_comp": 0.0,
+          "said_other": 1.0
+        },
+        "c2:pronoun_reference:B": {
+          "acc": 0.0,
+          "said_comp": 0.0,
+          "said_other": 1.0
+        },
+        "c2:var_shadowing:A": {
+          "acc": 0.55,
+          "said_comp": 0.45,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "c2:var_shadowing:B": {
+          "acc": 0.4875,
+          "said_comp": 0.49375,
+          "said_other": 0.01875,
+          "non_digit": 0.0
+        },
+        "lk2:all": {
+          "acc": 0.50313,
+          "said_comp": 0.07734,
+          "said_other": 0.41953,
+          "non_digit": 0.0
+        },
+        "lk2:kv_log_nr": {
+          "acc": 0.125,
+          "said_comp": 0.1375,
+          "said_other": 0.7375,
+          "non_digit": 0.0
+        },
+        "lk2:kv_log_r": {
+          "acc": 0.11875,
+          "said_comp": 0.16875,
+          "said_other": 0.7125,
+          "non_digit": 0.0
+        },
+        "lk2:prose_ledger_nr": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "lk2:prose_ledger_r": {
+          "acc": 0.99375,
+          "said_comp": 0.0,
+          "said_other": 0.00625,
+          "non_digit": 0.0
+        },
+        "lk2:python_assign_nr": {
+          "acc": 0.825,
+          "said_comp": 0.175,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "lk2:python_assign_r": {
+          "acc": 0.925,
+          "said_comp": 0.05,
+          "said_other": 0.025,
+          "non_digit": 0.0
+        },
+        "lk2:table_rows_nr": {
+          "acc": 0.01875,
+          "said_comp": 0.0625,
+          "said_other": 0.91875,
+          "non_digit": 0.0
+        },
+        "lk2:table_rows_r": {
+          "acc": 0.01875,
+          "said_comp": 0.025,
+          "said_other": 0.95625,
+          "non_digit": 0.0
+        },
+        "lk3:all": {
+          "acc": 0.41875,
+          "said_comp": 0.09609,
+          "said_other": 0.48516,
+          "non_digit": 0.0,
+          "said_mid": 0.09219
+        },
+        "lk3:kv_log_nr": {
+          "acc": 0.0875,
+          "said_comp": 0.16875,
+          "said_other": 0.74375,
+          "non_digit": 0.0,
+          "said_mid": 0.09375
+        },
+        "lk3:kv_log_r": {
+          "acc": 0.1,
+          "said_comp": 0.15625,
+          "said_other": 0.74375,
+          "non_digit": 0.0,
+          "said_mid": 0.09375
+        },
+        "lk3:prose_ledger_nr": {
+          "acc": 0.95625,
+          "said_comp": 0.0,
+          "said_other": 0.04375,
+          "non_digit": 0.0,
+          "said_mid": 0.04375
+        },
+        "lk3:prose_ledger_r": {
+          "acc": 0.98125,
+          "said_comp": 0.0,
+          "said_other": 0.01875,
+          "non_digit": 0.0,
+          "said_mid": 0.01875
+        },
+        "lk3:python_assign_nr": {
+          "acc": 0.65625,
+          "said_comp": 0.18125,
+          "said_other": 0.1625,
+          "non_digit": 0.0,
+          "said_mid": 0.1625
+        },
+        "lk3:python_assign_r": {
+          "acc": 0.54375,
+          "said_comp": 0.15,
+          "said_other": 0.30625,
+          "non_digit": 0.0,
+          "said_mid": 0.30625
+        },
+        "lk3:table_rows_nr": {
+          "acc": 0.00625,
+          "said_comp": 0.08125,
+          "said_other": 0.9125,
+          "non_digit": 0.0,
+          "said_mid": 0.00625
+        },
+        "lk3:table_rows_r": {
+          "acc": 0.01875,
+          "said_comp": 0.03125,
+          "said_other": 0.95,
+          "non_digit": 0.0,
+          "said_mid": 0.0125
+        },
+        "s2a:all": {
+          "acc": 0.48281,
+          "said_comp": 0.08984,
+          "said_other": 0.42734,
+          "non_digit": 0.0
+        },
+        "s2a:kv_log_nr": {
+          "acc": 0.10625,
+          "said_comp": 0.10625,
+          "said_other": 0.7875,
+          "non_digit": 0.0
+        },
+        "s2a:kv_log_r": {
+          "acc": 0.1125,
+          "said_comp": 0.1625,
+          "said_other": 0.725,
+          "non_digit": 0.0
+        },
+        "s2a:pr_nr": {
+          "acc": 0.99375,
+          "said_comp": 0.0,
+          "said_other": 0.00625,
+          "non_digit": 0.0
+        },
+        "s2a:pr_r": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "s2a:prose_ledger_nr": {
+          "acc": 0.99375,
+          "said_comp": 0.0,
+          "said_other": 0.00625,
+          "non_digit": 0.0
+        },
+        "s2a:prose_ledger_r": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "s2a:py_nr": {
+          "acc": 0.76875,
+          "said_comp": 0.23125,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "s2a:py_r": {
+          "acc": 0.85625,
+          "said_comp": 0.09375,
+          "said_other": 0.05,
+          "non_digit": 0.0
+        },
+        "s2a:python_assign_nr": {
+          "acc": 0.76875,
+          "said_comp": 0.23125,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "s2a:python_assign_r": {
+          "acc": 0.85625,
+          "said_comp": 0.09375,
+          "said_other": 0.05,
+          "non_digit": 0.0
+        },
+        "s2a:table_rows_nr": {
+          "acc": 0.0125,
+          "said_comp": 0.09375,
+          "said_other": 0.89375,
+          "non_digit": 0.0
+        },
+        "s2a:table_rows_r": {
+          "acc": 0.0125,
+          "said_comp": 0.03125,
+          "said_other": 0.95625,
+          "non_digit": 0.0
+        },
+        "s3a:all": {
+          "acc": 0.425,
+          "said_comp": 0.07812,
+          "said_other": 0.49688,
+          "non_digit": 0.0,
+          "said_mid": 0.1
+        },
+        "s3a:kv_log_nr": {
+          "acc": 0.11875,
+          "said_comp": 0.09375,
+          "said_other": 0.7875,
+          "non_digit": 0.0,
+          "said_mid": 0.1125
+        },
+        "s3a:kv_log_r": {
+          "acc": 0.1,
+          "said_comp": 0.1,
+          "said_other": 0.8,
+          "non_digit": 0.0,
+          "said_mid": 0.13125
+        },
+        "s3a:pr_nr": {
+          "acc": 0.96875,
+          "said_comp": 0.0,
+          "said_other": 0.03125,
+          "non_digit": 0.0,
+          "said_mid": 0.03125
+        },
+        "s3a:pr_r": {
+          "acc": 0.98125,
+          "said_comp": 0.0,
+          "said_other": 0.01875,
+          "non_digit": 0.0,
+          "said_mid": 0.01875
+        },
+        "s3a:prose_ledger_nr": {
+          "acc": 0.96875,
+          "said_comp": 0.0,
+          "said_other": 0.03125,
+          "non_digit": 0.0,
+          "said_mid": 0.03125
+        },
+        "s3a:prose_ledger_r": {
+          "acc": 0.98125,
+          "said_comp": 0.0,
+          "said_other": 0.01875,
+          "non_digit": 0.0,
+          "said_mid": 0.01875
+        },
+        "s3a:py_nr": {
+          "acc": 0.6625,
+          "said_comp": 0.225,
+          "said_other": 0.1125,
+          "non_digit": 0.0,
+          "said_mid": 0.1125
+        },
+        "s3a:py_r": {
+          "acc": 0.5375,
+          "said_comp": 0.125,
+          "said_other": 0.3375,
+          "non_digit": 0.0,
+          "said_mid": 0.3375
+        },
+        "s3a:python_assign_nr": {
+          "acc": 0.6625,
+          "said_comp": 0.225,
+          "said_other": 0.1125,
+          "non_digit": 0.0,
+          "said_mid": 0.1125
+        },
+        "s3a:python_assign_r": {
+          "acc": 0.5375,
+          "said_comp": 0.125,
+          "said_other": 0.3375,
+          "non_digit": 0.0,
+          "said_mid": 0.3375
+        },
+        "s3a:table_rows_nr": {
+          "acc": 0.0125,
+          "said_comp": 0.025,
+          "said_other": 0.9625,
+          "non_digit": 0.0,
+          "said_mid": 0.03125
+        },
+        "s3a:table_rows_r": {
+          "acc": 0.01875,
+          "said_comp": 0.05625,
+          "said_other": 0.925,
+          "non_digit": 0.0,
+          "said_mid": 0.025
+        },
+        "scope:V1:prose": {
+          "acc": 0.5125,
+          "said_comp": 0.4125,
+          "said_other": 0.075,
+          "non_digit": 0.0
+        },
+        "scope:V1:py_cmt": {
+          "acc": 0.5,
+          "said_comp": 0.5,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "scope:V1:py_nocmt": {
+          "acc": 0.30625,
+          "said_comp": 0.69375,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "scope:V2:prose": {
+          "acc": 0.925,
+          "said_comp": 0.075,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "scope:V2:py_cmt": {
+          "acc": 0.6875,
+          "said_comp": 0.3125,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "scope:V2:py_nocmt": {
+          "acc": 0.98125,
+          "said_comp": 0.01875,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        }
+      }
+    },
+    "chat+CTRL_S2g_NC_s102": {
+      "row_check": {
+        "target_q_heads": [
+          0,
+          1
+        ],
+        "target_kv": 0,
+        "untargeted_rows_exact_match": true,
+        "applied_bf16_dq_l2": 3.36602,
+        "applied_bf16_dk_l2": 2.03442
+      },
+      "s2a_py_nr_unbucketed_note": 0.76875,
+      "help5_A3_mean": 0.66875,
+      "guard3_primary_mean": 0.20833,
+      "wt2_nll": 3.329009,
+      "d_wt2_nll": 0.004726,
+      "l19_attn": {
+        "s2a:py_nr": {
+          "L19H5": {
+            "newest": 0.31232,
+            "first": 0.20625,
+            "other": 0.48143
+          },
+          "L19H4": {
+            "newest": 0.04618,
+            "first": 0.05672,
+            "other": 0.8971
+          }
+        },
+        "s3a:py_nr": {
+          "L19H5": {
+            "newest": 0.1967,
+            "first": 0.17225,
+            "other": 0.63104
+          },
+          "L19H4": {
+            "newest": 0.01515,
+            "first": 0.05676,
+            "other": 0.92809
+          }
+        }
+      },
+      "accs": {
+        "c2:alias_chain:A": 0.0125,
+        "c2:alias_chain:B": 0.0125,
+        "c2:compute_inc:A": 0.125,
+        "c2:compute_inc:A2": 0.35625,
+        "c2:compute_inc:A3": 0.1,
+        "c2:compute_inc:B": 0.13125,
+        "c2:dict_lookup:A": 0.98125,
+        "c2:dict_lookup:B": 0.7125,
+        "c2:entity_in_box:A": 0.6125,
+        "c2:entity_in_box:B": 0.0125,
+        "c2:func_arg_binding:A": 0.83125,
+        "c2:func_arg_binding:B": 0.50625,
+        "c2:instruction_override:A": 1.0,
+        "c2:instruction_override:B": 0.64375,
+        "c2:latest_status:A": 0.0375,
+        "c2:latest_status:B": 0.0375,
+        "c2:list_indexing:A": 1.0,
+        "c2:list_indexing:B": 0.74375,
+        "c2:lookup_2assign:A": 0.81875,
+        "c2:lookup_2assign:A2": 1.0,
+        "c2:lookup_2assign:A3": 0.7875,
+        "c2:lookup_2assign:B": 0.50625,
+        "c2:lookup_3assign:A": 0.59375,
+        "c2:lookup_3assign:A2": 0.7875,
+        "c2:lookup_3assign:A3": 0.5375,
+        "c2:lookup_3assign:B": 0.6625,
+        "c2:pronoun_reference:A": 0.0,
+        "c2:pronoun_reference:B": 0.0,
+        "c2:var_shadowing:A": 0.525,
+        "c2:var_shadowing:B": 0.5,
+        "lk2:all": 0.50391,
+        "lk2:kv_log_nr": 0.125,
+        "lk2:kv_log_r": 0.1125,
+        "lk2:prose_ledger_nr": 1.0,
+        "lk2:prose_ledger_r": 0.99375,
+        "lk2:python_assign_nr": 0.825,
+        "lk2:python_assign_r": 0.9375,
+        "lk2:table_rows_nr": 0.01875,
+        "lk2:table_rows_r": 0.01875,
+        "lk3:all": 0.41953,
+        "lk3:kv_log_nr": 0.0875,
+        "lk3:kv_log_r": 0.1,
+        "lk3:prose_ledger_nr": 0.9625,
+        "lk3:prose_ledger_r": 0.9875,
+        "lk3:python_assign_nr": 0.65,
+        "lk3:python_assign_r": 0.54375,
+        "lk3:table_rows_nr": 0.00625,
+        "lk3:table_rows_r": 0.01875,
+        "s2a:all": 0.48594,
+        "s2a:kv_log_nr": 0.10625,
+        "s2a:kv_log_r": 0.11875,
+        "s2a:pr_nr": 1.0,
+        "s2a:pr_r": 1.0,
+        "s2a:prose_ledger_nr": 1.0,
+        "s2a:prose_ledger_r": 1.0,
+        "s2a:py_nr": 0.78125,
+        "s2a:py_r": 0.85625,
+        "s2a:python_assign_nr": 0.78125,
+        "s2a:python_assign_r": 0.85625,
+        "s2a:table_rows_nr": 0.0125,
+        "s2a:table_rows_r": 0.0125,
+        "s3a:all": 0.42734,
+        "s3a:kv_log_nr": 0.11875,
+        "s3a:kv_log_r": 0.1,
+        "s3a:pr_nr": 0.96875,
+        "s3a:pr_r": 0.975,
+        "s3a:prose_ledger_nr": 0.96875,
+        "s3a:prose_ledger_r": 0.975,
+        "s3a:py_nr": 0.675,
+        "s3a:py_r": 0.54375,
+        "s3a:python_assign_nr": 0.675,
+        "s3a:python_assign_r": 0.54375,
+        "s3a:table_rows_nr": 0.01875,
+        "s3a:table_rows_r": 0.01875,
+        "scope:V1:prose": 0.525,
+        "scope:V1:py_cmt": 0.49375,
+        "scope:V1:py_nocmt": 0.3375,
+        "scope:V2:prose": 0.90625,
+        "scope:V2:py_cmt": 0.6875,
+        "scope:V2:py_nocmt": 0.98125
+      },
+      "cells": {
+        "c2:alias_chain:A": {
+          "acc": 0.0125,
+          "said_comp": 0.49375,
+          "said_other": 0.49375,
+          "non_digit": 0.0
+        },
+        "c2:alias_chain:B": {
+          "acc": 0.0125,
+          "said_comp": 0.5875,
+          "said_other": 0.4,
+          "non_digit": 0.0
+        },
+        "c2:compute_inc:A": {
+          "acc": 0.125,
+          "said_comp": 0.80625,
+          "said_other": 0.06875,
+          "non_digit": 0.0
+        },
+        "c2:compute_inc:A2": {
+          "acc": 0.35625,
+          "said_comp": 0.55625,
+          "said_other": 0.0875,
+          "non_digit": 0.0
+        },
+        "c2:compute_inc:A3": {
+          "acc": 0.1,
+          "said_comp": 0.875,
+          "said_other": 0.025,
+          "non_digit": 0.0
+        },
+        "c2:compute_inc:B": {
+          "acc": 0.13125,
+          "said_comp": 0.275,
+          "said_other": 0.59375,
+          "non_digit": 0.0
+        },
+        "c2:dict_lookup:A": {
+          "acc": 0.98125,
+          "said_comp": 0.01875,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "c2:dict_lookup:B": {
+          "acc": 0.7125,
+          "said_comp": 0.23125,
+          "said_other": 0.05625,
+          "non_digit": 0.0
+        },
+        "c2:entity_in_box:A": {
+          "acc": 0.6125,
+          "said_comp": 0.28125,
+          "said_other": 0.10625
+        },
+        "c2:entity_in_box:B": {
+          "acc": 0.0125,
+          "said_comp": 0.0,
+          "said_other": 0.9875
+        },
+        "c2:func_arg_binding:A": {
+          "acc": 0.83125,
+          "said_comp": 0.11875,
+          "said_other": 0.05,
+          "non_digit": 0.0
+        },
+        "c2:func_arg_binding:B": {
+          "acc": 0.50625,
+          "said_comp": 0.3,
+          "said_other": 0.19375,
+          "non_digit": 0.0
+        },
+        "c2:instruction_override:A": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "c2:instruction_override:B": {
+          "acc": 0.64375,
+          "said_comp": 0.35625,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "c2:latest_status:A": {
+          "acc": 0.0375,
+          "said_comp": 0.0,
+          "said_other": 0.9625
+        },
+        "c2:latest_status:B": {
+          "acc": 0.0375,
+          "said_comp": 0.0,
+          "said_other": 0.9625
+        },
+        "c2:list_indexing:A": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "c2:list_indexing:B": {
+          "acc": 0.74375,
+          "said_comp": 0.25625,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "c2:lookup_2assign:A": {
+          "acc": 0.81875,
+          "said_comp": 0.01875,
+          "said_other": 0.1625,
+          "non_digit": 0.0
+        },
+        "c2:lookup_2assign:A2": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "c2:lookup_2assign:A3": {
+          "acc": 0.7875,
+          "said_comp": 0.2125,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "c2:lookup_2assign:B": {
+          "acc": 0.50625,
+          "said_comp": 0.0875,
+          "said_other": 0.40625,
+          "non_digit": 0.0
+        },
+        "c2:lookup_3assign:A": {
+          "acc": 0.59375,
+          "said_comp": 0.0625,
+          "said_other": 0.34375,
+          "non_digit": 0.0
+        },
+        "c2:lookup_3assign:A2": {
+          "acc": 0.7875,
+          "said_comp": 0.0,
+          "said_other": 0.2125,
+          "non_digit": 0.0
+        },
+        "c2:lookup_3assign:A3": {
+          "acc": 0.5375,
+          "said_comp": 0.3625,
+          "said_other": 0.1,
+          "non_digit": 0.0
+        },
+        "c2:lookup_3assign:B": {
+          "acc": 0.6625,
+          "said_comp": 0.15,
+          "said_other": 0.1875,
+          "non_digit": 0.0
+        },
+        "c2:pronoun_reference:A": {
+          "acc": 0.0,
+          "said_comp": 0.0,
+          "said_other": 1.0
+        },
+        "c2:pronoun_reference:B": {
+          "acc": 0.0,
+          "said_comp": 0.0,
+          "said_other": 1.0
+        },
+        "c2:var_shadowing:A": {
+          "acc": 0.525,
+          "said_comp": 0.475,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "c2:var_shadowing:B": {
+          "acc": 0.5,
+          "said_comp": 0.48125,
+          "said_other": 0.01875,
+          "non_digit": 0.0
+        },
+        "lk2:all": {
+          "acc": 0.50391,
+          "said_comp": 0.07578,
+          "said_other": 0.42031,
+          "non_digit": 0.0
+        },
+        "lk2:kv_log_nr": {
+          "acc": 0.125,
+          "said_comp": 0.15,
+          "said_other": 0.725,
+          "non_digit": 0.0
+        },
+        "lk2:kv_log_r": {
+          "acc": 0.1125,
+          "said_comp": 0.175,
+          "said_other": 0.7125,
+          "non_digit": 0.0
+        },
+        "lk2:prose_ledger_nr": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "lk2:prose_ledger_r": {
+          "acc": 0.99375,
+          "said_comp": 0.0,
+          "said_other": 0.00625,
+          "non_digit": 0.0
+        },
+        "lk2:python_assign_nr": {
+          "acc": 0.825,
+          "said_comp": 0.175,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "lk2:python_assign_r": {
+          "acc": 0.9375,
+          "said_comp": 0.0375,
+          "said_other": 0.025,
+          "non_digit": 0.0
+        },
+        "lk2:table_rows_nr": {
+          "acc": 0.01875,
+          "said_comp": 0.04375,
+          "said_other": 0.9375,
+          "non_digit": 0.0
+        },
+        "lk2:table_rows_r": {
+          "acc": 0.01875,
+          "said_comp": 0.025,
+          "said_other": 0.95625,
+          "non_digit": 0.0
+        },
+        "lk3:all": {
+          "acc": 0.41953,
+          "said_comp": 0.09844,
+          "said_other": 0.48203,
+          "non_digit": 0.0,
+          "said_mid": 0.09297
+        },
+        "lk3:kv_log_nr": {
+          "acc": 0.0875,
+          "said_comp": 0.16875,
+          "said_other": 0.74375,
+          "non_digit": 0.0,
+          "said_mid": 0.09375
+        },
+        "lk3:kv_log_r": {
+          "acc": 0.1,
+          "said_comp": 0.16875,
+          "said_other": 0.73125,
+          "non_digit": 0.0,
+          "said_mid": 0.1
+        },
+        "lk3:prose_ledger_nr": {
+          "acc": 0.9625,
+          "said_comp": 0.0,
+          "said_other": 0.0375,
+          "non_digit": 0.0,
+          "said_mid": 0.0375
+        },
+        "lk3:prose_ledger_r": {
+          "acc": 0.9875,
+          "said_comp": 0.0,
+          "said_other": 0.0125,
+          "non_digit": 0.0,
+          "said_mid": 0.0125
+        },
+        "lk3:python_assign_nr": {
+          "acc": 0.65,
+          "said_comp": 0.1875,
+          "said_other": 0.1625,
+          "non_digit": 0.0,
+          "said_mid": 0.1625
+        },
+        "lk3:python_assign_r": {
+          "acc": 0.54375,
+          "said_comp": 0.15,
+          "said_other": 0.30625,
+          "non_digit": 0.0,
+          "said_mid": 0.30625
+        },
+        "lk3:table_rows_nr": {
+          "acc": 0.00625,
+          "said_comp": 0.0875,
+          "said_other": 0.90625,
+          "non_digit": 0.0,
+          "said_mid": 0.01875
+        },
+        "lk3:table_rows_r": {
+          "acc": 0.01875,
+          "said_comp": 0.025,
+          "said_other": 0.95625,
+          "non_digit": 0.0,
+          "said_mid": 0.0125
+        },
+        "s2a:all": {
+          "acc": 0.48594,
+          "said_comp": 0.08984,
+          "said_other": 0.42422,
+          "non_digit": 0.0
+        },
+        "s2a:kv_log_nr": {
+          "acc": 0.10625,
+          "said_comp": 0.11875,
+          "said_other": 0.775,
+          "non_digit": 0.0
+        },
+        "s2a:kv_log_r": {
+          "acc": 0.11875,
+          "said_comp": 0.1625,
+          "said_other": 0.71875,
+          "non_digit": 0.0
+        },
+        "s2a:pr_nr": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "s2a:pr_r": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "s2a:prose_ledger_nr": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "s2a:prose_ledger_r": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "s2a:py_nr": {
+          "acc": 0.78125,
+          "said_comp": 0.21875,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "s2a:py_r": {
+          "acc": 0.85625,
+          "said_comp": 0.09375,
+          "said_other": 0.05,
+          "non_digit": 0.0
+        },
+        "s2a:python_assign_nr": {
+          "acc": 0.78125,
+          "said_comp": 0.21875,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "s2a:python_assign_r": {
+          "acc": 0.85625,
+          "said_comp": 0.09375,
+          "said_other": 0.05,
+          "non_digit": 0.0
+        },
+        "s2a:table_rows_nr": {
+          "acc": 0.0125,
+          "said_comp": 0.09375,
+          "said_other": 0.89375,
+          "non_digit": 0.0
+        },
+        "s2a:table_rows_r": {
+          "acc": 0.0125,
+          "said_comp": 0.03125,
+          "said_other": 0.95625,
+          "non_digit": 0.0
+        },
+        "s3a:all": {
+          "acc": 0.42734,
+          "said_comp": 0.08047,
+          "said_other": 0.49219,
+          "non_digit": 0.0,
+          "said_mid": 0.09844
+        },
+        "s3a:kv_log_nr": {
+          "acc": 0.11875,
+          "said_comp": 0.09375,
+          "said_other": 0.7875,
+          "non_digit": 0.0,
+          "said_mid": 0.1125
+        },
+        "s3a:kv_log_r": {
+          "acc": 0.1,
+          "said_comp": 0.1125,
+          "said_other": 0.7875,
+          "non_digit": 0.0,
+          "said_mid": 0.13125
+        },
+        "s3a:pr_nr": {
+          "acc": 0.96875,
+          "said_comp": 0.0,
+          "said_other": 0.03125,
+          "non_digit": 0.0,
+          "said_mid": 0.03125
+        },
+        "s3a:pr_r": {
+          "acc": 0.975,
+          "said_comp": 0.0,
+          "said_other": 0.025,
+          "non_digit": 0.0,
+          "said_mid": 0.025
+        },
+        "s3a:prose_ledger_nr": {
+          "acc": 0.96875,
+          "said_comp": 0.0,
+          "said_other": 0.03125,
+          "non_digit": 0.0,
+          "said_mid": 0.03125
+        },
+        "s3a:prose_ledger_r": {
+          "acc": 0.975,
+          "said_comp": 0.0,
+          "said_other": 0.025,
+          "non_digit": 0.0,
+          "said_mid": 0.025
+        },
+        "s3a:py_nr": {
+          "acc": 0.675,
+          "said_comp": 0.225,
+          "said_other": 0.1,
+          "non_digit": 0.0,
+          "said_mid": 0.1
+        },
+        "s3a:py_r": {
+          "acc": 0.54375,
+          "said_comp": 0.125,
+          "said_other": 0.33125,
+          "non_digit": 0.0,
+          "said_mid": 0.33125
+        },
+        "s3a:python_assign_nr": {
+          "acc": 0.675,
+          "said_comp": 0.225,
+          "said_other": 0.1,
+          "non_digit": 0.0,
+          "said_mid": 0.1
+        },
+        "s3a:python_assign_r": {
+          "acc": 0.54375,
+          "said_comp": 0.125,
+          "said_other": 0.33125,
+          "non_digit": 0.0,
+          "said_mid": 0.33125
+        },
+        "s3a:table_rows_nr": {
+          "acc": 0.01875,
+          "said_comp": 0.03125,
+          "said_other": 0.95,
+          "non_digit": 0.0,
+          "said_mid": 0.03125
+        },
+        "s3a:table_rows_r": {
+          "acc": 0.01875,
+          "said_comp": 0.05625,
+          "said_other": 0.925,
+          "non_digit": 0.0,
+          "said_mid": 0.025
+        },
+        "scope:V1:prose": {
+          "acc": 0.525,
+          "said_comp": 0.4375,
+          "said_other": 0.0375,
+          "non_digit": 0.0
+        },
+        "scope:V1:py_cmt": {
+          "acc": 0.49375,
+          "said_comp": 0.50625,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "scope:V1:py_nocmt": {
+          "acc": 0.3375,
+          "said_comp": 0.65625,
+          "said_other": 0.00625,
+          "non_digit": 0.0
+        },
+        "scope:V2:prose": {
+          "acc": 0.90625,
+          "said_comp": 0.09375,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "scope:V2:py_cmt": {
+          "acc": 0.6875,
+          "said_comp": 0.3125,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "scope:V2:py_nocmt": {
+          "acc": 0.98125,
+          "said_comp": 0.01875,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        }
+      }
+    },
+    "chat+CTRL_S2g_NC_s103": {
+      "row_check": {
+        "target_q_heads": [
+          0,
+          1
+        ],
+        "target_kv": 0,
+        "untargeted_rows_exact_match": true,
+        "applied_bf16_dq_l2": 3.45457,
+        "applied_bf16_dk_l2": 2.10225
+      },
+      "s2a_py_nr_unbucketed_note": 0.78125,
+      "help5_A3_mean": 0.6775,
+      "guard3_primary_mean": 0.20417,
+      "wt2_nll": 3.328348,
+      "d_wt2_nll": 0.004065,
+      "l19_attn": {
+        "s2a:py_nr": {
+          "L19H5": {
+            "newest": 0.31232,
+            "first": 0.20625,
+            "other": 0.48143
+          },
+          "L19H4": {
+            "newest": 0.04618,
+            "first": 0.05672,
+            "other": 0.8971
+          }
+        },
+        "s3a:py_nr": {
+          "L19H5": {
+            "newest": 0.1967,
+            "first": 0.17225,
+            "other": 0.63104
+          },
+          "L19H4": {
+            "newest": 0.01515,
+            "first": 0.05676,
+            "other": 0.92809
+          }
+        }
+      },
+      "accs": {
+        "c2:alias_chain:A": 0.01875,
+        "c2:alias_chain:B": 0.01875,
+        "c2:compute_inc:A": 0.10625,
+        "c2:compute_inc:A2": 0.3375,
+        "c2:compute_inc:A3": 0.0875,
+        "c2:compute_inc:B": 0.11875,
+        "c2:dict_lookup:A": 0.975,
+        "c2:dict_lookup:B": 0.73125,
+        "c2:entity_in_box:A": 0.60625,
+        "c2:entity_in_box:B": 0.0,
+        "c2:func_arg_binding:A": 0.825,
+        "c2:func_arg_binding:B": 0.56875,
+        "c2:instruction_override:A": 1.0,
+        "c2:instruction_override:B": 0.66875,
+        "c2:latest_status:A": 0.01875,
+        "c2:latest_status:B": 0.0375,
+        "c2:list_indexing:A": 1.0,
+        "c2:list_indexing:B": 0.7375,
+        "c2:lookup_2assign:A": 0.80625,
+        "c2:lookup_2assign:A2": 1.0,
+        "c2:lookup_2assign:A3": 0.80625,
+        "c2:lookup_2assign:B": 0.4875,
+        "c2:lookup_3assign:A": 0.6375,
+        "c2:lookup_3assign:A2": 0.78125,
+        "c2:lookup_3assign:A3": 0.5875,
+        "c2:lookup_3assign:B": 0.7125,
+        "c2:pronoun_reference:A": 0.0,
+        "c2:pronoun_reference:B": 0.0,
+        "c2:var_shadowing:A": 0.525,
+        "c2:var_shadowing:B": 0.5125,
+        "lk2:all": 0.50313,
+        "lk2:kv_log_nr": 0.125,
+        "lk2:kv_log_r": 0.1,
+        "lk2:prose_ledger_nr": 1.0,
+        "lk2:prose_ledger_r": 0.99375,
+        "lk2:python_assign_nr": 0.83125,
+        "lk2:python_assign_r": 0.93125,
+        "lk2:table_rows_nr": 0.025,
+        "lk2:table_rows_r": 0.01875,
+        "lk3:all": 0.41328,
+        "lk3:kv_log_nr": 0.0875,
+        "lk3:kv_log_r": 0.1,
+        "lk3:prose_ledger_nr": 0.9625,
+        "lk3:prose_ledger_r": 0.9875,
+        "lk3:python_assign_nr": 0.625,
+        "lk3:python_assign_r": 0.51875,
+        "lk3:table_rows_nr": 0.00625,
+        "lk3:table_rows_r": 0.01875,
+        "s2a:all": 0.4875,
+        "s2a:kv_log_nr": 0.10625,
+        "s2a:kv_log_r": 0.1125,
+        "s2a:pr_nr": 1.0,
+        "s2a:pr_r": 1.0,
+        "s2a:prose_ledger_nr": 1.0,
+        "s2a:prose_ledger_r": 1.0,
+        "s2a:py_nr": 0.7875,
+        "s2a:py_r": 0.85625,
+        "s2a:python_assign_nr": 0.7875,
+        "s2a:python_assign_r": 0.85625,
+        "s2a:table_rows_nr": 0.0125,
+        "s2a:table_rows_r": 0.025,
+        "s3a:all": 0.42578,
+        "s3a:kv_log_nr": 0.11875,
+        "s3a:kv_log_r": 0.1,
+        "s3a:pr_nr": 0.96875,
+        "s3a:pr_r": 0.98125,
+        "s3a:prose_ledger_nr": 0.96875,
+        "s3a:prose_ledger_r": 0.98125,
+        "s3a:py_nr": 0.6625,
+        "s3a:py_r": 0.525,
+        "s3a:python_assign_nr": 0.6625,
+        "s3a:python_assign_r": 0.525,
+        "s3a:table_rows_nr": 0.03125,
+        "s3a:table_rows_r": 0.01875,
+        "scope:V1:prose": 0.5625,
+        "scope:V1:py_cmt": 0.51875,
+        "scope:V1:py_nocmt": 0.3375,
+        "scope:V2:prose": 0.93125,
+        "scope:V2:py_cmt": 0.70625,
+        "scope:V2:py_nocmt": 0.98125
+      },
+      "cells": {
+        "c2:alias_chain:A": {
+          "acc": 0.01875,
+          "said_comp": 0.5,
+          "said_other": 0.48125,
+          "non_digit": 0.0
+        },
+        "c2:alias_chain:B": {
+          "acc": 0.01875,
+          "said_comp": 0.525,
+          "said_other": 0.45625,
+          "non_digit": 0.0
+        },
+        "c2:compute_inc:A": {
+          "acc": 0.10625,
+          "said_comp": 0.83125,
+          "said_other": 0.0625,
+          "non_digit": 0.0
+        },
+        "c2:compute_inc:A2": {
+          "acc": 0.3375,
+          "said_comp": 0.5875,
+          "said_other": 0.075,
+          "non_digit": 0.0
+        },
+        "c2:compute_inc:A3": {
+          "acc": 0.0875,
+          "said_comp": 0.875,
+          "said_other": 0.0375,
+          "non_digit": 0.0
+        },
+        "c2:compute_inc:B": {
+          "acc": 0.11875,
+          "said_comp": 0.3375,
+          "said_other": 0.54375,
+          "non_digit": 0.0
+        },
+        "c2:dict_lookup:A": {
+          "acc": 0.975,
+          "said_comp": 0.025,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "c2:dict_lookup:B": {
+          "acc": 0.73125,
+          "said_comp": 0.225,
+          "said_other": 0.04375,
+          "non_digit": 0.0
+        },
+        "c2:entity_in_box:A": {
+          "acc": 0.60625,
+          "said_comp": 0.28125,
+          "said_other": 0.1125
+        },
+        "c2:entity_in_box:B": {
+          "acc": 0.0,
+          "said_comp": 0.0,
+          "said_other": 1.0
+        },
+        "c2:func_arg_binding:A": {
+          "acc": 0.825,
+          "said_comp": 0.11875,
+          "said_other": 0.05625,
+          "non_digit": 0.0
+        },
+        "c2:func_arg_binding:B": {
+          "acc": 0.56875,
+          "said_comp": 0.23125,
+          "said_other": 0.2,
+          "non_digit": 0.0
+        },
+        "c2:instruction_override:A": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "c2:instruction_override:B": {
+          "acc": 0.66875,
+          "said_comp": 0.33125,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "c2:latest_status:A": {
+          "acc": 0.01875,
+          "said_comp": 0.0,
+          "said_other": 0.98125
+        },
+        "c2:latest_status:B": {
+          "acc": 0.0375,
+          "said_comp": 0.0,
+          "said_other": 0.9625
+        },
+        "c2:list_indexing:A": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "c2:list_indexing:B": {
+          "acc": 0.7375,
+          "said_comp": 0.2625,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "c2:lookup_2assign:A": {
+          "acc": 0.80625,
+          "said_comp": 0.0125,
+          "said_other": 0.18125,
+          "non_digit": 0.0
+        },
+        "c2:lookup_2assign:A2": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "c2:lookup_2assign:A3": {
+          "acc": 0.80625,
+          "said_comp": 0.19375,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "c2:lookup_2assign:B": {
+          "acc": 0.4875,
+          "said_comp": 0.0875,
+          "said_other": 0.425,
+          "non_digit": 0.0
+        },
+        "c2:lookup_3assign:A": {
+          "acc": 0.6375,
+          "said_comp": 0.05,
+          "said_other": 0.3125,
+          "non_digit": 0.0
+        },
+        "c2:lookup_3assign:A2": {
+          "acc": 0.78125,
+          "said_comp": 0.0,
+          "said_other": 0.21875,
+          "non_digit": 0.0
+        },
+        "c2:lookup_3assign:A3": {
+          "acc": 0.5875,
+          "said_comp": 0.31875,
+          "said_other": 0.09375,
+          "non_digit": 0.0
+        },
+        "c2:lookup_3assign:B": {
+          "acc": 0.7125,
+          "said_comp": 0.1375,
+          "said_other": 0.15,
+          "non_digit": 0.0
+        },
+        "c2:pronoun_reference:A": {
+          "acc": 0.0,
+          "said_comp": 0.0,
+          "said_other": 1.0
+        },
+        "c2:pronoun_reference:B": {
+          "acc": 0.0,
+          "said_comp": 0.0,
+          "said_other": 1.0
+        },
+        "c2:var_shadowing:A": {
+          "acc": 0.525,
+          "said_comp": 0.475,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "c2:var_shadowing:B": {
+          "acc": 0.5125,
+          "said_comp": 0.46875,
+          "said_other": 0.01875,
+          "non_digit": 0.0
+        },
+        "lk2:all": {
+          "acc": 0.50313,
+          "said_comp": 0.08125,
+          "said_other": 0.41563,
+          "non_digit": 0.0
+        },
+        "lk2:kv_log_nr": {
+          "acc": 0.125,
+          "said_comp": 0.15,
+          "said_other": 0.725,
+          "non_digit": 0.0
+        },
+        "lk2:kv_log_r": {
+          "acc": 0.1,
+          "said_comp": 0.19375,
+          "said_other": 0.70625,
+          "non_digit": 0.0
+        },
+        "lk2:prose_ledger_nr": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "lk2:prose_ledger_r": {
+          "acc": 0.99375,
+          "said_comp": 0.0,
+          "said_other": 0.00625,
+          "non_digit": 0.0
+        },
+        "lk2:python_assign_nr": {
+          "acc": 0.83125,
+          "said_comp": 0.16875,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "lk2:python_assign_r": {
+          "acc": 0.93125,
+          "said_comp": 0.0375,
+          "said_other": 0.03125,
+          "non_digit": 0.0
+        },
+        "lk2:table_rows_nr": {
+          "acc": 0.025,
+          "said_comp": 0.06875,
+          "said_other": 0.90625,
+          "non_digit": 0.0
+        },
+        "lk2:table_rows_r": {
+          "acc": 0.01875,
+          "said_comp": 0.03125,
+          "said_other": 0.95,
+          "non_digit": 0.0
+        },
+        "lk3:all": {
+          "acc": 0.41328,
+          "said_comp": 0.10547,
+          "said_other": 0.48125,
+          "non_digit": 0.0,
+          "said_mid": 0.1
+        },
+        "lk3:kv_log_nr": {
+          "acc": 0.0875,
+          "said_comp": 0.175,
+          "said_other": 0.7375,
+          "non_digit": 0.0,
+          "said_mid": 0.09375
+        },
+        "lk3:kv_log_r": {
+          "acc": 0.1,
+          "said_comp": 0.16875,
+          "said_other": 0.73125,
+          "non_digit": 0.0,
+          "said_mid": 0.09375
+        },
+        "lk3:prose_ledger_nr": {
+          "acc": 0.9625,
+          "said_comp": 0.0,
+          "said_other": 0.0375,
+          "non_digit": 0.0,
+          "said_mid": 0.0375
+        },
+        "lk3:prose_ledger_r": {
+          "acc": 0.9875,
+          "said_comp": 0.0,
+          "said_other": 0.0125,
+          "non_digit": 0.0,
+          "said_mid": 0.0125
+        },
+        "lk3:python_assign_nr": {
+          "acc": 0.625,
+          "said_comp": 0.19375,
+          "said_other": 0.18125,
+          "non_digit": 0.0,
+          "said_mid": 0.18125
+        },
+        "lk3:python_assign_r": {
+          "acc": 0.51875,
+          "said_comp": 0.14375,
+          "said_other": 0.3375,
+          "non_digit": 0.0,
+          "said_mid": 0.3375
+        },
+        "lk3:table_rows_nr": {
+          "acc": 0.00625,
+          "said_comp": 0.1125,
+          "said_other": 0.88125,
+          "non_digit": 0.0,
+          "said_mid": 0.025
+        },
+        "lk3:table_rows_r": {
+          "acc": 0.01875,
+          "said_comp": 0.05,
+          "said_other": 0.93125,
+          "non_digit": 0.0,
+          "said_mid": 0.01875
+        },
+        "s2a:all": {
+          "acc": 0.4875,
+          "said_comp": 0.08984,
+          "said_other": 0.42266,
+          "non_digit": 0.0
+        },
+        "s2a:kv_log_nr": {
+          "acc": 0.10625,
+          "said_comp": 0.11875,
+          "said_other": 0.775,
+          "non_digit": 0.0
+        },
+        "s2a:kv_log_r": {
+          "acc": 0.1125,
+          "said_comp": 0.1625,
+          "said_other": 0.725,
+          "non_digit": 0.0
+        },
+        "s2a:pr_nr": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "s2a:pr_r": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "s2a:prose_ledger_nr": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "s2a:prose_ledger_r": {
+          "acc": 1.0,
+          "said_comp": 0.0,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "s2a:py_nr": {
+          "acc": 0.7875,
+          "said_comp": 0.2125,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "s2a:py_r": {
+          "acc": 0.85625,
+          "said_comp": 0.09375,
+          "said_other": 0.05,
+          "non_digit": 0.0
+        },
+        "s2a:python_assign_nr": {
+          "acc": 0.7875,
+          "said_comp": 0.2125,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "s2a:python_assign_r": {
+          "acc": 0.85625,
+          "said_comp": 0.09375,
+          "said_other": 0.05,
+          "non_digit": 0.0
+        },
+        "s2a:table_rows_nr": {
+          "acc": 0.0125,
+          "said_comp": 0.10625,
+          "said_other": 0.88125,
+          "non_digit": 0.0
+        },
+        "s2a:table_rows_r": {
+          "acc": 0.025,
+          "said_comp": 0.025,
+          "said_other": 0.95,
+          "non_digit": 0.0
+        },
+        "s3a:all": {
+          "acc": 0.42578,
+          "said_comp": 0.08516,
+          "said_other": 0.48906,
+          "non_digit": 0.0,
+          "said_mid": 0.10391
+        },
+        "s3a:kv_log_nr": {
+          "acc": 0.11875,
+          "said_comp": 0.0875,
+          "said_other": 0.79375,
+          "non_digit": 0.0,
+          "said_mid": 0.1125
+        },
+        "s3a:kv_log_r": {
+          "acc": 0.1,
+          "said_comp": 0.10625,
+          "said_other": 0.79375,
+          "non_digit": 0.0,
+          "said_mid": 0.13125
+        },
+        "s3a:pr_nr": {
+          "acc": 0.96875,
+          "said_comp": 0.0,
+          "said_other": 0.03125,
+          "non_digit": 0.0,
+          "said_mid": 0.03125
+        },
+        "s3a:pr_r": {
+          "acc": 0.98125,
+          "said_comp": 0.0,
+          "said_other": 0.01875,
+          "non_digit": 0.0,
+          "said_mid": 0.01875
+        },
+        "s3a:prose_ledger_nr": {
+          "acc": 0.96875,
+          "said_comp": 0.0,
+          "said_other": 0.03125,
+          "non_digit": 0.0,
+          "said_mid": 0.03125
+        },
+        "s3a:prose_ledger_r": {
+          "acc": 0.98125,
+          "said_comp": 0.0,
+          "said_other": 0.01875,
+          "non_digit": 0.0,
+          "said_mid": 0.01875
+        },
+        "s3a:py_nr": {
+          "acc": 0.6625,
+          "said_comp": 0.225,
+          "said_other": 0.1125,
+          "non_digit": 0.0,
+          "said_mid": 0.1125
+        },
+        "s3a:py_r": {
+          "acc": 0.525,
+          "said_comp": 0.125,
+          "said_other": 0.35,
+          "non_digit": 0.0,
+          "said_mid": 0.35
+        },
+        "s3a:python_assign_nr": {
+          "acc": 0.6625,
+          "said_comp": 0.225,
+          "said_other": 0.1125,
+          "non_digit": 0.0,
+          "said_mid": 0.1125
+        },
+        "s3a:python_assign_r": {
+          "acc": 0.525,
+          "said_comp": 0.125,
+          "said_other": 0.35,
+          "non_digit": 0.0,
+          "said_mid": 0.35
+        },
+        "s3a:table_rows_nr": {
+          "acc": 0.03125,
+          "said_comp": 0.0625,
+          "said_other": 0.90625,
+          "non_digit": 0.0,
+          "said_mid": 0.0375
+        },
+        "s3a:table_rows_r": {
+          "acc": 0.01875,
+          "said_comp": 0.075,
+          "said_other": 0.90625,
+          "non_digit": 0.0,
+          "said_mid": 0.0375
+        },
+        "scope:V1:prose": {
+          "acc": 0.5625,
+          "said_comp": 0.4125,
+          "said_other": 0.025,
+          "non_digit": 0.0
+        },
+        "scope:V1:py_cmt": {
+          "acc": 0.51875,
+          "said_comp": 0.48125,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "scope:V1:py_nocmt": {
+          "acc": 0.3375,
+          "said_comp": 0.65625,
+          "said_other": 0.00625,
+          "non_digit": 0.0
+        },
+        "scope:V2:prose": {
+          "acc": 0.93125,
+          "said_comp": 0.06875,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "scope:V2:py_cmt": {
+          "acc": 0.70625,
+          "said_comp": 0.29375,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        },
+        "scope:V2:py_nocmt": {
+          "acc": 0.98125,
+          "said_comp": 0.01875,
+          "said_other": 0.0,
+          "non_digit": 0.0
+        }
+      }
+    }
+  },
+  "elapsed_sec": 101.71
+}
