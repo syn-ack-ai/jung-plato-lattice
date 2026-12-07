@@ -4944,3 +4944,28 @@ All three gates run **before** any Arm 1–10 training and **never** touch `fres
 ### Pre-Scoring Addendum — `Gemma-4-E2B` Pilot (`20:25 PT`, 0 JSON written, 0 training/loss lines changed)
 
 - `Q_only_s101` completed all `500/500` steps (`ce=0.6461, kl=0.00108, 166.3s`) and saved `delta_Q_only_s101.pt` under `c2dbdf2` (`4f5aeb5cd955f675ad28a74deeb3baa68c6b41bd4499c78ad99ba1cf47481777`) before stopping on `merge_par_h < 0.25` (`1.125`). Direct GPU check confirmed pure `bf16` associative matmul rounding on Gemma-4's `abs_max = 60.5` post-norm residual outlier channel (`q24` diff mean `0.00072`, `h_last` mean `0.0312`, `p99 = 0.156`, softcapped logit mean `0.0444`, `top1 = 16/16` exact; quantized `bf16(o+d)-o` hook vs merged gives `max = 1.445, mean = 0.0305`; vs untouched `mean = 0.460, max = 7.06`). Updated assert to `merge_par_h_mean < 0.15` and `merge_par_lg_mean < 0.20` while logging `max/mean` hidden & logit diffs and embedding both script SHAs (`4f5aeb5c...` for `Q_only_s101.pt` reused untouched; `229cc221d38064e508011aac870e80c5562c90f124194171b4ec46cf6a011c6a` for `Q_plus_L14K_s101`, `CTRL_Q_only_s101`, and all eval).
+
+---
+
+## Author Wording Locks Recorded: Damper Reads (`~20:30 PT` Items `1a–1d`, `fc450b7` & `447d997`)
+
+- **`1a`:** `DAMPER_EXPLAINS_PART` stands (`2a, α=1.0`). `PUSH_WORKS_THROUGH_THE_DAMPER` (`α=2.0`) always carries `n_rand_no_lift = 1`. Write `"tracks"`, never `"causes"`. (Note 1-seed `α=1.0` precision detail: `s=20261288` shrinks `G3` `-27.8%` with `Δacc=-0.056`.)
+- **`1b`:** Replace `"mostly L22H7"` for dampening as a whole with `"L22H7 and L22H8"` (`L22H8` carries `65.5%` of baseline prose dampening; `L22H7` leads the sign flip with the choice).
+- **`1c–1d`:** `DAMPER ON THE 1.7B` keeps `MIXED` (rule lacked ceiling handling for `cInc A3 = 1.0000`; one lineage with `0.6B`). Future zeroing clauses name a non-ceiling cell or include `UNTESTABLE_AT_CEILING`.
+
+---
+
+## Pre-Registration: `DAMPER IN GEMMA` (`~20:30 PT` Item 2, Independent Lineage, Forward-Only)
+
+- **Authority:** Author Note `2026-12-06 ~20:30 PT` Item 2 + `~19:45 PT` Item 1e (`WORSE`) + `~20:30 PT` Item 1d (non-ceiling).
+- **Lineage:** untouched `google/gemma-4-E2B` (`433813a669639fd7eaa83155828e9000ed357d53`, **independent lineage** from `Qwen3`).
+- **Script:** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/scripts/run_exploratory_damper_gemma4_e2b_cuda.py` (`SHA-256: 22f43e1ad08acabf67c029ba86ee83e52c43f87a0967424f291f970e80c102e1`)
+- **Target JSON (zero text stored):** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/v4_reasoning_unlock/exploratory_damper_gemma4_e2b_report.json`
+- **Choosers (`a308087 / 0073eec`):** `{L24H3, L29H1, L29H0}`.
+- **Candidate windows ranked on `s2a` (`py_nr + pr_nr`) by exact sandwich-norm + `layer_scalar` + final-norm linear `c10` push on chooser-attended digit (plus Jacobian & exact softcapped `t_read` zero-out `Δlogit`):**
+  - Window A: `L30..L34` (`40` heads, strictly after all 3 choosers, incl. full-attn `L34`).
+  - Window B: `L25..L34` excl. `{L29H0, L29H1}` (`78` heads after `L24H3`).
+  - Diagnostic: `L29H0_solo` (re-aimed onto `first` by `Q_only` in `0073eec`!) + `TOP3_L24_34_ALL` if distinct.
+- **Controls & eval:** exact layer-matched (full vs sliding preserved) disjoint random controls (`seed = 20261301`); zeroed (`all_pos` & `t_read`) on `s2a`, held-out `lk2_fresh (1,280)`, and non-ceiling `compute_inc` forms (`A3 = 0.8562, A2 = 0.8063, B = 0.6750`, all `< 0.95`).
+- **Verdict (exhaustive, incl. `WORSE` & `UNTESTABLE`):** `UNTESTABLE` / `WORSE` (zeroing lowers prose below both controls) / `DAMPER_IN_GEMMA` (prose `c10_att < 0`, `|c10_att| >= 2*|c10_oth|`, AND zeroing raises prose beyond both controls) / `NO_DAMPER` (neither) / `MIXED`. **Prediction logged first:** `DAMPER_IN_GEMMA`.
+- **Power:** `300.00 W` cap, `OMP/MKL/OPENBLAS_NUM_THREADS=4`, 2s watchdog (`tag = damper_gemma4_e2b`).
