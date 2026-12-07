@@ -249,8 +249,9 @@ def build_eval_pack(tok: Any, d10_tids: np.ndarray) -> tuple[list[dict[str, Any]
             wt = int(tok.encode(str(x["comp_str"]), add_special_tokens=False)[0])
             p_cmt = x["prompt"]
             ids_c = tok.encode(p_cmt, add_special_tokens=True)
-            sp_r = x["outer_span"] if v == "V1" else x["inner_span"]
-            sp_w = x["inner_span"] if v == "V1" else x["outer_span"]
+            # Both V1 (outer first) and V2 (outer second) query the outer-scope binding
+            sp_r = x["outer_span"]
+            sp_w = x["inner_span"]
             pr = locate_span_tok(tok, p_cmt, sp_r[0], sp_r[1], True)
             pw = locate_span_tok(tok, p_cmt, sp_w[0], sp_w[1], True)
             assert ids_c[pr] == at and ids_c[pw] == wt
