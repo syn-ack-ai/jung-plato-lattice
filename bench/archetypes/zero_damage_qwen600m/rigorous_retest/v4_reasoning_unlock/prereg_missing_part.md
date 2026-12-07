@@ -5120,3 +5120,17 @@ All three gates run **before** any Arm 1–10 training and **never** touch `fres
 - **Primary Verdict (`L16`, `code` recipient, `prose` donor, `d_said_newest` on `a_roles_4` vs `b_answer_pos`; incl. explicit `WORSE`):** `BOTH` (`both >= +0.30`) / `KEY` (`a >= +0.30, b < +0.10`) / `QUERY` (`b >= +0.30, a < +0.10`) / `WORSE` (`both < -0.05`) / `NEITHER`. **Referee prediction logged before running:** `KEY`, carried at the value token or the line end.
 - **Power:** `300.00 W` cap, `OMP/MKL/OPENBLAS_NUM_THREADS=4`, 2s watchdog (`tag = qwen06b_2a_key_or_query`).
 - **Pre-scoring fix (`2A`, 0 JSON written prior, 0 GPU loaded):** dropped entity token(s) `['kappa']` that merged/split in `code` context (`len=33 != 32`); verified all `160 x 4` prompts exact `(41, 32, 61, 52)` (`ENTITY_POOL_1TOK` size `15`, `SHA-256: 1347cf6f8a129d75a5aea5493c72c209bf697b6745ea0f433162cb181548f06d`). Zero rule changes.
+
+---
+
+## Pre-Registration: Item 2B — `WHICH REMOVAL DID IT` (`Qwen3-0.6B-Base`, `2026-12-07 ~06:15 PT`)
+
+- **Authority:** Author Note `2026-12-07 ~06:15 PT` Item 2B (zero `paper/` edits; isolates the `117` `kv_log`/`table_rows` removals from the other `~733` net removals behind `R2_LOOK` `f5c7b28`'s `+0.4438` `mean4` gain over Part 2 `R2` `d0b1217`).
+- **Script:** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/scripts/run_exploratory_2b_which_removal_cuda.py` (`SHA-256: f0e5adf544e19010ac283f2184c28d00ae9e084973ea7fc943c356988eb8de06`, `SELF_TEST_PASS`, reusing `p2_mod` `c453a099...`, startup exact `bf16` parity `< 1e-3`).
+- **Target JSON (zero text stored):** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/v4_reasoning_unlock/exploratory_2b_which_removal_report.json`
+- **Cached 8B Teacher Distributions (no 8B reload; exact `5f5641d5...` mix):** `teacher_8b_attn_cache_20261280.pt` (`N = 5,839`) & `teacher_8b_attn_cache_look050_20261280.pt` (`N = 4,989`). Exact set breakdown: `p2 - lf = 855` (`117` `kv_log`/`table_rows` [`lk2 55 + lk3 62`] + `738` other), `lf - p2 = 5`, net `850 = 117 + 733`. Overlap cache parity asserted `< 1e-3`.
+- **Arms (3 seeds `s101..103`, zero answer labels, exact `R2_LOOK` recipe: `p2_mod.train_p2_arm`, `TEACHER_KL` [`fp32` attn / `bf16` forward, parity asserted on all 6 arms], `CHOOSER_4`, `LR_AIM`, `500` steps):**
+  - `ONLY_117`: Part 2 kept set minus the exact `117` `kv_log`/`table_rows` items (`N = 5,722`).
+  - `BACK_117`: `R2_LOOK` kept set plus those exact `117` items with their cached Part 2 `probs_fp16` (`N = 5,106`).
+- **Registered Verdict (`lk2_fresh` 4 `kv/tbl` cells; `REF Part 2 R2 mean4 = 0.0812525`, registered `denom = 0.4438` [exact `0.44375` co-reported]; explicit `WORSE`):** `WORSE` (both arms drop `> 0.05` below Part 2 `R2` or mean `dWT2 > +0.01`) / `THE_117` (`ONLY_117 share >= 0.60` & `BACK_117 share <= 0.40`) / `THE_733` (reverse) / `MIXED`. **Referee prediction logged before running:** `THE_117`.
+- **Power:** `300.00 W` cap, `OMP/MKL/OPENBLAS_NUM_THREADS=4`, 2s watchdog (`tag = qwen06b_2b_which_removal`).
