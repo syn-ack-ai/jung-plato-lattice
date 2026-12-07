@@ -680,7 +680,7 @@ def mode_run(args: argparse.Namespace) -> None:
         )
         screens[cn] = scr
         t5 = topk_heads_from_matrices(scr["either"], scr["newest"], scr["first"], scr["mid"] if cd_i["pos_mid"] is not None else None, k=5)
-        print(f"  {cn:24s} row_err={scr['row_sum_max_err']:.4f} top5={[(x['head'], x['either']) for x in t5]}", flush=True)
+        print(f"  {cn:24s} row_err={float(np.asarray(scr['row_sum_max_err']).item()):.4f} top5={[(x['head'], x['either']) for x in t5]}", flush=True)
 
     # Also capture last-line distractor attention for kv_log spotlight
     kv_cd = cell_data["s3a:kv_log_not_recent"]
@@ -903,7 +903,7 @@ def mode_run(args: argparse.Namespace) -> None:
             "scope_V1_top20": scope_v1_top20,
             "scope_V2_top20": scope_v2_top20,
             "kv_log_nr_top20": kv_top20,
-            "row_sum_max_errs": {cn: round(float(screens[cn]["row_sum_max_err"]), 5) for cn in CELL_ORDER},
+            "row_sum_max_errs": {cn: round(float(np.asarray(screens[cn]["row_sum_max_err"]).item()), 5) for cn in CELL_ORDER},
         },
         "part_iv_single_head_zeroout_lower_bounds": {
             "heads_tested": [head_str(h) for h in zero_heads_union],
