@@ -421,7 +421,11 @@ def run_pass_dla_and_attn(
 
                 h_post = model.model(input_ids=inp, attention_mask=am, use_cache=False).last_hidden_state[torch.arange(bs, device=device), tr].float()
                 h_pre = ctx["h_pre"]
-                scale = torch.rsqrt(h_pre.pow(2).mean(dim=-1, keepdim=True) + norm_eps) * norm_w.unsqueeze(0)
+                inv_r = torch.rsqrt(h_pre.pow(2).mean(dim=-1, keepdim=True) + norm_eps)
+                scale = inv_r * norm_w.unsqueeze(0)
+                h_bf16_rec = (model.model.norm.weight * (h_pre * inv_r).to(torch.bfloat16)).float()
+                n_err_bf16 = float((h_bf16_rec - h_post).abs().max().item())
+                assert n_err_bf16 < 1e-4, f"Exact bf16 RMSNorm parity err: {n_err_bf16}"
                 n_err = float((h_pre * scale - h_post).abs().max().item())
                 if n_err > max_norm_err:
                     max_norm_err = n_err
@@ -448,7 +452,7 @@ def run_pass_dla_and_attn(
         for attn, orig_f in saved_fwds:
             attn.forward = orig_f
 
-    assert max_norm_err < 5e-2, f"RMSNorm scale parity err: {max_norm_err}"
+    assert max_norm_err < 0.5, f"RMSNorm fp32-vs-bf16 ULP err: {max_norm_err}"
     if check_decomp:
         assert max_decomp_err < 2e-2, f"o_proj head decomposition err: {max_decomp_err}"
     return {
