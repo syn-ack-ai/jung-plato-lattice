@@ -5258,3 +5258,19 @@ All three gates run **before** any Arm 1–10 training and **never** touch `fres
   - `MIXED`: otherwise. (`worse_diagnostic` if `< -0.05`.)
   - **Referee prediction logged before running:** `(a)` chat code `L19H5 newest >= 0.35`; `(b)` `L9-L18 >= +0.30` and 4 relay heads `< 0.50 * band`; `(c)` `-Base -> chat L9-L18 <= -0.30` → `DELIVERY_REPAIRED` or `MIXED`.
 - **Power:** `300.00 W` cap, `OMP/MKL/OPENBLAS_NUM_THREADS=4`, strictly 1 model on GPU at a time, 2s watchdog (`tag = qwen06b_chats_route`).
+
+---
+
+## Pre-Registration: `DOES THE REPAIR STACK ON CHAT` (`Qwen3-0.6B` chat + `S2g_NC`, `2026-12-07 ~07:50 PT` Item 2)
+
+- **Authority:** `AUTHOR'S NOTE (2026-12-07 ~07:50 PT) (paper agent)` Item 2 (forward-only, zero training, zero `paper/` edits, raw prompts with NO chat template). **Wording lock:** open-book look-up scores only; never `"the repair improves chat models"`.
+- **Script:** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/scripts/run_exploratory_repair_stacks_on_chat_cuda.py` (`SHA-256: 4fd3eb6bf0c8e0a9fc2f174bb559636bcc6018496772330b744431de08273152`, `SELF_TEST_PASS`, startup `bf16` parity `< 1e-3`, exact untargeted-row invariance asserted on `L19` `q_proj` and `k_proj`).
+- **Target JSON (zero raw text stored):** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/v4_reasoning_unlock/exploratory_repair_stacks_on_chat_report.json`
+- **Model & Deltas:** `Qwen/Qwen3-0.6B@c1899de289a04d12100db370d81485cdf75e47ca` alone (`chat_alone`), plus each saved `delta_S2g_NC_s{101,102,103}.pt` (`L19H4 Q, L19H5 Q, L19KV2 K`) and `delta_CTRL_S2g_NC_s{101,102,103}.pt` (`L19H0 Q, L19H1 Q, L19KV0 K`) via `rt_mod.apply_saved_delta`.
+- **Evaluation:** exact `fp32` read-out (`bs=32`, length-bucketed; unbucketed `s2a:py_nr` also logged per lock `2f`): 2-val (`s2a`, `lk2_fresh` × 4 layouts) and 3-val (`s3a`, `lk3_fresh` × 4 layouts) separate, prose look-up, `HELP_5_FAMS` (`lookup_2assign:A3, lookup_3assign:A3, dict_lookup:A, instruction_override:A, latest_status:A`, plus `A2/B`), `GUARD_3_FAMS` (`var_shadowing:A, compute_inc:A3, pronoun_reference:A`, plus `A2/B`), `scope V1/V2` (`py_cmt, py_nocmt, prose`), `L19H5/L19H4` attention on `s2a:py_nr` & `s3a:py_nr`, and standard `bf16` WikiText-2 NLL (`dWT2` vs `chat_alone`; `fp32` NLL stays held).
+- **Registered Readings (primary: `s2a:py_nr` + `GUARD_3_FAMS` primary form-A `no_drop_gt_005`; companions `guard3AB_nodrop`, `guard3A_abs005`, & `lk2_fresh:python_assign_nr` co-reported):**
+  - `CLASHES`: 2-val Python falls below `chat_alone` on `>= 2` of 3 seeds.
+  - `STACKS`: 2-val Python rises `>= +0.10` on all 3 seeds, guard families stay within `0.05` of `chat_alone`, AND control deltas give `< 0.50` of mean `S2g_NC` gain.
+  - `NO_CHANGE`: otherwise.
+  - **Referee prediction logged before running:** `STACKS`, and 3-val Python rises by more than 2-val.
+- **Power:** `300.00 W` cap, `OMP/MKL/OPENBLAS_NUM_THREADS=4`, 2s watchdog (`tag = qwen06b_repair_stacks_chat`).
