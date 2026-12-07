@@ -183,8 +183,8 @@ def mode_run(args: argparse.Namespace) -> None:
 
     model, lm, layers, norm, lm_head, _ = gc_mod.load_base_model(snap, "qwen3")
     model.eval()
-    for li, lay in enumerate(layers):
-        lay.self_attn.config._attn_implementation = "eager" if li == 19 else "sdpa"
+    model.config._attn_implementation = "eager"
+    lm.config._attn_implementation = "eager"
     dev = lm_head.weight.device
     W_lm = lm_head.weight.detach()
     W_lm_f = W_lm.float()
