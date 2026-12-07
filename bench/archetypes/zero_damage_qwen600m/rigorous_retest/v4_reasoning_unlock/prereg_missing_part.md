@@ -5473,3 +5473,21 @@ All three gates run **before** any Arm 1–10 training and **never** touch `fres
 - **Referee prediction logged before running (`~10:10 PT`):** `TABLE_READ_AS_NEW_ROW`, observed `c5` rate far above chance (`~0.22–0.33` from `1..9`), `E3` best.
 - **Power & ETA:** `~1 min`, `300.00 W` cap, `OMP/MKL/OPENBLAS_NUM_THREADS=4`, 1 GPU model at a time, 2 s watchdog (`tag = gemma4_e2b_it_g1i_table_endings`).
 - **Pre-JSON unload-threshold fix #1 (after `565c37c`; Model 1 `chat` stdout logged prior, Model 2 `-Base` not yet run):** PyTorch left `13.6 MB` of residual allocator state after unloading the `10.28 GB` chat model, tripping `memory_allocated() == 0`. Relaxed unload check to `< 128 MB`. Zero spec, prompt, ending, or verdict changes. Updated script `SHA-256: b524a7d3bd4e92a7fce80edfca5b00328efbadd79c7f55ae31f043b162b6c7ca`.
+
+---
+
+## Pre-Registration: Phase G2 Step 0 — `LOOP, NO WEIGHT CHANGE` (`google/gemma-4-E2B-it`, `2026-12-07 ~09:35 / ~10:10 PT`)
+
+- **Authority:** `AUTHOR'S NOTE (2026-12-07 ~09:35 PT)` + `(~10:10 PT Section 3)` (paper agent), Phase G2 Step 0 (forward-only, zero weight changes, exploratory, zero `paper/` edits).
+- **Script:** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/scripts/run_exploratory_gemma4_e2b_it_g2_step0_loop_cuda.py` (`SHA-256: 1b87d07edf3e1df45bf83582ab9ef1aea54ff5555623eb492bf011c630eb6023`, `SELF_TEST_PASS` verifying standalone digit/order/table-absent regex checks, verdict boundaries, all 10 × 160 = 1,600 items, and Stage-2 `Answer: ` single-token digit boundaries; privacy clean via `Path.home()`).
+- **Target JSON (counts & hashes only, zero text stored):** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/v4_reasoning_unlock/exploratory_gemma4_e2b_it_g2_step0_loop_report.json`
+- **Cells (`10 × 160 = 1,600` items):** all 8 `WEAK_8` cells + `s3a:python_assign_not_recent` + `c2:lookup_3assign:A3`.
+- **Two-Stage Design (`google/gemma-4-E2B-it@4adf1574`, `enable_thinking=False`, `fp32` readout w/ `softcap=30.0`):**
+  - `BASELINE`: exact G1 `primary` form (no Stage 1).
+  - `LOOP`: Stage 1 greedy (`<= 96` new tokens, no prefill) restating given lines in plain sentences preserving every name and value in order; Stage 2 appends `"\nAnswer: "` (or `"Answer: "` after `\n`) directly after the Stage-1 reply inside the assistant turn, reads next token.
+  - `CONTROL_GEN` (registered primary control): Stage 1 greedy (`<= 96` new tokens, no prefill) repeating only the final question/query line; Stage 2 appends answer stem.
+  - `CONTROL_VERBATIM` (companion control): verbatim last line of `raw_prompt` + `"\nAnswer: "`.
+- **Stage-1 Content Audits (counts only, no text):** cut-off counts (`96` toks without EOS `1/106`); on `kv_log`, whether asked-name newest value appears and sits after older values (`first, mid`); on `scope_V1/V2:py_nocmt`, whether both candidates appear; on both `table_rows` cells (`~10:10 PT Sec 3`), whether asked name's latest value appears and whether any digit not in the prompt appears.
+- **Registered Reading (`WEAK_8`):** `LOOP_HELPS` iff `LOOP >= BASELINE + 0.15` AND `LOOP >= CONTROL_GEN + 0.15`; `NO_LOOP_GAIN` otherwise. Companion `WEAK_6`, `MOVED_4`, `STUCK_4`, and `CONTROL_VERBATIM` co-reported.
+- **Referee prediction logged before running (`~09:35 PT`):** `LOOP_HELPS`, mostly through key-value and scope; tables stay under `0.20`.
+- **Power & ETA:** `~2–3 min`, `300.00 W` cap, `OMP/MKL/OPENBLAS_NUM_THREADS=4`, strictly 1 GPU model, 2 s watchdog (`tag = gemma4_e2b_it_g2_step0_loop`).
