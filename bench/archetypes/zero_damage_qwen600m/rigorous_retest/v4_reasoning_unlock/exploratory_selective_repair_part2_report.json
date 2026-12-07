@@ -13879,5 +13879,72 @@
       "vault_nll": 0.889001
     }
   },
-  "elapsed_sec": 4694.97
+  "elapsed_sec": 4694.97,
+  "script_sha256_provenance": {
+    "authority_ref": "Author Note 2026-12-06 ~17:05 PT Item 1a-1b (additive metadata only; zero numeric fields modified)",
+    "original_report_commit": "421dd07",
+    "original_report_sha256": "899a8b8a2a77839e8de13dae86c60d223b578924baf36049747309db1bf2cacb",
+    "teacher_kl_precision_note": "The TEACHER_KL loss computes attention probabilities in fp32 while the model forward pass runs in bf16.",
+    "commits": {
+      "818de19": {
+        "script_sha256": "a5e015e31def2868815d34f997878bdda6dbf73a13461ac74587577edd1557a8",
+        "outputs_produced": [
+          "Stage 0 Qwen3-8B-Base teacher cache (teacher_8b_attn_cache_20261280.pt, 5839/8000 kept)",
+          "R1_s101",
+          "R1_s102",
+          "R1_s103",
+          "R1b_s101",
+          "R1b_s102",
+          "R1b_s103",
+          "S2g_G1_s101",
+          "S2g_G1_s102",
+          "S2g_G1_s103"
+        ]
+      },
+      "09e3637": {
+        "script_sha256": "c453a099a79bb1f7f39c5888bc466e8222d93a52bb7bc02aa38371004abc7ede",
+        "diff_summary": "Parity-check assertion only (exact bf16 structural check + fp32 ULP bound); zero training/loss lines changed.",
+        "outputs_produced": [
+          "R2_s101",
+          "R2_s102",
+          "R2_s103",
+          "S2g_R2_s101",
+          "S2g_R2_s102",
+          "S2g_R2_s103",
+          "S2_AIM_SOFT_s101",
+          "S2_AIM_SOFT_s102",
+          "S2_AIM_SOFT_s103",
+          "CTRL_R1_s101",
+          "CTRL_R1_s102",
+          "CTRL_R1_s103",
+          "CTRL_R1b_s101",
+          "CTRL_R1b_s102",
+          "CTRL_R1b_s103",
+          "R3_s101",
+          "R3_s102",
+          "R3_s103",
+          "All Stage 2 GPU evaluation and Stage 3 CPU sandbox scoring"
+        ]
+      }
+    },
+    "par_err_by_arm_tkl_and_soft": {
+      "R2_s101": {
+        "fp32_max": 0.019603,
+        "fp32_mean": 0.000402,
+        "bf16_exact_max": 0.0
+      },
+      "R2_s102": null,
+      "R2_s103": null,
+      "S2g_R2_s101": null,
+      "S2g_R2_s102": null,
+      "S2g_R2_s103": null,
+      "R3_s101": null,
+      "R3_s102": null,
+      "R3_s103": null,
+      "S2_AIM_SOFT_s101": 0.001515,
+      "S2_AIM_SOFT_s102": null,
+      "S2_AIM_SOFT_s103": null
+    },
+    "par_err_note": "verify_parity runs once per unique mode_kind at step-0 untouched weights: R2_s101 verifies all 4 heads {L19H4,L19H5,L20H14,L21H8} (superset of S2g_R2 {L19H4,L19H5} and identical to R3); S2_AIM_SOFT_s101 verifies AIM_SOFT_065."
+  }
 }
