@@ -1381,7 +1381,7 @@ def assemble_report(out_dir: Path, report_path: Path, run_meta: dict[str, Any] |
         # Pool G1(h) broken_to / fixed_from counts across 3 seeds
         g1h_pooled: dict[str, Any] = {}
         for sn in G1H_AUDIT_CELLS:
-            kept = sum(int(r["g1h_primary"][sn]["vs_chat_alone"]["kept"]) for r in recs)
+            kept = sum(int(r["g1h_primary"][sn]["vs_chat_alone"]["kept_right"]) for r in recs)
             broken = sum(int(r["g1h_primary"][sn]["vs_chat_alone"]["broken"]) for r in recs)
             fixed = sum(int(r["g1h_primary"][sn]["vs_chat_alone"]["fixed"]) for r in recs)
             sw = sum(int(r["g1h_primary"][sn]["vs_chat_alone"]["still_wrong"]) for r in recs)
