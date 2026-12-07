@@ -5159,3 +5159,19 @@ All three gates run **before** any Arm 1–10 training and **never** touch `fres
   - `L22H7`'s push with `L22H8 = 0` across all digit slices (untouched + `S2g_NC` × 3): assert exact same-layer `z22_h7` invariance (`max_abs_diff == 0.0`), report direct linear `c10` through `final_norm` RMS under `L22H8=0` vs `1`, AND exact non-linear downstream marginal logit delta `c10(1,0) - c10(0,0)` vs `c10(1,1) - c10(0,1)` (plus uncentered raw `d10` and symmetric `L22H8` stats).
   - Conditional combo run: if `SPLIT_BY_HEAD`, one additional sweep across all 44 cells (untouched + `S2g_NC` × 3) setting `prose_head` to its untouched best alpha for `s2a:pr_nr` and `sum_head` to its untouched best alpha for `cinc:A3` (tie-break: secondary cell acc, then smallest `|alpha - 1.0|`).
 - **Power:** `300.00 W` cap, `OMP/MKL/OPENBLAS_NUM_THREADS=4`, 2s watchdog (`tag = qwen06b_damper_dial_1h`).
+
+---
+
+## Pre-Registration: Item 2C — `GEMMA, GUARDED MIX` (`google/gemma-4-E2B`, `2026-12-07 ~06:15 PT`)
+
+- **Authority:** `AUTHOR'S NOTE (2026-12-07 ~06:15 PT)` Item 2C (zero `paper/` edits; independent lineage `google/gemma-4-E2B@433813a669639fd7eaa83155828e9000ed357d53`, directly testing selectivity after unguarded `dff56b7`).
+- **Script:** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/scripts/run_exploratory_2c_gemma4_e2b_guarded_mix_cuda.py` (`SHA-256: aa2c25241e2997d8ef006fecb8f168d1815d1d11cc6fa073fb6c0b5054698350`, `SELF_TEST_PASS`, reusing `gp_mod` `229cc221...`, exact startup `bf16` parity `< 1e-3`, merge parity `h_mean < 0.15` & `lg_mean < 0.20`).
+- **Target JSON (zero raw text stored):** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/v4_reasoning_unlock/exploratory_2c_gemma4_e2b_guarded_mix_report.json`
+- **Default Guarded Training Mix (per `~20:20 PT` lock 1d):** exact comment-stripped guarded mix `c67f00ed8b893bb26db4964b9e5f5c6b4004a139139049db58997ad9063e66c3` (`N = 8,000`: `lk2=2000, lk3=2000, cinc_A3=1000, cinc_B=1000, scope_V1_A/B=500/500, scope_V2_A/B=500/500`; `1,000` Python scope comments stripped; `0` internal dups; `0` overlap with all eval sets including commented/stripped scope & `c2` A/B/A2/A3), retokenized with Gemma `BOS = 2` and verified 1-token digit targets (`0..9`).
+- **Arms & Hyperparams (3 seeds `s101..103`, exact `dff56b7` recipe: `500` steps, `lr=3e-4`, `lambda_kl=1.0`, top-32 KL; new delta dir `saved_livesync_ckpts/gemma4_e2b_guarded_mix/` leaving `dff56b7` untouched):**
+  - `Q_only`: `{L24H3, L29H1, L29H0}`
+  - `CTRL_Q_only`: `{L24H0, L29H5, L29H6}`
+- **Evaluation:** identical full suite to `dff56b7` (2-val `s2a`/`lk2_fresh` and 3-val `s3a`/`lk3_fresh` separate, exact chunked `fp32` read-out, paired bootstrap `97.5%` CIs w/ fresh disjoint seed **`20261322`** [`N_BOOT = 4000`], `L29H0` attention, WT2 NLL, dev top-32 KL, `compute_inc A3/A2/B`, `scope V1/V2 py_cmt/py_nocmt/prose`, `R2 ORDER` [`OPEN-BOOK SCORES ONLY`]).
+- **Registered Verdict:** `gp_mod.decide_gemma_pilot_verdict` (`WORSE` / `REPAIR_REPLICATES_IN_GEMMA` / `PARTIAL` / `NO_REPLICATION`) **PLUS scope clause `scope_V1:py_nocmt >= 0.80` (untouched `0.88125`)**.
+  - **Referee prediction logged before running:** `scope V1 py_nocmt >= 0.80`, `3-value Python >= 0.90`, `dWT2 > +0.01`.
+- **Power:** `300.00 W` cap, `OMP/MKL/OPENBLAS_NUM_THREADS=4`, single model loaded, GPU unloaded strictly before CPU bootstrap, 2s watchdog (`tag = gemma4_e2b_2c_guarded`).
