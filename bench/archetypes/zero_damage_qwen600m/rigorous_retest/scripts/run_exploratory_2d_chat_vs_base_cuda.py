@@ -375,6 +375,16 @@ def mode_run(args: argparse.Namespace) -> None:
     print("[STAGE 0] Loading -Base and Chat safetensors on CPU (zero GPU)...", flush=True)
     sd_base = load_safetensors_state_dict_cpu(snap_base)
     sd_chat = load_safetensors_state_dict_cpu(snap_chat)
+    # Deduplicate redundant tied lm_head.weight copy when bitwise identical to embed_tokens
+    tied_lm_head_dedup = {}
+    for tag_m, sd_m in (("base", sd_base), ("chat", sd_chat)):
+        if "lm_head.weight" in sd_m and "model.embed_tokens.weight" in sd_m:
+            is_eq = bool((sd_m["lm_head.weight"] == sd_m["model.embed_tokens.weight"]).all().item())
+            tied_lm_head_dedup[tag_m] = {"had_lm_head": True, "bitwise_eq_embed": is_eq}
+            if is_eq:
+                del sd_m["lm_head.weight"]
+        else:
+            tied_lm_head_dedup[tag_m] = {"had_lm_head": False, "bitwise_eq_embed": None}
     keys_b = sorted(sd_base.keys())
     keys_c = sorted(sd_chat.keys())
     keys_match = (keys_b == keys_c)
@@ -464,7 +474,7 @@ def mode_run(args: argparse.Namespace) -> None:
     lineage_gate = {
         "same_network_two_stages": bool(same_lineage),
         "n_tensors": len(keys_b),
-        "has_separate_lm_head_in_safetensors": ("lm_head.weight" in sd_base),
+        "tied_lm_head_dedup": tied_lm_head_dedup,
         "total_unique_params": int(tot_params),
         "overall_rel_l2": round(overall_rel_l2, 6),
         "overall_diff_l2": round(math.sqrt(tot_diff2), 4),
