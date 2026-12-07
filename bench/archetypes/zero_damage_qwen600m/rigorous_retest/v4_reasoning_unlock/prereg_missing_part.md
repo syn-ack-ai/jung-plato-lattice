@@ -5417,3 +5417,19 @@ All three gates run **before** any Arm 1–10 training and **never** touch `fres
 - **Referee prediction logged before running (`~09:35 PT`):** On the Python cells, classes 1 and 2 together hold `>= 0.60` of the wrong answers, and class 1 is the larger. On tables, one class holds `>= 0.70`, it is the same class in both table cells, and it is not class 3.
 - **Power & ETA:** `< 1 min`, `300.00 W` cap, `OMP/MKL/OPENBLAS_NUM_THREADS=4`, strictly 1 GPU model, 2 s watchdog (`tag = gemma4_e2b_it_g1h_error_audit`).
 - **Pre-JSON batching fix #1 (after `a1ae670`; standalone-160 `[1/2]` stdout logged prior before strict anchor assertion exited):** `eval_fp32_readout_batched` length-sorts its input list before `bs=32` batching, so scoring `160` items alone vs the full `10,880`-item list changed `maxL` padding and flipped `2/160` borderline `bf16` SDPA items on `s3a:kv_log_not_recent` (`0.51875` vs `0.53125`) and `1/160` on `s2a:python_assign_not_recent` (`0.81875` vs `0.8125`; token IDs verified 100% bit-identical). Switched `_eval_cells` to pass the exact `10,880`-item `g2s1_mod.build_g1_eval_records` primary list (and added `chat+Q_only_s101 s2a:py_nr = 0.70625` anchor). Zero class, dataset, prompt, or prediction changes. Updated script `SHA-256: 6b32c2923251e7a1de53f21c77cd59ecde67af5b7fc5eb3b774fef790870541f`.
+
+---
+
+## Pre-Registration: Phase G1(e) — `TWIN AGREEMENT` (`google/gemma-4-E2B-it`, `2026-12-07 ~09:35 PT`)
+
+- **Authority:** `AUTHOR'S NOTE (2026-12-07 ~09:35 PT) (paper agent)`, Phase G1(e) (forward-only, zero training, exploratory, zero `paper/` edits).
+- **Script:** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/scripts/run_exploratory_gemma4_e2b_it_g1e_twin_agreement_cuda.py` (`SHA-256: 3e5bfce697a3c1eb81acc45e1e9a03a900167b8c2193462b1c8572376d7cf366`, `SELF_TEST_PASS`, `21` matched twin cells, generic `try_any_prompt_to_prose_twin` verified `100%` exact on all `s3a / scope / compute_inc` cells; privacy clean via `Path.home()`).
+- **Target JSON (zero prompt or reply text stored):** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/v4_reasoning_unlock/exploratory_gemma4_e2b_it_g1e_twin_agreement_report.json`
+- **Model & Prompt Forms:** untouched `google/gemma-4-E2B-it@4adf1574`, scored in BOTH `primary` (chat template + prefilled Answer stem, `enable_thinking=False`, spec `69c3c95d...`) and `raw` (no template, single explicit `BOS=2`, spec `dd0f82e9...`), `fp32` readout w/ `softcap=30.0`, `bs=32`.
+- **Exact Matched Twins (`160` items each — identical names, values, statement order & question; only layout changes to prose):**
+  - `s3a` look-up (`6` non-prose cells: `python_assign, kv_log, table_rows` × `not_recent, recent`) → `prose_ledger` twin; companions `s2a` `not_recent` (`3`) & `c2:lookup_3assign:A3`.
+  - `scope_V1` & `scope_V2` (`py_cmt, py_nocmt`) → exact matched Form B prose twin; companions cue-stripped Form B prose twin (`py_nocmt_vs_prose_nocue`) & self-baseline `scope_V2:prose`.
+  - `x = x + 1` (`c2:compute_inc:A, A2, A3`) → exact matched Form B prose twin; companion `c2:var_shadowing:A`.
+- **Outputs:** prose accuracy, other-layout accuracy (verified `<= 0.025` vs `0e8bbca` cross-batch rounding), exact top-1 agreement (overall + split by prose right/wrong), `2×2` contingency counts (`prose_right_other_wrong` = M2a split-twin count, flagging `>= 80`), mean 10-digit `KL(prose || other)`, and the exact **`STRONG-TEACHER` weak-cell set** (`primary prose_acc >= 0.80`) feeding Step 2 `CONSOLIDATE`.
+- **Referee prediction logged before running (`~09:35 PT`):** in the `primary` form, prose is right on `>= 0.90` of the look-up twins and on `< 0.70` of the `scope_V2` twins.
+- **Power & ETA:** `~1 min`, `300.00 W` cap, `OMP/MKL/OPENBLAS_NUM_THREADS=4`, strictly 1 GPU model, 2 s watchdog (`tag = gemma4_e2b_it_g1e_twin_agreement`).
