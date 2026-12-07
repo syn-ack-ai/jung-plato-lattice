@@ -367,122 +367,123 @@ def mode_run(args: argparse.Namespace) -> None:
     # =========================================================================
     # REPORT 1: DOES THE REPAIR USE THE DAMPER (~21:15 PT Item 4)
     # =========================================================================
-    print("\n=== [PART 1] DOES THE REPAIR USE THE DAMPER (untouched + Q_only x3 + Q_plus_L14K x3) ===", flush=True)
-    arms_rd: list[tuple[str, Path | None]] = [("untouched", None)]
-    delta_shas: dict[str, str] = {}
-    for fam in ("Q_only", "Q_plus_L14K"):
-        for s in SEEDS_3:
-            dp = ckpt_dir / f"delta_{fam}_s{s}.pt"
-            assert dp.exists(), f"Missing {dp}"
-            delta_shas[f"{fam}_s{s}"] = sha256_file(dp)
-            arms_rd.append((f"{fam}_s{s}", dp))
-
-    rd_models: dict[str, Any] = {}
-    zero_targets = {
-        "L29H0": [(29, 0)],
-        "CTRL_a": [(29, ca_h)],
-        "CTRL_b": [(29, cb_h)],
-        "L24H3": [(24, 3)],
-        "L29H1": [(29, 1)],
-    }
-
-    for an, dp in arms_rd:
-        if dp is None:
-            gp_mod.restore_target_weights(lm, orig_w)
-        else:
-            gp_mod.apply_gemma_delta_file(lm, orig_w, dp)
-        gp_mod.set_gemma_attn_impl(model, "sdpa")
-
-        # Base forward on flat bank
-        t1_b, lg_b = dg_mod.eval_zero_group(lm, layers, W_lm, float(softcap), flat_ids, pad_id, d10_tids, [], "all_pos", 32)
-        base_acc = {k: round(float((t1_b[i0:i1] == flat_ans_arr[i0:i1]).mean()), 5) for k, (i0, i1) in fl_sl.items()}
-
-        # Attention + linear c10 on 4 cells
-        attn_c = {}
-        lin_c = {}
-        for k in ("2a_py_nr", "3a_py_nr", "2a_pr_nr", "3a_pr_nr"):
-            ss = sub_sets[k]
-            attn_c[k] = gp_mod.capture_selected_heads_attn(model, ss["ids"], ss["tpd"], list(TARGET_3), pad_id, 32)
-            lin_c[k] = get_linear_c10_3heads(lm, layers, norm, W_d10_f, ss["ids"], ss["vn"], ss["vf"], pad_id, ls_after, 32)
-
-        # Exact zeroing (all_pos & t_read for L29H0 + controls; t_read also gives exact post-softcap c10 for L24H3/L29H1/L29H0!)
-        z_acc: dict[str, dict[str, Any]] = {"all_pos": {}, "t_read": {}}
-        z_dacc: dict[str, dict[str, Any]] = {"all_pos": {}, "t_read": {}}
-        exact_c10: dict[str, dict[str, Any]] = {k: {} for k in ("2a_py_nr", "3a_py_nr", "2a_pr_nr", "3a_pr_nr")}
-        for gnm, ghs in zero_targets.items():
-            modes = ("all_pos", "t_read") if gnm in ("L29H0", "CTRL_a", "CTRL_b") else ("t_read",)
-            for md in modes:
-                t1_z, lg_z = dg_mod.eval_zero_group(lm, layers, W_lm, float(softcap), flat_ids, pad_id, d10_tids, ghs, md, 32)
-                ac = {k: round(float((t1_z[i0:i1] == flat_ans_arr[i0:i1]).mean()), 5) for k, (i0, i1) in fl_sl.items()}
-                z_acc[md][gnm] = ac
-                z_dacc[md][gnm] = {k: round(float(ac[k] - base_acc[k]), 5) for k in ac}
-                if md == "t_read" and gnm in ("L24H3", "L29H1", "L29H0"):
-                    for k in ("2a_py_nr", "3a_py_nr", "2a_pr_nr", "3a_pr_nr"):
-                        i0, i1 = fl_sl[k]
-                        diff = lg_b[i0:i1] - lg_z[i0:i1]
-                        cc10 = diff - diff.mean(axis=1, keepdims=True)
-                        vn = np.asarray(sub_sets[k]["vn"]); vf = np.asarray(sub_sets[k]["vf"]); ar = np.arange(len(vn))
-                        exact_c10[k][gnm] = {
-                            "exact_c10_newest": round(float(cc10[ar, vn].mean()), 5),
-                            "exact_c10_first": round(float(cc10[ar, vf].mean()), 5),
-                        }
-
-        rd_models[an] = {
-            "base_acc": base_acc,
-            "attn": attn_c,
-            "linear_c10": lin_c,
-            "exact_zero_c10_tread": exact_c10,
-            "zero_acc": z_acc,
-            "zero_dacc": z_dacc,
-        }
-        print(
-            f"  [{an:16s}] 3a_py={base_acc['3a_py_nr']:.4f} | "
-            f"d_L29H0={z_dacc['all_pos']['L29H0']['3a_py_nr']:+.4f} "
-            f"(c {z_dacc['all_pos']['CTRL_a']['3a_py_nr']:+.4f}/{z_dacc['all_pos']['CTRL_b']['3a_py_nr']:+.4f}) | "
-            f"d_cIncA3={z_dacc['all_pos']['L29H0']['cinc_A3']:+.4f} "
-            f"A2={z_dacc['all_pos']['L29H0']['cinc_A2']:+.4f} | "
-            f"H0 3a_py att={attn_c['3a_py_nr']['L29H0']['newest']:.3f}/{attn_c['3a_py_nr']['L29H0']['first']:.3f} "
-            f"lin={lin_c['3a_py_nr']['L29H0']['lin_c10_newest']:+.3f}/{lin_c['3a_py_nr']['L29H0']['lin_c10_first']:+.3f} "
-            f"ex={exact_c10['3a_py_nr']['L29H0']['exact_c10_newest']:+.3f}/{exact_c10['3a_py_nr']['L29H0']['exact_c10_first']:+.3f}",
-            flush=True,
-        )
-
-    rd_verdicts: dict[str, Any] = {}
-    for fam in ("Q_only", "Q_plus_L14K"):
-        for md in ("all_pos", "t_read"):
-            ps = {}
+    if not args.only_cde:
+        print("\n=== [PART 1] DOES THE REPAIR USE THE DAMPER (untouched + Q_only x3 + Q_plus_L14K x3) ===", flush=True)
+        arms_rd: list[tuple[str, Path | None]] = [("untouched", None)]
+        delta_shas: dict[str, str] = {}
+        for fam in ("Q_only", "Q_plus_L14K"):
             for s in SEEDS_3:
-                m = rd_models[f"{fam}_s{s}"]
-                ps[f"s{s}"] = decide_repair_damper_seed(
-                    m["attn"]["2a_py_nr"]["L29H0"]["newest"], m["attn"]["2a_py_nr"]["L29H0"]["first"],
-                    m["attn"]["3a_py_nr"]["L29H0"]["newest"], m["attn"]["3a_py_nr"]["L29H0"]["first"],
-                    m["zero_dacc"][md]["L29H0"]["3a_py_nr"],
-                    m["zero_dacc"][md]["CTRL_a"]["3a_py_nr"],
-                    m["zero_dacc"][md]["CTRL_b"]["3a_py_nr"],
-                )
-            maj = majority_2of3([ps[f"s{s}"]["label"] for s in SEEDS_3])
-            rd_verdicts[f"{fam}|{md}"] = {"majority_2of3": maj, "prediction": "RE_AIMED_BUT_NOT_NEEDED", "per_seed": ps}
-        print(f"  >>> VERDICT {fam:12s}: AP={rd_verdicts[f'{fam}|all_pos']['majority_2of3']} ({[rd_verdicts[f'{fam}|all_pos']['per_seed'][f's{s}']['label'] for s in SEEDS_3]})", flush=True)
+                dp = ckpt_dir / f"delta_{fam}_s{s}.pt"
+                assert dp.exists(), f"Missing {dp}"
+                delta_shas[f"{fam}_s{s}"] = sha256_file(dp)
+                arms_rd.append((f"{fam}_s{s}", dp))
 
-    rep_rd = {
-        "status": "OK",
-        "experiment": "DOES_THE_REPAIR_USE_THE_DAMPER",
-        "authority_ref": "Author Note 2026-12-06 ~21:15 PT Item 4.",
-        "independent_lineage_note": "google/gemma-4-E2B is an independent lineage from Qwen3.",
-        "fp32_readout_note": "Single-token accuracy uses exact chunked fp32 read-out (matches fp64 on 400/400 on 0.6B; bf16 matches 379, bs=32).",
-        "self_repair_note": "Later heads can compensate (self-repair, McDougall et al. 2023), so zeroing effects are lower bounds.",
-        "zero_text_stored": True,
-        "script_sha256": script_sha,
-        "ctrl_rng_seed": SEED_CTRL_L29,
-        "controls_l29": {"CTRL_a": f"L29H{ca_h}", "CTRL_b": f"L29H{cb_h}"},
-        "delta_sha256s": delta_shas,
-        "primary_verdict": rd_verdicts["Q_only|all_pos"],
-        "verdicts": rd_verdicts,
-        "models": rd_models,
-        "elapsed_sec": round(time.time() - t0, 2),
-    }
-    Path(args.out_rd).write_text(json.dumps(rep_rd, indent=2) + "\n")
-    print(f"[WROTE] {Path(args.out_rd).name} sha={sha256_file(Path(args.out_rd))}", flush=True)
+        rd_models: dict[str, Any] = {}
+        zero_targets = {
+            "L29H0": [(29, 0)],
+            "CTRL_a": [(29, ca_h)],
+            "CTRL_b": [(29, cb_h)],
+            "L24H3": [(24, 3)],
+            "L29H1": [(29, 1)],
+        }
+
+        for an, dp in arms_rd:
+            if dp is None:
+                gp_mod.restore_target_weights(lm, orig_w)
+            else:
+                gp_mod.apply_gemma_delta_file(lm, orig_w, dp)
+            gp_mod.set_gemma_attn_impl(model, "sdpa")
+
+            # Base forward on flat bank
+            t1_b, lg_b = dg_mod.eval_zero_group(lm, layers, W_lm, float(softcap), flat_ids, pad_id, d10_tids, [], "all_pos", 32)
+            base_acc = {k: round(float((t1_b[i0:i1] == flat_ans_arr[i0:i1]).mean()), 5) for k, (i0, i1) in fl_sl.items()}
+
+            # Attention + linear c10 on 4 cells
+            attn_c = {}
+            lin_c = {}
+            for k in ("2a_py_nr", "3a_py_nr", "2a_pr_nr", "3a_pr_nr"):
+                ss = sub_sets[k]
+                attn_c[k] = gp_mod.capture_selected_heads_attn(model, ss["ids"], ss["tpd"], list(TARGET_3), pad_id, 32)
+                lin_c[k] = get_linear_c10_3heads(lm, layers, norm, W_d10_f, ss["ids"], ss["vn"], ss["vf"], pad_id, ls_after, 32)
+
+            # Exact zeroing (all_pos & t_read for L29H0 + controls; t_read also gives exact post-softcap c10 for L24H3/L29H1/L29H0!)
+            z_acc: dict[str, dict[str, Any]] = {"all_pos": {}, "t_read": {}}
+            z_dacc: dict[str, dict[str, Any]] = {"all_pos": {}, "t_read": {}}
+            exact_c10: dict[str, dict[str, Any]] = {k: {} for k in ("2a_py_nr", "3a_py_nr", "2a_pr_nr", "3a_pr_nr")}
+            for gnm, ghs in zero_targets.items():
+                modes = ("all_pos", "t_read") if gnm in ("L29H0", "CTRL_a", "CTRL_b") else ("t_read",)
+                for md in modes:
+                    t1_z, lg_z = dg_mod.eval_zero_group(lm, layers, W_lm, float(softcap), flat_ids, pad_id, d10_tids, ghs, md, 32)
+                    ac = {k: round(float((t1_z[i0:i1] == flat_ans_arr[i0:i1]).mean()), 5) for k, (i0, i1) in fl_sl.items()}
+                    z_acc[md][gnm] = ac
+                    z_dacc[md][gnm] = {k: round(float(ac[k] - base_acc[k]), 5) for k in ac}
+                    if md == "t_read" and gnm in ("L24H3", "L29H1", "L29H0"):
+                        for k in ("2a_py_nr", "3a_py_nr", "2a_pr_nr", "3a_pr_nr"):
+                            i0, i1 = fl_sl[k]
+                            diff = lg_b[i0:i1] - lg_z[i0:i1]
+                            cc10 = diff - diff.mean(axis=1, keepdims=True)
+                            vn = np.asarray(sub_sets[k]["vn"]); vf = np.asarray(sub_sets[k]["vf"]); ar = np.arange(len(vn))
+                            exact_c10[k][gnm] = {
+                                "exact_c10_newest": round(float(cc10[ar, vn].mean()), 5),
+                                "exact_c10_first": round(float(cc10[ar, vf].mean()), 5),
+                            }
+
+            rd_models[an] = {
+                "base_acc": base_acc,
+                "attn": attn_c,
+                "linear_c10": lin_c,
+                "exact_zero_c10_tread": exact_c10,
+                "zero_acc": z_acc,
+                "zero_dacc": z_dacc,
+            }
+            print(
+                f"  [{an:16s}] 3a_py={base_acc['3a_py_nr']:.4f} | "
+                f"d_L29H0={z_dacc['all_pos']['L29H0']['3a_py_nr']:+.4f} "
+                f"(c {z_dacc['all_pos']['CTRL_a']['3a_py_nr']:+.4f}/{z_dacc['all_pos']['CTRL_b']['3a_py_nr']:+.4f}) | "
+                f"d_cIncA3={z_dacc['all_pos']['L29H0']['cinc_A3']:+.4f} "
+                f"A2={z_dacc['all_pos']['L29H0']['cinc_A2']:+.4f} | "
+                f"H0 3a_py att={attn_c['3a_py_nr']['L29H0']['newest']:.3f}/{attn_c['3a_py_nr']['L29H0']['first']:.3f} "
+                f"lin={lin_c['3a_py_nr']['L29H0']['lin_c10_newest']:+.3f}/{lin_c['3a_py_nr']['L29H0']['lin_c10_first']:+.3f} "
+                f"ex={exact_c10['3a_py_nr']['L29H0']['exact_c10_newest']:+.3f}/{exact_c10['3a_py_nr']['L29H0']['exact_c10_first']:+.3f}",
+                flush=True,
+            )
+
+        rd_verdicts: dict[str, Any] = {}
+        for fam in ("Q_only", "Q_plus_L14K"):
+            for md in ("all_pos", "t_read"):
+                ps = {}
+                for s in SEEDS_3:
+                    m = rd_models[f"{fam}_s{s}"]
+                    ps[f"s{s}"] = decide_repair_damper_seed(
+                        m["attn"]["2a_py_nr"]["L29H0"]["newest"], m["attn"]["2a_py_nr"]["L29H0"]["first"],
+                        m["attn"]["3a_py_nr"]["L29H0"]["newest"], m["attn"]["3a_py_nr"]["L29H0"]["first"],
+                        m["zero_dacc"][md]["L29H0"]["3a_py_nr"],
+                        m["zero_dacc"][md]["CTRL_a"]["3a_py_nr"],
+                        m["zero_dacc"][md]["CTRL_b"]["3a_py_nr"],
+                    )
+                maj = majority_2of3([ps[f"s{s}"]["label"] for s in SEEDS_3])
+                rd_verdicts[f"{fam}|{md}"] = {"majority_2of3": maj, "prediction": "RE_AIMED_BUT_NOT_NEEDED", "per_seed": ps}
+            print(f"  >>> VERDICT {fam:12s}: AP={rd_verdicts[f'{fam}|all_pos']['majority_2of3']} ({[rd_verdicts[f'{fam}|all_pos']['per_seed'][f's{s}']['label'] for s in SEEDS_3]})", flush=True)
+
+        rep_rd = {
+            "status": "OK",
+            "experiment": "DOES_THE_REPAIR_USE_THE_DAMPER",
+            "authority_ref": "Author Note 2026-12-06 ~21:15 PT Item 4.",
+            "independent_lineage_note": "google/gemma-4-E2B is an independent lineage from Qwen3.",
+            "fp32_readout_note": "Single-token accuracy uses exact chunked fp32 read-out (matches fp64 on 400/400 on 0.6B; bf16 matches 379, bs=32).",
+            "self_repair_note": "Later heads can compensate (self-repair, McDougall et al. 2023), so zeroing effects are lower bounds.",
+            "zero_text_stored": True,
+            "script_sha256": script_sha,
+            "ctrl_rng_seed": SEED_CTRL_L29,
+            "controls_l29": {"CTRL_a": f"L29H{ca_h}", "CTRL_b": f"L29H{cb_h}"},
+            "delta_sha256s": delta_shas,
+            "primary_verdict": rd_verdicts["Q_only|all_pos"],
+            "verdicts": rd_verdicts,
+            "models": rd_models,
+            "elapsed_sec": round(time.time() - t0, 2),
+        }
+        Path(args.out_rd).write_text(json.dumps(rep_rd, indent=2) + "\n")
+        print(f"[WROTE] {Path(args.out_rd).name} sha={sha256_file(Path(args.out_rd))}", flush=True)
 
     # =========================================================================
     # REPORT 2: McDougall et al. 2023 Parts c, d, e on Untouched L29H0 (~21:35 PT)
@@ -501,6 +502,23 @@ def mode_run(args: argparse.Namespace) -> None:
             if ch.isdigit():
                 tp = fb_mod.locate_single_char_tok(gtok, x["prompt"], sp["val_s"], sp["val_e"], ch)
                 dpos_by_digit[int(ch)].append((i, tp))
+    # s2a samples values in range(1, 10) (0 occurrences of '0'); add 200 balanced (50/layout)
+    # single-span '0'-substituted s2a look-up prompts for real digit-0 residuals at L14/L29.
+    digit_0_added = 0
+    if len(dpos_by_digit[0]) < 200:
+        by_lay_cnt: dict[str, int] = {}
+        for i, x in enumerate(s2a):
+            lay = x["layout"]
+            if by_lay_cnt.get(lay, 0) >= 50:
+                continue
+            sp = x["spans"][i % len(x["spans"])]
+            p0 = x["prompt"][: sp["val_s"]] + "0" + x["prompt"][sp["val_e"] :]
+            tp0 = fb_mod.locate_single_char_tok(gtok, p0, sp["val_s"], sp["val_s"] + 1, "0")
+            idx_new = len(s2a_ids)
+            s2a_ids.append(gp_mod.encode_with_bos(gtok, p0))
+            dpos_by_digit[0].append((idx_new, tp0))
+            by_lay_cnt[lay] = by_lay_cnt.get(lay, 0) + 1
+            digit_0_added += 1
     for d in range(10):
         assert len(dpos_by_digit[d]) >= 100, f"Digit {d} count {len(dpos_by_digit[d])} < 100!"
 
@@ -589,6 +607,7 @@ def mode_run(args: argparse.Namespace) -> None:
                 self_ranks_neg.append(n_lower + 1)
         part_c_heads[hnm] = {
             "n_rows_self_most_negative_of_10": int(n_most_neg),
+            "n_rows_self_most_negative_of_9_untouched_1to9": int(sum(1 for dd in range(1, 10) if int(np.argmin(mat[dd, 1:])) + 1 == dd)),
             "c10_10x10_rounded": [[round(float(x), 4) for x in row] for row in mat],
             "diag_c10_mean": round(float(np.diag(mat).mean()), 5),
             "offdiag_c10_mean": round(float((mat.sum() - np.diag(mat).sum()) / 90.0), 5),
@@ -842,7 +861,7 @@ def mode_run(args: argparse.Namespace) -> None:
         "zero_text_stored": True,
         "script_sha256": script_sha,
         "controls_l29": {"CTRL_a": f"L29H{ca_h}", "CTRL_b": f"L29H{cb_h}"},
-        "part_c_ov_10x10": {"pass": bool(c_pass), "counts_per_digit": counts_c, "vocab_size": V_full, "heads": part_c_heads},
+        "part_c_ov_10x10": {"pass": bool(c_pass), "digit_0_substituted_s2a_count": int(digit_0_added), "digit_0_note": "s2a uses digits 1..9; digit 0 uses 200 balanced (50/layout) single-span 0-substituted s2a lookup prompts; 9x9 untouched 1..9 count co-reported.", "counts_per_digit": counts_c, "vocab_size": V_full, "heads": part_c_heads},
         "part_d_qk_unembed_steer": part_d,
         "part_e_chooser_dose": part_e,
         "elapsed_sec": round(time.time() - t_cde, 2),
@@ -862,6 +881,7 @@ def main() -> None:
     ap.add_argument("--ckpt-dir", type=str, default=str(gp_mod.default_ckpt_dir()))
     ap.add_argument("--out-rd", type=str, default=str(OUT_RD))
     ap.add_argument("--out-cde", type=str, default=str(OUT_CDE))
+    ap.add_argument("--only-cde", action="store_true", help="Skip Part 1 (already committed) and run Part 2 only.")
     args = ap.parse_args()
     if args.mode == "self-test":
         mode_self_test()
