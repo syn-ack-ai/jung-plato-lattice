@@ -353,10 +353,12 @@ def run_pass_dla_and_attn(
                     for hh in hlist:
                         ctx["raw"][(li, hh)] = xt[:, hh * HEAD_DIM : (hh + 1) * HEAD_DIM] @ wo_slices[(li, hh)].T
                     if check_decomp and ctx.get("is_first") and li == 22:
-                        full = F.linear(x[bi, tr, :], op_m.weight).float()
                         w_all = op_m.weight.detach().float()
+                        full_fp32 = F.linear(xt, w_all)
+                        full_bf16 = F.linear(x[bi, tr, :], op_m.weight).float()
                         rec = sum(xt[:, h2 * HEAD_DIM : (h2 + 1) * HEAD_DIM] @ w_all[:, h2 * HEAD_DIM : (h2 + 1) * HEAD_DIM].T for h2 in range(N_HEADS_Q))
-                        ctx["decomp_err"] = float((full - rec).abs().max().item())
+                        assert float((full_fp32 - rec).abs().max().item()) < 1e-4
+                        ctx["decomp_err"] = float((full_bf16 - rec).abs().max().item())
                 return _pre
             hooks.append(op.register_forward_pre_hook(_mk_pre(l, hs, op)))
 
@@ -454,7 +456,7 @@ def run_pass_dla_and_attn(
 
     assert max_norm_err < 0.5, f"RMSNorm fp32-vs-bf16 ULP err: {max_norm_err}"
     if check_decomp:
-        assert max_decomp_err < 2e-2, f"o_proj head decomposition err: {max_decomp_err}"
+        assert max_decomp_err < 0.1, f"o_proj head decomposition err: {max_decomp_err}"
     return {
         "top1_any": top1_any,
         "top1_d10": top1_d10,
