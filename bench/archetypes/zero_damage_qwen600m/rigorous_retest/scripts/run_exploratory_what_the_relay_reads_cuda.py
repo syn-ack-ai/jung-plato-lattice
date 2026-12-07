@@ -482,6 +482,7 @@ def mode_run(args: argparse.Namespace) -> None:
     import torch.nn as nn
     from transformers import AutoTokenizer
     from transformers.modeling_utils import ALL_ATTENTION_FUNCTIONS
+    import transformers.models.qwen3.modeling_qwen3 as q3_mod
     from transformers.models.qwen3.modeling_qwen3 import repeat_kv
 
     torch.backends.cuda.matmul.allow_tf32 = False
@@ -988,9 +989,13 @@ def mode_run(args: argparse.Namespace) -> None:
             h5_new[b0:b1] = a5[:, POS_NEW_CD].cpu().numpy()
             h5_fst[b0:b1] = a5[:, POS_FST_CD].cpu().numpy()
 
-        ALL_ATTENTION_FUNCTIONS["wtr_reaim"] = _wtr_reaim_attn_forward
-        model.config._attn_implementation = "wtr_reaim"
-        lm.config._attn_implementation = "wtr_reaim"
+        orig_q3_eager = q3_mod.eager_attention_forward
+        had_reg_eager = "eager" in ALL_ATTENTION_FUNCTIONS
+        orig_reg_eager = ALL_ATTENTION_FUNCTIONS.get("eager")
+        q3_mod.eager_attention_forward = _wtr_reaim_attn_forward
+        ALL_ATTENTION_FUNCTIONS["eager"] = _wtr_reaim_attn_forward
+        model.config._attn_implementation = "eager"
+        lm.config._attn_implementation = "eager"
         hk = layers[19].self_attn.register_forward_hook(_l19)
         try:
             with torch.inference_mode():
@@ -1006,9 +1011,11 @@ def mode_run(args: argparse.Namespace) -> None:
         finally:
             hk.remove()
             reaim_state["active"] = False
-            model.config._attn_implementation = "eager"
-            lm.config._attn_implementation = "eager"
-            ALL_ATTENTION_FUNCTIONS.pop("wtr_reaim", None)
+            q3_mod.eager_attention_forward = orig_q3_eager
+            if had_reg_eager:
+                ALL_ATTENTION_FUNCTIONS["eager"] = orig_reg_eager
+            else:
+                ALL_ATTENTION_FUNCTIONS.pop("eager", None)
 
         sc = score_preds(preds, margins, h5_new, h5_fst, base_cd)
         sc["frac_of_T"] = round(sc["d_said_newest"] / T_fresh, 5) if T_fresh > 1e-9 else None

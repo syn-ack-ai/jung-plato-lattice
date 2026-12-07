@@ -5237,3 +5237,5 @@ All three gates run **before** any Arm 1–10 training and **never** touch `fres
 - **Power:** `300.00 W` cap, `OMP/MKL/OPENBLAS_NUM_THREADS=4`, GPU unloaded strictly before CPU probes, 2s watchdog (`tag = qwen06b_what_the_relay_reads`).
 
 - **Tolerance fix (0 JSON written prior; zero spec/seed/head/formula change):** relaxed `bf16` eager softmax row-sum assertion in Part (b) from `1e-4` to `2e-2` (because `eager_attention_forward` casts softmax output to `bfloat16`, where `1 ULP` near `0.5` is `~0.0039`), logging exact `bf16_row_sum_max_err` per head. Updated `SHA-256: 06bb2c6eb065524f128c8b7365928616c777f56e2b6bbb8c08d62268157c7ad0`.
+
+- **Causal-mask hook fix (0 JSON written prior; caught by 0.0 ULP self-identity assert; zero spec/seed/head/formula change):** in `transformers 5.13.1`, registering a custom `_attn_implementation` name (`"wtr_reaim"`) caused `create_causal_mask` to omit the 4D causal mask. Fixed by keeping `_attn_implementation = "eager"` and temporarily wrapping `eager_attention_forward` (restored in `finally:`). Updated `SHA-256: 7700b2aadbeba75497d1904b1cb18057865bf5eda88a69344a7c9863a9a5e7b2`.
