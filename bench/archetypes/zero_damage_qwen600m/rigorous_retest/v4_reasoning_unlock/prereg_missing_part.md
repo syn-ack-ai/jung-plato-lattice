@@ -5134,3 +5134,28 @@ All three gates run **before** any Arm 1–10 training and **never** touch `fres
   - `BACK_117`: `R2_LOOK` kept set plus those exact `117` items with their cached Part 2 `probs_fp16` (`N = 5,106`).
 - **Registered Verdict (`lk2_fresh` 4 `kv/tbl` cells; `REF Part 2 R2 mean4 = 0.0812525`, registered `denom = 0.4438` [exact `0.44375` co-reported]; explicit `WORSE`):** `WORSE` (both arms drop `> 0.05` below Part 2 `R2` or mean `dWT2 > +0.01`) / `THE_117` (`ONLY_117 share >= 0.60` & `BACK_117 share <= 0.40`) / `THE_733` (reverse) / `MIXED`. **Referee prediction logged before running:** `THE_117`.
 - **Power:** `300.00 W` cap, `OMP/MKL/OPENBLAS_NUM_THREADS=4`, 2s watchdog (`tag = qwen06b_2b_which_removal`).
+
+---
+
+## Pre-Registration: `DAMPER DIAL, ONE HEAD AT A TIME` (`Qwen3-0.6B-Base`, `2026-12-07 ~06:30 PT` addendum)
+
+- **Authority:** `AUTHOR'S NOTE (2026-12-07 ~06:30 PT) (paper agent)`, addendum to `~06:15 PT` note (forward-only, zero `paper/` edits; queued immediately after already-running Item 2B `fc21f35`, ahead of Items 2C and 2D).
+- **Naming lock:** `"L22H7 follows the pick; L22H8 has its own aim"`.
+- **Script:** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/scripts/run_exploratory_damper_dial_single_head_cuda.py` (`SHA-256: da67db98cf4339e2cf145cf1035bad70ff284cdcb8eb0039c56739fbd34e52a3`, `SELF_TEST_PASS`, exact `bf16` startup parity `< 1e-3`). Reuses `run_exploratory_damper_steps123_06b_cuda.py` (`cfb4b98`) exact dataset, 44 slices, `o_proj` pre-hook scaling across all positions, and `fp32` read-out (`bs=32`).
+- **Target JSON (zero raw text stored):** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/v4_reasoning_unlock/exploratory_damper_dial_single_head_report.json`
+- **Models:** Untouched `Qwen/Qwen3-0.6B-Base@da87bfb608c14b7cf20ba1ce41287e8de496c0cd` and `S2g_NC` (`3` seeds: `s101, s102, s103`; cached deltas under `selective_repair/`).
+- **Groups & Sweep (`alpha in {0, 0.5, 1, 1.5, 2, 3}`, other head fixed at `1.0`):**
+  - Target single heads: `L22H7` alone, `L22H8` alone.
+  - Controls (one random L22 head per Step 1 `cfb4b98` control pair, `SEED_CTRL_L22 = 20261312`, sorted first element): `CTRL_a = [L22H5]` (from `CTRL_D_a = [L22H5, L22H15]`), `CTRL_b = [L22H11]` (from `CTRL_D_b = [L22H11, L22H12]`).
+  - Pair anchors: `D = {L22H7, L22H8}` at `(0, 0)` and `(3, 3)` (cross-checks Step 1 `cfb4b98` untouched `s2a:pr_nr = 0.79375` and `cinc:A3 = 0.80000`, and completes the `2x2` corner grid).
+- **Registered Share Formulas & Verdict (untouched; exact `1/160` constants `0.63125 / 0.79375` co-reported):**
+  - `prose_share(h) = (s2a:pr_nr[alpha=0] - 0.6312) / (0.7937 - 0.6312)` (`denom = 0.1625`)
+  - `sum_share(h)   = (cinc:A3[alpha=3] - 0.2500) / (0.8000 - 0.2500)` (`denom = 0.5500`)
+  - `SPLIT_BY_HEAD` if one head has `prose_share >= 0.6` and `sum_share <= 0.4` and the other has `prose_share <= 0.4` and `sum_share >= 0.6`.
+  - `SHARED` if all four shares lie in `[0.3, 0.7]`.
+  - `MIXED` otherwise. (Negative-all-shares `WORSE` diagnostic & Step 1 `OPPOSITE_OPTIMA` per-head diagnostics co-reported.)
+  - **Referee prediction logged before running:** `SPLIT_BY_HEAD`, with `L22H8` carrying the prose cost and `L22H7` the gain on sums.
+- **Additional required reports:**
+  - `L22H7`'s push with `L22H8 = 0` across all digit slices (untouched + `S2g_NC` × 3): assert exact same-layer `z22_h7` invariance (`max_abs_diff == 0.0`), report direct linear `c10` through `final_norm` RMS under `L22H8=0` vs `1`, AND exact non-linear downstream marginal logit delta `c10(1,0) - c10(0,0)` vs `c10(1,1) - c10(0,1)` (plus uncentered raw `d10` and symmetric `L22H8` stats).
+  - Conditional combo run: if `SPLIT_BY_HEAD`, one additional sweep across all 44 cells (untouched + `S2g_NC` × 3) setting `prose_head` to its untouched best alpha for `s2a:pr_nr` and `sum_head` to its untouched best alpha for `cinc:A3` (tie-break: secondary cell acc, then smallest `|alpha - 1.0|`).
+- **Power:** `300.00 W` cap, `OMP/MKL/OPENBLAS_NUM_THREADS=4`, 2s watchdog (`tag = qwen06b_damper_dial_1h`).
