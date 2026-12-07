@@ -5433,3 +5433,20 @@ All three gates run **before** any Arm 1–10 training and **never** touch `fres
 - **Outputs:** prose accuracy, other-layout accuracy (verified `<= 0.025` vs `0e8bbca` cross-batch rounding), exact top-1 agreement (overall + split by prose right/wrong), `2×2` contingency counts (`prose_right_other_wrong` = M2a split-twin count, flagging `>= 80`), mean 10-digit `KL(prose || other)`, and the exact **`STRONG-TEACHER` weak-cell set** (`primary prose_acc >= 0.80`) feeding Step 2 `CONSOLIDATE`.
 - **Referee prediction logged before running (`~09:35 PT`):** in the `primary` form, prose is right on `>= 0.90` of the look-up twins and on `< 0.70` of the `scope_V2` twins.
 - **Power & ETA:** `~1 min`, `300.00 W` cap, `OMP/MKL/OPENBLAS_NUM_THREADS=4`, strictly 1 GPU model, 2 s watchdog (`tag = gemma4_e2b_it_g1e_twin_agreement`).
+
+---
+
+## Pre-Registration: Phase G1(f) — `THE WEAK CELLS, BEFORE ANY TRAINING` (`google/gemma-4-E2B-it`, `2026-12-07 ~09:35 PT`)
+
+- **Authority:** `AUTHOR'S NOTE (2026-12-07 ~09:35 PT) (paper agent)`, Phase G1(f) (forward-only, zero training, exploratory, zero `paper/` edits).
+- **Script:** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/scripts/run_exploratory_gemma4_e2b_it_g1f_weak_cells_cuda.py` (`SHA-256: fc76ff3d4a935c286884b7b36ee88f6ad23cb95e8cd201d1a96816e7da0efd2c`, `SELF_TEST_PASS` verifying exact linearized RMSNorm decomposition across 8 heads, rank ordering, `fit_cpu_probes_10d` + `summarize_held_vs_said` roundtrip, real `kv_log` & `scope_V1/V2` primary span mappings, and fresh scope transfer split zero overlap; privacy clean via `Path.home()`).
+- **Target JSON (zero prompt or reply text stored):** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/v4_reasoning_unlock/exploratory_gemma4_e2b_it_g1f_weak_cells_report.json`
+- **Model, Form & Cells:** untouched `google/gemma-4-E2B-it@4adf1574`, `primary` prompt form (spec `69c3c95d...`), `n = 160` each: `s3a:kv_log_not_recent`, `scope_V1:py_nocmt`, `scope_V2:py_nocmt`.
+- **Fresh Disjoint Seeds (last used `20261329`):** `SEED_G1F_PROBE = 20261330`, `SEED_G1F_SCOPE_XFER = 20261331` (disjoint fresh 160-item `scope_V1/V2` transfer splits).
+- **Sub-parts:**
+  - `(i)` Held vs said via `g1_mod.fit_cpu_probes_10d` (GPU model strictly unloaded BEFORE CPU sklearn probes!): within-wording 4-fold CV (+ 3-seed shuffled control at peak), same-wording transfer (`s3a->lk3_fresh` for `kv_log`; `scope->fresh_scope` for `V1/V2`), cross-wording `prose -> cell`, and 10-digit logit lens across `L0..L34`; reports `held >= said + 0.15` per cell & read-out.
+  - `(ii)` Spotlight 6 heads `{L29H1, L27H7, L29H5, L21H6, L24H3, L29H0}`: eager attention at `answer_pos` (right, wrong, other; + `first/mid/last_line_rec` on `kv_log`) AND exact linearized direct logit push accounting for Gemma-4's `post_attention_layernorm`, cumulative `layer_scalar` product `L_i..L_34`, and final RMSNorm (`norm_add_one=False`): centered `c10`, raw pre-softcap, and post-softcap Jacobian pushes (linearity verified `< 0.025`).
+  - `(iii)` Full 280-head eager attention screen on `scope_V1:py_nocmt`, `scope_V2:py_nocmt`, pooled `V1+V2` (`SCOPE_TOP5` primary definition, plus V1-only and V2-only top-5), and `s3a:kv_log_not_recent`. Checks overlap with `CHAT_OWN = {L29H1, L27H7, L29H5}` to determine whether Step 2 adds `SCOPE_HEADS` (`< 2` in `SCOPE_TOP5` → add). Also audits clean candidate control heads under the tightened `~09:35 PT` rule.
+  - `(iv)` Single-head `o_proj` input zero-out (per-layer `head_dim`-aware: 256 sliding / 512 full; lower bounds due to self-repair!) for every head in `SCOPE_TOP5_union ∪ SPOTLIGHT_6` on all 3 cells.
+- **Referee prediction logged before running (`~09:35 PT`):** held is well above said on both scope cells, less so on key-value. At least two `CHAT_OWN` heads are in `SCOPE_TOP5`.
+- **Power & ETA:** `~2–3 min`, `300.00 W` cap, `OMP/MKL/OPENBLAS_NUM_THREADS=4`, strictly 1 GPU model unloaded strictly before CPU probes, 2 s watchdog (`tag = gemma4_e2b_it_g1f_weak_cells`).
