@@ -163,11 +163,19 @@ def atomic_torch_save(path: Path, payload: dict[str, Any]) -> None:
 
 def snapshot_q_weights_any_hd(lm: Any, layers_idx: tuple[int, ...] = ALL_TOUCHED_LAYERS) -> dict[str, Any]:
     q_snap: dict[int, Any] = {}
+    o_snap: dict[int, Any] = {}
     k_snap: dict[int, Any] = {}
     for li in sorted(set(layers_idx)):
-        q_snap[li] = lm.layers[li].self_attn.q_proj.weight.detach().cpu().clone()
-        k_snap[li] = lm.layers[li].self_attn.k_proj.weight.detach().cpu().clone()
-    return {"q": q_snap, "k": k_snap}
+        sa = lm.layers[li].self_attn
+        q_snap[li] = sa.q_proj.weight.detach().cpu().clone()
+        if hasattr(sa, "o_proj") and sa.o_proj is not None:
+            o_snap[li] = sa.o_proj.weight.detach().cpu().clone()
+    k_check = sorted(set(layers_idx) | {i for i in (13, 14) if i < len(lm.layers)})
+    for li in k_check:
+        sa = lm.layers[li].self_attn
+        if hasattr(sa, "k_proj") and sa.k_proj is not None:
+            k_snap[li] = sa.k_proj.weight.detach().cpu().clone()
+    return {"q": q_snap, "o": o_snap, "k": k_snap}
 
 
 def restore_q_weights_any_hd(lm: Any, orig_snap: dict[str, Any]) -> None:
@@ -227,11 +235,15 @@ def verify_untargeted_rows_exact_any_hd(
             r0, r1 = hh * hd, (hh + 1) * hd
             if (li, hh) not in tset:
                 assert torch.equal(w_q[r0:r1], o_q[r0:r1]), f"Untargeted Q row mutated at L{li}H{hh}!"
-        w_k = sa.k_proj.weight.detach().cpu()
-        assert torch.equal(w_k, orig_snap["k"][li]), f"K proj mutated at L{li}!"
+        if li in orig_snap.get("o", {}):
+            assert torch.equal(sa.o_proj.weight.detach().cpu(), orig_snap["o"][li]), f"O proj mutated at L{li}!"
+    for li, o_k in sorted(orig_snap.get("k", {}).items()):
+        w_k = lm.layers[li].self_attn.k_proj.weight.detach().cpu()
+        assert torch.equal(w_k, o_k), f"Donor K proj mutated at L{li}!"
     return {
-        "untargeted_q_and_k_exact_match": True,
-        "checked_layers": sorted(orig_snap["q"].keys()),
+        "untargeted_q_o_and_donor_k_exact_match": True,
+        "checked_q_layers": sorted(orig_snap["q"].keys()),
+        "checked_k_donor_layers": sorted(orig_snap.get("k", {}).keys()),
         "target_heads": [f"L{l}H{h}" for l, h in sorted(tset)],
     }
 
@@ -530,23 +542,25 @@ def mode_self_test() -> None:
 
     # 1. Mixed head_dim (256 sliding + 512 full) sparse patch, merge, restore & invariance test
     class _MockSA(nn.Module):
-        def __init__(self, hd: int, d_model: int = 32, n_q: int = 8):
+        def __init__(self, hd: int, has_kv: bool, d_model: int = 32, n_q: int = 8):
             super().__init__()
             self.head_dim = hd
             self.q_proj = nn.Linear(d_model, n_q * hd, bias=False)
-            self.k_proj = nn.Linear(d_model, hd, bias=False)
+            self.o_proj = nn.Linear(n_q * hd, d_model, bias=False)
+            if has_kv:
+                self.k_proj = nn.Linear(d_model, hd, bias=False)
 
     class _MockLayer(nn.Module):
-        def __init__(self, hd: int, d_model: int = 32):
+        def __init__(self, hd: int, has_kv: bool, d_model: int = 32):
             super().__init__()
-            self.self_attn = _MockSA(hd, d_model)
+            self.self_attn = _MockSA(hd, has_kv, d_model)
 
     class _MockLM(nn.Module):
         def __init__(self):
             super().__init__()
-            # Indices up to 29: full_attn (hd=16) at 24, 29; sliding (hd=8) elsewhere
+            # Mirror Gemma-4 E2B KV-sharing: L15+ omit k_proj; full_attn (hd=16) at 14, 24, 29
             self.layers = nn.ModuleList(
-                [_MockLayer(16 if i in (24, 29) else 8, 32) for i in range(30)]
+                [_MockLayer(16 if i in (14, 24, 29) else 8, i < 15, 32) for i in range(30)]
             )
 
     torch.manual_seed(7)
@@ -593,7 +607,7 @@ def mode_self_test() -> None:
         try:
             apply_info = apply_gemma_delta_any_hd(mock_lm, orig, tmp_pt)
             inv_info = verify_untargeted_rows_exact_any_hd(mock_lm, orig, heads)
-            assert inv_info["untargeted_q_and_k_exact_match"] is True
+            assert inv_info["untargeted_q_o_and_donor_k_exact_match"] is True and inv_info["checked_k_donor_layers"] == [13, 14]
             assert apply_info["delta_l2"] > 0.0
             for li in ALL_TOUCHED_LAYERS:
                 mg_out = mock_lm.layers[li].self_attn.q_proj(x)
