@@ -335,7 +335,7 @@ def eval_steered_full(
                         if dp is not None:
                             h_mod = (hidden_states[bi, tr, :].float() + dp).to(hidden_states.dtype)
                         else:
-                            h_mod = ln_m((ctx["pre_h"][layer_i] + dpr).to(hidden_states.dtype))
+                            h_mod = ln_m.forward((ctx["pre_h"][layer_i] + dpr).to(hidden_states.dtype))
                         q_mod_all = F.linear(h_mod, self.q_proj.weight)
                         for hh in qhs:
                             s_ = hh * self.head_dim; e_ = (hh + 1) * self.head_dim
