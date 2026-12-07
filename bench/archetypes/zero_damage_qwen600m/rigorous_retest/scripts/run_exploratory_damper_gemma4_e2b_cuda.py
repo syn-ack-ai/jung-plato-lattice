@@ -332,8 +332,8 @@ def extract_head_c10_and_chooser_choice(
                     # Wait: post_attention_layernorm wraps the SUM of all 8 heads — captured separately below via o_proj parity
                     l_raw = torch.einsum("bho,co->bhc", hw * (inv_r.unsqueeze(1) * scale_w.view(1, 1, -1)), W_d10_f)
                     l_jac = l_raw * jac10.unsqueeze(1)
-                    d10_raw[sidx, :, cur_bidxs, :] = l_raw.transpose(0, 1).cpu().numpy()
-                    d10_jac[sidx, :, cur_bidxs, :] = l_jac.transpose(0, 1).cpu().numpy()
+                    d10_raw[sidx, :, cur_bidxs, :] = l_raw.cpu().numpy()
+                    d10_jac[sidx, :, cur_bidxs, :] = l_jac.cpu().numpy()
     finally:
         for hk in a_hooks + o_hooks + [n_pre_hk, n_post_hk]:
             hk.remove()
@@ -548,8 +548,8 @@ def extract_head_c10_exact_post_attn_norm(
                         tot_sc = tot_sc * batch_pa_scale[li]
                     l_raw = torch.einsum("bho,co->bhc", hw * tot_sc.unsqueeze(1), W_d10_f)
                     l_jac = l_raw * jac10.unsqueeze(1)
-                    d10_raw[sidx, :, cur_bidxs, :] = l_raw.transpose(0, 1).cpu().numpy()
-                    d10_jac[sidx, :, cur_bidxs, :] = l_jac.transpose(0, 1).cpu().numpy()
+                    d10_raw[sidx, :, cur_bidxs, :] = l_raw.cpu().numpy()
+                    d10_jac[sidx, :, cur_bidxs, :] = l_jac.cpu().numpy()
     finally:
         for hk in hooks:
             hk.remove()
