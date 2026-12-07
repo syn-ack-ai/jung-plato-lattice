@@ -4987,3 +4987,25 @@ All three gates run **before** any Arm 1–10 training and **never** touch `fres
 - **Arms (`3` seeds `101..103`, `{L19H4, L19H5, L20H14, L21H8}`, `917,504` params, `lr=1e-4`, `500` steps, `warmup=30`, `lambda_kl=1.0`, `kl_top_k=32`):** `R2_LOOK` (`TEACHER_KL`, zero answer labels; exact `bf16` parity `< 1e-4` run on all 3 seeds) and `R3_LOOK` (`R3_CE_PLUS_TKL`). Full Part 2 eval suite (disjoint bootstrap seeds `202613020+`).
 - **Verdict (`R2_LOOK` vs Part 2 `R2` `d0b1217` `kv_nr 0.142, kv_r 0.079, tbl_nr 0.073, tbl_r 0.031`; `WORSE` checked first):** `WORSE` (`Py_NoCmt V1 < 0.80`) / `FILTER_WAS_THE_LIMIT` (all 4 `kv/tbl` `lk2_fresh` cells rise `>= +0.30` over `R2` AND `Py_NoCmt >= 0.90/0.90`) / `TEACHER_IS_THE_LIMIT` (all 4 rise `< +0.10`) / `PARTIAL`. Also reports `label_mean4` and `R3_LOOK` vs `R3`. **Prediction logged first:** `FILTER_WAS_THE_LIMIT`.
 - **Power:** `300.00 W` cap, `OMP/MKL/OPENBLAS_NUM_THREADS=4`, 2s watchdog (`tag = teacher_look_filter`), GPU unloaded before CPU sandbox.
+
+---
+
+## Author Locks & Approved Chat Sibling Cache (`~21:05 / ~21:15 / ~21:25 PT`)
+
+- **`IS THERE ANOTHER CUE` (`c3e44bd`):** `S2g_NC` keeps `RULE_HOLDS` (prediction `ANOTHER_CUE` not matched); `S2g` keeps `WORSE`, `R2` keeps `ANOTHER_CUE`. Always write `"on these rewrites"`.
+- **`Gemma-4-E2B` 1-seed pilot (`0073eec`):** keeps `PARTIAL` (`dWT2 +0.0148` vs `+0.01` bar alone; `lift +0.906 [0.850, 0.956]`, `+0.300 [0.219, 0.381]` vs control heads reaching `0.6875`; 1 seed).
+- **`DAMPER IN GEMMA` (`c926bd5`):** keeps `DAMPER_IN_GEMMA`, always carrying: prose lift `+0.031` to `+0.044` (`5–7/160`), Python equal push (`-0.40 / -0.40`), write `"on prose"`; for `L34` groups carry both linear `-0.801 / -0.000` and exact zero-out `-0.082 / -0.109`; for `L29H0` selective on both (`linear -0.375 / -0.004, exact -0.172 / -0.030, s2a prose`; zeroing lowers `cInc A3 -0.1375, A2 -0.2625`, lifts `prose_ledger_nr +0.031..+0.050`); write *"a copy-then-damp pattern also shows in google/gemma-4-E2B (one model, forward-only)"*; `Q_only` `L29H0` shift (`newest 0.190 -> 0.004, first 0.315 -> 0.544`, `2a` Py, 1 seed) is an attention reading pending `DOES THE REPAIR USE THE DAMPER`.
+- **Self-repair note:** wherever zeroing of choosers or early group is reported, add: *"later heads can compensate (self-repair, McDougall et al. 2023), so zeroing effects are lower bounds."*
+- **Approved offline chat sibling download (`2026-12-06 21:05 PT`, direct Author approval):** `Qwen/Qwen3-0.6B` @ `c1899de289a04d12100db370d81485cdf75e47ca` (`10` files, `1,519,209,243 B`, exact same `28L/d=1024/16Q/8KV` arch, `EOS <|im_end|> 151645`, cached offline on `dreamer`; Mac frozen at `9a42c58`).
+
+---
+
+## Pre-Registration: `STROOP` — Graded Wording Signal (`~21:05 PT` Item 2, Forward-Only)
+
+- **Authority:** Author Note `2026-12-06 ~21:05 PT` Item 2 + `~19:45 PT` Item 1e (`WORSE` label).
+- **Script:** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/scripts/run_exploratory_stroop_wording_cuda.py` (`SHA-256: 46fef685f195f4ba931d9bfe2f1035ac075751a785ef7637ac3ad7f199984255`)
+- **Target JSON (zero text stored):** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/v4_reasoning_unlock/exploratory_stroop_wording_report.json`
+- **Model / splits:** untouched `Qwen3-0.6B-Base@da87bfb6` (exact `fp32` read-out, no steering push). `320` unique 5-statement `not_recent` tuples (`seed = 20261302`, shared lowercase pool `alpha..theta`): `160` held-out **fit half** (`R0_pure_prose` & `R7_pure_python`), `160` disjoint **eval half** rendered across **8 rungs** (`R0..R7`, `6` intermediate mixed rungs `R1..R6`, `1,280` items).
+- **Direction & controls:** `v_L = mean(python_fit) - mean(prose_fit)` at `t_read` after **`L16` (primary)**, co-reporting `L14` and `L18`, scaled so fit pure prose = `0`, pure Python = `1`. `5` norm-matched random directions (`seeds 20261303..20261307`) scaled by the same denominator `||v_L||^2` (plus z-scored & Spearman ref); `1,000` within-rung shuffles (`seed = 20261308`, one-sided `perm_p < 0.025`, co-reporting `0.05`). GPU unloaded strictly before CPU regressions/shuffles.
+- **Verdict (exhaustive, incl. `WORSE`):** `UNTESTABLE` (`non_digit > 0.20` on `>= 3` mixed rungs) / `WORSE` (pooled slope `< min(rand)`) / `NO_RELATION` (inside rand range) / `GRADED_RULE_SIGNAL` (slope `> max(rand)` AND `>= 3` mixed rungs positive & beyond shuffle) / `LABEL_ONLY` (`<= 1` rung) / `MIXED` (`2` rungs). Companion: `CONFLICT_IN_THE_MIDDLE` iff `argmin(|margin|)` and `argmax(said_other)` both in `{Q2, Q3, Q4}` for real and `0/5` random directions; else `NO_CONFLICT_PEAK`. **Predictions logged first:** `GRADED_RULE_SIGNAL`, `CONFLICT_IN_THE_MIDDLE`.
+- **Power:** `300.00 W` cap, `OMP/MKL/OPENBLAS_NUM_THREADS=4`, 2s watchdog (`tag = stroop_wording`).
