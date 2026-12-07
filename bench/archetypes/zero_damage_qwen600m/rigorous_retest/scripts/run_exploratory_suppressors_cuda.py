@@ -353,7 +353,7 @@ def run_pass_dla_and_attn(
                     for hh in hlist:
                         ctx["raw"][(li, hh)] = xt[:, hh * HEAD_DIM : (hh + 1) * HEAD_DIM] @ wo_slices[(li, hh)].T
                     if check_decomp and ctx.get("is_first") and li == 22:
-                        full = op_m(x[bi, tr, :]).float()
+                        full = F.linear(x[bi, tr, :], op_m.weight).float()
                         w_all = op_m.weight.detach().float()
                         rec = sum(xt[:, h2 * HEAD_DIM : (h2 + 1) * HEAD_DIM] @ w_all[:, h2 * HEAD_DIM : (h2 + 1) * HEAD_DIM].T for h2 in range(N_HEADS_Q))
                         ctx["decomp_err"] = float((full - rec).abs().max().item())
