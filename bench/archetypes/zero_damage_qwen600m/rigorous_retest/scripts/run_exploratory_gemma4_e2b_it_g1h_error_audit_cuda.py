@@ -83,6 +83,7 @@ EXPECTED_ANCHORS_UNT = {
     "s2a:python_assign_not_recent": 0.8125,
 }
 EXPECTED_ANCHORS_Q101 = {
+    "s2a:python_assign_not_recent": 0.70625,
     "s3a:python_assign_not_recent": 0.74375,
 }
 
@@ -496,11 +497,21 @@ def mode_run(args: argparse.Namespace) -> None:
         assert bf16_par < 1e-3, bf16_par
         del pi, pa, rl, hl, ob
 
+    # Build exact G1/G2 10,880-item primary list so length-sorted bs=32 padding matches 0e8bbca & 3283d986 bit-for-bit
+    g1_records, g1_slice_indices, _g1_all_cls, g1_prompt_hashes = g2s1_mod.build_g1_eval_records(gtok)
+    all_pri_ids = [r["ids_pri"] for r in g1_records]
+    for cn, ids_l in cell_ids_pri.items():
+        ix = g1_slice_indices[cn]
+        assert [all_pri_ids[i] for i in ix] == ids_l, f"Token ID mismatch vs G1 on {cn}!"
+
     def _eval_cells(names: list[str]) -> tuple[dict[str, Any], dict[str, list[str]]]:
+        t1_all, cls_lg_all = gp_mod.eval_fp32_readout_batched(lm, W_lm, softcap, all_pri_ids, PAD_ID, d10_tids, batch_size=32)
         res_out: dict[str, Any] = {}
         cls_map: dict[str, list[str]] = {}
         for cn in names:
-            t1_full, cls_lg = gp_mod.eval_fp32_readout_batched(lm, W_lm, softcap, cell_ids_pri[cn], PAD_ID, d10_tids, batch_size=32)
+            ix = np.asarray(g1_slice_indices[cn], dtype=np.int64)
+            t1_full = t1_all[ix]
+            cls_lg = cls_lg_all[ix]
             # Track both full-vocab top-1 and restricted 10-digit top-1 (note if any non-digit occurs)
             preds_full = [str_by_digit_tid.get(int(t), None) for t in t1_full]
             sc = summarize_cell(preds_full, cell_metas[cn])
@@ -568,6 +579,7 @@ def mode_run(args: argparse.Namespace) -> None:
         "prompt_form": "primary (chat template with Answer stem prefilled, enable_thinking=False)",
         "primary_spec_sha256": spec_hashes["primary"],
         "cell_tokenized_sha256s": cell_hashes,
+        "g1_full_primary_tokenized_sha256": g1_prompt_hashes["primary"],
         "delta_q_only_s101_source": "53050c00 (gemma4_e2b_guarded_mix/delta_Q_only_s101.pt)",
         "delta_q_only_s101_sha256": delta_q101_sha,
         "delta_q_only_s101_apply": apply_info,
