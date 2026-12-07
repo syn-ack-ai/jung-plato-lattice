@@ -5750,3 +5750,34 @@ All three gates run **before** any Arm 1–10 training and **never** touch `fres
 - **Power & ETA:** Stage 1 `~10–13 min`, Stage 2 `~25 s`; `300.00 W` cap, `OMP/MKL/OPENBLAS_NUM_THREADS=4`, single GPU model, 2 s watchdog (`tag = gemma4_e2b_it_testb_stage1_blind`).
 
 - **Pre-scoring `B0` fix (`0` configs swept, trained, or scored prior; `dca8d19` halted inside `B0` at `27.04 s`):** `dca8d19` compared `bf16` 1-token replay (`M = B*1`) against `bf16` full-seq (`M = B*L`), exposing pure `bf16` cuBLAS GEMM tiling rounding (`~0.2–1.5` logits, identical magnitude to `bs=2(L=8)` vs `bs=1(L=6)` = `0.399` on unmodified full `lm`; same-batch full-seq replay was `0.0` bit-exact). Updated `B0` to run the true **`fp32`** (`allow_tf32=False`) parity gate first on saved `NARROW_s101` (`40` stratified 1-tok eval items + `16` isolated WT2 token positions; passes `< 1e-4` / `< 5e-4` with `0` pred diffs!), strictly unload the `fp32` model (`< 128 MB` VRAM) before loading the `bf16` model, and assert `0.0` bit-exactness on same-batch `bf16` full-seq WT2 replay. Also added receipts for `AUTHOR'S NOTES (2026-12-07 15:27 PT & 15:34 PT)` (`e4900ac` verified; retired `"only lines about the asked name count"`; Stage 1 selection rule unchanged; `line_level_delta_alpha_companion` added in `read_heldout_once` clearly labeled `post_hoc_companion_1534pt_sec1_ii`; blind predictions logged: `LINE-ORDER SWAP -> ROLE`, `NO_SCOPE -> SCOPE_CAUSES`, `Test B` lowers `c3` by `< 50%`, `Phase G3b` turn-1 unchanged `<= 0.02`, MBPP shared-failure paired repair `+0.02 to +0.04`, `NO_AGENT_GAIN` vs control). Updated script `SHA-256: d1ef72623f8329ed2f18b94198fb320bc5b2a4f9e838de30da1895df090dbd74`.
+
+---
+
+### Pre-Registration: Forward-Only `alias_chain:A/B` `LINE-ORDER SWAP` (`2026-12-07 15:58 PT`)
+- **Authority:** `AUTHOR'S NOTE (2026-12-07 15:34 PT)` Sec 2(a) (runs right after `Test B` either way; `Test B` Stage 1 committed at `6acbea6` [`e2d7960c...`] and Stage 2 single held-out read at `6acc54f` [`bb33e47a...`], triggering `Test C` BEFORE `NO_SCOPE` per Sec 2(b) fork).
+- **Script:** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/scripts/run_exploratory_gemma4_e2b_it_alias_line_swap_cuda.py` (`SHA-256: 1ac66c2440f675cf69beb235570895e02897fe473708f40a20b2dfb4fa100f2f`).
+- **Output Report:** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/v4_reasoning_unlock/exploratory_gemma4_e2b_it_alias_line_swap_report.json` (exploratory open-book scores only, `0` `paper/` diffs, zero raw prompt/reply text stored).
+- **4-Step Pre-Run Code Review Gate (PASSED prior to commit):**
+  1. Static AST `py_compile` + privacy path audit (`0` hardcoded `/home/` or `/Users/`) + `inspect.signature` binding audit (`32` cross-module calls bound).
+  2. CPU `--mode self_test` (generator determinism, exclusion filter, balanced digits `0..9`, exact Step 4 `_RE_AC_A/_RE_AC_B` parity on `orig_order`, AST-safe Python execution verification on all `800` Form A prompts, classifier invariants, `ROLE/POSITION/MIXED` verdict unit tests, paired bootstrap CI, atomic JSON round-trip, zero-text leak check) **plus** real Gemma tokenizer span audit passing on all `1,600/1,600` fresh prompts (non-overlapping non-empty spans for all 8 segments).
+  3. Structured line & numerical review: verified `old_s2.apply_gemma_delta_any_hd` calls `restore_q_weights_any_hd` first, `gp_mod.make_padded_batch` is right-padded (`len(ids)-1` last-token index), `aw[jj, h2, ps]` uses scalar `jj, h2` (no mixed basic/advanced transposition), post-softmax attention row-sum assert `< 1e-2`, 4 head-set tuples distinct, removed unused `import re`, re-ran `self_test`.
+  4. Unpiped `verify_repro.py` PASS prior to commit.
+- **Fresh Disjoint Data (strictly above `Test B` max seed `20262506`):**
+  - `SEED_SWAP = 20262601`, `SEED_BOOT = 20262602` (`N_BOOT = 10,000` paired item bootstrap 95% CIs).
+  - `n = 160` balanced base tuples per form (`A`: Python, `B`: prose; 4 distinct variables from `VARS_POOL`, 5 distinct digits from `DIGITS_10`), verified `0` exact overlap of ANY variant against the `320` committed Step 2 eval `c2:alias_chain:A/B` prompts.
+  - **5 paired, semantic-preserving permutations** of the 4 distinct initial literal assignments (`b=(v_b,stale_b)`, `c=(v_c,stale_c)`, `a=(v_a,t)`, `d=(v_d,dist)`; exact `v_c == t` verified by AST evaluator on all 800 Form A items):
+    1. `orig_order` `[b, c, a, d]` — exact `gc_mod` baseline (`line 1 = stale_b [c3]`).
+    2. `b_after_a` `[a, c, b, d]` — required swap 1 (single transposition `b <-> a`; `v_b` moved after `v_a = t`, `line 1 = t [c1]`).
+    3. `dist_line1` `[d, c, a, b]` — required swap 2 (single transposition `b <-> d`; unrelated `v_d = dist` on line 1 AND `v_b` after `v_a = t`, `line 1 = dist [c5]`).
+    4. `dist_line1_keep_b` `[d, b, c, a]` — companion (unrelated `v_d = dist` on line 1 while keeping `v_b` before `v_a = t`, `line 1 = dist [c5]`).
+    5. `c_line1` `[c, b, a, d]` — companion (single transposition `b <-> c`; asked name's `stale_c` on line 1, `line 1 = stale_c [c2]`).
+- **Models Scored (`32` total; `primary` chat form; `sdpa` `bf16` weights + exact `fp32` final-logit `softcap = 30.0` readout matching Step 2):**
+  - `untouched` (`google/gemma-4-E2B-it@4adf1574...`), **all 30 Step 2 + Part C trained deltas** (10 groups × 3 seeds `101, 102, 103`; locked against `6612d13f...` & `68e749ea...`), plus exploratory companion `testb_frozen_kfac_mu2000_s500` (`frozen_testb_bundle.pt`, `SHA cb1a08bd...`).
+  - **Eager-mode companion:** answer-position attention mass & signed `delta_alpha` on each group's own trained heads for `untouched`, `seed 101` of all 10 groups, and `testb_frozen_kfac_mu2000_s500`, reported both by semantic role (`8` segments) and physical init slot (`slot_1..slot_4`).
+- **Classification:** exact 7 mutually exclusive generator-defined classes (`c1..c7`, same as `e4900ac`) **plus** `line_1_literal` (`..line_4_literal`).
+- **Pre-Registered Verdict Rule (evaluated on 30-delta grand mean per form, plus 15-ARM, 15-CTRL, and per-group companions):**
+  - **`ROLE`:** on both required swaps (`b_after_a` and `dist_line1`), `c3` (`stale_b`) is the modal wrong class, `dist_line1` `c3 - line_1_literal >= +0.15`, AND `b_after_a` `c3 >= 0.30`.
+  - **`POSITION`:** on `dist_line1`, `line_1_literal (c5) - c3 >= +0.15` and `line_1_literal - untouched_line_1 >= +0.15`, AND on `b_after_a`, `c1 - orig_c1 >= +0.25` and `orig_c3 - b_after_a_c3 >= +0.25`.
+  - **`MIXED`:** otherwise.
+- **Blind Referee Prediction (`15:34 PT` Sec 3):** **`ROLE`**.
+- **Power & ETA:** forward-only `~1.5–3 min`; `300.00 W` cap, `OMP/MKL/OPENBLAS_NUM_THREADS=4`, single GPU model (`< 128 MB` residual post-unload), 2 s watchdog (`tag = gemma4_e2b_it_alias_line_swap`).
