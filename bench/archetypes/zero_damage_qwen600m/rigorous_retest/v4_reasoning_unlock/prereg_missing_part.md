@@ -4889,3 +4889,27 @@ All three gates run **before** any Arm 1–10 training and **never** touch `fres
 - **Target JSON (zero text stored):** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/v4_reasoning_unlock/exploratory_damper_17b_report.json`
 - **Design:** Rank all 64 `L21–L24` heads on screen `2a` (`20261245`, `py_nr` + `prose_nr`) by direct `c10` push on the digit most attended by `{L19H5, L20H14}`; evaluate `TOP3_DAMP` and matched-address `G3_ADDR_06B = {L21H10, L22H7, L22H8}` on both `2a` and held-out `lk2_fresh` (`1,280`) + `compute_inc A3/A2` (`160` each) vs 2 disjoint layer/size-matched controls (`seed = 20261297`).
 - **Verdict (exhaustive incl. `WORSE`):** `WORSE` (both wordings `c10_attended > 0` OR zeroing *raises* `compute_inc A3` beyond both controls) / `DAMPER_ALSO_IN_1.7B` (pushes attended digit down `>= 2x |other|` on both wordings AND zeroing lowers `compute_inc A3` beyond both controls) / `NO_DAMPER` (neither `2x` nor `cinc` drop) / `MIXED`. **Prediction:** `DAMPER_ALSO_IN_1.7B`.
+
+---
+
+## Pre-Registration: `Gemma-4-E2B` 1-Seed Chooser-Head Repair Pilot (Independent-Lineage Replication)
+
+- **Authority:** Author Notes `2026-12-06 ~15:20 PT`, `~15:30 PT` (primary cell locked), and `~19:45 PT` Item 1e (explicit `WORSE` label) & Item 6 (queue order).
+- **Lineage note:** `google/gemma-4-E2B` (rev `433813a669639fd7eaa83155828e9000ed357d53`, offline `local_files_only=True`) is an **independent model lineage** from `Qwen3` (`0.6B` and `1.7B` share head addresses, `r=0.95–0.97`, one lineage). Text config: `35L, d=1536, 8Q/1KV, head_dim=256 (sliding), global_head_dim=512 (full), full_attention=[4,9,14,19,24,29,34], num_kv_shared_layers=20` (`L15..L34` share full-attn KV from donor `L14`), `attention_k_eq_v=False, attention_bias=False, sliding_window=512, final_logit_softcapping=30.0`, native BOS `id=2`, `pad_id=0`.
+- **Scope:** 1-seed (`s101`) descriptive pilot; 3-seed confirmation runs only if `Q_only` lifts the primary cell by `>= +0.10` (`dWT2 <= +0.05`).
+- **Script:** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/scripts/run_exploratory_gemma4_e2b_repair_pilot_cuda.py` (`SHA-256: 4f5aeb5cd955f675ad28a74deeb3baa68c6b41bd4499c78ad99ba1cf47481777`)
+- **Target output JSON (zero text stored):** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/v4_reasoning_unlock/exploratory_gemma4_e2b_repair_pilot_report.json`
+- **Arms (`s101`, `TASK` CE + top-32 do-no-harm KL anchor, `lambda_kl=1.0`, `lr=3e-4`, `AdamW wd=0.01`, `30` warmup -> cosine to `0.1*lr`, `500` steps, `eff_bs=16` look-up + `8` KL passages/step, single model copy with hook toggle OFF under `inference_mode()` for exact ref):**
+  - `Q_only` (primary arm): `{L24H3, L29H1, L29H0}` Q-rows (`3 x 512 x 1536 = 2,359,296` params).
+  - `Q_plus_L14K` (secondary arm): `{L24H3, L29H1, L29H0}` Q-rows + donor `L14` K-row (`+786,432 = 3,145,728` params; MQA shared across `L14, L19, L24, L29, L34`; `L14.v_proj` untouched).
+  - `CTRL_Q_only`: `{L24H0, L29H5, L29H6}` Q-rows (`2,359,296` params; matched full-attn layers `(24,29,29)`, disjoint from all `either_val >= 0.30` heads).
+- **Data / Disjoint seeds:** Train `SEED_REPAIR_TRAIN = 20261223` (`N=8,000` 2-assign, exact 1.0 epoch, zero overlap with eval); KL anchor retokenized from `live_sync_frames_pack.npz` (`4,500` `train_local` sampled with `SEED_KL_SAMPLE = 20261298` + `128` `dev_local`, decoded via `Qwen3` tokenizer & re-encoded with `Gemma-4` + native BOS, `max_len=256`); paired bootstrap `SEED_BOOT = 20261299` (`N_BOOT=4000`, 97.5% CI).
+- **Primary cell (locked `~15:30 PT`):** `screen 3a (20261246) python_assign_not_recent` (`n=160`; untouched `0.081`, headroom `0.919`, `0.850` first-value). Reported alongside: all `s2a/s3a/lk2_fresh/lk3_fresh` cells unmerged (`newest/first/[mid]/other/non_digit`), all 12 `c2` families (`A`, `B`, plus `A2/A3` on `FAMS_3`), `scope V1/V2` Python commented, Python **comment-stripped**, & prose, open-book `R2 ORDER` shift (`455` Gemma-4 problems), `WT2` NLL (`32 x 512` chunks, exact chunked `fp32` + `softcap=30.0`), dev KL, and exact eager `t_read` attention on `{L24H3, L29H1, L29H0, L29H2, L19H6, L19H1, L24H0, L29H5, L29H6}` (`prose_ledger_not_recent` vs `python_assign_not_recent`, `2a` & `3a`, untouched + every arm).
+- **Verdict rule (exhaustive, incl. explicit `WORSE` per `~19:45 PT` 1e; evaluated on `Q_only`, also reported for `Q_plus_L14K`):**
+  - `WORSE`: `lift < -0.05` OR `dWT2 > +0.05` (checked first)
+  - `REPAIR_REPLICATES_IN_GEMMA`: `lift >= +0.20` AND `(Q_only - CTRL_Q_only) >= +0.15` AND `dWT2 <= +0.01`
+  - `NO_REPLICATION`: `lift < +0.05`
+  - `PARTIAL`: otherwise
+  - **Prediction logged before running:** `REPAIR_REPLICATES_IN_GEMMA`.
+- **Single-token read-out note:** Single-token accuracy uses the exact chunked `fp32` read-out (matches `fp64` on 400/400 items on `0.6B`; `bf16` matches 379, `bs=32`), with startup `bf16` & `fp32` logit parity, chunked-vs-dense KL parity, step-0 zero-diff isolation, and hooked-vs-merged parity asserted.
+- **Power:** `300.00 W` GPU cap, `OMP/MKL/OPENBLAS_NUM_THREADS=4`, 2-second GPU + CPU RAPL watchdog (`tag = gemma4_e2b_pilot`), GPU unloaded strictly before CPU bootstrap CIs.
