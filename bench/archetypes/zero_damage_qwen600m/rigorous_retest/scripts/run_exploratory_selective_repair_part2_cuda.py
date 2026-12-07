@@ -171,6 +171,8 @@ def sparse_qk_patch_ext(model: Any, heads: tuple[tuple[int, int], ...], device: 
         "loss_terms": [],
         "active_frac": [],
         "prob_vals": {},
+        "check_bf16": False,
+        "prob_vals_bf16": {},
     }
     saved = []
     try:
@@ -216,6 +218,9 @@ def sparse_qk_patch_ext(model: Any, heads: tuple[tuple[int, int], ...], device: 
                                 h_t = -(pt * (pt.clamp_min(1e-12)).log()).sum(dim=-1)
                                 ctx["loss_terms"].append((ce_h - h_t).clamp_min(0.0))
                                 ctx["prob_vals"][f"L{layer_i}H{hh}"] = lp.detach().exp()
+                                if ctx.get("check_bf16"):
+                                    sc16 = (torch.bmm(q_st[bi, hh, tr, :].unsqueeze(1), k_st[:, gg, :, :].transpose(1, 2)).squeeze(1) * self.scaling).float()
+                                    ctx["prob_vals_bf16"][f"L{layer_i}H{hh}"] = F.softmax(sc16.masked_fill(~vk, -1e9), dim=-1).to(dt).float().detach()
                             elif md_k == "AIM_SOFT":
                                 pp = ctx["pos_prev"]
                                 p_now = lp[bi, pp].detach().exp()
@@ -416,10 +421,12 @@ def train_p2_arm(
             stu.config._attn_implementation = "eager"
             sp["ctx"]["t_read"] = tr_c; sp["ctx"]["att_2d"] = ac
             sp["ctx"]["loss_terms"] = []; sp["ctx"]["prob_vals"] = {}; sp["ctx"]["active_frac"] = []
+            sp["ctx"]["check_bf16"] = (mode_kind == "TEACHER_KL"); sp["ctx"]["prob_vals_bf16"] = {}
             if mode_kind == "TEACHER_KL":
                 pt_c = torch.zeros((4, ml_c), dtype=torch.float32, device=device)
                 for j in range(4):
                     pv = t_probs_list[j].astype(np.float32)
+                    assert len(pv) == len(sub_c[j]["input_ids"])
                     pt_c[j, : len(pv)] = torch.tensor(pv, device=device)
                 sp["ctx"]["mode"] = "TEACHER_KL"; sp["ctx"]["p_tgt"] = pt_c
             else:
@@ -427,21 +434,29 @@ def train_p2_arm(
                 sp["ctx"]["mode"] = "AIM_SOFT"; sp["ctx"]["pos_prev"] = pp_c
             with torch.inference_mode():
                 oe = stu(input_ids=ic, attention_mask=ac, output_attentions=True, use_cache=False)
-            md = 0.0
+            md = 0.0; md_mean = 0.0; md_bf16 = 0.0
             bi = torch.arange(4, device=device)
             for li, hh in sorted(set(heads)):
                 tag_h = f"L{li}H{hh}"
                 if mode_kind == "TEACHER_KL":
                     ep = oe.attentions[li][bi, hh, tr_c, :].float()
-                    md = max(md, float((ep - sp["ctx"]["prob_vals"][tag_h]).abs().max().item()))
+                    diff32 = (ep - sp["ctx"]["prob_vals"][tag_h]).abs()
+                    md = max(md, float(diff32.max().item()))
+                    md_mean = max(md_mean, float(diff32.mean().item()))
+                    md_bf16 = max(md_bf16, float((ep - sp["ctx"]["prob_vals_bf16"][tag_h]).abs().max().item()))
                 else:
                     ep = float(oe.attentions[li][bi, hh, tr_c, pp_c].float().mean().item())
                     md = max(md, abs(ep - sp["ctx"]["prob_vals"][tag_h]))
-            sp["ctx"]["mode"] = None; sp["ctx"]["loss_terms"] = []; sp["ctx"]["prob_vals"] = {}
+            sp["ctx"]["mode"] = None; sp["ctx"]["check_bf16"] = False
+            sp["ctx"]["loss_terms"] = []; sp["ctx"]["prob_vals"] = {}; sp["ctx"]["prob_vals_bf16"] = {}
             del oe
             stu.config._attn_implementation = "sdpa"
-            assert md < 1.5e-2, f"Parity failed ({mode_kind}): {md}"
-            par_err = round(md, 6)
+            if mode_kind == "TEACHER_KL":
+                assert md_bf16 < 1e-4 and md_mean < 5e-3 and md < 5e-2, f"Parity failed ({mode_kind}): bf16={md_bf16} mean={md_mean} fp32_max={md}"
+                par_err = {"fp32_max": round(md, 6), "fp32_mean": round(md_mean, 6), "bf16_exact_max": round(md_bf16, 6)}
+            else:
+                assert md < 1.5e-2, f"Parity failed ({mode_kind}): {md}"
+                par_err = round(md, 6)
 
         opt = torch.optim.AdamW(sp["params"], lr=lr, weight_decay=rt_mod.WEIGHT_DECAY)
         for step in range(1, FULL_STEPS + 1):
