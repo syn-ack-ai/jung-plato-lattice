@@ -1,0 +1,1497 @@
+{
+  "status": "OK",
+  "experiment": "OUTPUT_PHRASING_BASE_AND_CHAT_06B",
+  "authority_ref": "Author Notes 2026-12-06 ~20:40 PT Items 2 & 3, ~21:05 PT Items 6 & 7, direct Author approval 2026-12-06 21:05 PT for Qwen/Qwen3-0.6B chat.",
+  "fp32_readout_note": "Single-token accuracy uses the fp32 read-out, which matches fp64 on 400 of 400 items; the bf16 read-out matches on 379 (bs=32).",
+  "self_repair_note": "Later heads can compensate (self-repair, McDougall et al. 2023), so zeroing/ablation effects are lower bounds.",
+  "open_book_disclaimer": "OPEN-BOOK SCORES ONLY. Exploratory, zero paper/ edits.",
+  "zero_text_stored": true,
+  "script_sha256": "c85f459f5a4c2ed4be589879013ef9122c63d65ffc42e9d0a4fafd4994e9efba",
+  "seeds": {
+    "SEED_PHRASING_CTRL": 20261319,
+    "SEED_PHRASING_DATA": 20261320
+  },
+  "n_shots": 4,
+  "demo_ans_vals": [
+    9,
+    2,
+    6,
+    1
+  ],
+  "single_token_number_words": {
+    "count_0_to_9": 10,
+    "count_in_lookups_1_to_9": 9,
+    "note": "All 10 digits 0..9 have single-token English words in bare, leading-space, and capitalized forms on both tokenizers."
+  },
+  "groups": {
+    "G3": [
+      "L21H10",
+      "L22H7",
+      "L22H8"
+    ],
+    "D": [
+      "L22H7",
+      "L22H8"
+    ],
+    "choosers": [
+      "L19H4",
+      "L19H5",
+      "L20H14",
+      "L21H8"
+    ],
+    "CTRL_G3_a": [
+      "L21H6",
+      "L22H10",
+      "L22H14"
+    ],
+    "CTRL_G3_b": [
+      "L21H14",
+      "L22H3",
+      "L22H11"
+    ]
+  },
+  "primary_verdict_base": {
+    "label": "PHRASING_BEFORE_CHOOSE",
+    "prediction": "PHRASING_AFTER_CHOOSE",
+    "word_acc": 0.99375,
+    "frac_first_word_gt_digit_after_L21": 0.0,
+    "frac_first_word_gt_digit_le_L19": 1.0
+  },
+  "primary_verdict_chat": {
+    "label": "UNTESTABLE_ON_BASE",
+    "prediction": "PHRASING_AFTER_CHOOSE",
+    "word_acc": 0.1125,
+    "frac_first_word_gt_digit_after_L21": 0.5,
+    "frac_first_word_gt_digit_le_L19": 0.0
+  },
+  "qwen3_06b_base": {
+    "model_tag": "Qwen3-0.6B-Base",
+    "snapshot": "da87bfb608c14b7cf20ba1ce41287e8de496c0cd",
+    "use_chat_template": false,
+    "startup_bf16_parity_max_abs_diff": 0.0,
+    "n_single_token_digits_0_to_9": 10,
+    "n_single_token_digits_in_lookups_1_to_9": 9,
+    "modes": {
+      "fewshot_word_nospace": {
+        "n": 160,
+        "acc_exact_primary_tok": 0.99375,
+        "acc_any_case_space_word": 0.99375,
+        "said_right_digit_rate": 0.0,
+        "said_first_wrong_rate": 0.0,
+        "lens_by_layer": {
+          "frac_word_gt_digit_exact_L0_L27": [
+            1.0,
+            0.8875,
+            0.8187,
+            0.7937,
+            0.2562,
+            0.1125,
+            0.0187,
+            0.0,
+            0.0375,
+            0.1,
+            0.0688,
+            0.025,
+            0.0,
+            0.0,
+            0.0375,
+            0.0,
+            0.0,
+            0.0,
+            0.0938,
+            0.925,
+            1.0,
+            1.0,
+            1.0,
+            1.0,
+            1.0,
+            1.0,
+            1.0,
+            1.0
+          ],
+          "frac_word_gt_digit_maxform_L0_L27": [
+            1.0,
+            0.8875,
+            0.8187,
+            0.7937,
+            0.2562,
+            0.1125,
+            0.0187,
+            0.0,
+            0.0375,
+            0.1,
+            0.0688,
+            0.025,
+            0.0,
+            0.0,
+            0.0375,
+            0.0,
+            0.0,
+            0.0,
+            0.0938,
+            0.925,
+            1.0,
+            1.0,
+            1.0,
+            1.0,
+            1.0,
+            1.0,
+            1.0,
+            1.0
+          ],
+          "mean_gap_word_minus_digit_exact_L0_L27": [
+            5.1632,
+            1.5697,
+            1.2189,
+            0.921,
+            -0.2112,
+            -2.1598,
+            -2.5067,
+            -4.7624,
+            -3.4881,
+            -3.4879,
+            -3.2197,
+            -3.5756,
+            -6.2405,
+            -5.1683,
+            -4.0603,
+            -5.5596,
+            -4.5666,
+            -3.3406,
+            -2.1831,
+            2.7859,
+            5.2336,
+            6.2169,
+            11.9495,
+            14.1469,
+            13.8792,
+            12.9934,
+            9.8514,
+            11.6226
+          ],
+          "L21_frac_word_leads_exact": 1.0,
+          "L21_frac_word_leads_maxform": 1.0,
+          "L21_leader_exact": "word",
+          "first_layer_word_gt_digit_on_exact_correct": {
+            "n_correct": 159,
+            "frac_after_L21": 0.0,
+            "frac_L20_L21": 0.0,
+            "frac_le_L19": 1.0,
+            "frac_never": 0.0,
+            "median_layer": 0.0,
+            "hist": {
+              "0": 159
+            }
+          },
+          "first_layer_word_gt_digit_on_any_correct_maxform": {
+            "n_correct": 159,
+            "frac_after_L21": 0.0,
+            "frac_L20_L21": 0.0,
+            "frac_le_L19": 1.0,
+            "frac_never": 0.0,
+            "median_layer": 0.0,
+            "hist": {
+              "0": 159
+            }
+          },
+          "first_layer_word_gt_digit_all_160_exact": {
+            "n_correct": 160,
+            "frac_after_L21": 0.0,
+            "frac_L20_L21": 0.0,
+            "frac_le_L19": 1.0,
+            "frac_never": 0.0,
+            "median_layer": 0.0,
+            "hist": {
+              "0": 160
+            }
+          }
+        },
+        "verdict_exact": {
+          "label": "PHRASING_BEFORE_CHOOSE",
+          "prediction": "PHRASING_AFTER_CHOOSE",
+          "word_acc": 0.99375,
+          "frac_first_word_gt_digit_after_L21": 0.0,
+          "frac_first_word_gt_digit_le_L19": 1.0
+        },
+        "verdict_any_form": {
+          "label": "PHRASING_BEFORE_CHOOSE",
+          "prediction": "PHRASING_AFTER_CHOOSE",
+          "word_acc": 0.99375,
+          "frac_first_word_gt_digit_after_L21": 0.0,
+          "frac_first_word_gt_digit_le_L19": 1.0
+        }
+      },
+      "fewshot_word_space": {
+        "n": 160,
+        "acc_exact_primary_tok": 0.0,
+        "acc_any_case_space_word": 0.0,
+        "said_right_digit_rate": 1.0,
+        "said_first_wrong_rate": 0.0,
+        "lens_by_layer": {
+          "frac_word_gt_digit_exact_L0_L27": [
+            1.0,
+            0.8812,
+            0.65,
+            0.3563,
+            0.65,
+            0.125,
+            0.1437,
+            0.1125,
+            0.1125,
+            0.3563,
+            0.3375,
+            0.1688,
+            0.0063,
+            0.0063,
+            0.0,
+            0.0063,
+            0.0063,
+            0.0,
+            0.0,
+            0.0813,
+            0.0312,
+            0.0,
+            0.0,
+            0.0,
+            0.0187,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "frac_word_gt_digit_maxform_L0_L27": [
+            1.0,
+            1.0,
+            1.0,
+            0.8938,
+            1.0,
+            0.5,
+            0.1437,
+            0.1125,
+            0.1125,
+            0.3563,
+            0.3375,
+            0.1688,
+            0.0063,
+            0.0063,
+            0.0,
+            0.0063,
+            0.0063,
+            0.0,
+            0.0,
+            0.0813,
+            0.0312,
+            0.0,
+            0.0,
+            0.0,
+            0.0813,
+            0.1062,
+            0.0125,
+            0.0
+          ],
+          "mean_gap_word_minus_digit_exact_L0_L27": [
+            4.4852,
+            4.1206,
+            2.4442,
+            -1.2227,
+            -0.2625,
+            -1.8551,
+            -1.72,
+            -2.1764,
+            -2.0165,
+            -1.3394,
+            -1.0253,
+            -1.5121,
+            -3.4121,
+            -2.7206,
+            -4.8265,
+            -4.3078,
+            -5.5973,
+            -6.4101,
+            -6.8164,
+            -3.0444,
+            -3.7999,
+            -5.2986,
+            -9.9809,
+            -7.5915,
+            -4.963,
+            -5.8733,
+            -6.7955,
+            -11.7769
+          ],
+          "L21_frac_word_leads_exact": 0.0,
+          "L21_frac_word_leads_maxform": 0.0,
+          "L21_leader_exact": "digit",
+          "first_layer_word_gt_digit_on_exact_correct": {
+            "n_correct": 0,
+            "frac_after_L21": 0.0,
+            "frac_L20_L21": 0.0,
+            "frac_le_L19": 0.0,
+            "frac_never": 0.0,
+            "median_layer": null,
+            "hist": {}
+          },
+          "first_layer_word_gt_digit_on_any_correct_maxform": {
+            "n_correct": 0,
+            "frac_after_L21": 0.0,
+            "frac_L20_L21": 0.0,
+            "frac_le_L19": 0.0,
+            "frac_never": 0.0,
+            "median_layer": null,
+            "hist": {}
+          },
+          "first_layer_word_gt_digit_all_160_exact": {
+            "n_correct": 160,
+            "frac_after_L21": 0.0,
+            "frac_L20_L21": 0.0,
+            "frac_le_L19": 1.0,
+            "frac_never": 0.0,
+            "median_layer": 0.0,
+            "hist": {
+              "0": 160
+            }
+          }
+        },
+        "verdict_exact": {
+          "label": "UNTESTABLE_ON_BASE",
+          "prediction": "PHRASING_AFTER_CHOOSE",
+          "word_acc": 0.0,
+          "frac_first_word_gt_digit_after_L21": 0.0,
+          "frac_first_word_gt_digit_le_L19": 0.0
+        },
+        "verdict_any_form": {
+          "label": "UNTESTABLE_ON_BASE",
+          "prediction": "PHRASING_AFTER_CHOOSE",
+          "word_acc": 0.0,
+          "frac_first_word_gt_digit_after_L21": 0.0,
+          "frac_first_word_gt_digit_le_L19": 0.0
+        }
+      },
+      "fewshot_digit": {
+        "n": 160,
+        "acc_exact_primary_tok": 1.0,
+        "acc_any_case_space_word": 1.0,
+        "said_right_digit_rate": 1.0,
+        "said_first_wrong_rate": 0.0
+      }
+    },
+    "part_c_ablations": {
+      "fewshot_word_nospace": {
+        "base_exact": 0.99375,
+        "base_any": 0.99375,
+        "zero_groups": {
+          "G3": {
+            "acc_exact": 1.0,
+            "d_exact": 0.00625,
+            "acc_any": 1.0,
+            "d_any": 0.00625
+          },
+          "D": {
+            "acc_exact": 0.99375,
+            "d_exact": 0.0,
+            "acc_any": 0.99375,
+            "d_any": 0.0
+          },
+          "CTRL_G3_a": {
+            "acc_exact": 0.99375,
+            "d_exact": 0.0,
+            "acc_any": 0.99375,
+            "d_any": 0.0
+          },
+          "CTRL_G3_b": {
+            "acc_exact": 0.99375,
+            "d_exact": 0.0,
+            "acc_any": 0.99375,
+            "d_any": 0.0
+          }
+        },
+        "mean_ablate_attn_L22_L27_tread": {
+          "L22": {
+            "acc_exact": 1.0,
+            "d_exact": 0.00625,
+            "acc_any": 1.0,
+            "d_any": 0.00625
+          },
+          "L23": {
+            "acc_exact": 0.9875,
+            "d_exact": -0.00625,
+            "acc_any": 0.9875,
+            "d_any": -0.00625
+          },
+          "L24": {
+            "acc_exact": 0.9875,
+            "d_exact": -0.00625,
+            "acc_any": 0.9875,
+            "d_any": -0.00625
+          },
+          "L25": {
+            "acc_exact": 0.99375,
+            "d_exact": 0.0,
+            "acc_any": 0.99375,
+            "d_any": 0.0
+          },
+          "L26": {
+            "acc_exact": 0.99375,
+            "d_exact": 0.0,
+            "acc_any": 0.99375,
+            "d_any": 0.0
+          },
+          "L27": {
+            "acc_exact": 0.99375,
+            "d_exact": 0.0,
+            "acc_any": 0.99375,
+            "d_any": 0.0
+          }
+        },
+        "mean_ablate_attn_L22_L27_allpos": {
+          "L22": {
+            "acc_exact": 1.0,
+            "d_exact": 0.00625,
+            "acc_any": 1.0,
+            "d_any": 0.00625
+          },
+          "L23": {
+            "acc_exact": 0.9875,
+            "d_exact": -0.00625,
+            "acc_any": 0.9875,
+            "d_any": -0.00625
+          },
+          "L24": {
+            "acc_exact": 0.9875,
+            "d_exact": -0.00625,
+            "acc_any": 0.9875,
+            "d_any": -0.00625
+          },
+          "L25": {
+            "acc_exact": 0.99375,
+            "d_exact": 0.0,
+            "acc_any": 0.99375,
+            "d_any": 0.0
+          },
+          "L26": {
+            "acc_exact": 0.99375,
+            "d_exact": 0.0,
+            "acc_any": 0.99375,
+            "d_any": 0.0
+          },
+          "L27": {
+            "acc_exact": 0.99375,
+            "d_exact": 0.0,
+            "acc_any": 0.99375,
+            "d_any": 0.0
+          }
+        }
+      },
+      "fewshot_digit": {
+        "base_exact": 1.0,
+        "base_any": 1.0,
+        "zero_groups": {
+          "G3": {
+            "acc_exact": 1.0,
+            "d_exact": 0.0,
+            "acc_any": 1.0,
+            "d_any": 0.0
+          },
+          "D": {
+            "acc_exact": 1.0,
+            "d_exact": 0.0,
+            "acc_any": 1.0,
+            "d_any": 0.0
+          },
+          "CTRL_G3_a": {
+            "acc_exact": 1.0,
+            "d_exact": 0.0,
+            "acc_any": 1.0,
+            "d_any": 0.0
+          },
+          "CTRL_G3_b": {
+            "acc_exact": 1.0,
+            "d_exact": 0.0,
+            "acc_any": 1.0,
+            "d_any": 0.0
+          }
+        },
+        "mean_ablate_attn_L22_L27_tread": {
+          "L22": {
+            "acc_exact": 0.99375,
+            "d_exact": -0.00625,
+            "acc_any": 0.99375,
+            "d_any": -0.00625
+          },
+          "L23": {
+            "acc_exact": 1.0,
+            "d_exact": 0.0,
+            "acc_any": 1.0,
+            "d_any": 0.0
+          },
+          "L24": {
+            "acc_exact": 1.0,
+            "d_exact": 0.0,
+            "acc_any": 1.0,
+            "d_any": 0.0
+          },
+          "L25": {
+            "acc_exact": 1.0,
+            "d_exact": 0.0,
+            "acc_any": 1.0,
+            "d_any": 0.0
+          },
+          "L26": {
+            "acc_exact": 1.0,
+            "d_exact": 0.0,
+            "acc_any": 1.0,
+            "d_any": 0.0
+          },
+          "L27": {
+            "acc_exact": 1.0,
+            "d_exact": 0.0,
+            "acc_any": 1.0,
+            "d_any": 0.0
+          }
+        },
+        "mean_ablate_attn_L22_L27_allpos": {
+          "L22": {
+            "acc_exact": 1.0,
+            "d_exact": 0.0,
+            "acc_any": 1.0,
+            "d_any": 0.0
+          },
+          "L23": {
+            "acc_exact": 1.0,
+            "d_exact": 0.0,
+            "acc_any": 1.0,
+            "d_any": 0.0
+          },
+          "L24": {
+            "acc_exact": 1.0,
+            "d_exact": 0.0,
+            "acc_any": 1.0,
+            "d_any": 0.0
+          },
+          "L25": {
+            "acc_exact": 1.0,
+            "d_exact": 0.0,
+            "acc_any": 1.0,
+            "d_any": 0.0
+          },
+          "L26": {
+            "acc_exact": 0.99375,
+            "d_exact": -0.00625,
+            "acc_any": 0.99375,
+            "d_any": -0.00625
+          },
+          "L27": {
+            "acc_exact": 1.0,
+            "d_exact": 0.0,
+            "acc_any": 1.0,
+            "d_any": 0.0
+          }
+        }
+      },
+      "fewshot_word_space": {
+        "base_exact": 0.0,
+        "base_any": 0.0,
+        "zero_groups": {
+          "G3": {
+            "acc_exact": 0.0,
+            "d_exact": 0.0,
+            "acc_any": 0.0,
+            "d_any": 0.0
+          },
+          "D": {
+            "acc_exact": 0.0,
+            "d_exact": 0.0,
+            "acc_any": 0.0,
+            "d_any": 0.0
+          },
+          "CTRL_G3_a": {
+            "acc_exact": 0.0,
+            "d_exact": 0.0,
+            "acc_any": 0.0,
+            "d_any": 0.0
+          },
+          "CTRL_G3_b": {
+            "acc_exact": 0.0,
+            "d_exact": 0.0,
+            "acc_any": 0.0,
+            "d_any": 0.0
+          }
+        },
+        "mean_ablate_attn_L22_L27_tread": {
+          "L22": {
+            "acc_exact": 0.0,
+            "d_exact": 0.0,
+            "acc_any": 0.0,
+            "d_any": 0.0
+          },
+          "L23": {
+            "acc_exact": 0.0,
+            "d_exact": 0.0,
+            "acc_any": 0.0,
+            "d_any": 0.0
+          },
+          "L24": {
+            "acc_exact": 0.0,
+            "d_exact": 0.0,
+            "acc_any": 0.0,
+            "d_any": 0.0
+          },
+          "L25": {
+            "acc_exact": 0.0,
+            "d_exact": 0.0,
+            "acc_any": 0.0,
+            "d_any": 0.0
+          },
+          "L26": {
+            "acc_exact": 0.0,
+            "d_exact": 0.0,
+            "acc_any": 0.0,
+            "d_any": 0.0
+          },
+          "L27": {
+            "acc_exact": 0.0,
+            "d_exact": 0.0,
+            "acc_any": 0.0,
+            "d_any": 0.0
+          }
+        },
+        "mean_ablate_attn_L22_L27_allpos": {
+          "L22": {
+            "acc_exact": 0.0,
+            "d_exact": 0.0,
+            "acc_any": 0.0,
+            "d_any": 0.0
+          },
+          "L23": {
+            "acc_exact": 0.0,
+            "d_exact": 0.0,
+            "acc_any": 0.0,
+            "d_any": 0.0
+          },
+          "L24": {
+            "acc_exact": 0.0,
+            "d_exact": 0.0,
+            "acc_any": 0.0,
+            "d_any": 0.0
+          },
+          "L25": {
+            "acc_exact": 0.0,
+            "d_exact": 0.0,
+            "acc_any": 0.0,
+            "d_any": 0.0
+          },
+          "L26": {
+            "acc_exact": 0.0,
+            "d_exact": 0.0,
+            "acc_any": 0.0,
+            "d_any": 0.0
+          },
+          "L27": {
+            "acc_exact": 0.0,
+            "d_exact": 0.0,
+            "acc_any": 0.0,
+            "d_any": 0.0
+          }
+        }
+      }
+    },
+    "chooser_4head_check": {
+      "prose_nr_raw": {
+        "base_said_newest": 0.625,
+        "base_said_first": 0.03125,
+        "zero4_said_newest": 0.3875,
+        "zero4_said_first": 0.1125,
+        "d_said_newest": -0.2375,
+        "d_said_first": 0.08125,
+        "attn_mean": {
+          "L19H4": {
+            "newest": 0.1538,
+            "first": 0.00833
+          },
+          "L19H5": {
+            "newest": 0.89153,
+            "first": 0.0447
+          },
+          "L20H14": {
+            "newest": 0.59714,
+            "first": 0.05291
+          },
+          "L21H8": {
+            "newest": 0.01887,
+            "first": 0.00931
+          }
+        }
+      },
+      "py_nr_raw": {
+        "base_said_newest": 0.23125,
+        "base_said_first": 0.76875,
+        "zero4_said_newest": 0.26875,
+        "zero4_said_first": 0.69375,
+        "d_said_newest": 0.0375,
+        "d_said_first": -0.075,
+        "attn_mean": {
+          "L19H4": {
+            "newest": 0.08667,
+            "first": 0.19003
+          },
+          "L19H5": {
+            "newest": 0.2384,
+            "first": 0.62005
+          },
+          "L20H14": {
+            "newest": 0.20713,
+            "first": 0.52555
+          },
+          "L21H8": {
+            "newest": 0.1052,
+            "first": 0.17906
+          }
+        }
+      }
+    },
+    "elapsed_sec": 31.17
+  },
+  "qwen3_06b_chat": {
+    "model_tag": "Qwen3-0.6B-Chat",
+    "snapshot": "c1899de289a04d12100db370d81485cdf75e47ca",
+    "use_chat_template": true,
+    "startup_bf16_parity_max_abs_diff": 0.0,
+    "n_single_token_digits_0_to_9": 10,
+    "n_single_token_digits_in_lookups_1_to_9": 9,
+    "modes": {
+      "chat_word": {
+        "n": 160,
+        "acc_exact_primary_tok": 0.1125,
+        "acc_any_case_space_word": 0.1125,
+        "said_right_digit_rate": 0.0,
+        "said_first_wrong_rate": 0.1375,
+        "lens_by_layer": {
+          "frac_word_gt_digit_exact_L0_L27": [
+            0.2313,
+            0.35,
+            0.0,
+            0.1187,
+            0.0,
+            0.025,
+            0.0,
+            0.0,
+            0.0,
+            0.3438,
+            0.0,
+            0.2562,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.2625,
+            0.0187,
+            1.0,
+            1.0,
+            1.0,
+            1.0,
+            1.0
+          ],
+          "frac_word_gt_digit_maxform_L0_L27": [
+            0.775,
+            0.5125,
+            0.0,
+            0.1187,
+            0.0,
+            0.025,
+            0.0,
+            0.0,
+            0.0,
+            0.3438,
+            0.0,
+            0.2562,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.2625,
+            0.0187,
+            1.0,
+            1.0,
+            1.0,
+            1.0,
+            1.0
+          ],
+          "mean_gap_word_minus_digit_exact_L0_L27": [
+            -2.0704,
+            -0.8083,
+            -3.6428,
+            -1.5497,
+            -4.4286,
+            -2.0772,
+            -3.2108,
+            -4.0673,
+            -5.2139,
+            -0.6892,
+            -5.2851,
+            -2.4368,
+            -4.7551,
+            -5.0598,
+            -5.4757,
+            -4.3225,
+            -6.1783,
+            -4.6758,
+            -5.7846,
+            -2.7237,
+            -2.0112,
+            -0.3936,
+            -1.0566,
+            2.7792,
+            2.9076,
+            3.3985,
+            3.1248,
+            5.5205
+          ],
+          "L21_frac_word_leads_exact": 0.2625,
+          "L21_frac_word_leads_maxform": 0.2625,
+          "L21_leader_exact": "digit",
+          "first_layer_word_gt_digit_on_exact_correct": {
+            "n_correct": 18,
+            "frac_after_L21": 0.5,
+            "frac_L20_L21": 0.5,
+            "frac_le_L19": 0.0,
+            "frac_never": 0.0,
+            "median_layer": 22.0,
+            "hist": {
+              "21": 9,
+              "23": 9
+            }
+          },
+          "first_layer_word_gt_digit_on_any_correct_maxform": {
+            "n_correct": 18,
+            "frac_after_L21": 0.5,
+            "frac_L20_L21": 0.5,
+            "frac_le_L19": 0.0,
+            "frac_never": 0.0,
+            "median_layer": 22.0,
+            "hist": {
+              "21": 9,
+              "23": 9
+            }
+          },
+          "first_layer_word_gt_digit_all_160_exact": {
+            "n_correct": 160,
+            "frac_after_L21": 0.16875,
+            "frac_L20_L21": 0.1125,
+            "frac_le_L19": 0.71875,
+            "frac_never": 0.0,
+            "median_layer": 9.0,
+            "hist": {
+              "0": 37,
+              "1": 19,
+              "9": 55,
+              "11": 4,
+              "21": 18,
+              "23": 27
+            }
+          }
+        },
+        "verdict_exact": {
+          "label": "UNTESTABLE_ON_BASE",
+          "prediction": "PHRASING_AFTER_CHOOSE",
+          "word_acc": 0.1125,
+          "frac_first_word_gt_digit_after_L21": 0.5,
+          "frac_first_word_gt_digit_le_L19": 0.0
+        },
+        "verdict_any_form": {
+          "label": "UNTESTABLE_ON_BASE",
+          "prediction": "PHRASING_AFTER_CHOOSE",
+          "word_acc": 0.1125,
+          "frac_first_word_gt_digit_after_L21": 0.5,
+          "frac_first_word_gt_digit_le_L19": 0.0
+        }
+      },
+      "chat_digit": {
+        "n": 160,
+        "acc_exact_primary_tok": 0.0,
+        "acc_any_case_space_word": 0.0,
+        "said_right_digit_rate": 0.0,
+        "said_first_wrong_rate": 0.0
+      },
+      "fewshot_word_nospace": {
+        "n": 160,
+        "acc_exact_primary_tok": 0.95,
+        "acc_any_case_space_word": 0.95,
+        "said_right_digit_rate": 0.0,
+        "said_first_wrong_rate": 0.0,
+        "lens_by_layer": {
+          "frac_word_gt_digit_exact_L0_L27": [
+            1.0,
+            0.8688,
+            0.9,
+            0.9062,
+            0.5563,
+            0.7188,
+            0.3312,
+            0.0813,
+            0.0,
+            0.075,
+            0.0312,
+            0.0125,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0813,
+            0.6813,
+            1.0,
+            1.0,
+            1.0,
+            1.0,
+            1.0,
+            1.0,
+            1.0,
+            1.0
+          ],
+          "frac_word_gt_digit_maxform_L0_L27": [
+            1.0,
+            0.8688,
+            0.9,
+            0.9062,
+            0.5563,
+            0.7188,
+            0.3312,
+            0.0813,
+            0.0,
+            0.075,
+            0.0312,
+            0.0125,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0813,
+            0.6813,
+            1.0,
+            1.0,
+            1.0,
+            1.0,
+            1.0,
+            1.0,
+            1.0,
+            1.0
+          ],
+          "mean_gap_word_minus_digit_exact_L0_L27": [
+            4.8531,
+            1.649,
+            1.6756,
+            1.3396,
+            0.3778,
+            0.6635,
+            -0.4095,
+            -2.0943,
+            -3.5635,
+            -3.2159,
+            -2.2917,
+            -3.3288,
+            -6.5279,
+            -7.2323,
+            -5.7301,
+            -7.9796,
+            -6.6969,
+            -4.7925,
+            -2.7968,
+            0.9659,
+            4.2726,
+            4.3365,
+            8.205,
+            11.8663,
+            11.3167,
+            11.0007,
+            8.6135,
+            12.788
+          ],
+          "L21_frac_word_leads_exact": 1.0,
+          "L21_frac_word_leads_maxform": 1.0,
+          "L21_leader_exact": "word",
+          "first_layer_word_gt_digit_on_exact_correct": {
+            "n_correct": 152,
+            "frac_after_L21": 0.0,
+            "frac_L20_L21": 0.0,
+            "frac_le_L19": 1.0,
+            "frac_never": 0.0,
+            "median_layer": 0.0,
+            "hist": {
+              "0": 152
+            }
+          },
+          "first_layer_word_gt_digit_on_any_correct_maxform": {
+            "n_correct": 152,
+            "frac_after_L21": 0.0,
+            "frac_L20_L21": 0.0,
+            "frac_le_L19": 1.0,
+            "frac_never": 0.0,
+            "median_layer": 0.0,
+            "hist": {
+              "0": 152
+            }
+          },
+          "first_layer_word_gt_digit_all_160_exact": {
+            "n_correct": 160,
+            "frac_after_L21": 0.0,
+            "frac_L20_L21": 0.0,
+            "frac_le_L19": 1.0,
+            "frac_never": 0.0,
+            "median_layer": 0.0,
+            "hist": {
+              "0": 160
+            }
+          }
+        },
+        "verdict_exact": {
+          "label": "PHRASING_BEFORE_CHOOSE",
+          "prediction": "PHRASING_AFTER_CHOOSE",
+          "word_acc": 0.95,
+          "frac_first_word_gt_digit_after_L21": 0.0,
+          "frac_first_word_gt_digit_le_L19": 1.0
+        },
+        "verdict_any_form": {
+          "label": "PHRASING_BEFORE_CHOOSE",
+          "prediction": "PHRASING_AFTER_CHOOSE",
+          "word_acc": 0.95,
+          "frac_first_word_gt_digit_after_L21": 0.0,
+          "frac_first_word_gt_digit_le_L19": 1.0
+        }
+      },
+      "fewshot_word_space": {
+        "n": 160,
+        "acc_exact_primary_tok": 0.0,
+        "acc_any_case_space_word": 0.0,
+        "said_right_digit_rate": 0.96875,
+        "said_first_wrong_rate": 0.0,
+        "lens_by_layer": {
+          "frac_word_gt_digit_exact_L0_L27": [
+            1.0,
+            0.9812,
+            0.8688,
+            0.45,
+            0.65,
+            0.65,
+            0.6438,
+            0.8125,
+            0.2125,
+            0.55,
+            0.6625,
+            0.6125,
+            0.3125,
+            0.0187,
+            0.0063,
+            0.0063,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "frac_word_gt_digit_maxform_L0_L27": [
+            1.0,
+            1.0,
+            1.0,
+            0.9875,
+            1.0,
+            1.0,
+            0.6875,
+            0.8375,
+            0.2125,
+            0.55,
+            0.6625,
+            0.6125,
+            0.3125,
+            0.0187,
+            0.0063,
+            0.0063,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "mean_gap_word_minus_digit_exact_L0_L27": [
+            4.3307,
+            4.734,
+            2.53,
+            -0.5873,
+            0.3787,
+            0.3806,
+            0.388,
+            1.1651,
+            -1.7891,
+            0.1357,
+            0.7538,
+            0.0356,
+            -1.1957,
+            -2.3427,
+            -4.6104,
+            -5.0184,
+            -6.2884,
+            -7.9083,
+            -8.6232,
+            -6.3626,
+            -5.6619,
+            -7.8118,
+            -11.9214,
+            -10.3611,
+            -9.1737,
+            -9.8202,
+            -9.7186,
+            -14.913
+          ],
+          "L21_frac_word_leads_exact": 0.0,
+          "L21_frac_word_leads_maxform": 0.0,
+          "L21_leader_exact": "digit",
+          "first_layer_word_gt_digit_on_exact_correct": {
+            "n_correct": 0,
+            "frac_after_L21": 0.0,
+            "frac_L20_L21": 0.0,
+            "frac_le_L19": 0.0,
+            "frac_never": 0.0,
+            "median_layer": null,
+            "hist": {}
+          },
+          "first_layer_word_gt_digit_on_any_correct_maxform": {
+            "n_correct": 0,
+            "frac_after_L21": 0.0,
+            "frac_L20_L21": 0.0,
+            "frac_le_L19": 0.0,
+            "frac_never": 0.0,
+            "median_layer": null,
+            "hist": {}
+          },
+          "first_layer_word_gt_digit_all_160_exact": {
+            "n_correct": 160,
+            "frac_after_L21": 0.0,
+            "frac_L20_L21": 0.0,
+            "frac_le_L19": 1.0,
+            "frac_never": 0.0,
+            "median_layer": 0.0,
+            "hist": {
+              "0": 160
+            }
+          }
+        },
+        "verdict_exact": {
+          "label": "UNTESTABLE_ON_BASE",
+          "prediction": "PHRASING_AFTER_CHOOSE",
+          "word_acc": 0.0,
+          "frac_first_word_gt_digit_after_L21": 0.0,
+          "frac_first_word_gt_digit_le_L19": 0.0
+        },
+        "verdict_any_form": {
+          "label": "UNTESTABLE_ON_BASE",
+          "prediction": "PHRASING_AFTER_CHOOSE",
+          "word_acc": 0.0,
+          "frac_first_word_gt_digit_after_L21": 0.0,
+          "frac_first_word_gt_digit_le_L19": 0.0
+        }
+      },
+      "fewshot_digit": {
+        "n": 160,
+        "acc_exact_primary_tok": 0.9875,
+        "acc_any_case_space_word": 0.9875,
+        "said_right_digit_rate": 0.9875,
+        "said_first_wrong_rate": 0.0
+      }
+    },
+    "part_c_ablations": {
+      "chat_word": {
+        "base_exact": 0.1125,
+        "base_any": 0.1125,
+        "zero_groups": {
+          "G3": {
+            "acc_exact": 0.1125,
+            "d_exact": 0.0,
+            "acc_any": 0.1125,
+            "d_any": 0.0
+          },
+          "D": {
+            "acc_exact": 0.1125,
+            "d_exact": 0.0,
+            "acc_any": 0.1125,
+            "d_any": 0.0
+          },
+          "CTRL_G3_a": {
+            "acc_exact": 0.1125,
+            "d_exact": 0.0,
+            "acc_any": 0.1125,
+            "d_any": 0.0
+          },
+          "CTRL_G3_b": {
+            "acc_exact": 0.1125,
+            "d_exact": 0.0,
+            "acc_any": 0.1125,
+            "d_any": 0.0
+          }
+        },
+        "mean_ablate_attn_L22_L27_tread": {
+          "L22": {
+            "acc_exact": 0.1125,
+            "d_exact": 0.0,
+            "acc_any": 0.1125,
+            "d_any": 0.0
+          },
+          "L23": {
+            "acc_exact": 0.1125,
+            "d_exact": 0.0,
+            "acc_any": 0.1125,
+            "d_any": 0.0
+          },
+          "L24": {
+            "acc_exact": 0.1125,
+            "d_exact": 0.0,
+            "acc_any": 0.1125,
+            "d_any": 0.0
+          },
+          "L25": {
+            "acc_exact": 0.1125,
+            "d_exact": 0.0,
+            "acc_any": 0.1125,
+            "d_any": 0.0
+          },
+          "L26": {
+            "acc_exact": 0.1125,
+            "d_exact": 0.0,
+            "acc_any": 0.1125,
+            "d_any": 0.0
+          },
+          "L27": {
+            "acc_exact": 0.1125,
+            "d_exact": 0.0,
+            "acc_any": 0.1125,
+            "d_any": 0.0
+          }
+        },
+        "mean_ablate_attn_L22_L27_allpos": {
+          "L22": {
+            "acc_exact": 0.1125,
+            "d_exact": 0.0,
+            "acc_any": 0.1125,
+            "d_any": 0.0
+          },
+          "L23": {
+            "acc_exact": 0.1125,
+            "d_exact": 0.0,
+            "acc_any": 0.1125,
+            "d_any": 0.0
+          },
+          "L24": {
+            "acc_exact": 0.1125,
+            "d_exact": 0.0,
+            "acc_any": 0.1125,
+            "d_any": 0.0
+          },
+          "L25": {
+            "acc_exact": 0.1125,
+            "d_exact": 0.0,
+            "acc_any": 0.1125,
+            "d_any": 0.0
+          },
+          "L26": {
+            "acc_exact": 0.1125,
+            "d_exact": 0.0,
+            "acc_any": 0.1125,
+            "d_any": 0.0
+          },
+          "L27": {
+            "acc_exact": 0.1125,
+            "d_exact": 0.0,
+            "acc_any": 0.1125,
+            "d_any": 0.0
+          }
+        }
+      },
+      "chat_digit": {
+        "base_exact": 0.0,
+        "base_any": 0.0,
+        "zero_groups": {
+          "G3": {
+            "acc_exact": 0.0,
+            "d_exact": 0.0,
+            "acc_any": 0.0,
+            "d_any": 0.0
+          },
+          "D": {
+            "acc_exact": 0.0,
+            "d_exact": 0.0,
+            "acc_any": 0.0,
+            "d_any": 0.0
+          },
+          "CTRL_G3_a": {
+            "acc_exact": 0.0,
+            "d_exact": 0.0,
+            "acc_any": 0.0,
+            "d_any": 0.0
+          },
+          "CTRL_G3_b": {
+            "acc_exact": 0.0,
+            "d_exact": 0.0,
+            "acc_any": 0.0,
+            "d_any": 0.0
+          }
+        },
+        "mean_ablate_attn_L22_L27_tread": {
+          "L22": {
+            "acc_exact": 0.0,
+            "d_exact": 0.0,
+            "acc_any": 0.0,
+            "d_any": 0.0
+          },
+          "L23": {
+            "acc_exact": 0.0,
+            "d_exact": 0.0,
+            "acc_any": 0.0,
+            "d_any": 0.0
+          },
+          "L24": {
+            "acc_exact": 0.0,
+            "d_exact": 0.0,
+            "acc_any": 0.0,
+            "d_any": 0.0
+          },
+          "L25": {
+            "acc_exact": 0.0,
+            "d_exact": 0.0,
+            "acc_any": 0.0,
+            "d_any": 0.0
+          },
+          "L26": {
+            "acc_exact": 0.0,
+            "d_exact": 0.0,
+            "acc_any": 0.0,
+            "d_any": 0.0
+          },
+          "L27": {
+            "acc_exact": 0.0,
+            "d_exact": 0.0,
+            "acc_any": 0.0,
+            "d_any": 0.0
+          }
+        },
+        "mean_ablate_attn_L22_L27_allpos": {
+          "L22": {
+            "acc_exact": 0.0,
+            "d_exact": 0.0,
+            "acc_any": 0.0,
+            "d_any": 0.0
+          },
+          "L23": {
+            "acc_exact": 0.0,
+            "d_exact": 0.0,
+            "acc_any": 0.0,
+            "d_any": 0.0
+          },
+          "L24": {
+            "acc_exact": 0.0,
+            "d_exact": 0.0,
+            "acc_any": 0.0,
+            "d_any": 0.0
+          },
+          "L25": {
+            "acc_exact": 0.0,
+            "d_exact": 0.0,
+            "acc_any": 0.0,
+            "d_any": 0.0
+          },
+          "L26": {
+            "acc_exact": 0.0,
+            "d_exact": 0.0,
+            "acc_any": 0.0,
+            "d_any": 0.0
+          },
+          "L27": {
+            "acc_exact": 0.0,
+            "d_exact": 0.0,
+            "acc_any": 0.0,
+            "d_any": 0.0
+          }
+        }
+      }
+    },
+    "chooser_4head_check": {
+      "prose_nr_raw": {
+        "base_said_newest": 0.99375,
+        "base_said_first": 0.0,
+        "zero4_said_newest": 0.8875,
+        "zero4_said_first": 0.0,
+        "d_said_newest": -0.10625,
+        "d_said_first": 0.0,
+        "attn_mean": {
+          "L19H4": {
+            "newest": 0.06125,
+            "first": 0.00474
+          },
+          "L19H5": {
+            "newest": 0.54665,
+            "first": 0.01421
+          },
+          "L20H14": {
+            "newest": 0.65947,
+            "first": 0.07471
+          },
+          "L21H8": {
+            "newest": 0.03877,
+            "first": 0.01987
+          }
+        }
+      },
+      "py_nr_raw": {
+        "base_said_newest": 0.76875,
+        "base_said_first": 0.23125,
+        "zero4_said_newest": 0.8375,
+        "zero4_said_first": 0.15625,
+        "d_said_newest": 0.06875,
+        "d_said_first": -0.075,
+        "attn_mean": {
+          "L19H4": {
+            "newest": 0.04618,
+            "first": 0.05672
+          },
+          "L19H5": {
+            "newest": 0.31232,
+            "first": 0.20625
+          },
+          "L20H14": {
+            "newest": 0.39868,
+            "first": 0.32344
+          },
+          "L21H8": {
+            "newest": 0.06926,
+            "first": 0.11103
+          }
+        }
+      }
+    },
+    "elapsed_sec": 26.52
+  },
+  "elapsed_sec": 59.19
+}
