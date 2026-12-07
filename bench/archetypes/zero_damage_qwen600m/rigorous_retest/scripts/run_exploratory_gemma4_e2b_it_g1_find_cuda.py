@@ -1160,15 +1160,17 @@ def mode_run(args: argparse.Namespace) -> None:
         assert bf16_parity < 1e-3, f"Startup bf16 parity failed: {bf16_parity}"
 
         # Check norm(x) convention directly
-        xr = torch.randn(2, int(lm.config.hidden_size), dtype=torch.float32, device=dev)
-        y_true = norm(xr.to(W_lm.dtype)).float()
+        xr_bf = torch.randn(2, int(lm.config.hidden_size), dtype=torch.float32, device=dev).to(W_lm.dtype)
+        xr = xr_bf.float()
+        y_true = norm(xr_bf).float()
         nw_f = norm.weight.detach().float()
         neps = float(getattr(norm, "eps", getattr(norm, "variance_epsilon", 1e-6)))
         ir = torch.rsqrt(xr.pow(2).mean(dim=-1, keepdim=True) + neps)
-        err_w = float((y_true - xr * ir * nw_f).abs().max().item())
-        err_1w = float((y_true - xr * ir * (1.0 + nw_f)).abs().max().item())
+        err_w = float((y_true - (xr * ir * nw_f).to(W_lm.dtype).float()).abs().max().item())
+        err_1w = float((y_true - (xr * ir * (1.0 + nw_f)).to(W_lm.dtype).float()).abs().max().item())
         norm_add_one = err_1w < err_w
-        assert min(err_w, err_1w) < 0.05, (err_w, err_1w)
+        y_scale = max(1.0, float(y_true.abs().max().item()))
+        assert min(err_w, err_1w) / y_scale < 0.02 and max(err_w, err_1w) > 5.0 * max(1e-6, min(err_w, err_1w)), (err_w, err_1w, y_scale)
         norm_w_cpu = nw_f.cpu().numpy()
         W_d10_cpu = W_lm.float()[torch.tensor(d10_tids, dtype=torch.long, device=dev)].cpu().numpy()
         del pi, pa, pl, rl, hl, ml, xr, y_true
