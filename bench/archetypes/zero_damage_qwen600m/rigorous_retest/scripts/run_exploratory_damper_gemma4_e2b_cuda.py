@@ -107,14 +107,23 @@ def sample_layer_matched_controls(
     used = set(exclude) | set(group)
     for li, cnt in sorted(by_l.items()):
         pool = [hi for hi in range(N_Q_HEADS) if (li, hi) not in used]
-        assert len(pool) >= 2 * cnt, f"Not enough free heads in L{li}: need {2*cnt}, have {len(pool)}"
-        pick = rng.sample(pool, 2 * cnt)
-        for hi in pick[:cnt]:
+        assert len(pool) >= cnt, f"Not enough free heads in L{li}: need {cnt}, have {len(pool)}"
+        if len(pool) >= 2 * cnt:
+            pick = rng.sample(pool, 2 * cnt)
+            p_a, p_b = pick[:cnt], pick[cnt:]
+        else:
+            # 8-head full-attn layer (e.g. L34) with cnt=3 leaves 5 free heads: keep both
+            # 100% disjoint from target & exact same layer, minimizing inter-control overlap (1 head).
+            sh = list(pool)
+            rng.shuffle(sh)
+            p_a = sh[:cnt]
+            rem = sh[cnt:]
+            need = cnt - len(rem)
+            p_b = rem + rng.sample(p_a, need)
+        for hi in p_a:
             ca.append((li, hi))
-            used.add((li, hi))
-        for hi in pick[cnt:]:
+        for hi in p_b:
             cb.append((li, hi))
-            used.add((li, hi))
     return sorted(ca), sorted(cb)
 
 
