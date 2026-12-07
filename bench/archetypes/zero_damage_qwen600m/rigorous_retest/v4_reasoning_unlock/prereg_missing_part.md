@@ -5214,3 +5214,24 @@ All three gates run **before** any Arm 1–10 training and **never** touch `fres
 - **Power:** `300.00 W` cap, `OMP/MKL/OPENBLAS_NUM_THREADS=4`, one model on GPU at a time, 2s watchdog (`tag = qwen06b_2d_chat_vs_base`).
 
 - **Pre-scoring fix (0 scoring / 0 GPU prior):** `Qwen3-0.6B` chat `model.safetensors` explicitly stores a redundant copy of tied `lm_head.weight` (`311` vs `310` keys; bitwise identical to `model.embed_tokens.weight`, both `tie_word_embeddings=True`). Updated loader to assert bitwise equality and deduplicate `lm_head.weight` before comparing all `310` unique tensors (updated `SHA-256: b0b85868bf6c58cc61606558e2a7e1d06005cf2e8bd28af84fadb5145f33f08c`).
+
+---
+
+## Pre-Registration: `WHAT THE RELAY READS` (`Qwen3-0.6B-Base`, `2026-12-07 ~07:45 PT` Item 2)
+
+- **Authority:** `AUTHOR'S NOTE (2026-12-07 ~07:45 PT) (paper agent)` Item 2 (forward-only, zero `paper/` edits; Item 1 / `2D` was already completed & pushed as `429c8a5` prior to this note).
+- **Script:** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/scripts/run_exploratory_what_the_relay_reads_cuda.py` (`SHA-256: 5ae7b3050df5fb028fcb672cde6ce7a0eec874e3d85cfce77001f4525cd78c9a`, `SELF_TEST_PASS`, exact `bf16` startup parity `< 1e-3`, exact `0.0` ULP custom eager attention self-identity assertion).
+- **Target JSON (zero raw text stored):** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/v4_reasoning_unlock/exploratory_what_the_relay_reads_report.json`
+- **Fresh Matched Twins:** `n = 160` pairs via exact Item 2A generator (`kq_mod.generate_pairs`), fresh disjoint seed **`SEED_FRESH = 20261324`** (verified `0` overlap with `SEED_2A = 20261321`, exact lengths `41` prose / `32` code).
+- **Fixed Relay Heads from `bf0ef2f` (NO re-ranking; called `"relay heads"`, never choosers or dampers per lock `2a`):**
+  - `RELAY_4 = [L17H1, L16H0, L18H7, L17H9]`
+  - `TOP_8 = [L17H1, L16H0, L18H7, L17H9, L15H11, L15H1, L17H0, L16H4]`
+  - Exact same 5 random-4 sets as `bf0ef2f` (`SEED_WCI_RAND = 20261323`), verified against `exploratory_who_carries_it_report.json`; plus `L18H2`.
+- **Sub-experiments:**
+  - **(a) Held-out check (`answer_pos`, `prose -> code` primary + `code -> prose` companion):** band `L9-L18`, `RELAY_4` (`T = d_said_newest`), `TOP_8`, and the 5 `rand_4` sets.
+  - **(b) Where they look (`answer_pos`, unpatched eager attention, exact full partitions summing to `1.0`):** `stmt_3` (queried newest-value line: prose `[18..25]`, code `[15..19]`), `stmt_0` (queried older-value line: `[0..5]` / `[0..4]`) & `stmt_0+1+2` (all chronologically older lines), `question_line` (`[34..40]` / `[25..31]`), `stmt_4` (distractor update), plus `tok_0` sink share & per-role breakdown inside `stmt_3`/`stmt_0`.
+  - **(c) Re-aim by hand (code twin only, `answer_pos`, exact eager `fp32` softmax surgery via `ALL_ATTENTION_FUNCTIONS`, `v_proj` untouched):** for `RELAY_4` (and 5 `rand_4` controls), match each head's item-level `stmt_3` share to the prose twin's `stmt_3` share, proportional inside `stmt_3`, draining extra sequentially from `[stmt_0] -> [stmt_1+2] -> [stmt_4] -> [question_line]` (returning `|delta|` to `stmt_0` when `delta < 0`; companion variants `increase_only`, `drain_stmt012_joint`, `drain_skip_tok0_first`, `role_matched_shape_inside_stmt3` co-reported; primary verdict uses exact match only).
+  - **(d) Value-line linear probes (`L8, L12, L16`, CPU `LogisticRegression(C=1.0)` strictly AFTER GPU unload):** roles `value` (primary), `line_end`, `name`, `link`, `mean_4roles`; tasks `q_new_vs_q_old` (`stmt_3` vs `stmt_0`), `updated_vs_initial` (`stmt_3,4` vs `stmt_0,1,2`, causally accessible before question), `stmt3_vs_all4` (+ 5-way argmax), `stmt3_vs_stmt4` (causal/position check). Within-wording 5-fold item-grouped CV, cross-wording `prose -> code` & `code -> prose` (raw train-scaler + per-domain-standardized companion), `20` shuffled-label controls (`SEED_PROBE_SHUF = 20261325`).
+- **Registered Verdict (`T = d_said_newest(RELAY_4)` from `(a)`):** `CARRIES_DIFFERENT` if `(c) < 0.25 * T` (whatever `(b)` shows); `LOOKS_ELSEWHERE` if `>= 3/4` relay heads have `stmt_3` gap `(prose - code) >= 0.15` AND `(c) >= 0.50 * T`; `MIXED` otherwise. (`UNTESTABLE_T_LE_0` if `T <= 0`; `worse_diagnostic` if `(c) < -0.05`.)
+  - **Referee prediction logged before running:** `(a) top_4 >= +0.55`, `(b) gap >= 0.15 on >= 3/4 heads`, `(c) < 0.50 * T` → `MIXED` or `CARRIES_DIFFERENT`, `(d)` newest line readable on prose at `L12` and prose read-out worse on code.
+- **Power:** `300.00 W` cap, `OMP/MKL/OPENBLAS_NUM_THREADS=4`, GPU unloaded strictly before CPU probes, 2s watchdog (`tag = qwen06b_what_the_relay_reads`).
