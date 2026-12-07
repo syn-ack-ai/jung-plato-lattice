@@ -5274,3 +5274,22 @@ All three gates run **before** any Arm 1–10 training and **never** touch `fres
   - `NO_CHANGE`: otherwise.
   - **Referee prediction logged before running:** `STACKS`, and 3-val Python rises by more than 2-val.
 - **Power:** `300.00 W` cap, `OMP/MKL/OPENBLAS_NUM_THREADS=4`, 2s watchdog (`tag = qwen06b_repair_stacks_chat`).
+---
+
+## Pre-Registration: `DAMPERS, ONE JOINT SETTING` (`Qwen3-0.6B-Base`, `2026-12-07 ~07:50 PT` Item 4)
+
+- **Authority:** `AUTHOR'S NOTE (2026-12-07 ~07:50 PT) (paper agent)` Item 4 (forward-only, zero training, zero `paper/` edits, open-book scores only). Reuses exact `6,240` items / `44` slices from `5495599` (`prompts_sha256 = b54814e000204a55ad938a88319807ba06ce77ff2824f65f4e275cb445328a83`, asserted at runtime).
+- **Script:** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/scripts/run_exploratory_damper_joint_setting_cuda.py` (`SHA-256: 8dfe5f3c89bbfb2aac3c964a1278bebf23f1e918197bffe850b517e82c58a4ce`, `SELF_TEST_PASS`, startup `bf16` parity `< 1e-3`).
+- **Target JSON (zero raw text stored):** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/v4_reasoning_unlock/exploratory_damper_joint_setting_report.json`
+- **Model & Anchors (`Qwen/Qwen3-0.6B-Base@da87bfb608c14b7cf20ba1ce41287e8de496c0cd`):** asserts exact `5495599` untouched anchor parity (`base (1,1)`: `s2a:pr_nr = 0.63125`, `cinc:A3 = 0.25000`; `D=(0,0)`: `0.79375 / 0.07500`; `D=(3,3)`: `0.08750 / 0.80000`; `(H8=0, H7=1)`: `0.77500 / 0.20000`).
+- **Sweep (`L22` `o_proj` pre-hook, exact `fp32` read-out `bs=32`):**
+  - Primary (untouched): **`L22H8` fixed at `0.0`**, **`L22H7` in `{1.0, 1.5, 2.0, 3.0}`**.
+  - Matched L22 random controls (Step 1 deterministic `SEED_CTRL_L22 = 20261312`): `CTRL_pair_a` (`L22H15=0, L22H5` swept), `CTRL_pair_b` (`L22H12=0, L22H11` swept), `CTRL_ab` (`L22H5=0, L22H11` swept).
+  - Descriptive 3-seed companion (`S2g_NC_s101..103`, no verdict label): `(1,1)` and `(H8=0.0, H7 in {1.0, 1.5, 2.0, 3.0})`.
+  - Reports all 44 slices (`s2a/s3a:pr_nr`, `s2a/s3a:py_nr`, `lk2_fresh` × 4 layouts, `cinc:A3/A2/B`, `var_shadowing:A/B`, `pronoun_reference:A/B`, `scope V1/V2`, held-out families; `acc` and `said_other`).
+- **Registered Readings (untouched, `s2a:pr_nr` and `cinc:A3`):**
+  - `ONE_SETTING`: any `L22H7` in `{1.0, 1.5, 2.0, 3.0}` (with `L22H8 = 0.0`) achieves `s2a:pr_nr >= 0.712` AND `cinc:A3 >= 0.525` (exact half-gain bar `0.7125` co-reported; for `n=160`, `113/160 = 0.70625 < 0.712 < 0.7125 = 114/160`, so both bars are identical at `>= 114/160`).
+  - `TRADE_OFF`: otherwise.
+  - **Referee prediction logged before running:** `TRADE_OFF`.
+- **Naming / Wording locks:** Single-head dial label stays `MIXED`; allowed: `"each head has a main job"` and `"L22H7 follows the pick; L22H8 has its own aim"`; never `"clean split"`. Self-repair lower-bound note on zeroing.
+- **Power:** `300.00 W` cap, `OMP/MKL/OPENBLAS_NUM_THREADS=4`, 2s watchdog (`tag = qwen06b_damper_joint_setting`).
