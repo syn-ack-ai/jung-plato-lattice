@@ -5710,3 +5710,41 @@ All three gates run **before** any Arm 1–10 training and **never** touch `fres
   - *`14:53 PT` Sec 3:* (1) in every `CHAT_OWN` arm, most common wrong `alias_chain` answer is a literal on a line outside the asked chain, and it is the same class across all 5 arms; (2) controls' wrong `alias_chain` answers are spread more evenly (higher entropy); (3) in every `CHAT_OWN` arm, signed `delta_alpha` moves attention off `chain_source_line` (`v_a = t`) and onto `asked_alias_line` (`v_c = v_b`, reporting `asked_prior_lit_line` `v_c = stale_c` separately!), controls move it less; (4) on untouched model, chain-end answer readable by `L24` on right items; (5) zeroing `CHAT_OWN` on untouched model lowers `alias_chain:A` by `>= 0.10` more than median of 5 random 3-head sets; (6) `compute_inc:A` under `Q_NEAR`: most wrong answers are the starting value.
   - *Pre-logged for upcoming `Test B (iv)` (`14:53 PT` Sec 4):* top 3 post-`L14` heads by `S_head` are NOT `CHAT_OWN` (mouse result 239).
 - **Power & ETA:** `~4–6 min` (`300.00 W` cap, `OMP/MKL/OPENBLAS_NUM_THREADS=4`, single GPU model unloaded strictly before CPU sklearn probes, 2 s watchdog `tag = gemma4_e2b_it_step4_m4_testa`).
+
+---
+
+## Pre-Registration: Test B — Exact One-Token KV-Shared Replay, Hard Null-Space & True-Fisher K-FAC (`google/gemma-4-E2B-it`, `2026-12-07 15:33 PT`)
+
+- **Authorities:** `AUTHOR'S NOTE (2026-12-07 12:31 PT)` Sec 2 & Sec 4; `13:11 PT` Sec 2 (KV-sharing hypothesis via `B2 (iv)`); `14:53 PT` Sec 4 (added prediction on `B2 (iv)`). Exploratory open-book run, stays strictly out of `paper/`, never reported as coding results.
+- **Script:** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/scripts/run_exploratory_gemma4_e2b_it_testb_replay_fisher_cuda.py` (`SHA-256: 8de4029595b565a0920d1a7a06b21bbaa1fbed4640181245f948bbd7669187a3`).
+- **Pre-run 4-step code-review gate:** PASSED:
+  1. Static AST `inspect.signature` audit: `29/29` external-API calls bound cleanly; `Path.home()` privacy clean; compiled cleanly.
+  2. Full-branch CPU `self_test`: `SELF_TEST_PASS` (`7.64 s`) — verified `P_perp` symmetry/idempotence/orthogonality, Kronecker penalty identity `0.5 * Tr(dW^T G dW A) == 0.5 * vec(dW)^T (A ⊗ G) vec(dW)`, `eigh` vs `linalg.inv` `< 1e-10` (fp64), `AdamW` forward parameterization `dW = B @ P_perp` exact null-space preservation (`< 1e-5` after 5 AdamW steps w/ weight decay!), blind leak guard rejection, `1,120` fresh disjoint `X_struct` (`14 × 80`), disjoint WT2 & `cal_local` chat pools, atomic JSON/torch save round-trip.
+  3. Structured numerical line review: caught & fixed two subtle precision issues BEFORE pre-reg — (a) kept `A_keep` & `G_keep` in `float64` for noise-free `eigh` down to `lambda = 1e-4` (caught by Gate 2 `float32` round-off check!), (b) upgraded `ref_chat_p0` from `float16` to exact `float32` (`1.07 GB` CPU RAM) to prevent tail-probability underflow bias on `KL ~ 0.0003` nats (plus asserted untouched self-KL `< 1e-5`), (c) added `sorted(set(...))` dedup on sampled Fisher positions.
+  4. Unpiped `verify_repro.py` run before commit.
+- **Two-Stage Physically Enforced Blind Held-Out Protocol (`12:31 PT` Sec 2):**
+  - `HELD_OUT_FORBIDDEN = (c2:alias_chain:A, c2:alias_chain:B, c2:func_arg_binding:A, c2:func_arg_binding:B)` NEVER enter `X_struct`, `A_keep`, `G_keep`, any sweep eval, or `select_frozen_config_blind`.
+  - **Stage 1 (`--mode sweep_blind`):** saves `frozen_testb_bundle.pt` + commits & pushes `exploratory_gemma4_e2b_it_testb_frozen_blind_report.json` (contains ZERO held-out scores, not even `rho_heldout`!).
+  - **Stage 2 (`--mode read_heldout_once --expected-blind-report-sha <SHA>`):** executed ONLY after Stage 1 JSON is committed & pushed; verifies exact SHA lock and reads `rho_heldout` + single-frozen-config scores on the 4 held-out cells ONCE (verified against full `L0..L34` forward pass), committing `exploratory_gemma4_e2b_it_testb_heldout_read_report.json`.
+- **Fresh Disjoint Seeds (prior max `20262404` in `e4900ac`):** `SEED_TB_S3A=20262501`, `SEED_TB_SCOPE=20262502`, `SEED_TB_C2=20262503`, `SEED_TB_CHAT_PICK=20262504`, `SEED_TB_FISHER_MC=20262505`, `SEED_TB_FISHER_L15_MC=20262506`, `SEED_TB_REPLAY_TRAIN=20261441` (matches `NARROW_s101` batch order per `12:31 PT` B2).
+- **Frozen Non-Test Pool Hashes (`0` overlap w/ eval, `BROAD_9600`, `WT2 eval [0..16,384]`, `KL_POOL`, or `chat50`):**
+  - `x_struct` (`14 × 80 = 1,120`, `STRONG_6 + GUARD_8` fresh `primary`): `4244700dc2c0a7ed56424ded9e292c3bc9649cbc8312350564316ae64e2014f3`
+  - `wt2_fisher` (`64 × 256`, unused WT2 tail `20,000..36,384`): `15d6303f6eb5744d8099368f89a1b7a5439c3dded75c8002a9833f139b1de024`
+  - `wt2_holdback` (`32 × 256`, unused WT2 tail `50,000..58,192`): `a2f0851637975dfe6868d132907904f795c68d28b96d807854a4f6ae429d1d3a`
+  - `chat_fisher_prompts` (`64` `cal_local`, greedy `<= 48` new toks): `1912eb84f48a2641dc2fc6bfafe4c0d320cd56782b50ee7af93a0e253200ec60`
+  - `chat_holdback_prompts` (`32` `cal_local`, greedy `<= 32` new toks): `6ad91d7a50c1316388afa972ff3c039e0aee89c9dc5f8cdc60dc75d550534a25`
+- **B0 Parity Gate:** replay `L27..L34` (`eager` attention for deterministic `q_len=1` vs `q_len=L` summation, exact `per_layer_inputs`, `layer_scalar`s, `L29H0`, MLPs, `softcap=30.0`) on saved `NARROW_s101` (`160` stratified single-token items + `4 × 16` multi-token WT2 positions); check `max_logit_diff < 1e-4` (or `< 5e-4` if summation order only) & `pred_diffs == 0`.
+- **B1 Protection Sets:** uncentered SVD per layer (`L27, L29` separately) at `90%, 95%, 99%` variance; **TRUE Fisher** K-FAC (`A_keep` per layer, `G_keep` per head, labels drawn from untouched `Categorical(p_0)`, `M = 2` MC draws — NEVER ground-truth labels!) in both `wt2+chat+guards` (`all`) and `wt2+chat` (`flu`).
+- **B2 Sweep Grid (`59` eligible configs + `2` references, trained on `NARROW`'s `8,000` `c67f00ed` items & hard CE):**
+  - `(i)` Hard null-space (`W_Q = W_Q^0 + B @ P_perp`, never project grads before AdamW): `v90, v95, v99` (`500` steps).
+  - `(ii-a)` K-FAC 1-step: `lambda in (1e-4, 1e-3, 1e-2, 1e-1, 1.0)` × `target_l2 in (1.0, 2.5, 4.0, 5.5, 7.0, 9.0)`.
+  - `(ii-b)` Multi-step True-Fisher penalty `(mu/2) Tr(dW^T G_all dW A_all)`: `mu in (0.1, 1, 10, 100, 500, 2000, 10000)` × `steps in (250, 500)`.
+  - `(iii)` Hybrid (`W_Q = W_Q^0 + B @ P_perp` + `(mu/2) Tr(dW^T G_flu dW A_flu)`): `v90, v95, v99` × `mu in (1, 10, 100, 1000)` (`500` steps).
+  - `(iv)` Separate `L15..L34` single-pass head ranking `S_head(lambda)` across all `160` post-`L14` heads (exact full-8,000 step-0 CE grad + `L15..L34` true Fisher `M=1`).
+- **Deterministic Non-Test Selection & Test C Trigger Rule (`12:31 PT` Sec 5):** bars: `WEAK-6 >= 0.85`, `scope_V1:py_nocmt >= 0.80`, `GUARD_8 max_drop <= 0.05`, `wt2_hold_dnll <= +0.010`, `chat_hold_kl <= 0.0010` (preferring configs also clearing `STRONG_6 max_drop <= 0.05`). Among passing configs, freeze the one with **lowest `fisher_pen_all`** (strongest non-test curvature protection) and set `test_c_triggered = True`. If none passes, pick fallback by `(guard+fluency pass, sV1 >= 0.80, WEAK-6)` and set `test_c_triggered = False`.
+- **Wording Lock (`12:31 PT` Sec 5):** exact zero-shift holds only for the recorded protection-set states; unseen prompts get approximate, small-change protection that depends on overlap.
+- **Blind Referee Predictions:**
+  - `12:31 PT` B1: at `99%` variance, both `rho_target` and `rho_heldout` `< 0.15`.
+  - `13:11 PT` Sec 2: KV-sharing hypothesis predicts many post-`L14` heads score similarly on `S_head`.
+  - `14:53 PT` Sec 4: top 3 post-`L14` heads by `S_head` are **NOT** `CHAT_OWN` (mouse result 239).
+- **Power & ETA:** Stage 1 `~10–13 min`, Stage 2 `~25 s`; `300.00 W` cap, `OMP/MKL/OPENBLAS_NUM_THREADS=4`, single GPU model, 2 s watchdog (`tag = gemma4_e2b_it_testb_stage1_blind`).
