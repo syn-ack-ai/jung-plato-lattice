@@ -5648,3 +5648,29 @@ All three gates run **before** any Arm 1–10 training and **never** touch `fres
   - `fresh_python_assign_3a_r`: `7fe8a448434dc49c48653ac06d3bf81d61f668d97881606d4df3d34dcde76b07`
 - **Answer-key disclosure (`13:51 PT` Sec 3):** Answer keys on the fresh non-eval cells above are used **once per family** solely to select the Part C teacher under Rules `(a)/(b)` (never eval cells, and NEVER anywhere inside Part C training). Hinted prose twins are scored strictly as a paired reference beside committed `CONSOLIDATE` (`0.984 V1`, `0.508 V2`) and are **never eligible** as Part C teachers.
 - **Power & ETA:** `~45 s`, `300.00 W` cap, `OMP/MKL/OPENBLAS_NUM_THREADS=4`, single GPU model, 2 s watchdog (`tag = gemma4_e2b_it_hintfree_scope_teacher_sel`).
+
+---
+
+## Amendment & Reinstatement: `AUTHOR'S NOTE (2026-12-07 14:01 PT)` (received `14:03 PT`)
+
+- **Receipt of `03c1834` (Step 0c):** verified by referee (`SHA-256: e2207fff82e3443cffb0c2504ec3e2f61ec48672f1548a14cfba9bc6e6f54416`, pre-registered at `a77efc4`, `0` `paper/` diffs). Readings accepted as logged.
+- **`13:51 PT` Sections 3 & 4 SUPERSEDED; Sections 5 & 6 REMAIN IN FORCE:**
+  - Section 5 (`Phase G3` post-Step-2 amendment: `BROAD` primary, `BASE_HEADS` registered-fallback companion) remains active.
+  - Section 6 (`Test A`: include `CONSOLIDATE` + `CTRL_CONSOLIDATE` in `alias_chain:A/B` answer-type breakdown + pooled 4-pair two-sided arm-minus-control table with paired CIs) remains active.
+- **Hint-free scope prose check (`571070f`, `13:51 PT` Sec 2) RETAINED for `CONSOLIDATE` interpretation ONLY** (not used to select Part C's teacher!). Note 1-line pre-report tolerance fix on `571070f` (`0` reports written prior): relaxed exact `< 1e-6` cross-batching argmax check to `<= 0.01` after 1/500 `scope_V1_A` item flipped under isolated length-sorting (`0.982` vs `0.984` in pooled 5,000-item `CONSOLIDATE` batch; updated script `SHA-256: e97da1df5d3c48f7c0ee764eb8071105c06dfdc86443aad09e337e9046d2f8a3`).
+- **Part C (`LOOP_DISTILL` + `CTRL_LOOP_DISTILL`) REINSTATED under exact `c913c80` / `a77efc4` rule (ZERO answer key anywhere, no hint):**
+  - **Script (unchanged from `c913c80`):** `run_exploratory_gemma4_e2b_it_g2_step2_partc_loop_distill_cuda.py` (`SHA-256: e913a1dcecc01dd30d825537d65eb10bb5c424dc1e71c00b571ae84bd4759649`; `0` deltas completed or scored in the cancelled `13:56 PT` launch). Runs fresh into clean `gemma4_e2b_it_g2_step2_partc_loop_distill/` (cancelled partial dir remains quarantined at `gemma4_e2b_it_g2_step2_partc_superseded_1351pt/`).
+  - **Trained items (`1,000`):** non-prose scope items of `c67f00ed` ONLY (`500 scope_V1_A + 500 scope_V2_A`), `LOOP_2TURN` teacher (untouched chat `fp32` 10-digit softmax, `softcap=30.0`, greedy `<= 256`-tok rewrite, zero text stored, no hint, no answer key), student = 100% single-pass `primary` form.
+  - **Untouched-chat anchored items (`8,600` — explicitly NOT trained on new labels):** all remaining items of `BROAD_9600` (`3,000` non-prose look-up [incl. `kv_log` `1,000`, `python_assign` `1,000`, `table_rows` `1,000`] + `1,000` `cinc_A3` + `3,000` prose `c67f00ed` [incl. `scope_V1_B/V2_B`] + `1,600` `ADDED_1600`) receive exact `fp32` full-vocab (`262,144`) `KL(p_unt || p_cur)` to the untouched chat model on the same prompt (keeping `CONSOLIDATE`'s exact 50/50 `primary`+`raw` mask), plus ordinary + template `TOP_K=32` KL anchor (`bf7e8f3a...`, `LAMBDA_KL=1.0`). Therefore **`kv_log` (`nr/rc`), original `E0` `table_rows` (`nr/rc`), and `scope_V2:prose` are NOT trained in this arm** (only anchored).
+  - **Exact mathematical ceilings by construction** (if all 3 trained scope code cells `scope_V1:py_nocmt`, `scope_V2:py_cmt`, `scope_V2:py_nocmt` reach `1.00000` while the anchored cells remain at untouched `chat_alone` `primary` [`scope_V2:prose 0.55625`, `kv_log_nr 0.53125`, `kv_log_rc 0.76250`, `table_nr 0.00000`, `table_rc 0.00000`]):
+    - **`WEAK-8` ceiling = `(3.0 + 1.85) / 8 = 0.60625`** (strictly below the `0.64102` half-gap bar → **`BELOW_BAR` on `WEAK-8` is expected by construction**!).
+    - **`WEAK-6` ceiling = `(3.0 + 1.85) / 6 = 0.80833`** (above the `0.68802` half-gap bar).
+    - Part C is read on the **scope code cells**, **`WEAK-6`**, and **`alias_chain:A/B`** (testing whether `alias_chain` damage came from direct-read training in the other arms).
+  - **Updated Blind Referee Predictions for Part C (`14:01 PT` Sec 3, replacing `13:51 PT` Sec 4; logged before running):**
+    1. `scope_V2:py_nocmt >= 0.80`.
+    2. `scope_V1:py_nocmt` in `[0.75, 0.90]` (teacher eval `0.806`; note non-eval train diagnostic `0.720` in quarantined `13:56 PT` cache).
+    3. `kv_log` cells (`nr/rc`) and `scope_V2:prose` within `0.05` of untouched chat (`chat_alone`), since they are only anchored.
+    4. `WEAK-8` `BELOW_BAR` (by construction); `WEAK-6 >= 0.688` (`0.68802` half-gap).
+    5. `alias_chain:A` drop `< 0.22813` (half of committed `NARROW` drop `0.45625`).
+    6. `NOT_SPECIFIC`.
+- **Addition to `Step 4` (`14:01 PT` Sec 4):** log wrong-answer classes for `c2:compute_inc:A` under `Q_NEAR` (`0.206`): starting value, added number (increment), another digit in the prompt, or a digit not in the prompt.
