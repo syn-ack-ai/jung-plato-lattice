@@ -4758,3 +4758,27 @@ All three gates run **before** any Arm 1–10 training and **never** touch `fres
   - `SPLIT` prediction: `SPLIT` hits `V1_Py >= 0.50`, `V2_Py >= 0.90`, `compute_inc A3 any >= 0.60`; `S2g` misses at least one.
   - Beside every arm: `dWT2`, `dVault`, open-book `R1/R2` (OPEN-BOOK SCORES ONLY), `thread` (`mixed` & `unmapped_digit`), `HumanEval` & `MBPP` (cost measures only).
 - **Power / discipline:** `300.00 W` cap, `OMP/MKL/OPENBLAS_NUM_THREADS=4`, live 2s watchdog (`tag = selective_repair_p1`), GPU unloaded strictly before CPU sandbox execution, est. `~60–68 min`.
+
+---
+
+## Locked Wording Records (`~15:10`, `~15:15`, `~15:20`, `~15:30 PT`)
+
+- **`b7675fe` (`AIM ON TWO HEADS`):** `S2_AIM` reads `4 of 5` (`lk2_fresh = 0.888 < 0.90`). Always list costs beside gains (`table_rows 0.740 / 0.644`, order shift `+0.121 [+0.088, +0.160]`, `lff_fc -0.059 [-0.084, -0.037]`, `var_shadowing 0.014`). Qualify `BOUNDARY` `"order shift ADDED_BY_L21H8"` as **answer training only** (+ *"with aim-only training the layer-19 pair alone gives `+0.121` with `L21H8` frozen"*). `R1 fresh = 0.834` is a kept-what-worked statement on open-book items; no coding gain claimed.
+- **`7b15083` (`4a–4f` forward bundle):**
+  - `SELF STEER BY SIZE` = `NOT_ORDERED` (+ lift line `0.6B +0.160, 1.7B +0.309, 8B -0.009; no-hint acc 0.231, 0.669, 0.988`).
+  - `ADDRESS MATCH` = `SHARED_LAYOUT` (`r = 0.955–0.966`, full-shuffle max **`0.344`**, `p99 = 0.104–0.166`, within-layer `p99 = 0.273–0.585`). In every model count, **`0.6B` and `1.7B` are one lineage**.
+  - `ONE HEAD, HOW MANY JOBS` = `MIXED` (all positions) / `ONE_JOB_EACH` (read position, pooled) (+ *"single-head zeroing can miss shared work that other heads back up"*).
+  - Include once in each results record: *"single-token accuracy uses the fp32 read-out, which matches fp64 on 400 of 400 items; the bf16 read-out matches on 379 (bs=32)."*
+- **`compute_inc` pair-silenced reference (`~15:15 PT`):** beside every `compute_inc` number for `S2`, `S2_AIM`, and `SELECTIVE REPAIR` two-head arms, report all-positions pair-silenced ref (`L19H4 + L19H5` zeroed in `7b15083`: **`A2 0.775, A3 0.581`**) and the two-part split (*"stopping the overwrite"* + *"what the re-aimed heads add"*).
+- **Prose rule attention reading (`~15:20 PT`):** *"in the untouched 0.6B, L19H5 already follows the newest value on prose (0.665 newest / 0.042 first, 7ccc5c5 pool) and the first value on Python (0.194 / 0.559); the repair extends an existing prose rule to code, log and table layouts."* Keep as attention reading until `PROSE OR CODE` reports.
+- **`Gemma-4-E2B` pilot primary locked (`~15:30 PT`):** `3a python_assign_not_recent` (`0.081`, headroom `0.919`, `0.850` first-value).
+
+---
+
+## Pre-Registration: `WORDING SETS THE RULE` (`~15:35 PT`) + `S2g` `compute_inc` Parking Peek
+
+- **Script:** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/scripts/run_exploratory_wording_sets_rule_cuda.py`
+- **Script SHA-256 (committed before scoring):** `1c53413ee56b0259f7e9e66152789336dcb545a3aac09c49a4d8f657fff4ae8c`
+- **Target output JSON (zero text stored):** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/v4_reasoning_unlock/exploratory_wording_sets_rule_report.json`
+- **Design:** untouched `Qwen3-0.6B-Base`, `screen 2a (20261245)` & `3a (20261246)` `not_recent` (`prose_ledger` vs `python_assign`): `(a)` 5-fold linear probe per layer `0..27` (+ embed `0`, CPU after GPU unload, `seed = 20261291`), first layer `>= 0.95`; `(b)` add `+a*(mu_prose - mu_python)` at `t_read` after each of `L12..L18` separately & all of `L12..L18`, `a in {0.5, 1.0, 2.0}` (both in-split & cross-split `2a <-> 3a` vectors, plus `div7` diag); `(c)` reverse on `prose_ledger`; `(d)` 5-seed norm-matched random direction (`seeds 20261286..20261290`) + post-`L21` push control. Bonus 1-sec forward-only syntactic token-role attention mass of `S2g_s101..103` `L19H4/L19H5` on `compute_inc A3`.
+- **Rule & prediction logged before running:** `WORDING_SETS_THE_RULE` (`b`: `d_L19H5 >= +0.20` and `d_acc >= +0.20` with random control `|d| < 0.05`, AND `c`: `d_L19H5 <= -0.20`) / `CUES_NOT_WORDING` (both `< 0.05`) / `MIXED`. **Prediction:** `WORDING_SETS_THE_RULE`.
