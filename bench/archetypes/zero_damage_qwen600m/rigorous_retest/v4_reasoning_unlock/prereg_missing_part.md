@@ -5105,3 +5105,17 @@ All three gates run **before** any Arm 1–10 training and **never** touch `fres
 - **Power:** `300.00 W` cap, `OMP/MKL/OPENBLAS_NUM_THREADS=4`, 2s watchdog (`tag = qwen06b_output_phrasing`).
 
 - **Pre-scoring fix (`WHICH HEADS`, 0 JSON written prior, zero rule changes):** all `lay.self_attn.config` share one `model.config` instance in `transformers 5.13.1`, so `li==20` overwrote `eager` back to `sdpa` causing `ret[1]` `NoneType`. Set `model.config._attn_implementation = "eager"` (`SHA-256: c1b8256e27b9e26273a52fcee2789012d67f89d362a32701ef96b6a0d9b70d24`).
+
+---
+
+## Pre-Registration: Item 2A — `KEY OR QUERY` (`Qwen3-0.6B-Base`, `2026-12-07 ~06:15 PT`)
+
+- **Authority:** Author Note `2026-12-07 ~06:15 PT` Item 2A (forward-only, zero `paper/` edits; also logging updated wording locks `1a–1j`, incl. retiring `L21H10` as a damper: damper pair is `D = {L22H7, L22H8}`).
+- **Script:** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/scripts/run_exploratory_key_or_query_cuda.py` (`SHA-256: 1034fa273a48dbf4821e3399e216bc5afd43f5f6fb9da96917d68d88d06f3d6a`, `SELF_TEST_PASS`, startup exact `bf16` parity `< 1e-3`, self-identity swap sanity `== 0.0`).
+- **Target JSON (zero text stored):** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/v4_reasoning_unlock/exploratory_key_or_query_report.json`
+- **Paired Items (`n = 160`, `SEED_2A = 20261321`, disjoint from `STROOP` `20261302`):** Same entity names (12 strictly 1-token lowercase Greek names excl. 2-token `zeta`), same 5 distinct values (`1..9`), same statement order (`not_recent`), differing only in body wording, with identical prose question `"The current value of {q} is "`: `prose` (`R0`, exact `41` tokens) vs `code` (`R3`, exact `32` tokens).
+- **Exact 1-to-1 Role Mapping (5 statements `k=0..4`):** `name` (`[1,7,13,19,27] <-> [0,5,10,15,20]`), `link` (`[2(' is'),8(' is'),14(' is'),22(' to'),30(' to')] <-> [1,6,11,16,21(' =')]`, companion `link_is`), `pre_val_space` (`[3,9,15,23,31] <-> [2,7,12,17,22]`), `value` (`[4,10,16,24,32] <-> [3,8,13,18,23]`), `line_end` (`[5,11,17,25,33('.')] <-> [4,9,14,19,24('\n')]`), `answer_pos` (`[40] <-> [31]`).
+- **Swaps at `L8, L12, L16, L18` (residual after layer `L`, input to `layers[L+1]`), both directions (`prose -> code`, `code -> prose`):** `(a)` `a_roles_4` (`20` toks, primary) + companion `a_roles_5_incl_space` (`25` toks) + each role alone (`5` toks) + `query` 2 lines vs `distractor` 3 lines; `(b)` `b_answer_pos` (`1` tok, primary) + companion `b_question_all_7` (`7` toks); `(c)` `c_both_roles4_plus_ans` (`21` toks) + `c_both_roles5_plus_ans` (`26` toks).
+- **Controls:** `(1)` same-wording donor with exact same 5 values (`same_q_diff_distractors` + `diff_all_names` + `self_identity`); `(2)` post-body non-value position swaps (so causal residuals genuinely differ, L2 diffs logged!): `q_nonval_5` (`5` toks), `q_nonval_6` (`6` toks), and `filler20` (exact `20`-token benign archival sentence after stmt 4 and before question, `20 == 20` count match to `a_roles_4`).
+- **Primary Verdict (`L16`, `code` recipient, `prose` donor, `d_said_newest` on `a_roles_4` vs `b_answer_pos`; incl. explicit `WORSE`):** `BOTH` (`both >= +0.30`) / `KEY` (`a >= +0.30, b < +0.10`) / `QUERY` (`b >= +0.30, a < +0.10`) / `WORSE` (`both < -0.05`) / `NEITHER`. **Referee prediction logged before running:** `KEY`, carried at the value token or the line end.
+- **Power:** `300.00 W` cap, `OMP/MKL/OPENBLAS_NUM_THREADS=4`, 2s watchdog (`tag = qwen06b_2a_key_or_query`).
