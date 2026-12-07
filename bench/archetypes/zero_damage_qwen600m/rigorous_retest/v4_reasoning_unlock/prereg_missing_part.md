@@ -5395,3 +5395,24 @@ All three gates run **before** any Arm 1–10 training and **never** touch `fres
   - **Referee prediction logged before running:** Look-up bar met; largest drop on an unguarded family under half of Step 1 (`< 0.08646` vs Step 1 `alias_chain:A` drop `0.17292`); `dWT2` still misses, so `PARTIAL`.
 - **Power & ETA:** `~50–60 min` (`12` training runs + `13` full 3-form evals), `300.00 W` cap, `OMP/MKL/OPENBLAS_NUM_THREADS=4`, strictly 1 GPU model, 2s watchdog (`tag = gemma4_e2b_it_g2_step2_train`).
 - **Pre-scoring fix #1 (0 GPU / 0 scoring prior, after `97f95fc`):** Gemma-4-E2B shares KV across `L15..L34` (`num_kv_shared_layers=20`), so `L21, L24, L27, L29` omit `k_proj`. Updated `snapshot_q_weights_any_hd` / `verify_untargeted_rows_exact_any_hd` (and mock layer in `mode_self_test`) to snapshot/verify `q_proj` + `o_proj` on `(21, 24, 27, 29)` and `k_proj` on donor layers `(13, 14)`. Zero spec, blend, KL, hyperparam, or verdict changes. Updated script `SHA-256: 4c79588bcd9a0cc66ecbb69a7c77c852c79774fbf54ae03bd69f8ae3f5da1067`.
+- **CANCELLED / SUPERSEDED (2026-12-07 09:39 PT, 0 deltas written, 0 scoring saved):** The `~08:20 PT` Step 2 run (`97f95fc` / `0d73f71`) was stopped immediately upon receipt of `AUTHOR'S NOTE (2026-12-07 ~09:35 PT) (paper agent)` (which supersedes both `~09:20 PT` and the G2/G3 text of `~08:20 PT`). Remote process & watchdog terminated cleanly; `~/systemone/saved_livesync_ckpts/gemma4_e2b_it_g2_step2` (containing only the `947`-byte startup log, zero `.pt` deltas, zero eval JSONs) quarantined via `mv` to `gemma4_e2b_it_g2_step2_cancelled_0820pt`. Step 1 (`3283d986`, report `SHA 9f0a5771...`) confirmed under `~09:35 PT` bars with no rerun (`WEAK_8 primary: 0.28203 -> [0.43594, 0.43437, 0.43906] mean 0.43646 vs CTRL 0.33385`, label `NO_REPAIR`, missed: `s3a:py_nr`, `alias_chain:A`, `alias_chain:B`, `dWT2_bos +0.02108`).
+
+---
+
+## Pre-Registration: Phase G1(h) — `WHAT THE WRONG ANSWER IS` (`google/gemma-4-E2B-it`, `2026-12-07 ~09:35 PT`)
+
+- **Authority:** `AUTHOR'S NOTE (2026-12-07 ~09:35 PT) (paper agent)`, Phase G1(h) (forward-only, zero training, exploratory, zero `paper/` edits).
+- **Script:** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/scripts/run_exploratory_gemma4_e2b_it_g1h_error_audit_cuda.py` (`SHA-256: 6dd2e6c5076d47282d8bb83f327276f9042243747dfffe7e6dd88c6ab0b6606d`, `SELF_TEST_PASS` verifying all 5 classes + non-digit + paired transitions + all `6 × 160` real items parsed with `0` duplicate line values; privacy clean via `Path.home()`).
+- **Target JSON (counts only, zero prompt or reply text stored):** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/v4_reasoning_unlock/exploratory_gemma4_e2b_it_g1h_error_audit_report.json`
+- **Model, Delta & Cells (`primary` prompt form, frozen spec `SHA 69c3c95d...40a7`, `fp32` readout w/ `softcap=30.0`):**
+  - Untouched `google/gemma-4-E2B-it@4adf1574`: `s3a:python_assign_not_recent`, `s3a:kv_log_not_recent`, `s3a:table_rows_not_recent`, `s3a:table_rows_recent`, `c2:lookup_3assign:A3`, plus companion baseline `s2a:python_assign_not_recent` (`160` items each; exact G1 anchors asserted).
+  - `chat + Q_only s101` (saved `53050c00` `delta_Q_only_s101.pt`, exact untargeted row invariance verified): `s2a:python_assign_not_recent` and `s3a:python_assign_not_recent` (`160` items each) + paired error transition counts (`kept, broken -> added error class, fixed <- removed error class, still_wrong`).
+- **Classes (mutually exclusive — `0/160` duplicate values in all 6 cells):**
+  1. `c1_last_line_other_name` (does NOT exist on `s3a:table_rows_recent` where last line belongs to asked name; exists on `160/160` of all other 5 cells including `c2:lookup_3assign:A3`)
+  2. `c2_earlier_line_other_name` (exists `160/160` everywhere)
+  3. `c3_older_val_asked_name` (first / mid sub-counts reported; exists `160/160` everywhere)
+  4. `c4_prompt_digit_non_value` (does NOT exist — `0/160` extra digits outside line values in all 6 cells)
+  5. `c5_digit_not_in_prompt` (exists `160/160` everywhere)
+  6. `c6_non_digit_token` (tracked separately with top-1 token ID histogram & restricted 10-digit companion summary if non-zero)
+- **Referee prediction logged before running (`~09:35 PT`):** On the Python cells, classes 1 and 2 together hold `>= 0.60` of the wrong answers, and class 1 is the larger. On tables, one class holds `>= 0.70`, it is the same class in both table cells, and it is not class 3.
+- **Power & ETA:** `< 1 min`, `300.00 W` cap, `OMP/MKL/OPENBLAS_NUM_THREADS=4`, strictly 1 GPU model, 2 s watchdog (`tag = gemma4_e2b_it_g1h_error_audit`).
