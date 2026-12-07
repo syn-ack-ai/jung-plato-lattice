@@ -4844,3 +4844,23 @@ All three gates run **before** any Arm 1–10 training and **never** touch `fres
   2. `AFTER_L21` (`~17:00` Item 3a, `prose_ledger`, `a in {1.0, 2.0}`, 5 random seeds + late copy heads `L22H9, L24H12, L22H6`): `LATE_STAGE_IS_SPECIFIC` iff real `a=1.0` lifts `2a >= +0.25` & `3a >= +0.20` while every random seed `< +0.10`. **Prediction:** `LATE_STAGE_IS_SPECIFIC`.
   3. `QUERY_ONLY` (`~17:00` Item 3b, `+/- a * (mu_prose - mu_python)` at `t_read` **only** to `q_proj` input of `L19H4, L19H5, L20H14`; primary `post_input_layernorm` + companion `pre_input_layernorm`; residual stream & all other heads untouched, isolation asserted `== 0.0`): `WORDING_SETS_THE_RULE_AT_THE_QUERY` / `ONE_WAY` / `NOT_AT_THE_QUERY`. **Prediction:** `ONE_WAY (prose_to_code)`.
 - **Companion hook fix (`18:42 PT`, 0 JSON written, primary math untouched):** Replaced `ln_m(...)` with `ln_m.forward(...)` in companion `pre_input_layernorm` query-only variant to avoid re-entering its own pre-hook. Updated script SHA-256: `beef8686a650107caaafa66518359574753caa27575b7e2cf84ffcaadefdf6c3`.
+
+---
+
+## Pre-Registration: `CUE OR RULE` (`~16:50 PT` Item 5)
+
+- **Authority:** Author Note `2026-12-06 ~16:50 PT` Item 5.
+- **Script:** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/scripts/run_exploratory_cue_or_rule_cuda.py`
+- **Script SHA-256 (committed before training):** `24968991d07954becfa6033aa754d6e4d31acf3187e010bce7bf72d173699f39`
+- **Target output JSON (zero text stored):** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/v4_reasoning_unlock/exploratory_cue_or_rule_report.json`
+- **Mix SHAs (verified BEFORE training; `0` internal dups, `0` overlap vs commented & stripped eval):**
+  - Base guarded mix (for `S2g_MIXLOSS`): `5f5641d5a10877c6150b9b6de07faec3ff51109da172980eb8ea5b557ff8c0c0` (`N = 8,000`)
+  - Comment-stripped mix (`S2g_NC`, `CTRL_S2g_NC`; `strip_scope_comment_py` on all scope items — `1,000/1,000` Python stripped, `0/1,000` prose changed): **`c67f00ed8b893bb26db4964b9e5f5c6b4004a139139049db58997ad9063e66c3`** (`N = 8,000`)
+- **Arms (`3` seeds `101..103`, `500` steps, `warmup=30`, `lambda_kl=1.0`, `top_k=32`, `393,216 = 0.066%`):**
+  - `S2g_NC`: `{L19H4, L19H5}`, `TASK` CE, `lr = 3e-4`, NC mix.
+  - `S2g_MIXLOSS`: `{L19H4, L19H5}`, `lr = 1e-4` (recorded choice matching Part 1 `S2g_AIM` & Part 2 mixed `R3`), base `5f5641d5` mix; uniform per-item batch mean of `fp32` `AIM` NLL (mean over `L19H4, L19H5`; forward pass `bf16`) on look-up + scope (`6,000/8,000`) and `fp32` answer CE on `compute_inc` (`2,000/8,000`).
+  - `CTRL_S2g_NC`: `{L19H0, L19H1}`, `TASK` CE, `lr = 3e-4`, NC mix.
+- **Predictions logged before running:**
+  - `S2g_NC`: `CUE_NOT_NEEDED` iff `V1/V2 >= 0.90` on both comment-stripped & commented Python, `lk2_fresh >= 0.90`, `cInc A3 >= 0.90`; `RULE_NEEDS_THE_CUE` iff `V1_nc < 0.60`; else `MIXED`. **Predicted:** `CUE_NOT_NEEDED`.
+  - `S2g_MIXLOSS`: `BEST_OF_BOTH` iff `V1_nc >= 0.70`, `cInc A3 >= 0.90`, `lk2_fresh >= 0.85`; else `NOT_BEST_OF_BOTH`. **Predicted:** `BEST_OF_BOTH`.
+- **Power:** `300.00 W` cap, `OMP/MKL/OPENBLAS_NUM_THREADS=4`, 2s watchdog (`tag = cue_or_rule`), GPU unloaded before CPU sandbox, est. `~32 min`.
