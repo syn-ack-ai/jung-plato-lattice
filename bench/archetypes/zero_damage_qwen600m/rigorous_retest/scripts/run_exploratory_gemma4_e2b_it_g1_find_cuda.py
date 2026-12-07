@@ -710,14 +710,19 @@ def eval_single_head_zeroout_s3a(
     out: dict[str, Any] = {"base": {k: round(v, 5) for k, v in base.items()}, "per_head": {}}
     for li, hh in heads:
         r = _score((li, hh))
+        d_sn = r["said_newest"] - base["said_newest"]
+        d_sf = r["said_first"] - base["said_first"]
+        d_mg = r["margin"] - base["margin"]
+        d_la = r["lg_ans"] - base["lg_ans"]
+        d_lf = r["lg_first"] - base["lg_first"]
         out["per_head"][f"L{li}H{hh}"] = {
             **{k: round(v, 5) for k, v in r.items()},
-            "d_said_newest": round(r["said_newest"] - base["said_newest"], 5),
-            "d_said_first": round(r["said_first"] - base["said_first"], 5),
-            "d_margin": round(r["margin"] - base["margin"], 5),
-            "d_lg_ans": round(r["lg_ans"] - base["lg_ans"], 5),
-            "d_lg_first": round(r["lg_first"] - base["lg_first"], 5),
-            "role_hint": "damper_like" if (r["d_lg_ans"] > 0.05 and r["d_said_newest"] >= 0) else ("chooser_like" if r["d_margin"] < -0.10 or r["d_lg_ans"] < -0.10 else "mild_or_mixed"),
+            "d_said_newest": round(d_sn, 5),
+            "d_said_first": round(d_sf, 5),
+            "d_margin": round(d_mg, 5),
+            "d_lg_ans": round(d_la, 5),
+            "d_lg_first": round(d_lf, 5),
+            "role_hint": "damper_like" if (d_la > 0.05 and d_sn >= 0) else ("chooser_like" if d_mg < -0.10 or d_la < -0.10 else "mild_or_mixed"),
         }
     return out
 
