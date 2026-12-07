@@ -4878,3 +4878,14 @@ All three gates run **before** any Arm 1–10 training and **never** touch `fres
 - **Model / splits:** untouched `Qwen3-0.6B-Base` (`fp32` read-out), `prose_ledger not_recent` (`2a 20261245`, `3a 20261246`, `160`/screen).
 - **Controls:** clean `L22H9`-free matched controls (`seed = 20261296`) + reference `dd30b68` controls (`seed = 20261295`, `L22H9` flagged); `AFTER_L21` 5 random pushes `RAND_SEEDS = (20261286..20261290)`.
 - **Verdict (`2a`, exhaustive incl. `WORSE`):** `WORSE` (`said_other` rises) / `PUSH_WORKS_THROUGH_THE_DAMPER` (`>= 1/3` cut > both controls AND real push shrinks `|G3 c10 newest| >= 50%` while no-lift random seeds `< 25%`) / `DAMPER_EXPLAINS_PART` (`>= 1/3` cut > both controls) / `NOT_THE_DAMPER` (`|Δ| < min(|ctrl|)`) / `MIXED`. **Prediction:** `DAMPER_EXPLAINS_PART`.
+
+---
+
+## Pre-Registration: `DAMPER ON THE 1.7B` (`~19:45 PT` Item 4)
+
+- **Authority:** Author Note `2026-12-06 ~19:45 PT` Item 4 + Item 1e (`WORSE` label).
+- **One-lineage caution:** `Qwen3-0.6B-Base` and `Qwen3-1.7B-Base` share head addresses (`SHARED_LAYOUT`, `r=0.95–0.97`, full-shuf max `0.344`, `7b15083`) and count as **one lineage**.
+- **Script:** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/scripts/run_exploratory_damper_17b_cuda.py` (`SHA-256: dec822f57b3cd79867aadd66f2df3d4578ff07a13a3f968ca552b1e6a44dc9da`)
+- **Target JSON (zero text stored):** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/v4_reasoning_unlock/exploratory_damper_17b_report.json`
+- **Design:** Rank all 64 `L21–L24` heads on screen `2a` (`20261245`, `py_nr` + `prose_nr`) by direct `c10` push on the digit most attended by `{L19H5, L20H14}`; evaluate `TOP3_DAMP` and matched-address `G3_ADDR_06B = {L21H10, L22H7, L22H8}` on both `2a` and held-out `lk2_fresh` (`1,280`) + `compute_inc A3/A2` (`160` each) vs 2 disjoint layer/size-matched controls (`seed = 20261297`).
+- **Verdict (exhaustive incl. `WORSE`):** `WORSE` (both wordings `c10_attended > 0` OR zeroing *raises* `compute_inc A3` beyond both controls) / `DAMPER_ALSO_IN_1.7B` (pushes attended digit down `>= 2x |other|` on both wordings AND zeroing lowers `compute_inc A3` beyond both controls) / `NO_DAMPER` (neither `2x` nor `cinc` drop) / `MIXED`. **Prediction:** `DAMPER_ALSO_IN_1.7B`.
