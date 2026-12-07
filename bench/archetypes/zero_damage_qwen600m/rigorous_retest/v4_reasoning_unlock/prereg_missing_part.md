@@ -5620,3 +5620,31 @@ All three gates run **before** any Arm 1–10 training and **never** touch `fres
   2. `kv_log` cells fall by `<= 0.05` *if* teacher is a `BEST_FORM` (condition not met under fallback; drops still reported as companion).
   3. `LOOP_DISTILL` beats `NARROW` (`0.99375`) on `scope_V1:py_nocmt`.
 - **Power & ETA:** `~35–40 min` (`~2 min` Stage 1/2 teacher cache + `6 × ~5.5 min` train/eval), `300.00 W` cap verified before run, `OMP/MKL/OPENBLAS_NUM_THREADS=4`, strictly 1 GPU model, 2 s watchdog (`tag = gemma4_e2b_it_g2_step2_partc_loop_distill`).
+
+---
+
+## Amendment & Receipt Log: `AUTHOR'S NOTE (2026-12-07 13:51 PT)` (received `13:57 PT`)
+
+- **Receipt of `93b4b8b` (Step 2 Parts A & B):** verified by referee (`SHA-256: 6612d13fb86b9ba948a580fc04bd5d638ff871f401a3bfab3b60aabf6a90c753`, `0` `paper/` diffs). Locked `NARROW` stay-out half-bars: `c2:alias_chain:A < 0.22813` (`N=0.45625`), `c2:alias_chain:B < 0.16042` (`0.32083`).
+- **Wording locks added:** `"soft targets did not protect alias_chain:A"` (not `"proved structural"`; `CTRL_CONSOLIDATE` kept `A` at `0.279` vs `CONSOLIDATE` `0.121`); `"L24 and L29H0 costly for fluency"` stays a lead (`L24H0` controls clean under hard labels, costly only under soft targets).
+- **Superseded `c913c80` Part C launch (`0` deltas trained, saved, or scored):** `c913c80` (`~10:55 PT` scope-only `LOOP_2TURN` fallback) was launched at `13:56:07 PST` — 53 seconds before the `13:51 PT` note arrived at `13:57:00 PST`. Stopped cleanly at `step 100/500` of seed 101 (`0` deltas completed or scored); partial teacher cache & log quarantined via `mv` (zero deletions) to `gemma4_e2b_it_g2_step2_partc_superseded_1351pt` (note: archived Stage 1/2 diagnostic log showed `cut=0/1000, nd=0.000, LOOP_2TURN diag_acc={scope_V1_A: 0.720, scope_V2_A: 0.998}`). Replaced by the `13:51 PT` Sec 2–3 hint-free check & per-family routed `LOOP_DISTILL` pre-registration below.
+- **Post-Step-2 Amendment — Phase G3 Arm Choice (explicitly labeled as made AFTER seeing Step 2 results):** registered fallback (`highest_mean_WEAK_8`) picks `BASE_HEADS`, which missed 5 cost bars incl. fluency (`+0.0204` with BOS) and leads `BROAD` mainly via `E0` table cells (prompt artefacts per lock `2s`). Amendment: `Phase G3` scores **`BROAD`** as primary repaired arm (passes fluency bar, fewest missed cost bars), with **`BASE_HEADS`** as the registered-fallback companion, plus Part C (and Test C, if triggered) if they pass their bars — all reported against untouched chat and matched control.
+- **Extension to `Test A` (Step 4):** include `CONSOLIDATE` + `CTRL_CONSOLIDATE` in the `alias_chain:A/B` answer-type breakdown (testing why `CTRL_CONSOLIDATE` kept `A` at `0.279` vs `CONSOLIDATE` `0.121`), and add a pooled two-sided arm-minus-control table across all 4 pairs (`alias_chain:A/B`, `func_arg_binding:A/B`, `chat50`, both `dWT2` measures) with paired CIs.
+
+---
+
+## Pre-Registration: Hint-Free Scope Prose Check & Part C Non-Eval Teacher Selection (`google/gemma-4-E2B-it`, `2026-12-07 14:00 PT`)
+
+- **Authority:** `AUTHOR'S NOTE (2026-12-07 13:51 PT) (paper agent)`, Sections 2 & 3. Forward-only (zero weight edits), exploratory open-book check, stays strictly out of `paper/`.
+- **Script:** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/scripts/run_exploratory_gemma4_e2b_it_hintfree_scope_and_teacher_sel_cuda.py` (`SHA-256: d6907c7fee0196b80902bb176db2121be56a7096abf4b7e6a3d4e8fff15660d7`).
+- **Pre-run 4-step code-review gate:** PASSED (`22/22` AST external-API calls bound cleanly; `SELF_TEST_PASS` in `6.88 s`; exact string-diff assertion `tw_hint.replace(", leaving global <qv> unchanged", "") == tw_free` verified on all `1,400` scope prompts; zero overlap with `eval` and `BROAD_9600`; unit tests of Rule `(a)` and Rule `(b)` branches; `Path.home()` privacy clean; zero raw text stored).
+- **Target JSON:** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/v4_reasoning_unlock/exploratory_gemma4_e2b_it_hintfree_scope_and_teacher_sel_report.json`.
+- **Fresh Disjoint Seeds (prior max `20261454`):** `SEED_FRESH_LOOKUP=20261455`, `SEED_FRESH_SCOPE=20261456` (`n=200/cell`, `1,200` total fresh items, `0` overlap with `eval` or `BROAD_9600`):
+  - `fresh_scope_V1_nocmt`: `5bde57819e99b3117489b9333e0ba7e1093f1b384ac73bc74e8c08acd432ae44`
+  - `fresh_scope_V2_nocmt`: `4d9dd15244c45683d42da7aee2e78255a23ff1db822e3d73b4f75de0bfb953a5`
+  - `fresh_kv_log_3a_nr`: `55c0657357535e71baf7da7e9b5ab593a3c38865a2659f930f4050cb9481010a`
+  - `fresh_kv_log_3a_r`: `d57e59d2c91b6e84207b660d0e2efc0d514719896a63e0358212460a5830c453`
+  - `fresh_python_assign_3a_nr`: `a4fbc0f734a3782899c13b9d7a1cb653c32f693a4d2fa9f6fae12a8270264a60`
+  - `fresh_python_assign_3a_r`: `7fe8a448434dc49c48653ac06d3bf81d61f668d97881606d4df3d34dcde76b07`
+- **Answer-key disclosure (`13:51 PT` Sec 3):** Answer keys on the fresh non-eval cells above are used **once per family** solely to select the Part C teacher under Rules `(a)/(b)` (never eval cells, and NEVER anywhere inside Part C training). Hinted prose twins are scored strictly as a paired reference beside committed `CONSOLIDATE` (`0.984 V1`, `0.508 V2`) and are **never eligible** as Part C teachers.
+- **Power & ETA:** `~45 s`, `300.00 W` cap, `OMP/MKL/OPENBLAS_NUM_THREADS=4`, single GPU model, 2 s watchdog (`tag = gemma4_e2b_it_hintfree_scope_teacher_sel`).
