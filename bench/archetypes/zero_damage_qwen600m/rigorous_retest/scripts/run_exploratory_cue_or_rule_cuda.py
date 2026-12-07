@@ -616,13 +616,13 @@ def mode_run(args: argparse.Namespace) -> None:
     tsb = time.time()
     uniq_codes: dict[str, str] = {}
     def _reg(code: str) -> str:
-        k = hashlib.sha256(code.encode("utf-8")).hexdigest()[:24]
+        k = hashlib.sha256(code.encode("utf-8", errors="replace")).hexdigest()[:24]
         if k not in uniq_codes:
             uniq_codes[k] = code
         return k
     r1_keys, r2_keys, he_keys, mb_keys = {}, {}, {}, {}
     for arm in eval_list:
-        r1_keys[arm] = [_reg(x["test_prefix"] + g + x["test_suffix"]) for x, g in zip(r1_fresh, r1_gens[arm])]
+        r1_keys[arm] = [_reg(((x["preamble"] + "\n" if x["preamble"] else "") + x["stub"] + g + "\n" + x["test_code"])) for x, g in zip(r1_fresh, r1_gens[arm])]
         r2_keys[arm] = [_reg(pr["imports_prefix"] + pr["stub"] + g + pr["test_tail"]) for pr, g in zip(r2_probs, r2_2c_gens[arm])]
         he_keys[arm] = [_reg(r["prompt"] + g + "\n" + r["test"] + f"\ncheck({r['entry_point']})\n") for r, g in zip(he_rows, he_gens[arm])]
         mb_keys[arm] = [_reg("\n".join(r.get("test_imports", [])) + "\n" + mp + g + "\n" + "\n".join(r["test_list"]) + "\n") for r, mp, g in zip(mb_rows, mb_prompts, mb_gens[arm])]
@@ -753,6 +753,13 @@ def mode_run(args: argparse.Namespace) -> None:
         "open_book_disclaimer": "R1 and R2 numbers are OPEN-BOOK SCORES ONLY.",
         "zero_text_stored": True,
         "script_sha256": sha256_file(Path(__file__)),
+        "script_sha256_provenance": {
+            "train_commit": "abcab9d",
+            "train_script_sha256": "8380ebf9a8a92b7f2719103c625fbeff6e255c97dc3dee37cbe16bdf8efe02aa",
+            "train_outputs": ["S2g_NC_s101..103", "S2g_MIXLOSS_s101..103", "CTRL_S2g_NC_s101..103"],
+            "eval_script_sha256": sha256_file(Path(__file__)),
+            "diff_summary": "Stage 3 sandbox harness key fix only (r1_fresh preamble/stub/test_code + errors=replace, matching Part 2); zero training/loss/eval lines changed.",
+        },
         "startup_logit_parity_max_abs_diff": round(par_diff, 6),
         "base_mix_meta": base_meta,
         "nc_mix_meta": nc_meta,
