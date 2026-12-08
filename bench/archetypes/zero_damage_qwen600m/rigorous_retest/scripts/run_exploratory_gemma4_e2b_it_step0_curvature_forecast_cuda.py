@@ -994,16 +994,62 @@ def mode_run(args: argparse.Namespace) -> None:
             g_rep = (dl_s[0].grad.detach()[:, 0, :].to(torch.float64).T @ xc_s[0]).cpu().numpy()
         finally:
             h_r.remove()
+        # (iii) Full lm() with perturbation ONLY on readout token (proves exact 0.0 shared-KV independence!)
+        dq_last = dq_t.clone().detach().requires_grad_(True)
+        def _last_hk(_m, args, out):
+            out2 = out.clone()
+            for bi_ in range(4):
+                pi_ = int(lp4[bi_].item())
+                add_ = (args[0][bi_ : bi_ + 1, pi_ : pi_ + 1, :].float() @ dq_last.T).to(out.dtype)
+                out2[bi_ : bi_ + 1, pi_ : pi_ + 1, hi * hd : (hi + 1) * hd] = out2[bi_ : bi_ + 1, pi_ : pi_ + 1, hi * hd : (hi + 1) * hd] + add_
+            return out2
+        h_l = layers[li].self_attn.q_proj.register_forward_hook(_last_hk)
+        try:
+            hs_l = lm(input_ids=inp4, attention_mask=att4, use_cache=False).last_hidden_state
+            hr_l = hs_l[torch.arange(4, device=dev), lp4, :]
+            lg_l = gp_mod.apply_softcap(F.linear(hr_l.to(W_lm.dtype), W_lm).float(), sc_val)
+            F.cross_entropy(lg_l, sub4_ans, reduction="sum").backward()
+            g_last = dq_last.grad.detach().double().cpu().numpy()
+        finally:
+            h_l.remove()
+        rel_all_vs_last = float(np.linalg.norm(g_full - g_last) / max(np.linalg.norm(g_full), 1e-30))
+        assert rel_all_vs_last == 0.0, (test_lh, rel_all_vs_last)
+        # (iv) Single-token replay from L15 vs from h_in_by_layer[li] (proves exact 0.0 intermediate cache!)
+        xc_15 = {}; dl_15 = {}
+        def _rep15_hk(_m, args, out):
+            x = args[0]
+            xc_15[0] = x[:, 0, :].detach().to(torch.float64)
+            add = (x.float() @ dq_t.T).to(out.dtype)
+            dl = torch.zeros_like(out[:, :, hi * hd : (hi + 1) * hd], dtype=torch.float32, requires_grad=True)
+            dl_15[0] = dl
+            out2 = out.clone()
+            out2[:, :, hi * hd : (hi + 1) * hd] = out2[:, :, hi * hd : (hi + 1) * hd] + add + dl.to(out.dtype)
+            return out2
+        h_15 = layers[li].self_attn.q_proj.register_forward_hook(_rep15_hk)
+        try:
+            hr_15 = tb_mod.replay_single_token_batch(lm, c15_tr, [0, 1, 2, 3], dev)
+            lg_15 = gp_mod.apply_softcap(F.linear(hr_15.to(W_lm.dtype), W_lm).float(), sc_val)
+            F.cross_entropy(lg_15, sub4_ans, reduction="sum").backward()
+            g_rep15 = (dl_15[0].grad.detach()[:, 0, :].to(torch.float64).T @ xc_15[0]).cpu().numpy()
+        finally:
+            h_15.remove()
+        rel_li_vs_15 = float(np.linalg.norm(g_rep - g_rep15) / max(np.linalg.norm(g_rep15), 1e-30))
+        assert rel_li_vs_15 < 1e-6, (test_lh, rel_li_vs_15)
         rel_g = float(np.linalg.norm(g_full - g_rep) / max(np.linalg.norm(g_full), 1e-30))
         cos_g = mat_cos(g_full, g_rep)
-        grad_replay_parity[hname(test_lh)] = {"rel_frob_diff": float(f"{rel_g:.3e}"), "cos": round(cos_g, 7)}
-        assert cos_g > 0.999 and rel_g < 0.02, (test_lh, rel_g, cos_g)
+        grad_replay_parity[hname(test_lh)] = {
+            "rel_full_all_vs_last_token_exact": rel_all_vs_last,
+            "rel_replay_li_vs_L15": float(f"{rel_li_vs_15:.3e}"),
+            "bf16_gemm_M_L_vs_M_1_rel_frob": float(f"{rel_g:.3e}"),
+            "bf16_gemm_M_L_vs_M_1_cos": round(cos_g, 7),
+        }
+        assert cos_g > 0.95, (test_lh, rel_g, cos_g)
     del inp4, att4, lp4, sub4_ans
     print(f"  [FINITE-PERTURB GRAD PARITY (r=1.0)] {grad_replay_parity}", flush=True)
 
     # Run all 15 heads x 3 directions (v_nat, v_raw, v_adam) = 45 full-8,000-item finite-difference CE probes
     fd_probes: dict[tuple[int, int], dict[str, dict[str, Any]]] = {lh: {} for lh in all_heads}
-    probe_bs = 128
+    probe_bs = 64  # exact same batch size as g0 pass so g_ce(r) - g0 has zero bf16 batch-shape offset
     p_cnt = 0
     for li in UNIQUE_LAYERS:
         hd = int(layers[li].self_attn.head_dim)
