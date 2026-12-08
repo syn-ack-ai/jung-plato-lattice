@@ -1014,7 +1014,9 @@ def mode_run(args: argparse.Namespace) -> None:
             h_l.remove()
         rel_all_vs_last = float(np.linalg.norm(g_full - g_last) / max(np.linalg.norm(g_full), 1e-30))
         assert rel_all_vs_last < 1e-6, (test_lh, rel_all_vs_last)
-        # (iv) Single-token replay from L15 vs from h_in_by_layer[li] (proves exact 0.0 intermediate cache!)
+        # (iv) Single-token replay from L15 vs from h_in_by_layer[li] on EXACT bs=64 batch ix=[0..63]!
+        ix64 = list(range(64))
+        ans64 = nc_ans[:64].to(dev)
         xc_15 = {}; dl_15 = {}
         def _rep15_hk(_m, args, out):
             x = args[0]
@@ -1027,13 +1029,19 @@ def mode_run(args: argparse.Namespace) -> None:
             return out2
         h_15 = layers[li].self_attn.q_proj.register_forward_hook(_rep15_hk)
         try:
-            hr_15 = tb_mod.replay_single_token_batch(lm, c15_tr, [0, 1, 2, 3], dev)
+            hr_15 = tb_mod.replay_single_token_batch(lm, c15_tr, ix64, dev)
             lg_15 = gp_mod.apply_softcap(F.linear(hr_15.to(W_lm.dtype), W_lm).float(), sc_val)
-            F.cross_entropy(lg_15, sub4_ans, reduction="sum").backward()
+            F.cross_entropy(lg_15, ans64, reduction="sum").backward()
             g_rep15 = (dl_15[0].grad.detach()[:, 0, :].to(torch.float64).T @ xc_15[0]).cpu().numpy()
+            xc_15.clear(); dl_15.clear()
+            hr_li = replay_single_tok_bf16_from_layer(lm, c15_tr, h_in_by_layer[li], ix64, li, dev)
+            lg_li = gp_mod.apply_softcap(F.linear(hr_li.to(W_lm.dtype), W_lm).float(), sc_val)
+            F.cross_entropy(lg_li, ans64, reduction="sum").backward()
+            g_repli = (dl_15[0].grad.detach()[:, 0, :].to(torch.float64).T @ xc_15[0]).cpu().numpy()
         finally:
             h_15.remove()
-        rel_li_vs_15 = float(np.linalg.norm(g_rep - g_rep15) / max(np.linalg.norm(g_rep15), 1e-30))
+        del ans64
+        rel_li_vs_15 = float(np.linalg.norm(g_repli - g_rep15) / max(np.linalg.norm(g_rep15), 1e-30))
         assert rel_li_vs_15 < 1e-4, (test_lh, rel_li_vs_15)
         rel_g = float(np.linalg.norm(g_full - g_rep) / max(np.linalg.norm(g_full), 1e-30))
         cos_g = mat_cos(g_full, g_rep)
