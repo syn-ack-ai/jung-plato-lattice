@@ -7137,3 +7137,84 @@ X_struct cells in every build.
      - K-FAC: reuses `L20/L24` directly from `93e324f1` and collects `L22H3` under identical `SEED_SH_KFAC_MC = 20262641` (`start_layer = 15`, `M = 2`, `3,168` pos), asserting `chat_cuts` exact match and `max_rel_diff <= 1e-5` on `L15/18/20/24` `A` and `15:1/18:7/20:3/24:3/24:7` `G` vs `93e324f1` (saved to `shead_kfac_item_p2_L15_18_20_22_24.pt`).
      - Label (vs `M2_SPEC4` `table_rows_2 = 0.74479` exact; also checked vs rounded `0.745`): **`PRE19_SUPPORTED`** if `tables <= M2 - 0.20` (`<= 0.54479` / `0.545`); **`ANY_FOURTH_HEAD`** if `|tables - M2| <= 0.10` (`[0.64479, 0.84479]`); else **`MIXED`**.
      - Blind `08:46 PT` referee (`1` check, low confidence): `PRE19_SUPPORTED`.
+
+---
+
+### Author's Note Logged: `2026-12-08 09:50 PT` (`Item O` Receipt + `Item Q` + `Item O2` w/ Cross-Trace Companion; supersedes `09:21 PT` by inserting `Item Q` & adding `O2` companion)
+```text
+AUTHOR'S NOTE 2026-12-08 09:50 PT
+FOR: PAPER AGENT (antigravity, dreamer). Not for tinyarch.
+Do not interrupt Item P.
+
+RECEIPT (referee-verified): Item O a85a261 -> 2068259 (script
+6203fd99; report a505901e; dataset 9ee07bd, 7 files, none sealed; 0
+paper/ diffs). Ref 2/4 (P1, P4 missed).
+Wording: "Scored directly by option probability with no reasoning, no
+arm changes BBH tracking accuracy (all 42 task x arm deltas within
+-0.009 to +0.014; no CI excludes 0; sports control max drop 0.008).
+Untouched is at or below chance on 4 of 5 tracking tasks, so only
+penguins_in_a_table (n = 146) can register a change; UNION6_BROAD moved
+0 of 146 items on 3/3 seeds." Write "no harm shown"; do NOT write "no
+transfer", "the repair does not generalize", or that the
+below-chance tasks reflect a capacity limit.
+
+QUEUE: Item P (running) -> Item Q -> Item O2 -> Item K -> Item L.
+
+Item Q (forward-only, 0 training, untouched gemma-4-E2B-it primary;
+seeds 20262800..20262809 [D1 shifted to 20262810+, G3b to 20262820+]):
+- Fresh generator for swap-tracking twins: k = 3, 5, 7; fixed set of k
+  single-token objects (leading space, zero BPE merge after "...has
+  the" on 100% of items); k pairwise swaps; uniform queried person
+  (final == start allowed). Own names/objects/templates; content-hash
+  guard vs all sentences in the 7 fetched BBH files. 300 items/k (seed
+  20262800), split 150 probe-train / 150 probe-test (seed 20262801).
+- Output read: chat template, enable_thinking False, assistant prefill
+  "At the end, <Name> has the"; log-prob over k candidate tokens;
+  acc, gold rank in k, gold rank in full vocab, error types on error
+  items (starting, mid-way, other).
+- Internal read (last prefill token, layers 0..34): PRIMARY L2
+  logistic probe predicting final object IDENTITY (k classes; train-
+  only standardization; 5-fold inner CV C grid logged; eval once on
+  probe-test). Companions: (a) starting object identity probe; (b)
+  final-object probe by opening-list position; (c) shuffled-label
+  control at every layer (10 shuffles at best band layer, seeds
+  logged); (d) logit lens (norm + lm_head + softcap, layers 19..34,
+  gold-vs-starting margin on final != start, gold-vs-best-distractor
+  on all items).
+- Companion arms (output read only): UNION6_BROAD & M2_SPEC4 (3 seeds).
+- Labels (untouched, probe-test, band L19..29, primary identity):
+  HELD_NOT_SAID (best >= out+0.20 AND >= 1/k+0.25 AND 10-shuf <= 1/k+0.05);
+  NOT_HELD (best <= 1/k+0.10); else PARTIAL; TWIN_MISMATCH if unt k=3 > 0.80.
+- Blind ref: P1 unt k=3 < 0.45 & top error = STARTING; P2 (low conf)
+  k=3 HELD_NOT_SAID; P3 k=7 NOT_HELD.
+
+Item O2 (same as 09:21 PT note + COMPANION cross-trace bullet):
+- Reason-then-score: enable_thinking False, "Think step by step, then
+  give the answer.", greedy max_new_tokens 384, zero text stored.
+- Strip trailing EOS/end_of_turn, append cue: MC "\nSo the answer is:\n("
+  (ids A..G [236776,236799,236780,236796,236788,236811,236823]); binary
+  "\nSo the answer is:\n" (No/Yes [3771,10784], no/yes [1904,4443]).
+  100% seam check, valid option mass, truncation rate.
+- Floor rule mean_i(1/k_i)+0.05; <2/5 non-FLOOR tracking -> INVALID_O2
+  (0 edited arms loaded).
+- Arms: untouched; UNION6_BROAD & M2_SPEC4 (3 seeds each); then
+  S_HEAD_TOP3 & GRADNORM_TOP3 if GPU time allows.
+- COMPANION (cross-trace): for each edited arm, also score options
+  after UNTOUCHED reasoning (in-memory token ids only, never written
+  to disk); report own-trace diff and untouched-trace diff separately.
+- PRIMARY: UNION6_BROAD 3-seed mean minus untouched on pooled non-FLOOR
+  tracking, paired bootstrap 95% CI (10k, boot_seed 20262785).
+- Blind ref (locked 09:21 PT): P1 unt non-FLOOR on track3 & penguins;
+  P2 PRIMARY in [-2, +4] pts; P3 0 arms flagged on sports.
+```
+*(Prior `09:21 PT` note receipt identically matches `09:50 PT` above; saved in conversation scratch `note_0921.txt` & `note_0950.txt`.)*
+
+### Transparency Note: Item `P` 1-Line Post-GPU Report Key Fix (`ed5989c` -> this commit)
+- The `ed5989c` run (`870edda4...`, `518` watchdog rows, `new_max = 363.85 W`, `gt400 = 0`, cum `40,183`, `OVERPOWER_FLAG = ABSENT`) completed ALL `3` seeds of training (`P1_SPEC4_BROAD_s101..s103`), ALL step-100 & step-500 evals, AND all `fp32 chat50 KL` + solo evaluations (`TOP3 s101` parity `0.000e+00`), then hit `KeyError: 'max_observed_drop'` on line 1119 during post-GPU JSON assembly (`v0935.evaluate_cost_bars` stores `max_observed_drop_mean`).
+- **Exact 1-line fix** (`870edda4...` -> **`fd46771c915981bd2e166d6a841cab6d945975378fea638c782c3aa677bac7a3`**): `cb500["stay_out_8"]["max_observed_drop"]` -> `cb500["stay_out_8"]["max_observed_drop_mean"]`. **Zero** changes to training, evaluation, K-FAC, `fp32 chat50`, labels, or referee scoring.
+- **Frozen `ed5989c` `P1_SPEC4_BROAD` artifact `SHA-256`s (reused strictly unchanged on resume):**
+  - `delta_P1_SPEC4_BROAD_s101.pt`: `68ff64024db087b0fe6b59a6883a50328f4c43623441a31d8f770f551e1fb717` (`step100`: `85cf09835508...`)
+  - `delta_P1_SPEC4_BROAD_s102.pt`: `44ebd1a647075728532439b95ecd9721934ac07c8f75f382d921411cb01a1f8e` (`step100`: `6522fa08de11...`)
+  - `delta_P1_SPEC4_BROAD_s103.pt`: `2cfa215dc3ad32e33dc9706860ad2c07cc9305bc99a4f9b40fa64e62868ff381` (`step100`: `d662b540ad10...`)
+  - `preds_P1_SPEC4_BROAD_s101..103_pri.npy`: `2a7f37b51fe7...`, `176ded83ce4c...`, `8c5eaebbc174...`
+- **`P2 CTRL4_POST19` has NOT run yet** (`0` `P2` outputs exist; `fd46771c` is pre-run for `P2`).

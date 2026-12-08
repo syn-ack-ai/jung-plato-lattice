@@ -1116,7 +1116,7 @@ def mode_run(args: argparse.Namespace) -> None:
             "drop_mean": d, "drop_seeds": ds, "half_bar": hb,
             "below_half_mean": d < hb, "n_seeds_below_half": sum(x < hb for x in ds),
         }
-    ho_bars["max_stayout_drop_mean"] = float(cb500["stay_out_8"]["max_observed_drop"])
+    ho_bars["max_stayout_drop_mean"] = float(cb500["stay_out_8"]["max_observed_drop_mean"])
 
     ac_bd: dict[str, Any] = {}
     ho_boot: dict[str, Any] = {}
