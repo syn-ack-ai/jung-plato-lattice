@@ -867,12 +867,15 @@ def mode_run(args: argparse.Namespace) -> None:
         assert iv["untargeted_q_o_and_donor_k_exact_match"] is True
 
         if an in ("TESTC_KFAC_s101", "CTRL_TESTC_KFAC_s101", "NARROW_s101"):
-            # Match exact batch_size=64 cuBLAS tiling & padding used when building cc["xs_full"]
-            chk_p = tb_mod.cache_single_token_prefix(lm, xs_ids[:64], sl, dev, batch_size=64)
-            md = float((chk_p["h_in"].float() - cc["xs_full"]["h_in"][:64].float()).abs().max().item())
-            direct_hin_checks[an] = md
-            assert md == 0.0, f"Upstream h_in changed for {an}: {md}"
-            del chk_p
+            # Match exact first length-sorted bucket of cache_single_token_prefix (global sort + B=64)
+            b_idx = sorted(range(len(xs_ids)), key=lambda i: len(xs_ids[i]))[:64]
+            chk_p = tb_mod.cache_single_token_prefix(lm, [xs_ids[k] for k in b_idx], sl, dev, batch_size=64)
+            ref_h = cc["xs_full"]["h_in"][b_idx]
+            md = float((chk_p["h_in"].float() - ref_h.float()).abs().max().item())
+            rd = rel_frob_diff(chk_p["h_in"], ref_h)
+            direct_hin_checks[an] = {"max_abs_diff": md, "rel_frob_diff": float(f"{rd:.4e}")}
+            assert md == 0.0 and rd == 0.0, f"Upstream h_in changed for {an}: max={md} rel={rd}"
+            del chk_p, ref_h
 
         Ae, Ge_all, me = tb_mod.accumulate_true_fisher_kfac(
             lm, W_lm, sc_val, sl, t_lays, cc["wt_f"], cc["ch_f"], cf_plens, cc[xs_key],
@@ -981,6 +984,7 @@ def mode_run(args: argparse.Namespace) -> None:
 
     # Bonus diagnostic: true fp32 L27..L34 tail rounding check on 3 representative s101 deltas
     print("[FP32 CHECK] Running fp32 L27..L34 line-test rounding check on 3 representative s101 deltas...", flush=True)
+    gc.collect(); torch.cuda.empty_cache()
     tf32 = time.time()
     layers_f32 = torch.nn.ModuleList([copy.deepcopy(lm.layers[li]).to(device=dev, dtype=torch.float32) for li in range(27, 35)])
     norm_f32 = copy.deepcopy(lm.norm).to(device=dev, dtype=torch.float32)
