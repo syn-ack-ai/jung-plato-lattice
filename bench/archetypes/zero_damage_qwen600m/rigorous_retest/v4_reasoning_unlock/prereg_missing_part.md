@@ -6002,3 +6002,8 @@ All three gates run **before** any Arm 1–10 training and **never** touch `fres
   - `B5`: `ac:A` eager `slot_1` AND `offchain_last_lit_line` `|delta_alpha| < 0.05` on every seed (`3/3`).
   - `B6`: `0` or `1` missed Step 2 cost bars.
 - **Power & ETA:** `~22–26 min` GPU (`7` deltas); `300.00 W` cap, `OMP/MKL/OPENBLAS_NUM_THREADS=4`, single GPU model (`< 128 MB` residual post-unload), 2 s watchdog (`tag = gemma4_e2b_it_protected_broad_v2`).
+
+- **Mid-run Addendum (`AUTHOR'S NOTE 2026-12-07 18:13 PT`, received `18:10:35 PT`, committed BEFORE final JSON; seen so far: `PROTECTED_BROAD_s101` `primary`-form log line ONLY; blind to `q_near`, `s102/s103`, `CTRL_PROTECTED_BROAD`, `NOOV_s101`, and final JSON):**
+  - `B7`: `q_near` `alias_chain:A` mean between `0.62` and `0.74` (untouched `0.769`, `TESTC_KFAC` `0.685`): the `q_near` dip persists under the broad mix.
+  - `B8`: `CTRL_PROTECTED_BROAD` `alias_chain:A` drop `< 0.228` on `3/3` seeds, and `PROTECTED_BROAD`'s `WEAK-8` margin over it `< +0.10` (`NOT_SPECIFIC`).
+  - Reporting note: describe `NOOV_s101` (what it changes vs `PROTECTED_BROAD` and why it was added) in one line.
