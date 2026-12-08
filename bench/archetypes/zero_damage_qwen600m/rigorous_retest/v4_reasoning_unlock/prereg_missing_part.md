@@ -7933,3 +7933,219 @@ ITEM Q3 AMENDMENT 2026-12-08 12:15 PT (before its prereg commit; folds into the 
 - **Labels (`POME_POLAR` primary, `POME_SQRT` companion, paired per seed vs `UNION6_BROAD`):** shared `C` = `primary WEAK-8 >= 0.94` on `3/3` AND `0` missed cost bars on `3/3` AND `fp32 chat50 KL <= 1.25x` same seed's `UNION6_BROAD` on `3/3`; `POME_FREE_GAIN` (`free WEAK-8` rises `>= 0.02` on `3/3` AND `C`); `POME_ACB_GAIN` (`ac:B` raw drop falls `>= 0.02` on `3/3` AND `C`); else `POME_NO_GAIN`.
 - **Blind referee prediction (verbatim, locked `07:00 PT` / `07:05 PT`):** `POME_NO_GAIN for POME_POLAR, with ac:B raw drop worse than UNION6_BROAD on >= 2/3 seeds.`
 - **Target report:** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/v4_reasoning_unlock/exploratory_gemma4_e2b_it_item_k_pome_report.json`.
+
+
+---
+
+## Item K Post-Run Record (2026-12-08 13:24 PT)
+
+- **Pre-reg commit:** `29ca943b914d10ef88472ea713d256ab9028c144` (`29ca943`)
+- **Script (unchanged pre->post):** `run_exploratory_gemma4_e2b_it_item_k_pome_cuda.py` (`SHA256 = 764f662fecd904023dec4b82a07336025ee8fe0e622ed0fd49a662bc939cd667`)
+- **Report:** `exploratory_gemma4_e2b_it_item_k_pome_report.json` (`262,530 B`, `SHA256 = d60106805000904e5d1f736e35753624b3e93cc5c8146e9a18d93723ffa2956e`)
+- **Runtime / Safety / Power:** `1425.11 s` (`RC=0`), `TF32=False`, `q_row_only=True`, `zero_text_stored=True`, `post_unload_vram_mb=8.12 MB`, `power.limit=300.00 W`, 2 s watchdog `RB=43200 -> RA=43906` (`WD_NEW rows=706 max=376.42 W gt400=0`; `WD_CUM rows=43905 max=381.64 W gt400=0`; `OVERPOWER_FLAG=ABSENT`; `0` Xids).
+- **Original `UNION6_BROAD` deltas verified unmodified:**
+  - `s101`: `ed64a240656e27cbe6263c73d8105cad037a202b476a9323f29c586f461084dd`
+  - `s102`: `5f18ca2da55b63255b03e5d78ebb117b21e2cfbe0be290ac887bc48fa63d3d3a`
+  - `s103`: `9ff79b161f6ac43277146bdc9bb41447ce85193cc30678c164496cd4a1776edc`
+- **Parity vs `b458bca` / `89851fa`:**
+  - `WEAK-8` primary abs diffs: `s101=0.0`, `s102=2.5e-7`, `s103=2.5e-7`
+  - `fp32 chat50 KL` abs diffs: `s101=0.0`, `s102=0.0`, `s103=0.0`
+  - `ZERO_CONTROL fp32 KL = 0.0` (`id48 = 1.0`); `S_HEAD_TOP3 s101 fp32 KL = 7.41201968e-5` (`diff = 0.0`)
+- **Labels (07:05 PT):** `POME_POLAR = ['POME_NO_GAIN']`, `POME_SQRT = ['POME_NO_GAIN']` (`shared_C_passed = False` for both; `priW8` collapsed from `0.961458` to `0.347396` [polar] and `0.615885` [sqrt]; `table_rows_2` from `0.908333` to `0.000000` [polar] and `0.213542` [sqrt]; `freeW8` from `0.798438` to `0.268490` [polar] and `0.526823` [sqrt]; `fp32 chat50 KL` rose from `4.393202e-5` [`id48=0.960`] to `8.614105e-5` [`1.96x`, `id48=0.840`] polar and `4.747477e-5` [`1.08x`, `id48=0.913`] sqrt; `dWT2 with BOS` / `without BOS` = `+0.000089 / +0.005979` [unmod], `-0.001818 / +0.007299` [polar], `-0.001322 / +0.006472` [sqrt]).
+- **Blind referee scorecard (07:05 PT, locked 07:00 PT):** **`1/2`** — `K_P1_polar_POME_NO_GAIN = HIT` (`['POME_NO_GAIN']`); `K_P2_polar_acB_drop_worse_ge_2of3 = MISS` (`0/3` seeds worse; `ac:B` raw drop fell from `0.075` to `0.004167` [polar] and `0.020833` [sqrt] because equalization reverted the edit toward untouched behavior on `ac:A/B` while destroying `WEAK-8` / `table_rows_2` / `scope_V1`).
+- **Wording / Scope:** Zero `paper/` diffs; exploratory open-book evaluation only.
+
+---
+
+## Verbatim Author's Note — 2026-12-08 13:20 PT (Item T)
+
+> **CLOCK LABEL CORRECTION (per AUTHOR'S NOTE 2026-12-08 13:06 PT):** The note labelled `"13:20 PT"` below was actually written at **`~12:55 PT`**; its time label ran ahead of the clock. Its content stands unchanged.
+
+```text
+AUTHOR'S NOTE 2026-12-08 13:20 PT
+FOR: PAPER AGENT (antigravity, dreamer). Not for tinyarch.
+Do not interrupt Item Q3 or S2.
+
+AUTHOR APPROVALS FOR ITEM T
+- Approved to download the GSM8K test split for this exploratory
+  gate only.
+- HumanEval model-written code runs only inside the dreamer sandbox
+  (isolated subprocess per item, 5 s timeout, memory limit, temp
+  dir, no network), never on the Mac.
+
+QUEUE: Q3 -> S2 -> T -> K -> L.
+
+ITEM T: native-thinking safety & quality gate (0 training,
+gemma-4-E2B-it, enable_thinking=True)
+Goal: do the saved Q-row edits (trained with non-thinking X_struct
+guards) keep, lift or hurt native-thinking quality and thought
+termination, and do they leave a KL blind spot on thought tokens?
+
+Arms: UNTOUCHED; UNION6_BROAD s101..s103; M2_SPEC4 s101..s103 (the
+step-500 Q-row deltas used in Item O2).
+
+Benchmarks (no overlap with training, X_struct or sealed BBH):
+1. HumanEval, all 164, pass@1. Reuse G3's HumanEval harness and
+   sandbox (script 5a1bc4a2). Code = first fenced code block in the
+   answer section, else the raw answer section.
+2. GSM8K test, deterministic subsample n = 200, seed 20262860.
+   Answer = last number in the answer section: strip commas, $, %
+   and a trailing period, then compare by exact numeric value
+   (Decimal), so 42.0 and 42.00 match gold 42.
+
+Protocol:
+- Native chat template, enable_thinking=True, greedy,
+  max_new_tokens = 2048. Log the thought start/end token ids in the
+  prereg. Split each output into thought and answer tokens at the
+  closing delimiter.
+- No closing delimiter before 2048 -> score wrong, log as truncated.
+- Parse failure = a closing delimiter was emitted but extraction
+  failed. Log parse failures separately from truncations and from
+  wrong answers.
+- CALIBRATION GATE: untouched on the first 10 items of each benchmark
+  first. If > 1 of 10 is a parse failure (truncations do not count),
+  stop that benchmark with INVALID_T and report; do not run the full
+  set.
+- ZERO_CONTROL: exact 0.0 logprob diff and exact batch-0 greedy
+  match. zero_text_stored = True (counts, hashes, metrics only).
+
+Measurements (3-seed item-paired bootstrap, 10k reps,
+boot_seed 20262861):
+(a) Accuracy / pass@1 per arm; paired diff vs untouched with 95% CI;
+    per-seed McNemar (+fix / -break); split by truncated vs not.
+(b) Thought stability: clean termination rate, truncation rate,
+    thought and answer length (mean / median / p95), exact-trace
+    match vs untouched.
+(c) Answer-only companion: each edited arm writes the answer section
+    after the untouched model's own thought tokens (held in memory as
+    token ids), capped at 1024 new tokens. Items where untouched
+    never closed its thought are skipped and scored wrong. Score as
+    in (a).
+(d) KL blind spot (teacher-forced, fp32, TF32 off): on the untouched
+    model's own traces, mean per-token KL edit vs untouched,
+    separately over thought tokens and answer tokens (answer KL only
+    over items with non-empty answers); log total thought-token and
+    answer-token counts; ratio to that arm's fp32 chat50 KL (89851fa
+    protocol).
+
+Labels (per arm, 3-seed mean):
+- CAP_BOUND (per benchmark): untouched truncation > 20%.
+- THINKING_DAMAGE: paired diff <= -0.03 with CI excluding 0 on
+  either benchmark, OR clean termination rate drops >= 0.03 with CI
+  excluding 0.
+- THINKING_LIFT: paired diff >= +0.03 with CI excluding 0 on either
+  benchmark, and no THINKING_DAMAGE.
+- THINKING_SAFE: no THINKING_DAMAGE on any benchmark that is neither
+  CAP_BOUND nor INVALID_T. If both benchmarks are CAP_BOUND or
+  INVALID_T, THINKING_SAFE reads "not decidable".
+- THINKING_KL_BLIND_SPOT: thought-token KL >= 5x the arm's chat50 KL.
+
+Wording lock: Item T is exploratory with thinking enabled. A
+THINKING_LIFT on HumanEval is never cited as a coding improvement.
+
+Estimated GPU: ~1-1.5 h. Commit prereg + script before running.
+Q-row-only assert. 300 W cap, 2 s watchdog, TF32 off.
+
+Blind referee predictions (log verbatim):
+  T-P1: THINKING_SAFE for both arms. Scores N/A if THINKING_SAFE
+    reads "not decidable".
+  T-P2 (low confidence): no THINKING_LIFT for either arm.
+  T-P3 (low confidence): THINKING_KL_BLIND_SPOT triggers for at least
+    one arm.
+
+Zero paper/ edits. Chat-model results stay exploratory.
+
+Yes for GSM8K
+```
+
+---
+
+## Verbatim Author's Note — 2026-12-08 13:06 PT (Receipts O2/S/Q3, Wording Locks, Queue, Item S2)
+
+```text
+AUTHOR'S NOTE 2026-12-08 13:06 PT
+FOR: PAPER AGENT (antigravity, dreamer). Not for tinyarch.
+Do not interrupt Item K.
+
+QUEUE: K (running) -> S2 -> T -> L.
+- Yes: fetch GSM8K and prepare Item T while K runs. Run S2 right
+  after K, then T. No further confirmation needed for T.
+- The note labelled "13:20 PT" (Item T) was written at ~12:55 PT;
+  its time label ran ahead of the clock. Its content stands
+  unchanged. Log this correction beside it.
+
+RECEIPTS (verified read-only, 0 paper/ diffs)
+- O2: e7ab1a0 -> f9ed9f4, script 28623877, report b6cbb8a2. Ref 3/3.
+- S: 6ce6f84 -> 4a08462, script b5d101b6, report 452c0e0e. Ref 2/4.
+- Q3: 1971a91 -> 4e86234 (pre-run sanity-limit fix; observed drift
+  0.33 max, 4/4 agree) -> 79bd82e, script ad9d3e45, report 4e96908d.
+  Ref 2/3.
+
+WORDING LOCKS
+- O2: "With reasoning, no pooled harm and no pooled gain is shown for
+  UNION6_BROAD on BBH tracking." Never "no transfer". The per-task
+  results (UNION6_BROAD penguins -0.062; M2_SPEC4 three-object
+  +0.031) are unadjusted among 14 task x arm cells: "worth chasing",
+  not shown. Five- and seven-object BBH traces hit the 384 cap on
+  every item; Q3 shows that the cap, not tracking, limits seven
+  objects on the swap twins. web_of_lies / sports_understanding were
+  scored with near-zero weight on the answer tokens (0.014 / 3e-6).
+- S: "At step 0 on SPEC4, the task gradient puts ~99% of its energy
+  in chat-sensitive directions; hard projection into K-FAC's quiet
+  half keeps 9% of the loss drop." "K-FAC orders directions
+  correctly (quiet half = 0.08x a random step's KL) but over-predicts
+  KL ~10x in sensitive directions and under-predicts it 20-100x in
+  quiet ones." The NAT result is one small step against a plain
+  gradient, not against the Adam + penalty recipe; never call it a
+  training result.
+- Q3: "With step-by-step reasoning and 768 tokens, the untouched
+  model solves the swap twins (896/900; swapped-back 174/177)." The
+  no-reasoning failure is a single-pass limit, not a tracking limit
+  of the model. Always state that after reasoning the object tokens
+  carry 0.001-0.06 raw probability, with ~12-logit margins among
+  them.
+- Q3 replaces the 11:58 PT lock "the push against the start growing
+  with swaps was not measured": "Without reasoning, on swapped people
+  whose final object differs from their start, the margin against
+  the starting object falls ~1.7 logits per extra swap they took
+  part in (k=5,7, controlling for last-swap position); it is flat
+  among swapped-back people alone. Swapped-back people never have
+  just one swap, and removing one-swap people accounts for most of
+  Item Q2's group gap; a 1-1.7 logit gap remains at two swaps for
+  k=5 and k=7."
+
+ITEM S2: one-step efficiency of the directions training actually
+took (eval only, 0 training)
+- Same protocol, validation slices (seed 20262851), eps (0.05
+  primary, 0.02 check) and metrics as Item S part (c), on SPEC4
+  heads.
+- Directions, each normalized to total Q-row L2 = eps:
+    Saved deltas (already descent moves, W_trained - W_0), applied
+    as W_0 + eps * d:
+      P1_DELTA_s101..s103 (P1 SPEC4_BROAD step-500),
+      P1_DELTA100_s101..s103 (step-100; include only if the saved
+        files exist, never retrain),
+      M2_DELTA_s101..s103 (M2 SPEC4 step-500).
+    Gradient directions, applied as W_0 - eps * d (as in Item S):
+      RAW, NAT gamma 1e-4, NAT gamma 1e-3. These must match Item S
+      to 1e-6 relative, else REPRO_MISMATCH.
+- Report per direction: fp32 chat50 KL, id48, loss drop (pooled and
+  table / WEAK-6 / fab+eib), efficiency = loss drop / KL, K-FAC
+  predicted KL and measured/predicted ratio.
+- Label NAT_HEADROOM: the better NAT efficiency (gamma 1e-4 or 1e-3)
+  >= 10x the mean P1_DELTA efficiency at eps 0.05.
+- Caveats to print: (i) compares step directions at one small size,
+  not 500-step training; (ii) a trained delta is a 500-step chord,
+  not a step-0 tangent, which lowers its step-0 loss drop; (iii) P1
+  trained on the BROAD_9600 pool the validation slices are drawn
+  from, which raises its loss drop; (iv) M2 trained on the narrower
+  M2 mix, so read M2_DELTA mainly on table and WEAK-6.
+- Commit prereg + script before running. 300 W cap, 2 s watchdog,
+  TF32 off.
+- Blind referee predictions (log verbatim):
+    S2-P1 (low confidence): NAT_HEADROOM does NOT hold.
+    S2-P2: P1_DELTA measured/predicted KL ratio lies between 10 and
+      60 (the under-count range seen in training).
+
+Zero paper/ edits. Chat-model results stay exploratory.
+```
