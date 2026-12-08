@@ -6014,3 +6014,23 @@ All three gates run **before** any Arm 1–10 training and **never** touch `fres
   - Extra reporting items (computed post-run from saved deltas without touching running script SHA `e8da2a6a...`):
     1. One-line `NOOV_s101` description listing which `X_struct` cells it drops (`10` cells, all `c67f00ed`-trained, `0` `ADDED_1600`, `0` neither; `4` kept cells = neither).
     2. Cosine similarity between `PROTECTED_BROAD` and `TESTC_KFAC` deltas per seed (same heads), beside `L2` and `fisher_pen_all`.
+
+- **Reporting & Queue Addendum (`AUTHOR'S NOTE 2026-12-07 18:25 PT`, received `18:27:42 PT`, running `PROTECTED_BROAD` script untouched):**
+  1. `PROTECTED_BROAD` vs `Test C`: keep trained-vs-held-out boundary explicit (`func_arg_binding:B` and `entity_in_box:B` cleared via training, NOT generalization; held-out read = `alias_chain:A/B` only); flag `q_near` soft spots (`ac:A` vs `Test C 0.685`, `fab:B` vs `Test C 0.600`).
+  2. `NOOV_s101` pool-hygiene weighting disclosure: `tb_mod.accumulate_true_fisher_kfac` uses uniform `1 / n_pos_A` (`A`) and `1 / n_draws_G` (`G`) averaging (per-item weight fixed relative to total pool: option **(a)**, NOT renormalized to keep `X_struct` constant). Dropping `10` cells (`800` items) shifts `X_struct` share from `1,120 / 3,168 = 35.35%` to `320 / 2,368 = 13.51%` (`-61.8%` share; `X_struct / fluency` ratio `0.547 -> 0.156`, **`-71.4%`**, while each remaining cell rises `3168/2368 = 1.338x`, fluency share rises `64.65% -> 86.49%`, `mu = 2000` unchanged). Thus `NOOV_s101` confounds **which** cells were dropped with **lower total structural weight**. Also note `var_shadowing:B` is untrained in both `c67f00ed` and `BROAD_9600` (kept in `NOOV_s101`), so `NOOV_s101` tests damped trained cells, NOT unpinning `var_shadowing:B`.
+  3. **`S_HEAD_ARM` stays ahead of `BASE_HEADS`:** `BASE_HEADS` stays parked (do not queue yet); unprotected `BASE_HEADS` collateral damage (`dWT2 with BOS = +0.0204`, `chat50 KL = 0.00114`, `5` missed bars) does not itself prove the penalty would brake those heads harder, and `S_HEAD_ARM` already tests `L24H3` cleanly under the penalty.
+  4. **`CONSOLIDATE` & `LOOP_DISTILL`:** confirmed skip (signal-limited `~17 pp` behind `NARROW`, not collateral-limited).
+  5. **Delta cosines:** compute from saved `.pt` checkpoints (`PROTECTED_BROAD` vs `TESTC_KFAC`), **both per-head and combined**.
+
+- **Post-run Delta Cosines & `B7–B9` Summary (`2026-12-07 18:30 PT`, computed from saved `.pt` checkpoints; `exploratory_gemma4_e2b_it_protected_broad_report.json` `SHA-256: 89d3ff2beb9367292357f6df89660b7e90971c435843e9c928e50ad8289cd387` untouched; script `SHA-256: e8da2a6abc434009a4d1b6ab3cd455894f23d8ee9c97e10d352457671e18d668` unchanged):**
+  - `PROTECTED_BROAD` vs `TESTC_KFAC` (same heads, float64):
+    * `s101`: combined `0.875133` (`L27H7: 0.838578`, `L29H1: 0.919891`, `L29H5: 0.842435`) | `PB L2=5.1859, fpen=2.412e-5` | `TC L2=5.1000, fpen=2.518e-5`
+    * `s102`: combined `0.872267` (`L27H7: 0.853919`, `L29H1: 0.915842`, `L29H5: 0.829751`) | `PB L2=5.0926, fpen=2.390e-5` | `TC L2=5.2252, fpen=2.373e-5`
+    * `s103`: combined `0.880944` (`L27H7: 0.850765`, `L29H1: 0.912195`, `L29H5: 0.863609`) | `PB L2=5.1936, fpen=2.348e-5` | `TC L2=5.1738, fpen=2.373e-5`
+  - `CTRL_PROTECTED_BROAD` vs `CTRL_TESTC_KFAC`:
+    * `s101`: combined `0.876673` (`L24H0: 0.889710`, `L27H0: 0.892498`, `L29H6: 0.839394`) | `PB L2=5.4997, fpen=2.578e-5` | `TC L2=5.2380, fpen=2.465e-5`
+    * `s102`: combined `0.893217` (`L24H0: 0.885370`, `L27H0: 0.892701`, `L29H6: 0.904634`) | `PB L2=5.2648, fpen=2.590e-5` | `TC L2=5.3810, fpen=2.518e-5`
+    * `s103`: combined `0.868864` (`L24H0: 0.880388`, `L27H0: 0.882623`, `L29H6: 0.842318`) | `PB L2=5.5771, fpen=2.494e-5` | `TC L2=5.3468, fpen=2.477e-5`
+  - Companion `s101` cosines: `NOOV_s101 vs PB_s101 = 0.803457` (`27:7 0.851014, 29:1 0.809648, 29:5 0.757917`); `NOOV_s101 vs TC_s101 = 0.700923`; `NOOV_s101 vs BROAD_s101 = 0.613571`; `PB_s101 vs BROAD_s101 = 0.547845`.
+  - Scorecard: fully pre-run blind **`B1–B6 = 6/6 MATCH`**; mid-run (after `s101` primary line, blind to targets) **`B7–B9 = 2/3 MATCH`** (`B7` MATCH `q_near ac:A = 0.65833`; `B8` MATCH `CTRL ac:A drops [-0.075, -0.100, -0.063]`, `W8 margin +0.05651`; `B9` **MISS** `ac:A 0.6125 -> 0.3750 [-0.2375]`, `scope_V1:prose/py_cmt` closed `42.9%/11.1%` [< 50%], though `compute_inc` closed `100%`, `python_assign_nr` `70.0%`, `WEAK-8 +0.01172 <= 0.02`).
+  - Watchdog (`pwr_watchdog_2s.csv`): `pb_v2` `717` rows, `max = 358.77 W`, `over_400 = 0`; cumulative `32,137` rows, `max_all = 381.64 W`, `over_400_all = 0`, `OVERPOWER_FLAG = ABSENT`, `0` Xids.
