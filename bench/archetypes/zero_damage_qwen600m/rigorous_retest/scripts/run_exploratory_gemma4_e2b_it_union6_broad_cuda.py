@@ -449,7 +449,7 @@ def mode_run(args: argparse.Namespace) -> None:
         a100 = v0935.compute_aggregates(sc_p100)
         r100 = {
             "seed": s, "step": EARLY_STEP, "delta_l2": tm100["delta_l2"],
-            "fisher_pen_all": tm100["fisher_pen_all"],
+            "fisher_pen_all": tm100["final_fisher_pen_all"],
             "d_wt2_bos_nll": round(wb_100 - u_wt2_bos, 6),
             "d_wt2_raw_nll": round(wr_100 - u_wt2_raw, 6),
             "forms": {"primary": sc_p100, "raw": sc_r100, "q_near": sc_q100},
