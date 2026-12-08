@@ -6176,3 +6176,41 @@ All three gates run **before** any Arm 1–10 training and **never** touch `fres
 - **Script:** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/scripts/run_exploratory_gemma4_e2b_it_shead_shuffle_ctrl_cuda.py` (`468` lines, `SHA-256: 24629c7d0bd7991c9b5236824ba2a9d6dacc2cd08fb0cf4212d12102b9831cdf`).
 - **Report:** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/v4_reasoning_unlock/exploratory_gemma4_e2b_it_shead_shuffle_ctrl_report.json`.
 - **Seeds & Pool:** exact `B2(iv)` `SEED_TB_FISHER_L15_MC = 20262506`, `lam = 0.01`, `SEED_DERANGE = 20262645` (exact multiset within-family value derangement across all `22` `c67f00ed` `family_tag`s, `0 / 8000` fixed values). Gate 1 (`27` sibling calls bound, `0` undefined names/privacy hits) & Gate 2 (`self_test` PASS: imbalanced derangement, `sum M^2 == ||grad||_F^2`, `G1–G3` unit tests, upstream SHA locks) PASS. Blind `G1–G3` locked at `8daf287`.
+
+---
+
+### Post-Run Record: `19:44 PT` `S_head` Within-Family Deranged-Target Control (`e22679d`, `2026-12-07 19:47 PT`)
+- Committed & pushed at `e22679d` (`exploratory_gemma4_e2b_it_shead_shuffle_ctrl_report.json`, `SHA-256: a009d338c872259e7cc675c18f2d6ce9de08b03bdf00051f6fd0668929c01885`; script `SHA-256: 24629c7d...` unchanged; `0` training, `0` held-out items, `52.77 s`, post-unload VRAM `46.62 MB`, watchdog `28` rows `max = 341.21 W`, `over_400 = 0`, cumulative `33,292` rows, `FLAG = ABSENT`).
+- Exact `B2(iv)` parity (`max_top15_S_diff = 0.0`); `SEED_DERANGE = 20262645` (`0 / 8,000` fixed values across `22` `c67f00ed` families, `shuf_ans_sha256 = fe70654c...`).
+- **Spearman `rho` (all `160` heads):** `S_real vs S_shuf = 0.865185`, **`numer_real vs numer_shuf = 0.874710`** (`+0.009525` *higher* than full `S_head`!), `S_real vs denom_inv_trace = 0.431923` (per-param `0.363779`), `S_real vs Tr(G)*Tr(A) = +0.845969`. Full (`32`): `S = 0.918622, numer = 0.854839, denom_inv = -0.057185`. Sliding (`128`): `S = 0.861014, numer = 0.870800, denom_inv = 0.451812`.
+- **`TOP3` ranks (`real S -> shuf S | real numer -> shuf numer | grad_cos`):** `L24H7 #1 -> #1 | #1 -> #1 | cos=-0.4439`, `L24H3 #2 -> #10 | #4 -> #12 | cos=-0.4617`, `L15H1 #3 -> #17 | #7 -> #6 | cos=+0.2187`.
+- **`MED3` ranks:** `L24H1 #75 -> #44 | #75 -> #67`, `L29H3 #88 -> #91 | #85 -> #75`, `L21H0 #80 -> #65 | #95 -> #87`.
+- **Blind Referee Scorecard (`G1–G3`, locked `8daf287`):** **`0/3 MATCH`** (`G1` MISS `0.8747 >= 0.5`; `G2` MISS `2/3` in shuf full top-10 & `2/3` in shuf numer top-10; `G3` MISS `0.8652 <= 0.8747`).
+
+---
+
+### Addendum: `S_HEAD_ARM` (`3002729`) Verified Receipt, Wording Locks & Blind `B–D` Predictions (`AUTHOR'S NOTE 2026-12-07 19:52 PT`)
+- **Verified commit (`0` `paper/` diffs; script `e86d89a7...` unchanged; report `42b6c733...` untouched; `SHEAD_FASTER_AND_BETTER` and `0` missed bars stand; blind `H1–H5 = 1/5`, `H4` only):** `bff1078` (`19:03 PT`) + blind `H1–H5` `f433487` (`19:14 PT`) + `8daf287` `-> 3002729` (`19:38 PT`).
+- **6 Active Wording Locks (verified JSON untouched):**
+  1. Headline vs `CHAT_OWN`: *"repairs a different set of cells"*: `WEAK-6` tie (`0.914` vs `0.910`); `table_rows_2` `0.614` vs `0.094`; `scope_V1:py_nocmt` `0.573` vs `0.885`; `free W8` `0.548` vs `0.656`. Do NOT say *"better across the board"*.
+  2. `MED3` barely learns (`0.431`); the `+0.41` margin mostly shows median-leverage heads are poor repair sites. Always state `CHAT_OWN` and `CTRL_CHAT_OWN` comparisons beside it.
+  3. Not yet separated: leverage vs earlier layer (mean layer `21.0` vs `MED3 24.7` vs `CHAT_OWN 28.3`); task vs fixed geometry in `S_head` *(note: shuffled-target control now completed & pushed at `e22679d`, `rho_numer = 0.875`, awaiting receipt)*.
+  4. `chat50`: both `TOP3` and `MED3` identical-match `0.747` vs `TESTC 0.873`, `KL 0.00065 / 0.00038` vs `0.00017`: write *"consistent with earlier-layer edits drifting chat more"*; do NOT attribute to leverage.
+  5. Held-out: all four `TOP3` cells level with untouched (CIs include `0`); the `alias_chain` lift above untouched seen with `CHAT_OWN` is gone (`0.567`), while `fab:B` protection is better (`0.931` vs `0.833`).
+  6. Cosines: *"under the penalty, `PB`-vs-`TESTC` deltas align at `0.88` vs `0.69` unprotected (`CTRL 0.88` vs `0.74`): the penalty adds alignment beyond shared data, seeds and heads"*.
+- **Updated Strict Sequential GPU Queue (`19:52 PT`, `300 W` rules, 1 GPU job at a time) & Blind Referee Predictions (locked strictly BEFORE any `B/C/D` run):**
+  - **A:** `S_head` shuffled-target control (`e22679d`, done), **then `D0` repeat on `S_HEAD_ARM` (`fp32` tail `L15..L34` for `TOP3`, `L21..L34` for `MED3`)**.
+  - **B (`LAYER_LOW3`, 3 seeds, same frozen recipe incl. step 100 & 500 eval, `SEED_SH_KFAC_MC = 20262641` for `M = 2` draw parity):** lowest-`S_head` `L15` sliding head excl. `L15H1` (`L15H0`, rank `#79`, `S=118.925818`, `||g||^2=0.4995`, `Tr(G)Tr(A)=11.58`) + two lowest-`S_head` `L24` full heads among `{L24H2, L24H4, L24H5, L24H6}` (`L24H5`, rank `#48`, `S=309.607346`, `||g||^2=1.1394`, `Tr(G)Tr(A)=3.98`; `L24H6`, rank `#38`, `S=446.925523`, `||g||^2=0.7769`, `Tr(G)Tr(A)=21.22`). Exact `2 full [512] + 1 sliding [256] = 1,966,080` params, mean layer `21.00`. Labels (`primary` step-500 `WEAK-8` vs `TOP3 0.83854`): `LEVERAGE` (`<= TOP3 - 0.15`), `LAYER` (`>= TOP3 - 0.05`), else `MIXED`. **Blind referee pred:** `MIXED`, `LAYER_LOW3 WEAK-8 ∈ [0.55, 0.75]`, `chat50 KL >= 0.0004`.
+  - **C (`NOPEN_TOP3_s101`, 1 seed):** `TOP3` heads, `mu = 0`, `lambda_kl = 0`; highlight `scope_V1:py_nocmt` (separates K-FAC damping vs `L15/L24` head capacity). **Blind referee pred:** `ac:A < 0.30` AND `fab:B < 0.70`, `WEAK-8 >= 0.85`.
+  - **D (`UNION6`, 3 seeds):** `TOP3 + CHAT_OWN` (`6` heads: `L15H1, L24H3, L24H7, L27H7, L29H1, L29H5`, `3,932,160` params — capability candidate, not param-matched specificity test), same frozen recipe with `mu = 2000` penalty **SUMMED across all 6 heads (not averaged per head)**; report `free W8` & `q_near` beside `primary`. **Blind referee pred:** `scope_V1:py_nocmt >= 0.85` AND `table_rows_2 >= 0.55`, all four held-out drops `< 0.10`, `chat50 KL <= 0.0008`, `0` or `1` missed bars.
+  - **E:** `NOOV_RENORM_s101` (`~4 min`, from `19:20 PT` note) → `D1` (with `19:20 PT` companions; coding-loop arm & whether `D1` stays on `TESTC` or shifts decided after `B–D` report) → `Phase G3` → `Phase G3b`.
+
+### Pre-Registration: Queue A Part 2 — `D0` Curvature Audit Repeat on `S_HEAD_ARM` Deltas (`2026-12-07 19:55 PT`)
+- **Authority:** `AUTHOR'S NOTE 2026-12-07 17:50 PT` + `19:20 PT` (Queue B) + `19:52 PT` (Queue A part 2).
+- **Script:** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/scripts/run_exploratory_gemma4_e2b_it_shead_d0_curvature_cuda.py` (`SHA-256: dbaf71cd8de268e96fa34e46c9d3a5ae4b620442addfbce2a1b89901ac3306d1`).
+- **Report:** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/v4_reasoning_unlock/exploratory_gemma4_e2b_it_shead_d0_curvature_report.json`.
+- **Deltas (`6` required step-500 + `2` tagged exploratory step-100 companions; `0` training, `0` held-out items):** `S_HEAD_TOP3 × 3` (`s101/102/103`, `L15..L34` `fp32` tail), `S_HEAD_MED3 × 3` (`s101/102/103`, `L21..L34` `fp32` tail), plus `S_HEAD_TOP3_s101_step100`, `S_HEAD_MED3_s101_step100`, and `S_HEAD_MED3_s101` `L15..L34` vs `L21..L34` start-layer cross-check.
+- **Stored K-FAC:** `shead_kfac_all.pt` (`SHA-256: a6c75a1d7312fe0ecdde421917d2fe5cb561a51662f55c752f81f0ed88536013`, `start_layer = 15`, `[15, 21, 24, 29]`, `3,168` pos, `M = 2`, `seed = 20262641`).
+- **Disjoint Seeds (`> 20262645`):** `SEED_SH_D0_FLOOR_1 = 20262651`, `SEED_SH_D0_FLOOR_2 = 20262652`, `SEED_SH_D0_END = 20262653`.
+- **Line test:** True `fp32` tail replay is the PRIMARY valid line test (`bf16` line test retired per `19:20 PT` note); same `17:50 PT` labels (`R_curv/R_floor ∉ [0.67, 1.50]` OR (`KL(1.0) >= 1e-4` AND `sym_ratio(q1, q0.5) > 1.30`)).
+- **Pre-run Gates:** Gate 1 (`privacy = 0, undef = 0, sibling_calls_bound = 84`), Gate 2 (`SELF_TEST_OK` 6/6), Gate 3 (`ModuleList` slice aliasing verified, `bf16` model offloaded to CPU during `fp32` tail pass, exact `W_0` restore & untargeted row assertions). Gate 4 (`verify_repro.py` unpiped) verified in this commit.
