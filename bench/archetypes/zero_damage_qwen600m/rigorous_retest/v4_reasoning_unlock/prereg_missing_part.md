@@ -7846,3 +7846,23 @@ ITEM Q3 AMENDMENT 2026-12-08 12:15 PT (before its prereg commit; folds into the 
   - `S-P3 (low confidence): NULLSPACE_EFFICIENCY_GAIN does NOT hold on SPEC4 (projecting the task gradient into the bottom half keeps less than half of its loss drop).`
   - `S-P4 (low confidence): TABLE_CROWDING_SEEN holds.`
 - **Target report:** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/v4_reasoning_unlock/exploratory_gemma4_e2b_it_item_s_nullspace_report.json`.
+---
+
+## Item S — Post-Run Record (`Chat-Fisher Nullspace & Task-Conflict Diagnostic`, 2026-12-08 12:36 PT)
+
+- **Pre-reg commit:** `6ce6f84fa444cb6a690ee6cf0cf2a09708a98093` (`6ce6f84`)
+- **Script (unchanged):** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/scripts/run_exploratory_gemma4_e2b_it_item_s_nullspace_cuda.py` (`SHA256 b5d101b6aef72cbfcfb3c19c73ea839bfdc91df547f3bdb0dbaff6c824ef7817`)
+- **Report:** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/v4_reasoning_unlock/exploratory_gemma4_e2b_it_item_s_nullspace_report.json` (`126,536 B`, `SHA256 452c0e0e5ee94edbebc0620c8e93dea427aee718e8c02d86fc9775133f1fa3f0`)
+- **Verified K-FAC cache (`L15, L27, L29`):** `shead_kfac_item_s_L15_27_29_verified.pt` (`SHA256 73f2c45df08339a2551eddce990f730617b497d5303428168c049eb1e7633ef7`); **`max_rel_diff = 0.0` exact** vs `bbf05227` and `93e324f1` on every shared `A` and `G` key.
+- **Invariants:** `status=OK`, `training_steps_run=0`, `q_row_only=True`, `zero_text_stored=True`, `code_executed=False`, `allow_tf32=False`, `ZERO_CONTROL KL = 0.0` (`id48=1.0`, `val_loss_max_diff=0.0`), `S_HEAD_TOP3 s101 fp32 KL = 7.41201968e-5` (`diff=0.0`), `elapsed=181.3 s`, `post_unload_vram=16.25 MB`, `0` `paper/` diffs.
+- **Power / watchdog (`300.00 W` cap, 2 s RAPL+GPU):** `RB=42,936 -> RA=43,029`, `WD_NEW rows=93 max=362.75 W gt400=0`, `WD_CUM rows=43,028 max=381.64 W gt400=0`, `OVERPOWER_FLAG=ABSENT`, `0` Xids.
+- **Scouts (top 2 `L15..17` sliding by `S_freq`, `6986d01`, excl. `L15H1`):** `L15H3` (`#5`, `S_freq=3271.94`, `S_real=183.87 [#65]`) and `L15H2` (`#6`, `S_freq=3199.71`, `S_real=1533.61 [#7]`).
+- **Active labels (`eps=0.05`, `gamma=1e-4`, `SPEC4`):** **`['KFAC_NULLSPACE_VALID']`** (invariant across all 4 dampings `1e-5, 1e-4, 1e-3, B2(iv)` for `FISHER_RANK_MATCH` and `TABLE_CROWDING_SEEN`):
+  - `FISHER_RANK_MATCH = False`: `L15H1/L22H3 = 3.4379x` (`>= 2.0`), `L18H7/L22H3 = 1.6245x` (`< 2.0`; rises `1.4099x -> 1.6245x -> 1.8664x` as `gamma` drops `1e-3 -> 1e-4 -> 1e-5`; `B2(iv) = 0.9592x`). Note scout `L15H2/L22H3 = 3.2001x` (`415.22`), scout `L15H3/L22H3 = 0.8906x` (`115.55`).
+  - `KFAC_NULLSPACE_VALID = True`: `SPEC4 NULL50_RAND/RAND` real KL = **`0.081383x`** (`12.29x` lower; `P2_CTRL4 = 0.080539x`).
+  - `NULLSPACE_EFFICIENCY_GAIN = False`: `NULL50/RAW` real KL = **`1.478e-6`** (`676,549x` lower), `NULL50/RAW` val loss drop = **`0.090636`** (`0.04981` vs `0.54960`, `< 0.50`; matches first-order `sqrt(0.008351) = 0.091382`!). Note `NAT` (`kron_lam1e4`) cuts real KL **`13,883x`** (`1.142e-3 -> 8.228e-8`, `id48 0.62 -> 1.00`) while keeping **`35.96%`** of pooled loss drop (`0.19761`, `tbl 44.23%`), `eff = 4,992x` `RAW`, `m/p = 1.94x` (beats factored `B2(iv)` `KL=2.351e-7, dL=0.09504, eff=4.04e5` by `5.9x` efficiency).
+  - `TABLE_CROWDING_SEEN = False` (`DESCRIPTIVE_BELOW_0P05`): `F1e4` `innovation_norm_ratio` `SPEC4 = 0.943024` (`sq=0.889294`) vs `UNION6 = 0.928642` (`sq=0.862375`), `UNION6 - SPEC4 = -0.014382`. Highest of 8 head sets: `SPEC4_PLUS_L15H1 = 0.9558` (`sq=0.9136`). `SPEC4_PLUS_L29H1 = 0.9395`, `SPEC4_PLUS_L27H7 = 0.9383`.
+- **Local-regime check (`KL(0.05)/KL(0.02) in [4.6875, 7.8125]`):** **`18/18` PASS** (`SPEC4: 5.5925..6.2511`; `P2_CTRL4: 5.7094..6.2615`).
+- **D0 under-count check (`measured / undamped K-FAC pred KL` on `SPEC4`, `eps=0.05`):** `RAW = 0.075x`, `NAT(1e-3) = 1.24x`, `NAT(1e-4) = 1.94x`, `NAT(1e-5) = 3.38x`, `NAT(B2iv) = 7.51x`, `NULL50 = 19.66x`, `NULL50_RAND = 35.32x`, `NULL25 = 95.04x` (consistent with the `16-52x` under-count observed after 500-step penalized training).
+- **Blind referee `11:18 PT` scorecard:** **`2/4`** (`S-P1 MISS`, `S-P2 HIT`, `S-P3 HIT`, `S-P4 MISS`).
+- **Mandatory verbatim caveat:** *"Item S measures step-0 local geometry and single small steps. It points to heads and optimizer ideas; it does not show 500-step training behaviour."*
