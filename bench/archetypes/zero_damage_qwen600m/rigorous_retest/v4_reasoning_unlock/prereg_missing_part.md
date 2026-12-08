@@ -6837,3 +6837,29 @@ All three gates run **before** any Arm 1–10 training and **never** touch `fres
   - `UNION6_BROAD` (`b458bca`) saved deltas (`s101 ed64a240, s102 5f18ca2d, s103 9ff79b16`): `3/3` asserted **Q-row-only** (`3,932,160 = 2560 x 1536` params, `0` `o_proj` keys).
 - **Gates 1–3 PASS:** `privacy = 0`, all `11` sibling modules verified, `SELF_TEST_OK` (`6/6`), `GATE3_OK` (exact `14 x 80 = 1,120`, `SHA 4244700d...`), `0` `paper/` diffs.
 - **Pre-metric 1-line fix (`2026-12-08 07:38 PT`, `0` audit numbers computed):** `850058e` collected fluency + 14 cells cleanly in `14.6 s` (`14` WD rows, `max = 351.86 W`, `cum = 38,114`, `OVERPOWER_FLAG = ABSENT`), then exited with `AttributeError` from swapped arg order in `old_s2.atomic_torch_save(obj, path)` -> `old_s2.atomic_torch_save(path, obj)` before parity/eigh/overlap ran. Fixed arg order; updated **script `SHA-256`:** `b6124db5c42210136042d82958aeef3c46368f06c6af55dd0121bed44d7ad3b9` (seeds unchanged: `20262750 / 20262751`).
+
+### Post-Run Record: Item `J` — Log-Det Shield Audit (`2026-12-08 07:42 PT`, diagnostic only, `0` training)
+- **Pre-reg -> Results:** `850058e` -> `932cc76` (1-line pre-metric `atomic_torch_save` arg-order fix, script **`SHA-256: b6124db5c42210136042d82958aeef3c46368f06c6af55dd0121bed44d7ad3b9`** unchanged) -> **`exploratory_gemma4_e2b_it_item_j_logdet_audit_report.json`** (`394,897 B`, **`SHA-256: 0c5c29e239222b219bd24f588d527174b99cc3d25ad1f42fc8455da7ddd21bdf`**; `148.8 s` total [`14.8 s` GPU collect, `117.7 s` `fp64` eigh over `207` unique subsets, `7.6 s` overlaps], `post_unload_vram_mb = 101.75 MB`, `0` `paper/` diffs, `zero_text_stored = true`, `heldout_items_in_fisher = 0`).
+- **Saved per-cell K-FAC bundle (zero raw text):** `per_cell_xstruct_kfac_L15_24_27_29.pt` (`SHA-256: 179dece0a3d329b8188ac5917e8f8fc70fac714a6693db2041e045ac93e621a6`).
+- **Seeds:** `SEED_J_MC = 20262750` (14 derived cell MC seeds logged in report), `SEED_J_NULL = 20262751`, `flu_mc_seed = 20262641`.
+- **Fact check & Step 0:** `UNION6_BROAD` (`b458bca`) `3/3` deltas asserted **Q-row-only** (`3,932,160 = 2560 x 1536`, `0` `o_proj` keys). `shead_kfac_ext_L15_18_20_21_24_27_29.pt` (`93e324f1`) holds `['A_all', 'G_all', 'meta_json']` (no per-cell factors), triggering the `0`-training forward-only GPU pass.
+- **Parity (`A` deterministic, `G` `M=2` MC spread):** `A_additivity_rel`: `L15 = 1.48e-16, L24 = 2.68e-4, L27 = 6.74e-4, L29 = 7.38e-4`; `A_all_vs_kfac_ext_rel`: `L15 = 2.26e-8, L24 = 1.29e-4, L27 = 4.92e-4, L29 = 4.01e-4`; `A_flu_vs_testb_rel`: `L27 = 2.59e-8, L29 = 2.62e-8`. Across independent `M = 2` MC draws on the same `1,120` items, `G_xs_mean_vs_whole_mc_rel` spans `0.206` (`L15H1`) to `0.551` (`L24H3`) (`CHAT_OWN`: `L29H1 0.303, L27H7 0.345, L29H5 0.369`); `G_all_vs_kfac_ext_rel = 0.070..0.457`. Monotonicity (`d_logdet >= 0` for fixed `1/14` weights) passed on all `207` subsets.
+- **Watchdog (`300.00 W` cap):** `77` new rows, `new_max = 350.77 W`, `new_gt400 = 0` | cumulative **`38,191`** rows, `cum_max = 381.64 W`, `cum_gt400 = 0`, `OVERPOWER_FLAG = ABSENT`, `0` Xids.
+- **Primary `d_logdet` (`CHAT_OWN`, `X_struct`-only, fixed `1/14`, factored `B2(iv)`; never compare raw values across set sizes!):**
+  - `python_assign` (`k=2`): **`353,611.2` (`rank #1/91, pct_mid = 99.5%`, `> p90`)**
+  - `prose_ledger` (`k=2`): **`318,957.1` (`rank #4/91, pct_mid = 96.2%`, `> p90`)**
+  - `pronoun_reference` (`k=2`): `277,324.2` (`rank #25/91, pct_mid = 73.1%`)
+  - `var_shadowing` (`k=2`): `250,759.4` (`rank #48/91, pct_mid = 47.8%`)
+  - `scope_V1` (`k=2`): `245,328.3` (`rank #51/91, pct_mid = 44.5%`)
+  - `compute_inc` (`k=4`): **`527,398.5` (`rank #25/50, pct_mid = 52.0%`, `<= p90`)** *(note individual `A/A3/A2` cells rank `#12, #13, #14` of 14 in `xstruct_only`)*
+  - `noov_10` (`k=10`): `1,710,821.8` (`rank #7/50, pct_mid = 88.0%`)
+  - *Scale/damping note:* under `factored_b2iv` (`lam = 0.01`), `eG << 0.01 << eA`, so `L29H1 ≈ L29H5` (pure `A`-dominated).
+- **Companion grids (`CHAT_OWN` `pct_mid`):**
+  - `xstruct_only` renorm `factored_b2iv`: identical percentiles (`py 99.5%, ci 52.0%, noov 88.0%`).
+  - **`mixed_flu_xstruct` (`0.3535 X_struct + 0.6465 flu`) `factored_b2iv`:** `compute_inc` jumps to **`100.0%` (`#1/50`, both fixed & renorm)** alongside `python_assign = 99.5%` (`#1/91`) and `noov_10 = 100.0% / 98.0%` (`UNION6`: `ci 94.0%/92.0%, py 99.5%`).
+  - `unfactored_kron` (`lam2 = 1e-4`, `G`-coupled): `var_shadowing` leads (`91.8%–92.9%` `CHAT_OWN`), `python_assign = 70.9%–76.4%`, `compute_inc = 18.0%`, `prose_ledger = 8.2%` (`xstruct`) / `0.5%` (`mixed`), `noov_10 = 14.0% / 10.0%`.
+- **Retrospective check (logged, no label — `compute_inc` pct > `python_assign` pct):** **`False` on primary** (`52.0%` vs `99.5%`), `False` on `6/8` `CHAT_OWN` and `8/8` `UNION6` cells; `True` only on `mixed_flu_xstruct` `factored_b2iv` `CHAT_OWN` (`100.0% [#1/50]` vs `99.5% [#1/91]`).
+- **Pairwise family overlaps (15 pairs, top-`k` at `90%` energy cap `64`, projected `(b)` drops top-`r` at `50%` pooled energy cap `8`):**
+  - **Primary `A`-space projected `(b)` (`CHAT_OWN` mean `L27 [r=1, 52.6%], L29 [r=2, 60.4%]`):** `#1 scope_V1 x var_shadowing = 0.8045`, `#2 prose_ledger x python_assign = 0.7670`, `#3 prose_ledger x var_shadowing = 0.5249`; **`python_assign x compute_inc = #13/15 (0.3172)`** (all 5 `compute_inc` pairs rank `#10..#15`, `0.183–0.355`; raw `(a)` `#13/15 = 0.2010`; `UNION6` 4-layer proj `#8/15 = 0.3344`).
+  - **`G`-space projected `(b)` (`CHAT_OWN` 3-head mean):** `#1 compute_inc x var_shadowing = 0.5793`, `#2 scope_V1 x var_shadowing = 0.5176`; `python_assign x compute_inc = #8/15 (0.1953)` (raw `(a)` `#7/15 = 0.2015`).
+- **Blind `07:05 PT` referee scorecard (primary spec):** **`0/2` clauses (`1/3` sub-checks)** — `python_assign x compute_inc` highest `A`-proj overlap: **MISS** (`#13/15, 0.3172`); `python_assign <= p90`: **MISS** (`#1/91, 99.5%`); `compute_inc <= p90`: **HIT** (`#25/50, 52.0%`).
