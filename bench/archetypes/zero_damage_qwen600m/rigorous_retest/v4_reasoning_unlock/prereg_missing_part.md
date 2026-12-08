@@ -6164,3 +6164,10 @@ All three gates run **before** any Arm 1–10 training and **never** touch `fres
     * `G1`: Numerator-alone `rho` (real vs shuffled) `< 0.5` over `160` heads.
     * `G2`: At most `1` of the `3` `TOP3` heads stays in the shuffled full-`S_head` top `10` (shuffled numerator ranks reported alongside).
     * `G3`: Full-`S_head` `rho` is higher than numerator-alone `rho` (shared denominator).
+
+- **Post-run `S_HEAD_ARM` `H1–H5` Scorecard & `19:20 PT` Queue C Unprotected Delta Cosines (`2026-12-07 19:38 PT`; `exploratory_gemma4_e2b_it_shead_arm_report.json` `SHA-256: 42b6c733352c3986ab0ea44b8b07f2b5de7df1dd891db0e690e70e27ea464375` untouched; script `SHA-256: e86d89a7...` unchanged):**
+  - Blind `H1–H5` (locked at `f433487`): **`1/5 MATCH`** (`H4` MATCH; `H1/H2/H3/H5` all **MISS** because `TOP3` overshot upward: `dW8_100 = +0.22188`, `dW8_500 = +0.40781`, `TOP3 W8_500 = 0.83854` vs `TESTC 0.70625`).
+  - Watchdog (`pwr_watchdog_2s.csv`): `sh_rows = 970`, `sh_max = 357.63 W`, `sh_over400 = 0`; cumulative `33,264` rows, `max_all = 381.64 W`, `over_400_all = 0`, `OVERPOWER_FLAG = ABSENT`.
+  - **`19:20 PT` Queue C — Unprotected `NARROW` vs `BROAD` delta cosines (CPU, saved Step 2 `93b4b8b` `.pt` files, float64):**
+    * `CHAT_OWN` (`NARROW` vs `BROAD`): `s101 = 0.678068` (`27:7 0.706836, 29:1 0.726969, 29:5 0.603910`), `s102 = 0.697849` (`0.744190, 0.718687, 0.643374`), `s103 = 0.699092` (`0.692591, 0.729174, 0.670403`); **mean `0.691670`** (vs protected `PB` vs `TC` mean **`0.876115`**, **`+0.1844`** extra alignment under the penalty).
+    * `CTRL_CHAT_OWN` (`CTRL_NARROW` vs `CTRL_BROAD`): `s101 = 0.745126` (`24:0 0.782186, 27:0 0.787512, 29:6 0.651972`), `s102 = 0.739236` (`0.764158, 0.792820, 0.649745`), `s103 = 0.730656` (`0.768523, 0.778046, 0.655328`); **mean `0.738339`** (vs protected `CTRL_PB` vs `CTRL_TC` mean **`0.879585`**, **`+0.1412`** extra alignment).
