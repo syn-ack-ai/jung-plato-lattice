@@ -7295,3 +7295,80 @@ Item O2 (same as 09:21 PT note + COMPANION cross-trace bullet):
   - `P1`: untouched `k = 3` output accuracy `< 0.45` AND among errors the most common type is `STARTING` object.
   - `P2` (low confidence): `k = 3` reads `HELD_NOT_SAID`.
   - `P3`: `k = 7` reads `NOT_HELD`.
+
+---
+
+### Author's Note Logged: `2026-12-08 10:27 PT` (`Item P` Receipt + Wording Locks + `Item R`)
+```text
+AUTHOR'S NOTE 2026-12-08 10:27 PT
+FOR: PAPER AGENT (antigravity, dreamer). Not for tinyarch.
+Do not interrupt Item Q.
+
+ITEM P RECEIPT (verified read-only)
+- P1 SPEC4_BROAD: ed5989c -> b74e6b3 (1-line report-key fix, script
+  fd46771c) -> 1d06834 (report 6df15566). NOT_BROAD_BUILD_OK.
+- P2 CTRL4_POST19: b74e6b3 -> c8b46b5 (report 01a74fa6, script
+  fd46771c unchanged). PRE19_SUPPORTED.
+- 0 paper/ diffs on all four commits. Referee Item P: 5/6.
+
+WORDING LOCKS (reports and logs)
+- SPEC4 and UNION6 are two head sets that share L24H7 and L24H3.
+  Never describe UNION6 as "SPEC4 plus two heads" or attribute
+  UNION6-vs-SPEC4 differences to "the extra heads".
+- P1 vs UNION6_BROAD: "a trade-off on BROAD_9600", not a Pareto
+  frontier. Tables are ~70% of the WEAK-8 gap (-0.232 x 2/8).
+  P1's alias_chain:A gain over untouched (+0.021) is not shown
+  (CI crosses 0). dWT2 moves of 0.03% are noise.
+- P2: "a single post-L19 swap (L22H3, the top label-free pick) did
+  not substitute for L18H7." Tables are ~98% of P2's WEAK-8 gap to
+  M2. Keep the registered label PRE19_SUPPORTED, but never write
+  "tables require a pre-L19 head": depth vs this particular head is
+  not separated (one swap; L22H3 step-0 gradient norm 0.58x L18H7
+  on labelled data and 0.25x on label-free data). L22H3's L2 under
+  Adam does not show it received a useful training signal. Zeroed-
+  head KL shares are "consistent with" load-sharing, not proof.
+
+QUEUE: Q (running) -> R -> O2 -> K -> L.
+Parked: SPEC4+L15H1 on BROAD_9600 (decide after R); a second
+swap control using a different pre-L19 head (decide after R).
+
+ITEM R: UNION6_BROAD per-head zeroing (eval only, 0 training)
+- Inputs: UNION6_BROAD step-500 Q-row deltas, s101..s103 (b458bca).
+- Arms per seed: FULL + ZERO_<head> for L24H7, L24H3, L15H1, L27H7,
+  L29H1, L29H5 (7 arms x 3 seeds).
+- FULL must reproduce b458bca primary & fp32 chat50 KL, else REPRO_MISMATCH.
+- Primary form + fp32 chat50 KL + id48 (89851fa, TF32 off) on every arm.
+- Paired item bootstrap vs FULL, seeds pooled, boot_seed 20262795.
+- Labels (3-seed means, paired CI excludes 0): TABLE_CARRIER (tbl2 drop >= 0.20),
+  AC_A_LIFTER (ac:A drop >= 0.05), AC_B_DRAG (ac:B rise >= 0.05), else
+  NO_SINGLE_HEAD_EFFECT. fp32 KL ratio to FULL (no label).
+- Caveat: the heads were trained jointly, so zeroing one after training
+  is not the same as training without it. Read results as pointers, not proof.
+- Blind referee predictions (verbatim):
+    R-P1: zeroing L15H1 gives the largest table_rows_2 drop of the
+      six heads, and it is >= 0.20.
+    R-P2 (low confidence): at least one of L27H7, L29H1, L29H5 is
+      AC_A_LIFTER.
+    R-P3 (low confidence): no head is AC_B_DRAG (the alias_chain:B
+      cost is spread).
+```
+
+---
+
+### Post-Run Record: Item `Q` — Swap-Tracking Twins Internal Probe & Output Read (`2026-12-08 10:37 PT`, `0` training, forward-only)
+- **Pre-reg -> Results:** `cce2881` (generator `gen_item_q_swap_twins.py` **`SHA-256: fc971fd3c880cc98ed6d2f34b71addbdf73a05501be57f087994774c971b3959`**, `tmpl_sha = 493c2eecfdf7811adf21d29329c8eb9b64a889990112c98600e67df220019a55`; runner `run_exploratory_gemma4_e2b_it_item_q_swap_probe_cuda.py` **`SHA-256: c577344251e5e23c05035166d1f160cb8cb5f61037687f59d77348e94f57ce3e`**; both unchanged; `0` `paper/` diffs) -> **`exploratory_gemma4_e2b_it_item_q_swap_probe_report.json`** (`349,059 B`, **`SHA-256: 3887811ea13ba649c51ff0fba744bd7aa7909f9288b55790f056153f73ab7503`**; `737.0 s`, `post_unload_vram_mb = 12.62 MB`, `zero_text_stored = true`, `code_executed = false`, `q_row_only_companions_asserted = true`).
+- **Guards & parity:** `900/900` (`100%`) single-token zero-BPE-merge (`{' key': 2307, ' map': 4187, ' coin': 14864, ' lamp': 15123, ' bell': 19974, ' mug': 24199, ' lock': 6623}`); `0` sentence/word collisions vs all `3,288` unique sentences in the `7` active BBH files (`0` sealed present); `ZERO_CONTROL max_abs_logprob_diff = 0.0` exact; layer-34 logit lens max abs diff vs output `{k3: 1.621e-5, k5: 1.788e-5, k7: 1.478e-5}`; `TWIN_MISMATCH = false` (`k=3` unt `probe-test = 0.3133`, `all = 0.3500 <= 0.80`).
+- **Watchdog (`300.00 W` cap):** `367` new rows, `new_max = 372.53 W`, `new_gt400 = 0` | cumulative **`41,107`** rows, `cum_max = 381.64 W`, `cum_gt400 = 0`, `OVERPOWER_FLAG = ABSENT`, `0` Xids.
+- **Untouched output read (`probe-test n = 150` / `all n = 300`; valid option mass `0.9995–0.9998`):**
+  - **`k = 3` (`1/k = 0.3333`):** `test = 0.3133 (47/150)`, `all = 0.3500 (105/300)`; **`acc(final == start) = 0.000` (`0/55` test, `0/96` all!)**, **`acc(final != start) = 0.495` (`95` test) / `0.515` (`204` all)**; `m_vs_st = +6.810`, `m_dist = −3.975`; `gold_rank_k mean = 2.067`, `vocab median = 2.0`; errors (`test n = 103`): **`starting = 1 (1.0%), mid_way = 78 (75.7%), other = 24 (23.3%)`** (`all n = 195: 1 / 151 / 43`).
+  - **`k = 5` (`1/k = 0.2000`):** `test = 0.2333 (35/150)`, `all = 0.2733 (82/300)`; `eq_st = 0.280 (25)`, `ne_st = 0.224 (125)`; `m_vs_st = +3.132`, `m_dist = −1.802`; `rk_k = 2.833`, `vocab med = 3.0`; errors (`test n = 115`): `starting = 6 (5.2%), mid_way = 32 (27.8%), other = 77 (67.0%)` (`all n = 218: 8 / 67 / 143`).
+  - **`k = 7` (`1/k = 0.1429`):** `test = 0.2133 (32/150)`, `all = 0.2267 (68/300)`; `eq_st = 0.391 (23)`, `ne_st = 0.181 (127)`; `m_vs_st = +1.718`, `m_dist = −2.762`; `rk_k = 3.700`, `vocab med = 4.0`; errors (`test n = 118`): `starting = 16 (13.6%), mid_way = 24 (20.3%), other = 78 (66.1%)` (`all n = 232: 25 / 47 / 160`).
+- **Untouched internal read (`layers 0..34`, train-only std + exact thin-SVD 5-fold inner CV over 11-point `C_GRID`, `10` full-CV label shuffles at every layer `0..34`; band = `L19..29`, `probe-test n = 150`):**
+  - **`k = 3` → `PARTIAL`:** `best_band = L29: 0.4667` (`+0.1533` vs output `0.3133`, paired 95% CI `[+0.0467, +0.2600]`; `shuf10 = 0.3227 ± 0.041`; `best_any = L33: 0.5067`); `start_obj_id = 1.0000` (`L14–21, L24–26`); `open_pos = L21: 0.5333`. Logit lens `m_vs_st` (`final != start`) flips **`L23 −1.636 -> L24 +1.527`** and jumps **`L28 +1.813 -> L29 +8.206`** (`L34 +6.810`).
+  - **`k = 5` → `NOT_HELD`:** `best_band = L24: 0.2600` (tied `L24, L25, L29`; `+0.0267 [−0.0667, +0.1267]`; `shuf10 = 0.2193 ± 0.029`); `start_obj_id = 1.0000` (`L24`); `open_pos = L19: 0.2200`. Logit lens `m_vs_st` flips **`L28 −0.512 -> L29 +3.138`** (`L34 +3.132`).
+  - **`k = 7` → `NOT_HELD`:** `best_band = L21: 0.1733` (`−0.0400 [−0.1333, +0.0533]`; `shuf10 = 0.1380 ± 0.034`; `best_any = L34: 0.1800`); `start_obj_id = 0.9933` (`L19–20`); `open_pos = L26: 0.1800`. Logit lens `m_vs_st` flips **`L28 −0.465 -> L29 +1.108`** (`L34 +1.718`).
+- **Companion arms (output read only, `3`-seed means, `0` CIs exclude `0`):**
+  - `UNION6_BROAD`: `k=3 all −0.0122 (22/33) / test −0.0178`, `k=5 all −0.0089 (58/66) / test +0.0156`, `k=7 all +0.0156 (41/27) / test +0.0133`.
+  - `M2_SPEC4`: `k=3 all +0.0067 (6/0) / test +0.0000`, `k=5 all +0.0011 (11/10) / test +0.0133`, `k=7 all −0.0011 (6/7) / test −0.0000`.
+- **Blind `09:50 PT` referee scorecard (`1/3`):** `P1` (`k=3 acc < 0.45` & top error `STARTING`) **MISS** (`acc = 0.3133 < 0.45` ok, top error **`mid_way = 78` vs `starting = 1`**; `all300` agrees); `P2` (`k=3 HELD_NOT_SAID`, low conf) **MISS** (`PARTIAL`, `0.4667` vs bars `0.5133 / 0.5833`); `P3` (`k=7 NOT_HELD`) **HIT** (`0.1733 <= 0.2429`).
+- **10 shuffle child seeds (`SeedSequence(20262803)`):** `[3581067452, 2526169558, 2843730405, 3191092110, 879365076, 157981566, 1580131908, 3603281647, 4005983272, 1960254963]`.
