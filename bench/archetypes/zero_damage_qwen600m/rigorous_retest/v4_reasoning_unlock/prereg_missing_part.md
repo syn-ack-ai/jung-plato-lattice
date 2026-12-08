@@ -8336,3 +8336,32 @@ Chat-model results stay exploratory.
   - `M2_SPEC4`: raw JSON records **`['THINKING_DAMAGE']`** via HumanEval `clean_term` `-15/492 = -0.030488`, `ci95_hi_unrounded = -1.3539305178355568e-18 < 0` (`float64` rounding noise on exact rational **`0/492 = 0.0`** from `(mean_e - b)` in `{0, ±1/3, ±2/3, ±1}`). Under exact rational bootstrap arithmetic, `CI95 = [-31/492, 0/492] = [-0.063008, 0.0]` includes `0` (`excludes_zero = False`), so `M2_SPEC4` is **`THINKING_SAFE`** (only single bound in the entire JSON affected by `|bound| < 1e-6`). Note concurrently that `M2_SPEC4` HumanEval *thought-truncation* genuinely increased `+19/492 = +0.038618`, `CI95 = [+4/492, +36/492] = [+0.008130, +0.073171]` (`ex0 = True`, not itself a `THINKING_DAMAGE` clause). Flagged transparently for author/referee adjudication.
 - **Blind referee scorecard (unchanged under both raw and exact-rational `M2_SPEC4`):** **`1/3`** — `T-P1` (`THINKING_SAFE` for both arms): **MISS** (`UNION6_BROAD` fails unconditionally); `T-P2` (no `THINKING_LIFT` either arm, low conf): **HIT**; `T-P3` (`THINKING_KL_BLIND_SPOT >= 5x` at least one arm, low conf): **MISS** (max ratio `2.2892x`).
 - **Wording lock:** `"Item T is exploratory with thinking enabled. A THINKING_LIFT on HumanEval is never cited as a coding improvement."`
+
+---
+
+## Item L Pre-Registration (2026-12-08 15:19 PT — Locked BEFORE GPU Run)
+
+- **Authority:** `AUTHOR'S NOTE 2026-12-08 07:05 PT` (re-queued `T -> L -> K2 -> P3` in `13:47 PT`; authorized stripped-shield test removing the 4 `compute_inc` cells).
+- **Script:** `run_exploratory_gemma4_e2b_it_item_l_oftv2_nocompute_cuda.py` (`1,527` lines, `73,729 B`, `SHA256 = 1c224ee4252e0d4144203b558f15392f92a146df6624cd4858fc302fbbbd7fac`).
+- **Independent read-only subagent review:** `67ff83e6` — v3 **`PASS`** (fixed L973 `"Qwen/Qwen3-0.6B-Base"` after earlier v2 Cayley `fp64` pull-back & `orig_snap` fixes; `0` privacy hits). Live `--mode self_test` PASS on remote Linux host (`Cayley fp64 orth/gradcheck/block-matmul/row-norm exact`, upstream SHAs & label rules verified).
+- **Model & Heads:** `google/gemma-4-E2B-it@4adf15748de9e1a0097b6274cee9c15836c41c37`; `UNION6` heads `['15:1','24:3','24:7','27:7','29:1','29:5']`. Q-row-only deltas saved (`dW_h` in `float32`, `0` `o_proj`/forbidden keys asserted).
+- **Three Arms (seed `s101` ONLY, `BROAD_9600` mix `db2b515d...`, `500` steps, `early_step=100`, `mu=2000.0` strictly SUMMED across 6 heads, `lambda_kl=0.0`, `LR=3e-4`, `WD=0.01`, `warmup=30`, `grad_accum=2`, `mb=8`, `clip=1.0`):**
+  - `L1_UNION6_NOCOMPUTE_s101`: additive Q-row control (`3,932,160` trainable params).
+  - `L2_UNION6_OFTV2_NOCOMPUTE_s101`: block-diag exact Cayley orthogonal `b=64` (`24` blocks × `2,016` × `6` = `290,304` trainable, `7.4%`).
+  - `L3_UNION6_OFTV2_B768_NOCOMPUTE_s101`: block-diag exact Cayley orthogonal `b=768` (`2` blocks × `294,528` × `6` = `3,534,336` trainable, `89.9%`).
+- **Shield (authorized Item I 10-cell `NOCOMPUTE` stripped shield):** drops the 4 `compute_inc` cells (`c2:compute_inc:{A,A2,A3,B}`); keeps `800` items (`xs_kept SHA = 92f8c53bf3aacbc8a556b070d4f35ce4a29868567b9a638789356a1d15c63c6a`), `1.4x` per-item re-weight → exact `35.3535%` `X_struct` / `64.6465%` fluency (`3,168` total ref positions).
+- **Disjoint Seeds:** `SEED_FLU_MC = 20262505` (frozen Item I fluency draw), `SEED_L_XS_MC = 20262761`, `SEED_L_BOOT = 20262762` (`10,000` bootstrap reps).
+- **Cayley Checks:** `max |R^T R - I| < 1e-5` in `float64` at step `0` and step `500` (`float32` cast companion also logged); `dW == 0` exact at step `0`; per-head row-norm preservation at step `500`; per-head `||dW||_F` at steps `100` & `500`; final training CE.
+- **Chat Cost & WT2:** IEEE `fp32` L15-tail `chat50 KL + id48` (`89851fa` protocol, `TF32=False`, `ZERO_CONTROL == 0.0`, `S_HEAD_TOP3 s101` exact parity `7.41201968e-5`). Pair `dWT2` with BOS (`5.206671`) and without BOS (`9.733856`).
+- **Labels (applied separately to `L2` and `L3` vs `L1`, first match wins, unrounded):**
+  1. `L1_NO_BREAK_UNINFORMATIVE` if `L1` has `0` missed cost bars AND `L1 ac:B` raw drop `<= 0.05`.
+  2. `OFTV2_STRUCTURAL_SHIELD` if arm has `0` missed cost bars AND arm `ac:B` raw drop `>= 0.03` smaller than `L1`'s AND `table_rows_2 >= 0.85` AND `scope_V1:py_nocmt >= 0.85` AND `fab:B >= 0.95` AND `fp32 chat50 KL <= max(5.0e-5, 1.25 * L1_kl)`.
+  3. `OFTV2_CAPS_TABLES` if arm has `0` missed cost bars AND `table_rows_2 < 0.85`.
+  4. `OFTV2_NOT_ENOUGH` otherwise.
+- **Blind referee predictions (07:00/07:05 PT, verbatim):**
+  - `L-P1`: `L1 misses the ac:B stay-out bar (raw drop > 0.10).`
+  - `L-P2`: `L2's ac:B drop is smaller than L1's.`
+  - `L-P3`: `L2 reads OFTV2_CAPS_TABLES.`
+  - `L-P4`: `(low confidence): L3's table_rows_2 exceeds L2's by >= 0.10.`
+- **Wording caveat (07:05 PT):** 1 seed; one learning rate (the additive recipe's); `mu` was tuned for additive edits. A `CAPS_TABLES` read on `L2` alone is a capacity-or-geometry lead, not a verdict; read it against `L3`. Never claim a structural win over additive edits without `L1`.
+- **Report target:** `exploratory_gemma4_e2b_it_item_l_oftv2_nocompute_report.json`. `zero_text_stored = True`, `300.00 W` cap, 2 s watchdog, `TF32 = False`, `0` `paper/` diffs.
