@@ -6310,3 +6310,30 @@ All three gates run **before** any Arm 1–10 training and **never** touch `fres
 - Step-`500` `primary`: `W8 = 0.96484, W6 = 1.00000, tbl2 = 0.85938, sV1 = 1.0000, sV2 = 1.0000, free W8 = 0.96797, raw W8 = 1.00000, q_near W8 = 0.89453, vsA = 1.0000, vsB = 1.0000`.
 - Unprotected collateral (`8` missed cost bars): `ac:A = 0.03125` (drop `+0.51875`, `c3 = 0.93125`, eager `slot_1 d_alpha = +0.11762`), `ac:B = 0.06875` (`+0.69375`), `fab:A = 0.66250` (`+0.33125`), `fab:B = 0.53750` (`+0.40000`), `pronoun_reference:A/B`, `dWT2 w/ BOS = +0.074526` (unt `5.206671`), `w/o BOS = +0.064468` (desc., unt `9.733856`), `chat50 KL = 0.005770` (`ident = 0.52`), `L2 = 4.9570` (`L15H1 2.269, L24H3 3.194, L24H7 3.037`), diag `fpen = 0.27603`.
 - **Blind Referee Scorecard (`19:52 PT` C):** **`3/3 MATCH`** (`ac:A < 0.30`, `fab:B < 0.70`, `W8 >= 0.85`).
+
+---
+
+### Post-Run Record: `19:52 PT` Queue D — `UNION6` (`65cf5d5`, `2026-12-07 21:10 PT`)
+- Blind lock `8d0eb2f` → pre-reg `83b04eb` (`SHA-256: 1dd3cc19...`, unchanged) → results **`65cf5d5`** (`exploratory_gemma4_e2b_it_union6_report.json`, `SHA-256: 508da3cb830ff1c8c0313679a9c0eb1617096a302403ed30a7f963361ef396be`, `997.9 s`, post-unload VRAM `20.75 MB`, watchdog `495` rows `max = 359.91 W`, `over_400 = 0`, cumulative `34,761` rows, `FLAG = ABSENT`, `0` `paper/` diffs).
+- **Capability candidate (`6` heads, `3,932,160` params = `2×` a 3-head arm, NOT param-matched specificity; `mu = 2000` SUMMED across all `6` heads):** **`0` missed cost bars (`all_cost_bars_pass = True`)**, `primary W8 = 0.97161` (`[.9695, .9734, .9719]`), `W6 = 0.98681`, `tbl2 = 0.92604`, `sV1 = 0.96042`, `sV2 = 0.98542`, `free W8 = 0.81588` (`W6 = 0.86042`), `q_near W8 = 0.86979`, `raw W8 = 0.99427`. Held-out (`primary`): `ac:A = 0.77500` (`+0.2250 [+0.1666, +0.2875]`, eager `chain_source_line d_alpha = +0.07854`, `slot_1 = -0.01051`), `ac:B = 0.73333` (`-0.0292 [-0.0604, -0.0021]`), `fab:A = 0.99375` (`0/0`), `fab:B = 0.84792` (`-0.0896 [-0.1333, -0.0500]`, seeds `[0.100, 0.0875, 0.0813]`). `q_near` held-out: `ac:A = 0.7813, ac:B = 0.1938, fab:A = 0.9458, fab:B = 0.6333`. Fluency: `dWT2 w/ BOS = +0.000414`, `w/o BOS = +0.006739` (desc.), `chat50 KL = 0.000591` (`ident = 0.7733`). `L2 = 4.1914` (`TOP3 sub 2.80, cos 0.8999 vs solo; CHAT_OWN sub 3.12, cos 0.7419 vs TESTC`), summed `fpen = 3.568e-5` (`TOP3 2.451e-5 + CHAT_OWN 1.118e-5`).
+- **Blind Referee Scorecard (`19:52 PT` D):** **`5/5 MATCH`**.
+
+---
+
+### Addendum: Verified Receipts (`3ec1c08`, `5dc6799`), Wording Locks & Locked Blind Predictions (`AUTHOR'S NOTES 2026-12-07 20:56 PT & 21:02 PT`)
+- **Verified commits (`0` `paper/` diffs; shared runner `1dd3cc19...` unchanged from `83b04eb`; JSONs untouched; labels stand):**
+  - `LAYER_LOW3`: `3ec1c08` | report `4317a3d838c8bcb336fa19f9ed334c0b857b7beabd101e3ad9031ae7013f55e2` | label **`LEVERAGE`**, referee **`1/3`**.
+  - `NOPEN_TOP3_s101`: `5dc6799` | report `775f81c418c1338875c9c17337a1d9e997ff8086414551cd480ecaf58e052501` | referee **`3/3`**.
+- **Active `21:02 PT` Wording Locks:**
+  1. `LAYER_LOW3`: *"same layers and types, `S_head` ranks `38, 48, 79` of `160` (`TOP3`: `1–3`): `WEAK-8` `0.519` vs `0.839`, `table_rows_2` `0.016` vs `0.614`."* Say ***"lower-ranked"***, NOT *"low-leverage"*. Chat KL `0.00059` vs `0.00065`: *"chat drift tracks the layers edited; both sets contain a layer-15 head, so it may be that head (item `A` below)."*
+  2. `NOPEN_TOP3_s101` (`1` seed): *"the penalty is what protects `TOP3` (`ac:A 0.031, ac:B 0.069, fab:B 0.538` without it) and also what caps `TOP3`'s `scope_V1:py_nocmt` at `0.525` on `s101` (3-seed mean `0.573`; `1.000` without it)."* Do NOT write *"K-FAC damping, not capacity"* as a general law; it is one seed and one cell.
+- **Single Explicit Sequential GPU Queue (`21:02 PT`, `300 W` rules, 1 GPU job at a time):** `UNION6` *(done `65cf5d5`)* → **`A` (per-head chat drift)** → **`NOOV_RENORM_s101`** → **`B` (`TOP3_NOSCOPE_POOL_s101`)** → **`20:56 PT` step-`0` curvature forecast** → **`F` (`GRADNORM_TOP3`)** → **`D1`** → **`Phase G3`** → **`Phase G3b`**.
+- **Blind Referee Predictions Locked STRICTLY BEFORE Running:**
+  - **`21:02 PT` item `A` (per-head chat drift):** the layer-`15` head alone gives **`>= 50%`** of its set's full `chat50 KL` in **both** `S_HEAD_TOP3` (`L15H1`) and `LAYER_LOW3` (`L15H0`) (scored on 3-seed means; per-seed reported).
+  - **`21:02 PT` item `B` (`TOP3_NOSCOPE_POOL_s101`, 1 seed, `12` remaining `X_struct` cells re-weighted `7/6×` in both `A` and `G` to keep `35.3535%` share):** `scope_V1:py_nocmt >= 0.80`; `ac:A` and `ac:B` raw drops `< 0.10` vs untouched; `table_rows_2` within `0.05` of `TOP3_s101`.
+  - **`20:56 PT` step-`0` curvature forecast (`C1–C3`):** `C1`: `R1` for `v_nat` on `TOP3` heads between `0.2` and `0.6`; `C2`: `DIRECTION_FORECAST_WORKS = false`; `C3`: `BEND_FORECAST_WORKS = true`, deterministic step-`0` `beta_h (v_nat)` higher on both `L24H7` and `L24H3` than on `L15H1`. Labels: `BEND_FORECAST_WORKS` (`R4 rho >= 0.5` over `>= 9` unique audited heads using `v_nat beta_h`); `DIRECTION_FORECAST_WORKS` (`R2 - R1 >= +0.05` on `>= 2/3` seeds for `>= 2/3` `TOP3` heads on `v_nat` or `v_raw`, AND `R3 > 95th` null percentile on `>= 2/3` seeds for those same heads).
+
+### Pre-Registration: `21:02 PT` Item `A` — Per-Head Chat Drift (`2026-12-07 21:13 PT`)
+- **Script:** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/scripts/run_exploratory_gemma4_e2b_it_perhead_chat_drift_cuda.py` (`364` lines, `SHA-256: 1bde9f2483d78942c33ad9fce131faeadd9696363bce135b3b4c0a1cebb9f23b`).
+- **Report:** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/v4_reasoning_unlock/exploratory_gemma4_e2b_it_perhead_chat_drift_report.json`.
+- **Design:** Forward-only, `0` training; `18` solo-head ablations (`S_HEAD_TOP3` `L24H7/L24H3/L15H1` & `LAYER_LOW3` `L24H5/L24H6/L15H0` × `s101..s103`) + `s101` joint parity check `<= 2e-6` vs committed reports; logs `chat50 KL`, `chat50 ident`, `dWT2 w/ & w/o BOS`, head `L2`, solo/joint share, and `sum(solos) / joint` additivity ratio. Gates 1–3 PASS (`sibling_calls_bound = 23`, `SELF_TEST_OK`).
