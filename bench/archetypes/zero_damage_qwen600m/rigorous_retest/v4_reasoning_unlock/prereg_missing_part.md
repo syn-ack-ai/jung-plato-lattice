@@ -6892,3 +6892,18 @@ All three gates run **before** any Arm 1–10 training and **never** touch `fres
   - Companion `800` (`indices 0..799`): `parseable = 699/800 (0.87375)`, `unparseable = 101/800 (0.12625)`, `n_not_starting_with_gt = 86/800`, `acc = 297/800 (0.37125)`.
 - **Blind `07:10 PT` Referee Scorecard:** **`0/1` scored** — **`P1` (`untouched parseable >= 0.95` on `790`) = MISS (`0.87215`)**; **`P2, P3, P4` = `UNSCOREABLE_INVALID_V3`** (zero arm differences read).
 - **Hard stop honored — NO `V4` run.** CRUXEval-O halted (`bdcfa74`, `50d826d`, and `V3` all untouched); never cite `V3` as a coding result. Proceeding straight to **`Item M` (`M1 SWAP3` + `M2 SPEC4`) -> `Item K` -> `Item L`** per `07:34 PT` queue.
+
+---
+
+### Pre-Registration: Item `M` — `M1 SWAP3` & `M2 SPEC4` (`2026-12-08 07:57 PT`, `3` seeds each + IEEE `fp32` `L15`-tail `chat50 KL`)
+- **Authorization:** `2026-12-08 07:27 PT` Item `M` (replaces `07:23` draft) & `07:34 PT` queue order.
+- **Standalone Script (leaves `1dd3cc19` & `5d469b45` byte-for-byte untouched and asserted unchanged):**
+  - `bench/archetypes/zero_damage_qwen600m/rigorous_retest/scripts/run_exploratory_gemma4_e2b_it_item_m_swap3_spec4_cuda.py`
+  - **Script `SHA-256` (committed BEFORE running):** `e4acc435386262562e640a7cbd1022eea8be6db9dca8c8b36da801ad1b95ba4b`
+- **Frozen Recipe (exact match to Item `F` & `S_HEAD_TOP3`):** `c67f00ed` `8,000`-item mix (`b6e943cb...`, both `alias_chain` and `func_arg_binding` strictly held out), `mu = 2000.0` summed over heads, `lambda_kl = 0.0`, `500` steps (`early_step = 100`), seeds `(101, 102, 103)` (`rng_seeds = [20261441, 20261442, 20261443]`), pre-computed K-FAC `shead_kfac_ext_L15_18_20_21_24_27_29.pt` (`SHA 93e324f1...`, `KFAC_MC_SEED = 20262641`, all `14` `X_struct` cells + fluency = `3,168` pos, `M = 2`, `max_rel_vs_shead_all = 0.0`). Integrated primary IEEE `fp32` `L15`-tail `chat50 KL` (`89851fa` protocol, `allow_tf32 = False`, parity check vs `S_HEAD_TOP3 s101 = 7.41201968e-05`, 3-seed joint + `s101` step 100 + post-hoc zeroed per-head solos + additivity ratio). All saved deltas asserted **Q-row-only** (`0` `o_proj`).
+- **Two Arms (run strictly sequentially on GPU, `300 W` cap):**
+  1. **`m1_swap3` (`M1_SWAP3`):** `L24H7 (full, 512), L24H3 (full, 512), L20H3 (slid, 256)` = **`1,966,080` weights (EXACTLY matched to `S_HEAD_TOP3`; isolates `L15H1 -> L20H3`)**. Report: `exploratory_gemma4_e2b_it_item_m1_swap3_report.json`.
+  2. **`m2_spec4` (`M2_SPEC4`):** `L24H7 (full, 512), L24H3 (full, 512), L20H3 (slid, 256), L18H7 (slid, 256)` = **`2,359,296` weights (`+20.0%` vs `S_HEAD_TOP3`; build candidate, NOT weight-matched to any arm)**. Report: `exploratory_gemma4_e2b_it_item_m2_spec4_report.json` (also computes paired `M2 - M1` bootstrap & scores `M2`'s relative referee checks vs `M1`).
+- **Disjoint Seeds (`20262740..20262749`, disjoint from `V3` `20262731` and `J/K/L` `>= 20262750`):** `SEED_M1_BOOT = 20262740`, `SEED_M2_BOOT = 20262741`, `SEED_M_PAIR_BOOT = 20262742`.
+- **Labels & Blind Referee Predictions (`07:27 PT`, low confidence):** Per arm `BETTER_BUILD` if `table_rows_2 >= 0.56` AND `scope_V1:py_nocmt >= 0.70` AND `fp32 chat50 KL <= 0.6 * TOP3` (`7.60992318e-05` exact -> `4.56595e-05`; also checked vs rounded `7.61e-05` -> `4.566e-05`) AND held-out `alias_chain:B` raw drop `< 0.03` vs untouched AND `0` missed bars; else `NOT_BETTER`. Ref `M1`: `tbl2 >= 0.56, sV1 >= 0.75, fp32_kl <= 4.5e-5, acB >= 0.78`. Ref `M2`: `tbl2 >= M1 - 0.03, sV1 >= M1, fp32_kl <= 4.5e-5, acB >= 0.79`.
+- **Gates 1–2 PASS:** `privacy = 0`, all `16` sibling modules + signatures + live upstream JSON keys verified, `SELF_TEST_OK`, `0` `paper/` diffs.
