@@ -6095,3 +6095,35 @@ All three gates run **before** any Arm 1–10 training and **never** touch `fres
 
 - *`D0` 1-line sanity-check fix (`18:46 PT`, before any delta completed; `R_floor/R_curv/line test` unseen):* matched `batch_size=64` (instead of `8`) on the diagnostic `xs_ids[:64]` upstream `h_in` bit-exact check to avoid a 1-ULP (`0.5` at `|h|~128`) `bf16` GEMM-tiling diff. Updated `D0` script `SHA-256: 2a9a78234a13968670b91a41acd20778b098128fc40c2b259d7c939c765bf262`.
 - *`D0` bucket-order fix (`18:48 PT`, still 0 delta results seen):* `cache_single_token_prefix` globally sorts `xs_ids` by length before `batch_size=64` slicing; matched the exact first length-sorted 64-item bucket on the diagnostic upstream `h_in` check (`max_abs_diff == 0.0` & `rel_frob_diff == 0.0`). Updated `D0` script `SHA-256: 390c74eb65be41d4e378daa37ab66e0db566d8b1d3fc394060a476fa802b3a15`.
+
+---
+
+### Pre-Registration: Queue C — `S_HEAD_ARM` (Top-3 vs Matched Median-3 `S_head`, Step 100 & Step 500, `2026-12-07 19:03 PT`)
+- **Authority:** `AUTHOR'S NOTE 2026-12-07 16:13 PT` Sec 4(c) + `18:00 PT` Queue C + `18:25 PT` #3 (`S_HEAD_ARM` ahead of parked `BASE_HEADS`; runs right after `Test D` `D0` committed at `56c95da`, `SHA 13fdb477...`).
+- **Script:** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/scripts/run_exploratory_gemma4_e2b_it_shead_arm_cuda.py` (`1,038` lines, `SHA-256: e86d89a76acd5e89b65c5358676b103325dbbdccf2a29b3238018b1575cea102`).
+- **Output Report:** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/v4_reasoning_unlock/exploratory_gemma4_e2b_it_shead_arm_report.json`; checkpoints & `shead_kfac_all.pt` in `~/systemone/saved_livesync_ckpts/gemma4_e2b_it_shead_arm/`.
+- **4-Step Pre-Run Code Review Gate (PASSED prior to commit):**
+  1. Static AST parse (`10` unique defs) + privacy audit (`0` hardcoded `/home/` or `/Users/`) + `0` unused imports + **`137`** sibling calls signature-bound.
+  2. CPU `--mode self_test` (`0.06 s`): exact `1,966,080` param-count equality & disjointness check, deterministic `select_matched_median_heads` parity against exact `6acbea6` `B2(iv)` 160-head table (`b2iv_all160_lam001.json`, `SHA dc05b577c4213a1f...`, `max_top15_S_diff = 0.000000`, `median = 116.103237`), all 5 `classify_shead_reading` label unit tests, 6 upstream SHA locks, 4 upstream `build_h2h_row` checks, atomic JSON round-trip.
+  3. Line/numerical review: `orig_snap` covers `(15, 21, 24, 29)`; `train_one_kfac_delta_with_ckpt100` saves post-update `step 100` snapshot without disturbing RNG / AdamW / cosine LR schedule; cross-`start_layer` `A[24]`/`A[29]` parity checked vs `Test B/C` (`<= 5e-3`); `tc_mod.summarize_group_recs` verified head-agnostic; `fp32` readout (`softcap = 30.0`); post-unload VRAM `< 128 MB`.
+  4. Unpiped `verify_repro.py` PASS prior to commit.
+- **Head Sets (both exact `2 full_attention [hd=512] + 1 sliding_attention [hd=256] = 1,966,080` trainable params; from `6acbea6` `B2(iv)` `S_head(lam = 0.01)`, overall median `= 116.103237`):**
+  - **`S_HEAD_TOP3` (ranks `#1, #2, #3` of `160`, mean `S_head = 3442.78`, mean layer `21.00`):**
+    * `L24H7` (`#1`, `full_attention`, `hd=512`, `S = 4986.071897`)
+    * `L24H3` (`#2`, `full_attention`, `hd=512`, `S = 3273.719414` — also in `BASE_HEADS`)
+    * `L15H1` (`#3`, `sliding_attention`, `hd=256`, `S = 2068.553497`)
+  - **`S_HEAD_MED3` (mean `S_head = 109.65` [`31.4×` below `TOP3`], mean layer `24.67`; deterministic rule: `2 full + 1 sliding` disjoint from `TOP3/CHAT_OWN/CTRL_CHAT_OWN/BASE_HEADS` minimizing `|S_head - 116.103237|`):**
+    * `L24H1` (`#75`, `full_attention`, `hd=512`, `S = 125.712020`)
+    * `L29H3` (`#88`, `full_attention`, `hd=512`, `S = 86.771757`)
+    * `L21H0` (`#80`, `sliding_attention`, `hd=256`, `S = 116.476598`)
+  - *Transparency note:* raw overall median ranks `#79, #80, #81 = (L15H0 [118.93], L21H0 [116.48], L22H4 [115.73])` are all `sliding_attention` (`1,179,648` params — `40%` fewer than `TOP3`); type-matching eliminates that capacity confound.
+- **Frozen Recipe & Seeds (exact `Test C` match; BOTH `alias_chain` AND `func_arg_binding` strictly held out!):**
+  - Mix: `c67f00ed` (`8,000` items), `rng_seeds = 20261441, 20261442, 20261443` (seeds `101/102/103`).
+  - Penalty: `mu = 2000.0`, `steps = 500`, `lambda_kl = 0.0`, `M = 2` true-Fisher K-FAC on exact `Test C` 14-cell `3,168`-pos non-test pool (`wt2_fisher 15d6303f` BOS-only + `chat_fisher 1912eb84` + `X_struct 4244700d`), shared `L15/L21/L24/L29` accumulation (`start_layer = 15`), `SEED_SH_KFAC_MC = 20262641`, `SEED_SH_BOOT = 20262642` (strictly above `Test D` `D0` `20262633`).
+- **Evaluation & Pre-Registered Comparative Reading (`16:13 PT` Sec 4(c)):**
+  - **Step `100` (`6` deltas):** `primary`, `q_near`, `raw` single-token `fp32` readout (`WEAK-8`, `WEAK-6`, `table_rows_2`, `scope_V1/V2`, `kv_nr`, `ac:A/B`, `fab:A/B`, `vs:A/B`), `dWT2 with BOS` (base `5.206671`) & `without BOS` (descriptive, base `9.733856`), `chat50 KL`, eager original-order `ac:A/B` line `delta_alpha`.
+  - **Step `500` (`6` deltas):** full 4 prompt forms (`primary, q_near, raw, free`), `E2` tables, `G1(h)`, `dWT2 w/ & w/o BOS`, `dev_kl`, `chat50 KL`, 7-class `alias_chain`, paired per-item bootstrap (`n = 160`, `10,000` draws) on `ac:A/B` & `fab:A/B`, eager `ac:A/B` line `delta_alpha`, head-to-head vs `NARROW, BASE_HEADS, TESTC_KFAC, CTRL_TESTC_KFAC, PROTECTED_BROAD` (incl. `table_rows_2` column).
+  - **Main comparative reading (`TOP3 - MED3`, `primary`):** `SHEAD_FASTER_AND_BETTER` (`dW8_100` or `dW6_100 >= +0.03`, `dW8_500 >= +0.03`, `miss_top <= miss_med`, `dWT2_bos <= +0.01`), `SHEAD_FASTER_ONLY` (faster at `100`, `|dW8_500| < 0.03`), `SHEAD_SAFER_SIMILAR_ACC` (`|dW8_500| < 0.03`, `>= 0.03` smaller `max_stayout_drop` or fewer missed bars), `MED3_MATCHES_OR_BEATS`, or `MIXED`. The `+0.10` specificity bar is **reported but NOT the main reading**.
+  - **Wording lock (`16:07 PT`):** keep *"the `S_head` ranking differs from attention-based head choice"* until results are read.
+  - **Follow-up right after `S_HEAD_ARM`:** repeat **`Test D` `D0`** on `S_HEAD_ARM` deltas (using `shead_kfac_all.pt` and **true `fp32` tail line test**!).
+- **Power & ETA:** `~26–32 min` GPU (`6` deltas, `12` checkpoint evals); `300.00 W` cap, `OMP/MKL/OPENBLAS_NUM_THREADS=4`, single GPU model (`< 128 MB` post-unload), 2 s watchdog (`tag = gemma4_e2b_it_shead_arm`).
