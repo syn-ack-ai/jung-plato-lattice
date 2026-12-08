@@ -6806,3 +6806,33 @@ All three gates run **before** any Arm 1–10 training and **never** touch `fres
 - **Active strict sequential GPU queue (`300 W` cap):** `Item F (done) -> G3-CRUX-V3 -> Item J -> Item K -> Item L`.
 - **Authorized: `G3-CRUX-V3`** (standalone script; `bdcfa74` & `50d826d` untouched): mechanical change only — same frozen template `7f4aa04f`, assistant-turn prefill `"<answer>"`, stop per row on decoded continuation containing `"</answer>"` (string match, not single token id) or EOS/end_of_turn, cut each row at its own first `"</answer>"` (self-test with mixed-length batch), prepend `"<answer>"` then run unchanged `V2` extractor (`ast.literal_eval` only, zero raw text stored). Greedy, `max_new_tokens = 512`, `enable_thinking = False`, no wording search. Untouched check on `calib_10` (`0..9`) before committing (clean tokenization inside assistant turn, `>= 9/10` parseable, `0/10` truncated). Pre-register & commit script + prefill template SHA + `boot_seed = 20262731` before any edited arm loads. Record that change was chosen from untouched-only `V2` failure counts on `10..799`. Arms/seeds exact `07b987a`; primary `790` (`10..799`), companion `800`; all comparisons inside `V3` (never vs `V2`'s `38.4%`); keep `PROVISIONAL_HELPED_NO_MATCHED_CTRL` for `UNION6_BROAD`; flag `FORMAT_SHIFT` if 3-seed mean unparseable rate (1 seed for `S_HEAD_TOP3`) differs from untouched by `> 3` pts (also report diff on items parseable in both). **Hard stop, NO `V4`:** if untouched unparseable `> 10%` on `790`, halt before any edited arm loads, report `INVALID_V3`, go straight to Item `J`.
 - **Blind referee prediction (`07:10 PT`, `P1–P4`, on `790`):** `P1`: untouched parseable `>= 95%`; `P2`: `UNION6_BROAD` 3-seed mean diff vs untouched in `[+1, +5]` pts; `P3`: `TESTC_KFAC` 3-seed mean diff vs untouched within `+/-2` pts; `P4`: no edited arm flagged `FORMAT_SHIFT`.
+
+---
+
+### Author's Note Logged: `2026-12-08 07:27 PT` (Item `F` Receipt + Wording Lock + `Item M`; replaces `07:23` draft)
+- **Referee-verified receipt (Item `F` `GRADNORM_TOP3`):** `9bbb08c` (prediction) -> `c751790` (`fp32` chat companion prereg) -> `83e8476` (runner `1dd3cc19` & chat script `5d469b45` unchanged; reports `5cbd5bfd`, `75171cbd`; `0` `paper/` diffs). `CURVATURE_TERM_CONTROL_3SEED`, `0` missed bars, Ref `2/3` (`chat` prediction MISS).
+- **Wording lock (Item `F`, verbatim):** *"On 3 seeds, GRADNORM_TOP3 (L24H7, L20H3, L18H7; 20% fewer weights than S_HEAD_TOP3, not matched) raises held-out alias_chain:B from 0.763 to 0.819 (27 fixed, 0 broken), with fp32 chat50 KL 2.8e-5 vs 7.6e-5; tables are lower (0.456 vs 0.614) and scope_V1:py_nocmt higher (0.871 vs 0.573). alias_chain:A nets 0.000 (c3 -0.052, c4 +0.052)."* Do NOT attribute the table drop to any single head, do NOT write that sliding heads are "built for local tracking", and never write that it "beats" `TOP3` overall.
+- **Authorized: `Item M`** (2 arms, 3 seeds each; same frozen recipe as Item `F`: `c67f00ed` mix, `mu = 2000` summed, `500` steps, K-FAC MC seed `20262641`, all 14 `X_struct` cells + `fp32` `L15`-tail `chat50 KL` `89851fa` protocol; disjoint seeds in `20262740..20262749`):
+  - `M1 SWAP3`: `L24H7, L24H3, L20H3` (`1,966,080` weights, exactly matched to `S_HEAD_TOP3`; isolates `L15H1 -> L20H3`).
+  - `M2 SPEC4`: `L24H7, L24H3, L20H3, L18H7` (`2,359,296` weights; build candidate, not weight-matched to any arm).
+  - Labels (3-seed means vs `S_HEAD_TOP3` `3002729`, per arm): `BETTER_BUILD` if `tables >= 0.56` AND `scope_V1:py_nocmt >= 0.70` AND `fp32 chat50 KL <= 0.6x TOP3 (7.61e-5)` AND held-out `alias_chain:B` raw drop `< 0.03` vs untouched AND `0` missed bars; else `NOT_BETTER` (report all deltas, 7-class chain errors, per-head zeroed chat solos).
+  - Blind referee prediction (low confidence, locked `07:27 PT`): `M1`: `tables >= 0.56`, `scope_V1:py_nocmt >= 0.75`, `fp32 chat50 KL <= 4.5e-5`, `alias_chain:B >= 0.78`; `M2`: `tables >= M1's tables - 0.03`, `scope_V1:py_nocmt >= M1's`, `fp32 chat50 KL <= 4.5e-5`, `alias_chain:B >= 0.79`.
+
+---
+
+### Author's Note Logged: `2026-12-08 07:34 PT` (`G3-CRUX-V3` Choice `(a)` Authorized + Updated Queue)
+- **`G3-CRUX-V3` choice `(a)` authorized:** prefill `"<answer"` (token ids `[236820, 14433]`, no closing `">"`), avoiding the Gemma-4 BPE split where `">"` merges with the first Python literal char (`>'`, `>{`, `>(`, `>[`, `>[]`). Same template `7f4aa04f`, no wording change. Pre-commit fix inside `V3` (not a `V4`): literal `"<answer>"` failed `calib_10` (`8/10` parseable; 2 unquoted strings); `"<answer"` passed `10/10` on `calib_10` (`0/10` trunc, `4/10` ok, `10/10` emitted `">"` naturally); `0` items of `10..799` and `0` edited arms were touched. Extraction prepends `"<answer"` then calls unchanged `V2` extractor; report per arm (and per seed) count of continuations NOT starting with `">"`. Everything else exact `07:10 PT` (`boot_seed = 20262731`, `P1–P4` unchanged, hard 10% validity gate, no `V4`).
+- **Active strict sequential GPU queue (`300 W` cap):** **`Item J -> G3-CRUX-V3 -> Item M -> Item K -> Item L`**.
+
+---
+
+### Pre-Registration: Item `J` — Log-Det Shield Audit (`2026-12-08 07:35 PT`, diagnostic only, `0` training)
+- **Authorization:** `2026-12-08 07:05 PT` Item `J` & `07:34 PT` queue order.
+- **Script:** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/scripts/run_exploratory_gemma4_e2b_it_item_j_logdet_audit_cuda.py`
+- **Script `SHA-256` (committed BEFORE running):** `16ac9a1f9cec0aca719dc43f9d92de24a269d00b92cd17fc855a12c406abc6ee`
+- **Report:** `exploratory_gemma4_e2b_it_item_j_logdet_audit_report.json`
+- **Disjoint seeds (`>= 20262750`):** `SEED_J_MC = 20262750` (derives 14 deterministic per-cell `M=2` MC seeds, all logged), `SEED_J_NULL = 20262751` (exact 91 size-2 census + 50 random size-4 + 50 random size-10 subsets). Fluency re-check uses `flu_mc_seed = 20262641` matching `shead_kfac_ext` (`93e324f1`).
+- **Step 0 CPU check & Fact check (verified in `mode_self_test`):**
+  - `shead_kfac_ext_L15_18_20_21_24_27_29.pt` (`93e324f1`): top keys `['A_all', 'G_all', 'meta_json']` — does NOT store per-cell `(A_c, G_c)`, so runs the 0-training-step forward-only GPU collection on the `6` `UNION6` heads (`L15, L24, L27, L29`, exact `14 x 80 = 1,120` `X_struct` cached once & sliced per cell; `0` `alias_chain` / `func_arg_binding` / held-out items).
+  - `UNION6_BROAD` (`b458bca`) saved deltas (`s101 ed64a240, s102 5f18ca2d, s103 9ff79b16`): `3/3` asserted **Q-row-only** (`3,932,160 = 2560 x 1536` params, `0` `o_proj` keys).
+- **Gates 1–3 PASS:** `privacy = 0`, all `11` sibling modules verified, `SELF_TEST_OK` (`6/6`), `GATE3_OK` (exact `14 x 80 = 1,120`, `SHA 4244700d...`), `0` `paper/` diffs.
