@@ -6990,3 +6990,38 @@ All three gates run **before** any Arm 1–10 training and **never** touch `fres
 - **Disjoint seed check:** all 4 seeds strictly inside `20262752..20262759` (`Item K` shifted to `20262760`, `Item L` to `20262761..62`, `Item O` at `20262780`).
 - **Blind `07:49 PT` referee predictions (vs `PROTECTED_BROAD s101` `ac:A = 0.6125, ac:B = 0.71875`, primary):** `P1`: `N1` `ac:A` and `ac:B` each drop `< 0.03`; `P2`: `N2` `ac:A` or `ac:B` drops `>= 0.05`, with `c3` rising; `P3`: `0` missed cost bars on `N1`.
 - **Gates 1–2 PASS:** `privacy = 0`, AST & all 9 upstream files + live `PB s101` `ac:A/B` 7-class keys verified, `SELF_TEST_OK`, `0` `paper/` diffs.
+
+---
+
+### Author's Note Logged: `2026-12-08 08:46 PT` (`M2_SPEC4` Receipt + Wording Locks + `Item P`, pinned to `6986d01`)
+- **Referee-verified receipt (`M2_SPEC4`):** `61bc6e2 -> 8754f5a` (script `e4acc435` unchanged since `a1033cc`; report `98b83dab`; `0` `paper/` diffs). `BETTER_BUILD`, `0` missed bars. Ref `3/4` (`chain B >= 0.79` missed by `0.009`); Item `M` combined `5/8`.
+- **Wording locks (`M2_SPEC4`, permanent):**
+  - *"Adding L18H7 to SWAP3 (2,359,296 weights; not weight-matched) raises tables from 0.093 to 0.745 (paired +0.652, CI +0.60 to +0.70) without L15H1, with fp32 chat50 KL 2.74e-5 (0.36x S_HEAD_TOP3), scope_V1 0.904, fab:B drop 0.002, held-out alias_chain:B 0.781 (+0.019 vs untouched, CI 0.000 to +0.044)."*
+  - Per-head chat shares are post-hoc zeroing reads inside the jointly trained deltas; write **"consistent with load-sharing"**, never **"the mechanism is"**.
+  - Do NOT compare `SPEC4` with `UNION6_BROAD` as a win or loss (`head count` and `training mix` both differ).
+- **Active strict sequential GPU queue (`300 W` cap; referee's 5-head idea dropped):** **`Item N (done) -> Item O -> Item P -> Item K -> Item L`**.
+- **Authorized: `Item P`** (`2` arms, `3` seeds each; seeds `20262790..20262799` [`D1/G3b` shifted to `20262800+`]; `fp32` `L15`-tail `chat50 KL`; 14-cell `X_struct`; `mu = 2000` summed; `500` steps; pre-register & commit before running):
+  - `P1 SPEC4_BROAD`: `SPEC4` heads (`L24H7, L24H3, L20H3, L18H7`) on `BROAD_9600` with `UNION6_BROAD` recipe (`b458bca`), all 14 `X_struct` cells kept. Fair comparison with `UNION6_BROAD` on mix.
+  - `P2 CTRL4_POST19`: `SPEC4` with `L18H7` replaced by the highest-ranked sliding (`head_dim = 256`) head in layers `20..23` not already in `SPEC4`, taken strictly from the **label-free `S_head` ranking committed at `6986d01`** (top three `L24H7, L19H4, L18H7`; omit `6acc54fd`), chosen & logged before any run (log its `S_head` and gradient-norm values beside `L18H7`'s from the same files). `c67f00ed` mix, recipe as Item `M`. Weight-matched to `SPEC4` (`2,359,296`).
+  - Labels: `P1`: `BROAD_BUILD_OK` if `0` missed bars & `WEAK-8 >= 0.95` & `fp32 chat50 KL <= 4.0e-5` & `ac:B` raw drop `< 0.05` vs untouched (else report all deltas); `P2`: `PRE19_SUPPORTED` if `tables <= M2 (0.74479) - 0.20`, `ANY_FOURTH_HEAD` if within `0.10` of `M2`, else `MIXED`.
+  - Blind referee prediction (locked `08:46 PT`): `P1`: `WEAK-8 >= 0.95`, `fab:B >= 0.98`, `ac:B >= 0.74`, `ac:A < 0.65`, `fp32 chat50 KL <= 4.0e-5`; `P2` (low conf): `PRE19_SUPPORTED`.
+
+---
+
+### Post-Run Record: Item `N` — `N1 NOVARSHADOW_RENORM_s101` & `N2 NOPROSE_RENORM_s101` (`2026-12-08 08:54 PT`, `s101`, `1` seed each)
+- **Pre-reg -> Results:** `f19b326` (runner `run_exploratory_gemma4_e2b_it_pool_renorm_s101_cuda.py`, **`SHA-256: a7937934daee62881fbd9abaab2e9185179fbefcb223132f7dc5812bc334fb47`** unchanged; `0` `paper/` diffs; `zero_text_stored = true`):
+  - **Old-arm K-FAC parity re-checks (run right before `N1/N2`, both `RC = 0`, `post_vram = 20.75 MB`):**
+    - `noov_renorm_s101`: `xs_kept = 73e6271ae6fe...` (`320` items, `3.5x`), `2.496–2.772e-08`, full PSD (`sym_err = 0.0`) — exact match vs `a8a907d` & `cb16e89`.
+    - `top3_noscope_pool_s101`: `xs_kept = 411929b29d6f...` (`960` items, `7/6x`), `2.259 / 2.688e-08`, full PSD (`sym_err = 0.0`) — exact match vs `63d9150` & `cb16e89`.
+  - **`N1 NOVARSHADOW_RENORM_s101`** (drops `c2:var_shadowing:A/B`, Item `J` `mixed|fixed|B2(iv)` `32.4%`, `7/6x` renorm, seeds `20262752/20262753`):
+    - Report **`exploratory_gemma4_e2b_it_novarshadow_renorm_s101_report.json`** (`101,704 B`, **`SHA-256: 68f557490c1fd2291412aab92b334242ca862881d6681693e9de62ac98b5c3b9`**; `292.9 s`, `post_vram = 16.25 MB`, delta `dedfd566...`, K-FAC parity `2.496–2.772e-08`).
+    - Step-500 (`primary`, `s101`): `W8 = 0.68281` (`W6 = 0.87813, raw = 0.82656, qn = 0.84688, free = 0.65391, tbl2 = 0.09687, sV1 = 0.92500, fabB = 0.99375`), `vs:A = 0.875, vs:B = 0.600 (+0.050 vs PB .550)`. **`ac:A = 0.61875` (drop `−0.00625` vs `PB s101 0.6125`; `c3 = 0.1000 [+0.00625]`)**, **`ac:B = 0.68750` (drop `+0.03125` [5/160] vs `PB s101 0.71875`; `c3 = 0.2625 [+0.0125], c5 = 0.0500 [+0.01875]`; raw drop vs unt `0.7625` = `0.075`)**. **`0` missed cost bars**. `dWT2 with BOS = +0.000221`, **`dWT2 without BOS = +0.012005`**. `fp32 chat50 KL = 1.9989e-05` (`id48 = 0.96`; step-100 `1.1678e-05, id48 = 0.98`). `L2 = 5.0218`, stored `fpen = 2.202e-05`.
+  - **`N2 NOPROSE_RENORM_s101`** (drops `s3a:prose_ledger_not_recent/recent`, Item `J` `mixed|fixed|B2(iv)` `97.3%`, `7/6x` renorm, seeds `20262754/20262755`):
+    - Report **`exploratory_gemma4_e2b_it_noprose_renorm_s101_report.json`** (`101,900 B`, **`SHA-256: dff90eb11a16610ae81c3ad676d567fe0422133f492a50fe9096d57b8651b590`**; `293.1 s`, `post_vram = 16.25 MB`, delta `5f0d25b1...`, K-FAC parity `2.496–2.772e-08`).
+    - Step-500 (`primary`, `s101`): `W8 = 0.69141` (`W6 = 0.88958, raw = 0.82734, qn = 0.83438, free = 0.63828, tbl2 = 0.09687, sV1 = 0.88750, fabB = 0.98750`), `prose_ledger nr/r = 1.000 / 1.000`. **`ac:A = 0.60625` (drop `+0.00625` [1/160] vs `PB s101 0.6125`; `c3 = 0.1125 [+0.01875]`)**, **`ac:B = 0.67500` (drop `+0.04375` [7/160] vs `PB s101 0.71875`; `c3 = 0.29375 [+0.04375 exact]`; raw drop vs unt `0.7625` = `0.0875`)**. **`0` missed cost bars**. `dWT2 with BOS = −0.000437`, **`dWT2 without BOS = +0.009856`**. `fp32 chat50 KL = 2.1733e-05` (`id48 = 0.94`; step-100 `9.7666e-06, id48 = 0.96`). `L2 = 5.1924`, stored `fpen = 2.436e-05`.
+- **Watchdog (`300.00 W` cap):** `318` new rows, `new_max = 364.37 W`, `new_gt400 = 0` | cumulative **`39,559`** rows, `cum_max = 381.64 W`, `cum_gt400 = 0`, `OVERPOWER_FLAG = ABSENT`, `0` Xids.
+- **Blind `07:49 PT` referee scorecard (`1/3`, exploratory `1` seed, `n = 160` items/cell):**
+  - `P1` (`N1` `ac:A` & `ac:B` each drop `< 0.03` vs `PB s101`): **MISS by `1/160` item** (`ac:A` `−0.00625` ok; `ac:B` `+0.03125` = `5/160` vs `< 0.03`).
+  - `P2` (`N2` `ac:A` or `ac:B` drop `>= 0.05` w/ `c3` rising vs `PB s101`): **MISS by `1/160` item** (`ac:B` drop `+0.04375` = `7/160` vs `>= 0.05`, with `c3` rising `+0.04375` exact; `ac:A` drop `+0.00625`).
+  - `P3` (`0` missed cost bars on `N1`): **HIT** (`0` missed bars on both `N1` and `N2`).
+  - *Note:* `N1` vs `N2` differ by only `2/160` items (`0.0125`) on both `ac:A` (`0.619 vs 0.606`) and `ac:B` (`0.688 vs 0.675`) — small on 1 seed despite matching the 4-family rank direction (`var_shadow 32.4% < prose 97.3% < assign 99.5% < compute 100.0%`).
