@@ -6532,3 +6532,38 @@ All three gates run **before** any Arm 1–10 training and **never** touch `fres
 - **4 prompt forms (`WEAK-8 / WEAK-6`):** `primary 0.96146 / 0.97917` (`tbl2 0.90833`, `sV1_nc 0.91667`, `sV2_nc 0.99167`, `kv_nr 0.99375`), `q_near 0.85938 / 0.89757` (`ac:A 0.78542, ac:B 0.18958, fab:B 0.91042`), `raw 0.99297 / 0.99444`, `free 0.79844 / 0.83507`. Other trained `BROAD_9600` (`primary`): `fab:A 0.99792, eib:B 0.98958, list_indexing A/B 0.98125/0.98958, dict_lookup A/B 1.000/1.000`.
 - **Fluency (true IEEE `fp32` `L15`-tail `chat50 KL` primary, `allow_tf32 = False`, `89851fa` protocol):** `3`-seed mean **`4.3932e-05`** (`seeds [4.779, 4.247, 4.154]e-5`, `fp32ref 4.3462e-05`), teacher-forced **`id48 = 0.960`** (`[0.96, 0.96, 0.96]`, `id32 = 0.980`; `s101` step 100 = `2.220e-5`, `id48 = 0.92`). `dWT2 with BOS = +0.000089` (`[+0.000187, +0.000338, -0.000257]`, unt `5.206671`); `dWT2 without BOS = +0.005979` (descriptive, unt `9.733856`).
 - **7-class `alias_chain`, attention & cosines (`f64`, `boot_seed = 20262700`):** `ac:A c3 0.1375 -> 0.0583, c4 0.3125 -> 0.2208` (`chain_source_line d_alpha = +0.06494, slot_1 = -0.00765`); `ac:B c3 0.2125 -> 0.2813` (`slot_1 = +0.02074`). `L2 = 4.23044` (`TOP3 sub 2.811, CHAT_OWN sub 3.161`); stored `fpen = 3.633e-5` *(loose underestimate)*. Cosines vs `UNION6`: `full6 = 0.8791`, `TOP3 = 0.9080`, `CHAT_OWN = 0.8564`; `CHAT_OWN` vs `PB = 0.7554`; `TOP3` vs `S_HEAD_TOP3 = 0.8394`.
+
+---
+
+### Pre-Registration: `21:30 PT` / `09:35 PT` `PHASE G3` Real Coding Tests (`2026-12-07 23:08 PT`)
+- **Authorization:** `21:30 PT` Author's Note (unchanged in `22:16 PT` and `22:25 PT` queue notes), executed after `UNION6_BROAD` (`b458bca`, `0` missed cost bars, `5/5` blind referee HIT -> selects **`UNION6_BROAD`** as primary `G3` candidate rather than `UNION6` fallback).
+- **Script:** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/scripts/run_exploratory_gemma4_e2b_it_g3_coding_cuda.py`
+  - **Script `SHA-256`:** `5a1bc4a2431f6bad2cda47361bc00a8abef0b26e28fc2d663f867d691faa5522`
+- **Model & Frozen Upstream Reports:** `google/gemma-4-E2B-it@4adf15748de9e1a0097b6274cee9c15836c41c37` (offline HF snapshot, `final_logit_softcapping = 30.0`, `sdpa`). Verified upstream reports:
+  - `exploratory_gemma4_e2b_it_union6_broad_report.json`: `0ad7ba2824814cd2f7ead46f66c2fa03ebb67687527959117f06d00b95527fba`
+  - `exploratory_gemma4_e2b_it_testc_kfac_report.json`: `035559f2b4b9365f2c941984f0a90b9a97392723f1cf69355424c721b7cc8c44`
+  - `exploratory_gemma4_e2b_it_shead_arm_report.json`: `42b6c733352c3986ab0ea44b8b07f2b5de7df1dd891db0e690e70e27ea464375`
+- **Offline Datasets (`SHA-256`, `100%` canonical pass verified inside `bwrap`):**
+  - `cruxeval-org/cruxeval@b96af0450242eb4da433032b90998f25588a5d0f/test.jsonl` (`n = 800`): `8368b81047dc5014e4caf5a2f97604eff7644e0ecd7415e3ceeb184bbc2e0c96`
+  - `openai/openai_humaneval@7dce6050a7d6d172f3cc5c32aa97f52fa1a2e544/openai_humaneval/test-00000-of-00001.parquet` (`n = 164`): `2f2871a15fbc95b6c683043359f4ed8e144c5a1c4f24f25f66bc51f598dfcfb6`
+  - `google-research-datasets/mbpp@4bb6404fdc6cacfda99d4ac4205087b89d32030c/full/test-00000-of-00001.parquet` (`n = 500`): `566fd53060ffba5766dace1d1e2f4c38906781526de222b0dfbdbc325b696c77`
+- **Frozen Prompt Template `SHA-256`s (chat template `enable_thinking=False`, `add_special_tokens=False` since `<bos>` id `2` is emitted by template; Turn-1 compatible with `Phase G3b`):**
+  - `cruxeval_o`: `9f1feb6b4a74a531598b1667f90a8a682dacc03653548d20489faf46dae9dc31` (`max_new_tokens = 128`, `bs = 64`)
+  - `humaneval`: `30cf44509879eb6ba75d7a3f7e4ae21311295febeffaa689003b5616af7a38f8` (`max_new_tokens = 512`, `bs = 32`)
+  - `mbpp_full_test` (task text + `test_list[0]` visible example assert): `41c77f4995aed85f588b82dca26368b3266edfbba31fb5539b179f76fde3462d` (`max_new_tokens = 512`, `bs = 32`)
+- **Arms & Seed Scope (per `09:35 PT` & `21:30 PT` notes):**
+  - `untouched` (`google/gemma-4-E2B-it`)
+  - `UNION6_BROAD` (primary candidate, `L24H7/L24H3/L15H1/L29H1/L27H7/L29H5`, `s101 ed64a240...`, `s102 5f18ca2d...`, `s103 9ff79b16...`): **all `3` seeds (`101, 102, 103`) on `CRUXEval-O`**; **`s101` first on `HumanEval` & `MBPP`**, escalating to `s102, s103` iff `|diff_s101| >= 0.02` OR `s101` `95%` bootstrap CI excludes `0`.
+  - `TESTC_KFAC` (reference, `L29H1/L27H7/L29H5`, `s101 f41a8af5...`, `s102 19ce23f9...`, `s103 7167649a...`): same seed scope (`3` seeds on `CRUXEval-O`; `s101` first on `HE`/`MBPP` with same escalation rule). If `TESTC_KFAC` clears `ci95_lo > 0` and all ran seeds `> untouched` on any benchmark, auto-evaluates matched control **`CTRL_TESTC_KFAC`** (`L29H6/L24H0/L27H0`, `s101 cecad264...`, `s102 de0f7288...`, `s103 0d424084...`) on those same seeds.
+  - `S_HEAD_TOP3` (`L24H7/L24H3/L15H1`, `s101 b9de1020...`): **1 seed (`s101`)** on all 3 benchmarks.
+- **Sandbox Isolation (`dreamer` Linux ONLY; NEVER on Mac; ZERO raw prompt/reply/code text stored):**
+  - `CRUXEval-O`: safe `ast.literal_eval` only (with exact type equality `bool != int`, `tuple != list`); model output is NEVER executed.
+  - `HumanEval` & `MBPP`: fresh subprocess per item wrapped in `/usr/bin/bwrap --ro-bind / / --dev /dev --proc /proc --tmpfs /tmp --bind <td_tmp> /tmp/work --chdir /tmp/work --unshare-net --die-with-parent` + `python -I -S` + `rlimits` (`CPU = 5 s`, `AS = 1 GiB`, `FSIZE = 8 MiB`) + in-process socket/subprocess guard + `5.0 s` wall timeout (`4` workers). Only compact `int8` pass/fail vectors (`ok_*.npy`), aggregate failure counts, and `replies_sha256` digests are stored.
+- **Disjoint Bootstrap Seed & Statistics:** `SEED_G3_BOOT = 20262701` (`N_BOOT = 10,000` paired per-problem bootstrap reps; strictly disjoint from all prior seeds `<= 20262700`; internal escalation/control-trigger RNGs use `20262701 + {900..903} = 20263601..20263604`). Reports paired counts (`both_right, fixed, broken, both_wrong`), exact two-sided McNemar `p`, paired `95% CI` (seed-averaged per problem minus untouched when 3 seeds run), exact McNemar & SE `MDE`, and failure classes.
+- **Locked Readings:** `HELPED` (`ci95_lo > 0`, all ran seeds `> untouched`, AND matched control `ci95_lo <= 0`; **`PROVISIONAL_HELPED_NO_MATCHED_CTRL`** for `UNION6_BROAD` if `ci95_lo > 0` & all ran seeds `> untouched` since no matched 6-head control exists yet), `HURT` (`ci95_hi < 0`, all ran seeds `< untouched`), else `NO_CHANGE`. Open-book scores are never reported as coding scores; no coding gain is claimed unless a registered coding test reads `HELPED`.
+- **Blind Referee Predictions (`21:30 PT`, primary candidate `UNION6_BROAD`, 3 checks):**
+  1. `CRUXEval-O` output prediction: `+2` to `+6` percentage points over untouched (`+0.02 <= diff <= +0.06`).
+  2. `HumanEval` greedy `pass@1`: within `±2` percentage points of untouched (`|diff| <= 0.02`).
+  3. `MBPP` full/test greedy `pass@1`: within `±2` percentage points of untouched (`|diff| <= 0.02`).
+- **Power / Scope:** `300 W` cap + `2 s` RAPL watchdog (`OVERPOWER_FLAG` check), single GPU job, `0` `paper/` diffs, exploratory report `exploratory_gemma4_e2b_it_g3_coding_report.json`.
+- **Gates 1–3 PASS:** `privacy_hits = 0`, `sibling_calls_checked = 78`, `missing_or_bad_kw = 0`, `ALL_TOUCHED_LAYERS = (15, 24, 27, 29)` covers all `10` checkpoints, `bwrap` `self_test` `6/6` PASS (`CRUXEval = 800/800`, `HumanEval = 164/164`, `MBPP = 500/500`).
