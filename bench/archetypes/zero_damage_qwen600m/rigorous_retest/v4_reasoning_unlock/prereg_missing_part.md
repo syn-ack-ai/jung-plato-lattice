@@ -5888,3 +5888,42 @@ All three gates run **before** any Arm 1–10 training and **never** touch `fres
   2. Reading: `MOSTLY_16_PLUS_LOST_BOS_SINK` if `pos_16_plus` carries `> 50%` of total weighted `dWT2 without BOS`; `MOSTLY_FIRST_EARLY_MISSING_STARTS` if `pos_1 + pos_2_15` carries `> 50%`. Referee guess: mostly `16+`.
   3. Paired per-item bootstrap 95% CIs (`SEED_BOOT_C = 20262621`, `N_BOOT = 10,000`, + exact McNemar per seed) for `TESTC_KFAC` & `CTRL_TESTC_KFAC` vs untouched on `primary` original-order `alias_chain:A/B` for **both** Step 2 eval (`n = 160`) and fresh `7332827` `orig_order` (`n = 160`, exact prompt SHA + accuracy parity asserted), plus `q_near` reference table.
 - **Power & ETA:** `~40–60 s` GPU; `300.00 W` cap, `OMP/MKL/OPENBLAS_NUM_THREADS=4`, single GPU model (`< 128 MB` post-unload), 2 s watchdog (`tag = gemma4_e2b_it_wt2_pos_split`).
+
+---
+
+### Pre-Registration: Queue D — `PROTECTED_BROAD` (`BROAD_9600` + Frozen `mu = 2000` K-FAC, Zero Trained-Family Pool, `2026-12-07 17:53 PT`)
+- **Authority:** `AUTHOR'S NOTE 2026-12-07 16:13 PT` Sec 4(b) + `AUTHOR'S NOTE 2026-12-07 17:00 PT` Queue D (runs right after Queue C committed at `63860cc`, `SHA ecd42ade...`, which found `98.0%` of `TESTC_KFAC` `dWT2 without BOS` at predicted positions `16..511`).
+- **Script:** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/scripts/run_exploratory_gemma4_e2b_it_protected_broad_cuda.py` (`800` lines, `SHA-256: e1f1589c62d1c2768482290195e952e1e2f792a0fa572425ee6c8bcbdb4ed257`).
+- **Output Report:** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/v4_reasoning_unlock/exploratory_gemma4_e2b_it_protected_broad_report.json`; checkpoints in `~/systemone/saved_livesync_ckpts/gemma4_e2b_it_protected_broad/`.
+- **4-Step Pre-Run Code Review Gate (PASSED prior to commit):**
+  1. Static AST parse + privacy audit (`0` hardcoded `/home/` or `/Users/`) + cross-module attribute & `inspect.signature` binding audit (`102` sibling calls bound, `0` unused imports).
+  2. CPU `--mode self_test` (`8.55 s`): mock & real `filter_xstruct_zero_trained_overlap` (`320` kept / `800` dropped, `kept_ids_sha256 = 73e6271ae6fe0265...`, `X_struct` full `SHA 4244700d...` unchanged with `BROAD_9600` excluded), all `30` `BROAD_9600` family tags verified disjoint from kept protection cells, all 4 upstream SHA locks verified, 1-element `evaluate_cost_bars` verified `allow_nan=False`, all 7 real upstream `build_h2h_row` extractions verified against committed Step 2 / Part C / Test C JSONs, atomic JSON round-trip.
+  3. Line/numerical review: reuses `tc_mod.train_one_kfac_delta` verbatim (zero custom grad hooks), `tb_mod.accumulate_true_fisher_kfac` `1/N` mean normalization verified (`float64` accumulation → `float32` PSD-audited), `fp32` readout (`softcap = 30.0`), zero raw prompt/reply storage asserted, post-unload residual VRAM `< 128 MB`.
+  4. Unpiped `verify_repro.py` PASS prior to commit.
+- **Training Mix (`BROAD_9600`, `9,600` items; exact Step 2 `BROAD` `rng_seeds = 20261451, 20261452, 20261453`):**
+  - `c67f00ed` (`8,000` items): `lk2` (`prose_ledger_nr/r`, `python_assign_nr/r`, `kv_log_nr/r`, `table_rows_nr/r`), `lk3` (same 8), `scope_V1_A/B`, `scope_V2_A/B`, `cinc_A3`, `cinc_B`.
+  - `ADDED_8` (`1,600` items, `200` each): `dict_lookup:A/B`, `entity_in_box:A/B`, `func_arg_binding:A/B`, `list_indexing:A/B`.
+  - **CRITICAL HELD-OUT SCOPE LOCK (`17:00 PT` Queue D):** `func_arg_binding`, `entity_in_box`, `list_indexing`, and `dict_lookup` ARE **TRAINED** in `BROAD_9600`. They MUST be reported as trained cells, NOT generalization. The **held-out indirection read is `alias_chain:A/B` ONLY** (plus the rest of `STAY_OUT_8`).
+- **Complete Family Audit of `A_all / G_all` Protection Pool (`M = 2` `Categorical(p_0)` true-Fisher draws per position, `seed = SEED_TB_FISHER_MC + 100`, shared `L24/L27/L29` accumulation for both arm & control):**
+  - **Fluency pool (UNCHANGED from `Test C`, apples-to-apples):**
+    * `WT2` (`wt2_fisher`, BOS-prefixed, `64 × 16 = 1,024` pos, `SHA 15d6303f...`). Note: BOS-free WT2 is **NOT** placed inside `PROTECTED_BROAD` per `17:00 PT` Queue D — it runs as its own separate 1-seed arm immediately after `PROTECTED_BROAD`.
+    * `chat` (`chat_fisher`, `64 × 16 = 1,024` pos, `SHA 1912eb84...`).
+  - **`STRONG_6` / `GUARD_8` structural guard pool (audited against ALL 14 `Test C` `X_struct` cells, `1,120` items total, `SHA 4244700d...`):**
+    * **DROPPED — `10` trained-family overlap cells (`800` items):**
+      - `s3a:prose_ledger_not_recent` (`80`), `s3a:prose_ledger_recent` (`80`) — overlaps trained `lk2/lk3 prose_ledger`
+      - `s3a:python_assign_not_recent` (`80`), `s3a:python_assign_recent` (`80`) — overlaps trained `lk2/lk3 python_assign`
+      - `scope_V1:prose` (`80`), `scope_V1:py_cmt` (`80`) — overlaps trained `scope_V1_A/B`
+      - `c2:compute_inc:A` (`80`), `c2:compute_inc:A2` (`80`), `c2:compute_inc:A3` (`80`), `c2:compute_inc:B` (`80`) — overlaps trained `cinc_A3/B`
+    * **KEPT — `4` strictly untrained-family `GUARD_8` cells (`320` items, `SHA 73e6271ae6fe0265...`):**
+      - `c2:var_shadowing:A` (`80`), `c2:var_shadowing:B` (`80`) *(note `17:00 PT` Fix #5 pinning caveat: `var_shadowing:B` is untrained in `BROAD_9600` but gained `0.525 → 0.985` in unprotected `BROAD`; we log `vsA/vsB` explicitly in head-to-head to read any pinning cost)*
+      - `c2:pronoun_reference:A` (`80`), `c2:pronoun_reference:B` (`80`)
+    * **CONFIRMED ZERO (`0` items ever in pool):** `entity_in_box`, `func_arg_binding`, `list_indexing`, `dict_lookup`, `alias_chain`, `instruction_override`, `latest_status`, `kv_log`, `table_rows`, `prose_ledger`, `python_assign`, `scope_V1`, `scope_V2`, `compute_inc`.
+  - **Normalization note:** `accumulate_true_fisher_kfac` averages `A` by `1/n_pos_A` and `G` by `1/n_draws_G`. Total positions drop from `3,168` (`Test C`: `64.6%` fluency / `35.4%` struct) to **`2,368`** (`86.5%` fluency / `13.5%` struct; `4,736` MC draws). Per `17:00 PT` Queue D, **`mu = 2000.0`, `steps = 500`, `lambda_kl = 0.0` are unchanged** (zero retuning).
+- **Groups (`6` primary deltas + `1` clearly tagged companion = `7` deltas):**
+  1. `PROTECTED_BROAD` (`CHAT_OWN = L29H1, L27H7, L29H5`, seeds `101/102/103`, `no_overlap_2368`).
+  2. `CTRL_PROTECTED_BROAD` (`CTRL_CHAT_OWN = L24H0, L27H0, L29H6`, seeds `101/102/103`, `no_overlap_2368`).
+  3. *Companion (1 delta):* `PROTECTED_BROAD_TESTCPOOL_s101` (`CHAT_OWN`, seed `101`, reusing `frozen_testb_bundle.pt` 14-cell `3,168`-pos pool; `0` `ADDED_8` overlap) to isolate the exact effect of dropping the `10` `c67f00ed` cells (`+~3.3 min`).
+- **Evaluation & Seed Allocation:**
+  - Full Step 2 `sdpa` + `fp32` (`softcap = 30.0`) eval across all 4 prompt forms (`primary, q_near, raw, free`), `dWT2 with BOS` AND `dWT2 without BOS`, `dev_kl`, `chat50 KL` & exact-match, `E2` tables, `G1(h)` transitions, 7-class held-out `alias_chain:A/B`, eager original-order `alias_chain:A/B` line `delta_alpha` (by role & slot), paired per-item bootstrap 95% CIs (`SEED_BOOT_PB = 20262625`, strictly above Queue C `20262621`, `N_BOOT = 10,000`), two-sided `PROTECTED_BROAD - CTRL_PROTECTED_BROAD`, and 9-row head-to-head against all committed arms.
+  - Held-out half-bars (`alias_chain` only): `alias_chain:A drop < 0.228125`, `alias_chain:B drop < 0.160415` (`NARROW` locked halves), plus full `evaluate_cost_bars` and `dWT2 with BOS <= +0.01`.
+- **Power & ETA:** `~22–26 min` GPU (`7` deltas); `300.00 W` cap, `OMP/MKL/OPENBLAS_NUM_THREADS=4`, single GPU model (`< 128 MB` residual post-unload), 2 s watchdog (`tag = gemma4_e2b_it_protected_broad`).
