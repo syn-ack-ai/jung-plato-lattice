@@ -6467,3 +6467,13 @@ All three gates run **before** any Arm 1–10 training and **never** touch `fres
   3. *"On s101, `UNION6` `4.9e-5`"*: **do NOT write** that it tracks the smaller `TOP3` sub-delta; **untested**.
   4. **Every `chat50` comparison below `1e-3` from before `89851fa` is retired.**
 - **Additional Blind Referee Prediction Locked for `A2` (`22:05 PT`, scored on `3`-seed mean vs full `UNION6` `3`-seed mean, shared `L15` `fp32`-tail `allow_tf32 = False`):** removing `L15H1` from `UNION6` lowers `fp32 chat50 KL` by **`>= 30%`**, AND **no other single removal** lowers it by **`>= 30%`**. (`s101` full 6-head baseline parity-checked vs `4.94059795e-05` from `89851fa`.)
+
+### Pre-Registration: `21:30 PT` & `22:05 PT` Item `A2` — `UNION6` LOO + Subset Ablations (`2026-12-07 22:13 PT`)
+- **Script:** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/scripts/run_exploratory_gemma4_e2b_it_union6_ablation_a2_cuda.py` (`534` lines, **`SHA-256: fb8420ea9e14e1d0c5e2000bc3e65439be3b538b0555fbb84ce567a763cfb690`**).
+- **Report:** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/v4_reasoning_unlock/exploratory_gemma4_e2b_it_union6_ablation_a2_report.json`.
+- **Design (`forward-only`, `0` training, diagnostic only — removing a head from a jointly trained edit is NOT equivalent to training without it):**
+  - On all `3` saved `UNION6` deltas (`65cf5d5`, `s101/s102/s103`): full 6-head baseline + `6` single-head removals (`drop_L24H7`, `drop_L24H3`, `drop_L15H1`, `drop_L29H1`, `drop_L27H7`, `drop_L29H5`) + `2` 3-head subsets (`only_TOP3`, `only_CHAT_OWN`).
+  - Phase 1: primary open-book accuracy (`fp32` readout, `s101` parity vs `65cf5d5` `<= 2e-5` on `WEAK-8` & `fab:B`), `3`-seed means & per-seed.
+  - Phase 2: exact `89851fa` common `L15` IEEE `fp32`-tail protocol (`allow_tf32 = False`, `ZERO_CONTROL == 0.0`), reporting `fp32 chat50 KL` (`same_bf16_ref32` primary + `fp32ref` companion) & teacher-forced `fp32 id48` on all `3` seeds for full 6-head `UNION6` (asserting `s101` parity vs `4.94059795e-05` in `89851fa`, `rel <= 1e-5`) and all `8` masks (`3`-seed means & per-seed + fractional reductions vs full 6-head `3`-seed mean).
+  - Scores **both** locked blind referee predictions: (1) `21:30 PT` (`>= 1` `CHAT_OWN` removal → `fab:B >= 0.89` [also logs exact midpoint `0.89271`] while `WEAK-8 >= 0.93`); (2) `22:05 PT` (removing `L15H1` lowers `fp32 chat50 KL` by `>= 30%`, and no other single removal lowers it by `>= 30%`).
+- **Gates 1–3 PASS:** `privacy = 0`, `undef = 0`, `sibling_calls_bound = 31`, `SELF_TEST_OK`.
