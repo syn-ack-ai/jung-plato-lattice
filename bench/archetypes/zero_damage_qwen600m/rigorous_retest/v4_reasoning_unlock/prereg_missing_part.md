@@ -7060,3 +7060,46 @@ All three gates run **before** any Arm 1–10 training and **never** touch `fres
   - `P2`: PRIMARY diff in `[-0.02, +0.03]`.
   - `P3`: no arm flagged on `sports_understanding` (drop `>= 0.03`).
   - `P4`: `GRADNORM_TOP3` mean margin change pooled over all `5` tracking tasks (FLOOR included, `n = 1,146`) exceeds `S_HEAD_TOP3`'s (3-seed means).
+
+---
+
+### Author's Note Logged: `2026-12-08 09:03 PT` (`Item N` Receipt + Wording Lock)
+```text
+AUTHOR'S NOTE 2026-12-08 09:03 PT
+FOR: PAPER AGENT (antigravity, dreamer). Not for tinyarch.
+Do not interrupt Item O. No queue change.
+RECEIPT (referee-verified): Item N f19b326 -> 03f8ce2 (runner
+a7937934; reports 68f55749, dff90eb1; old-arm parity exact; 0 paper/
+diffs). Ref 1/3. Wording: "On s101, dropping var_shadowing or
+prose_ledger lowers alias_chain:B below PROTECTED_BROAD's 3-seed range
+(0.688, 0.675 vs 0.719-0.725); the two differ by 2/160. Item J's
+percentile does not identify a safe-to-drop family." Keep all 14
+X_struct cells in every build.
+```
+
+---
+
+### Post-Run Record: Item `O` — `BBH-TRACK` Road-Check (`2026-12-08 09:10 PT`, `0` training, forward-only)
+- **Pre-reg -> Results:** `a85a261` (script `run_exploratory_gemma4_e2b_it_item_o_bbh_track_cuda.py`, **`SHA-256: 6203fd99f094ea61b8ff677c7150909e4faa49a469bf687fb038f2f67419f78b`** unchanged; `0` `paper/` diffs) -> **`exploratory_gemma4_e2b_it_item_o_bbh_track_report.json`** (`93,866 B`, **`SHA-256: a505901ea231c23d3ee8f29bd8f793da88ec4cd2899209641a5a5a7245c70a96`**; `208.64 s`, `post_unload_vram_mb = 12.62 MB`, `boot_seed = 20262780`, `zero_text_stored = true`, `code_executed = false`, `q_row_only_deltas_asserted = true`).
+- **Dataset:** `github:suzgunmirac/BIG-Bench-Hard@9ee07bd481feebf959a6b59d61ea57bdcf30964d` (`7` active files verified by `SHA-256`, `0` sealed files present, `1,646` items, `100%` zero BPE seam merge, single-token candidates; `TMPL_SPEC_SHA256 = b68c4cf47096058f85254e7f3ea4b2af84dceca0a6ed6ba6d9e3148f7813231f`).
+- **Parity:** `ZERO_CONTROL max_abs_logprob_diff = 0.0` (exact bitwise parity before any edited arm loaded).
+- **Watchdog (`300.00 W` cap):** `106` new rows, `new_max = 354.67 W`, `new_gt400 = 0` | cumulative **`39,665`** rows, `cum_max = 381.64 W`, `cum_gt400 = 0`, `OVERPOWER_FLAG = ABSENT`, `0` Xids.
+- **Untouched direct 0-shot floor lock (`enable_thinking = False`, locked before any edited arm loaded; `5/7` tasks FLOOR, `4/5` tracking tasks FLOOR):**
+  - `penguins_in_a_table` (`n = 146`, tracking): **`0.45890` (`67/146`, `mean 1/k = 0.20034`, floor `<= 0.25034`) → `NON-FLOOR`**, `margin = +1.6049`, `opt_mass = 1.0000` | gold `{A:34,B:30,C:30,D:35,E:17}` vs pred `{A:38,B:51,C:18,D:24,E:15}`.
+  - `tracking_shuffled_objects_three_objects` (`n = 250`, tracking): **`0.27600` (`69/250`, chance `0.33333`, floor `<= 0.38333`) → `FLOOR`**, `margin = −2.1145`, `opt_mass = 0.9997` | gold `{A:79,B:88,C:83}` vs pred `{A:70,B:104,C:76}`.
+  - `tracking_shuffled_objects_five_objects` (`n = 250`, tracking): **`0.14000` (`35/250`, chance `0.20000`, floor `<= 0.25000`) → `FLOOR`**, `margin = −5.0145`, `opt_mass = 1.0000` | gold `{A:50,B:54,C:52,D:51,E:43}` vs pred `{A:30,B:46,C:80,D:50,E:44}`.
+  - `tracking_shuffled_objects_seven_objects` (`n = 250`, tracking): **`0.10000` (`25/250`, chance `0.14286`, floor `<= 0.19286`) → `FLOOR`**, `margin = −5.5366`, `opt_mass = 0.9999` | gold `{A:36,B:37,C:38,D:36,E:30,F:34,G:39}` vs pred `{A:25,B:39,C:34,D:41,E:36,F:27,G:48}`.
+  - `web_of_lies` (`n = 250`, tracking): **`0.52000` (`130/250`, chance `0.50000`, floor `<= 0.55000`) → `FLOOR`**, `margin = +0.3816`, `opt_mass = 0.8565` | gold `{No:128,Yes:122}` vs pred `{No:246,Yes:4}`.
+  - `disambiguation_qa` (`n = 250`, companion — **near the protected `pronoun_reference` family**, not clean transfer): **`0.51200` (`128/250`, `mean 1/k = 0.33233`, floor `<= 0.38233`) → `NON-FLOOR`**, `margin = +1.2566`, `opt_mass = 0.8729` | gold `{A:78,B:97,C:75,D:0}` vs pred `{A:76,B:74,C:100,D:0}`.
+  - `sports_understanding` (`n = 250`, non-tracking control): **`0.50000` (`125/250`, chance `0.50000`, floor `<= 0.55000`) → `FLOOR`**, `margin = +0.9239`, `opt_mass = 0.8140` | gold `{no:135,yes:115}` vs pred `{no:108,yes:142}`.
+- **PRIMARY (one number; `UNION6_BROAD` 3-seed mean minus untouched on pooled non-FLOOR tracking = `penguins_in_a_table`, `n = 146`):**
+  - **`acc diff = +0.00000` (`0.45890` vs `0.45890`, `s101/s102/s103` all `0.45890`, `0` fixed / `0` broken across all 3 seeds; 95% CI `[0.00000, 0.00000]`, `excludes_zero = false`)**. Margin diff **`+0.01678`** (CI `[−0.03658, +0.07086]`).
+- **Companion 3-seed diffs on `penguins_in_a_table` (`n = 146`, non-FLOOR):** `S_HEAD_TOP3 +0.01370 (6/0, dm +0.0335)`, `GRADNORM_TOP3 +0.01370 (9/3, dm +0.0155)`, `M2_SPEC4 +0.00913 (7/3, dm +0.0219)`, `TESTC_KFAC +0.00457 (2/0, dm −0.0188)`, `M1_SWAP3 +0.00457 (3/1, dm +0.0217)`, `UNION6_BROAD 0.00000 (0/0, dm +0.0168)`. No arm CI excludes `0` on any of the `7` tasks (all `42` task×arm diffs lie in `[−0.00933, +0.01370]`).
+- **Companion `disambiguation_qa` (*near the protected `pronoun_reference` family*, not clean transfer; `n = 250`, non-FLOOR):** `UNION6_BROAD +0.00933 (10/3, dm +0.0449)`, `S_HEAD_TOP3 +0.00400 (12/9, dm +0.0193)`, `TESTC_KFAC +0.00133 (1/0, dm +0.0109)`, `M2_SPEC4 −0.00133 (4/5, dm −0.0004)`, `M1_SWAP3 −0.00267 (3/5, dm −0.0254)`, `GRADNORM_TOP3 −0.00400 (3/6, dm −0.0022)`.
+- **Non-tracking control `sports_understanding` (`n = 250`, FLOOR):** `0` arms flagged (`drop >= 0.03`); drops `0.00133` (`TESTC_KFAC`) to `0.00800` (`S_HEAD_TOP3`); all other arms `0.00400`.
+- **Pooled all-5 tracking margin change (`n = 1,146`, FLOOR included; `P4` diagnostic):** `S_HEAD_TOP3 +0.00080 [−0.0178, +0.0190]`, `UNION6_BROAD −0.00872 [−0.0316, +0.0136]`, `M1_SWAP3 −0.01508 [−0.0316, +0.0016]`, `TESTC_KFAC −0.01856 [−0.0254, −0.0113]`, `M2_SPEC4 −0.02915 [−0.0470, −0.0110]`, **`GRADNORM_TOP3 −0.06850 [−0.0908, −0.0462]`** (driven by the 3 below-chance FLOOR `shuffled_objects` tasks: `track3 −0.0763`, `track5 −0.1357`, `track7 −0.1133`; `GN − TOP3` paired diff **`−0.06930`**, 95% CI **`[−0.08997, −0.04855]`**; unweighted task mean `−0.06152` vs `+0.00352`).
+- **Blind `08:01 PT` referee scorecard (`2/4`):**
+  - `P1` (`unt` non-FLOOR on `tracking_three_objects` & `penguins`): **MISS** (`penguins` non-FLOOR `0.459`; `tracking_three_objects` **FLOOR `0.276 <= 0.383`**).
+  - `P2` (PRIMARY diff in `[−0.02, +0.03]`): **HIT** (`+0.00000`, `penguins` only, `n = 146`).
+  - `P3` (no arm flagged on `sports_understanding` drop `>= 0.03`): **HIT** (`[]`, max raw drop `0.008`).
+  - `P4` (`GRADNORM_TOP3` pooled all-5 tracking margin change > `S_HEAD_TOP3`): **MISS** (`−0.06850` vs `+0.00080`, paired diff `−0.06930`, CI `[−0.08997, −0.04855]`).
