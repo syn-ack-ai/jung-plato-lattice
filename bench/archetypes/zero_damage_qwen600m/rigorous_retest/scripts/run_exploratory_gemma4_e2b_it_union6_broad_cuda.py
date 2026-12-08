@@ -57,6 +57,7 @@ import run_exploratory_gemma4_e2b_it_g2_step1_stack_cuda as g2s1_mod  # noqa: E4
 import run_exploratory_gemma4_e2b_it_g2_step2_train_cuda as old_s2  # noqa: E402
 import run_exploratory_gemma4_e2b_it_g2_step2_v0935_cuda as v0935  # noqa: E402
 import run_exploratory_gemma4_e2b_it_alias_line_swap_cuda as sw_mod  # noqa: E402
+import run_exploratory_gemma4_e2b_it_step0b_and_m2b_qnear_cuda as s0b_mod  # noqa: E402
 import run_exploratory_gemma4_e2b_it_shead_followups_cuda as fu_mod  # noqa: E402
 import run_exploratory_gemma4_e2b_it_step4_m4_testa_cuda as s4_mod  # noqa: E402
 import run_exploratory_gemma4_e2b_it_testb_replay_fisher_cuda as tb_mod  # noqa: E402
@@ -284,14 +285,13 @@ def mode_run(args: argparse.Namespace) -> None:
     chat50_ids, chat50_sha = c50_mod.build_chat50_prompt_ids(gtok)
     chat50_reqs = list(json.loads(v0935.default_chat50_path().read_text(encoding="utf-8"))["requests"])
 
-    records, slice_indices, raw_prompts, d10_tids = g2s1_mod.build_g1_eval_records(gtok)
-    d10_set = set(int(x) for x in d10_tids)
-    tid_to_digit = {int(t): str(i) for i, t in enumerate(d10_tids)}
-    all_cls = sorted({int(r["ans_tid"]) for r in records} | {int(r["comp_tid"]) for r in records} | d10_set)
+    assert g1_mod.format_spec_hashes() == g2s1_mod.EXPECTED_SPEC_HASHES
+    records, slice_indices, all_cls, _ = g2s1_mod.build_g1_eval_records(gtok)
+    raw_prompts = [gtok.decode(r["ids_raw"][1:], skip_special_tokens=False) for r in records]
     pri_ids = [r["ids_pri"] for r in records]
     raw_ids = [r["ids_raw"] for r in records]
-    qn_ids = [r["ids_q_near"] for r in records]
-    free_ids = [r["ids_free"] for r in records]
+    free_ids = [r["ids_fre"] for r in records]
+    qn_ids = [s0b_mod.encode_q_near(gtok, rp) for rp in raw_prompts]
     aux = v0935.build_g1h_metas_and_e2_tables(gtok, records, slice_indices, raw_prompts)
     _, base_cls_map = v0935.summarize_g1h_for_preds(t1_p0, slice_indices, aux["g1h_metas"], gtok, None)
 
@@ -301,11 +301,17 @@ def mode_run(args: argparse.Namespace) -> None:
     tr_ids_sha = v0935.sha256_id_lists(tr_ids)
     assert tr_ids_sha == EXPECTED_BROAD_MIX_SHA, f"BROAD_9600 sha mismatch: {tr_ids_sha}"
     assert len(tr_ids) == 9600
+    d10_tids = mix["d10_tids"]
+    d10_set = set(int(x) for x in d10_tids)
+    tid_to_digit = {int(tid): str(d) for d, tid in enumerate(d10_tids)}
 
-    # Verify exact 0 overlap between full 14-cell X_struct (1120 items) and ADDED_1600 (PROTECTED_BROAD rule!)
-    excl_xs = {gtok.decode(r["ids_raw"][1:], skip_special_tokens=False) for r in records}
-    xs_ids, xs_tags, _ = tb_mod.build_fresh_xstruct_nontest(gtok, excl_xs)
+    # Verify exact 0 overlap between full 14-cell X_struct (1120 items) and ADDED_1600 / BROAD_9600 (PROTECTED_BROAD rule!)
+    excl_xs_eval = set(raw_prompts)
+    excl_xs_broad = set(raw_prompts) | {str(x["prompt"]) for x in mix["broad_items"]}
+    xs_ids, xs_tags, _ = tb_mod.build_fresh_xstruct_nontest(gtok, excl_xs_eval)
+    xs_ids_b, _, _ = tb_mod.build_fresh_xstruct_nontest(gtok, excl_xs_broad)
     assert v0935.sha256_id_lists(xs_ids) == EXPECTED_XSTRUCT_FULL_SHA
+    assert v0935.sha256_id_lists(xs_ids_b) == EXPECTED_XSTRUCT_FULL_SHA, "BROAD exclusion changed X_struct!"
     nc_set = {tuple(x) for x in mix["nc_ids"]}
     added_1600_set = {tuple(x) for x in tr_ids if tuple(x) not in nc_set}
     xs_set = {tuple(x) for x in xs_ids}
@@ -314,7 +320,7 @@ def mode_run(args: argparse.Namespace) -> None:
     assert n_overlap_added1600 == 0 and n_overlap_broad_all == 0, (n_overlap_added1600, n_overlap_broad_all)
     n_unique_xs_cells = len(set(xs_tags))
     assert n_unique_xs_cells == 14 and len(xs_ids) == 1120
-    del excl_xs, xs_ids, xs_tags, nc_set, added_1600_set, xs_set, mix
+    del excl_xs_eval, excl_xs_broad, xs_ids, xs_ids_b, xs_tags, nc_set, added_1600_set, xs_set, mix
     print(f"[{GROUP_NAME}] BROAD_9600 n=9600 sha={tr_ids_sha[:12]} | X_struct 14 cells (1120 items): overlap_vs_ADDED_1600=0, overlap_vs_BROAD_9600=0 -> 0 dropped!", flush=True)
 
     # Load cached extended K-FAC (reused strictly unchanged from 3ec1c08 / 65cf5d5!)
