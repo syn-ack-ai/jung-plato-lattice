@@ -8401,3 +8401,151 @@ Chat-model results stay exploratory.
 - **Blind referee prediction (verbatim from `13:47 PT`):**
   - `K2-P1 (low confidence): LOW_RANK_SUFFICIENT at r <= 4.`
 - **Report target:** `exploratory_gemma4_e2b_it_item_k2_rank_truncation_report.json`. `zero_text_stored = True`, `code_executed = False`, `300.00 W` cap, 2 s watchdog, `TF32 = False`, `0` `paper/` diffs.
+
+### Item K2 Post-Run Record (2026-12-08 15:56 PT)
+
+- **Pre-reg commit -> Result commit:** `f92643c` -> *(this commit)*; `0` `paper/` diffs.
+- **Script unchanged:** `39b6c896cc155506a2ea8197b9a1dd5a1aa3b5d247a64a9a162803099b25deb2`.
+- **Report:** `exploratory_gemma4_e2b_it_item_k2_rank_truncation_report.json` (`296,808 B`, `SHA256 = e63f3cd1409fda63eb9cff17fff9e6f7c4dd4e7b5693ac3f18a6afcbfb2c49e8`).
+- **Runtime / Safety / Integrity:** `status = OK`, `elapsed = 989.29 s`, `allow_tf32 = False`, `zero_text_stored = True`, `code_executed = False`, `q_row_only_deltas_asserted = True`, `post_run_delta_shas_verified = True` (`3/3` `UNION6_BROAD` deltas untouched), `post_unload_vram_mb = 8.12 MB` (`< 128 MB`), `power.limit = 300.00 W`, `WD_NEW rows = 491 (RB=46,642 -> RA=47,133) max = 373.62 W gt400 = 0`, `WD_CUM rows = 47,132 max = 381.64 W gt400 = 0`, `OVERPOWER_FLAG = ABSENT`, `0` NVRM Xids.
+- **Repro gate vs `b458bca` (`0ad7ba28...`) & `fp32` parity:** **`passed = True` (`0.0` exact across every single metric!)** — `max_abs_diff_weak8 = 0.0`, `max_abs_diff_cell_acc = 0.0`, `max_abs_diff_fp32_kl = 0.0`, `max_abs_diff_fp32_id48 = 0.0`, `tok_diffs = {'s101': 0, 's102': 0, 's103': 0}`; `ZERO_CONTROL_kl = 0.0`, `id48 = 1.0`, `S_HEAD_TOP3_s101 = 7.41201968e-5` (`abs_diff = 0.0`). `TINY_CI_SCAN = 0` hits (`> 1e-12` standing rule satisfied everywhere).
+- **3-seed Primary Metrics (`boot_seed = 20262865`, `10k` reps, `FULL` `W8 = 0.961458`, `-0.02` bar `= 0.941458`, `FULL` `fp32 KL = 4.393202e-5`, `1.10x` bar `= 4.832522e-5`):**
+  - `FULL`: `W8=0.961458`, `W6=0.979167`, `tbl2=0.908333`, `sV1=0.91667`, `fabB=0.99583`, `acA=0.72083`, `acB=0.68750`, `KL=4.393202e-5 (1.0000x)`, `id48=0.9600`.
+  - `TRUNC_r1` (`E=0.3779, cos=0.6158`): `W8=0.501823 (-0.459635, [-0.475521,-0.444010])`, `tbl2=0.303125`, `sV1=0.57500`, `fabB=0.89167`, `acA=0.74792`, `acB=0.68750`, `KL=3.081625e-5 (0.7015x)`, `id48=0.9400`.
+  - `TRUNC_r2` (`E=0.5646, cos=0.7554`): `W8=0.843750 (-0.117708, [-0.129167,-0.106771])`, **`tbl2=0.916667 (+0.008333)`, `sV1=0.97083 (+0.05417)`**, `fabB=0.91875`, `acA=0.70417`, **`acB=0.55000 (-0.13750, [-0.168750,-0.108333])`**, `KL=3.952512e-5 (0.8997x)`, `id48=0.9400`.
+  - `TRUNC_r4` (`E=0.7028, cos=0.8424`): `W8=0.907552 (-0.053906, [-0.061198,-0.046615])`, `tbl2=0.896875`, `sV1=0.85208`, `fabB=0.95833`, `acA=0.66042`, **`acB=0.69375 (+0.00625)`**, **`KL=4.888707e-5 (1.1128x, > 1.10x!)`**, `id48=0.9067`.
+  - `TRUNC_r8` (`E=0.8135, cos=0.9052`): **`W8=0.946094 (-0.015365, [-0.019531,-0.011458], >= 0.941458!)`**, `tbl2=0.896875`, `sV1=0.86458`, `fabB=0.95000`, `acA=0.71042`, **`acB=0.72083 (+0.03333, [+0.014583,+0.052083])`**, **`KL=4.664917e-5 (1.0618x, <= 1.10x!)`**, `id48=0.9467`.
+  - `RESCALE_r{1,2,4,8}` (companion, `fro=4.230`): `W8 = [0.677344, 0.926562, 0.942448, 0.966146]`, `tbl2 = [0.783333, 0.970833, 0.940625, 0.919792]`, `sV1 = [0.90000, 0.99583, 0.96042, 0.94167]`, `acB = [0.58542, 0.45625, 0.66250, 0.71458]`, **`KL ratio = [1.4553x, 1.4155x, 1.4384x, 1.2201x]`** (all `> 1.10x`).
+- **Labels:** Primary (truncated as is) = **`LOW_RANK_SUFFICIENT(8)`**; Companion (Frobenius-rescaled) = **`NEEDS_FULL_RANK`**.
+- **Blind referee scorecard (`0/1`):** `K2-P1 (low confidence): LOW_RANK_SUFFICIENT at r <= 4.` → **MISS** (`observed_smallest_r = 8`).
+
+---
+
+## Verbatim Author's Note — 2026-12-08 15:42 PT *(received 15:39:52 PT; ~2 min clock-label offset noted)*
+
+```text
+AUTHOR'S NOTE 2026-12-08 15:42 PT
+FOR: PAPER AGENT (antigravity, dreamer). Not for tinyarch.
+Do not interrupt Item L, K2 or P3.
+
+AUTHOR APPROVAL FOR ITEM U
+- Approved to download the GSM8K TRAIN split (openai/gsm8k, same
+  revision 740312ad as the test split) for Item U's thinking
+  curvature pool only. Never mix it with the GSM8K test subsample.
+
+ITEM T RECEIPT (verified read-only): 045d702 -> c09f4ba, script
+4d1d40b1 unchanged, report bc6ddb6f, 0 paper/ diffs. Ref 1/3.
+
+WORDING LOCKS (Item T)
+- "With native thinking on, no accuracy change is shown for
+  UNION6_BROAD or M2_SPEC4 on HumanEval or GSM8K (all CIs cross 0);
+  answers written after the untouched model's thoughts did not
+  change (GSM8K 0/600 flips)."
+- "On long HumanEval thoughts both builds think slightly longer and
+  hit the 2,048-token cap more often: UNION6_BROAD clean finishes
+  -3.9 pts (CI upper bound -1/492); M2_SPEC4 truncations +3.9 pts
+  (CI excludes 0) and clean finishes -3.0 pts with a CI ending at
+  exactly 0 (borderline; the registered label read THINKING_DAMAGE
+  only through a -1e-18 rounding)."
+- "Thought tokens drift ~2.2x as much as chat tokens (no 5x blind
+  spot)." Do not write that this drift causes the longer thoughts;
+  it is not shown.
+- Part (c) HumanEval +0.033 is a fresh-1024-budget artifact; never
+  cite it as a coding improvement. Item T is exploratory with
+  thinking enabled.
+- Standing rule from now on: a CI "excludes 0" only if its bound is
+  beyond 0 by more than 1e-12 (or by exact rational arithmetic).
+
+QUEUE: L (running) -> K2 -> P3 -> U.
+
+ITEM U: thinking-guarded K-FAC retrain of UNION6_BROAD
+(task training stays non-thinking)
+- Thinking curvature pool: untouched E2B-it, enable_thinking=True,
+  greedy, max_new_tokens 2048, on N = 256 prompts sampled from the
+  GSM8K TRAIN split (pick an unused seed and log it). Never use the
+  GSM8K test split, HumanEval, MBPP, BBH, or any WEAK-8 / X_struct /
+  eval item. Use thought tokens plus the closing <channel|> (101).
+  Store no text.
+- K-FAC: same six heads and layers, same true-Fisher method, M = 2.
+  Mixture: X_struct keeps its exact 35.3535% share (all 14 cells);
+  thinking traces 15%; fluency the remaining 49.6465%. Normalize
+  each component's A and G contributions to these mixture weights,
+  not to raw token counts. Log token counts per component.
+- Training: identical UNION6_BROAD recipe on BROAD_9600 (mu 2000
+  summed, 500 steps, LR 3e-4, warmup 30, cosine to 0.1x), seeds
+  s101..s103, non-thinking (empty think block), Q rows only.
+- Eval: the full UNION6_BROAD eval (primary WEAK-8 with cells,
+  tables, scope_V1, alias_chain A/B, fab:B, cost bars, fp32 chat50
+  KL + id48) AND Item T's HumanEval protocol only (164, 2048 cap):
+  (a) accuracy, (b) clean finishes / truncation / thought length,
+  (d) teacher-forced thought-token and answer-token KL on Item T's
+  saved untouched traces. Compare with untouched and with Item T's
+  UNION6_BROAD numbers (paired by item and seed).
+- Labels (3-seed means):
+    THINKGUARD_KL_DOWN: HumanEval thought-token KL <= 0.70x
+      UNION6_BROAD's Item T value (9.77e-5), with paired CI
+      excluding 0. Report the thought / chat50 ratio beside it.
+    THINKGUARD_SKILL_KEPT: primary WEAK-8 >= 0.94 and 0 missed cost
+      bars.
+    THINKGUARD_TERM_OK: clean-finish diff vs untouched has a CI
+      including 0 or above 0.
+- Commit prereg + script before running; pick unused seeds and log
+  them. Q-row-only assert. 300 W cap, 2 s watchdog, TF32 off.
+- Blind referee predictions (log verbatim):
+    U-P1: THINKGUARD_KL_DOWN.
+    U-P2 (low confidence): THINKGUARD_SKILL_KEPT.
+    U-P3 (low confidence): THINKGUARD_TERM_OK.
+
+Zero paper/ edits. Chat-model results stay exploratory.
+```
+
+*(Pinned authorized download: `openai/gsm8k@740312add88f781978c0658806c59bc2815b9866` `main/train-00000-of-00001.parquet`, `2,306,545 B`, `7,473` rows, `SHA256 = ea82612ea9582142387730c793eb67d3b12849002bc0b7fa6f8efafa7351419d`; exact & normalized overlap with 1,319-row test split = `0`.)*
+
+---
+
+## Verbatim Author's Note — 2026-12-08 15:53 PT *(Data Audit — example text in chat ONLY; NEVER in git, logs, or reports)*
+
+```text
+AUTHOR'S NOTE 2026-12-08 15:53 PT
+FOR: PAPER AGENT (antigravity, dreamer). Not for tinyarch.
+Do not interrupt Item L, K2 or P3.
+
+DATA AUDIT (BROAD_9600, WEAK-8, held-out cells, X_struct).
+Show example text to the Author in chat ONLY. Never write example
+text into git, logs or reports.
+
+PART A (read-only, no GPU, start now)
+1. Three separate inventories, with item counts:
+   (a) BROAD_9600 training mix: every family/cell and its count
+       (c67f00ed 8,000 + added 1,600), and the source of the fluency
+       share;
+   (b) eval cells: the 8 WEAK-8 cells, the held-out alias_chain A/B,
+       fab/eib, scope_V1 and every stay-out cost cell;
+   (c) the 14 X_struct curvature cells (6 families) and the fluency
+       pool used for K-FAC.
+2. For each WEAK-8 cell and alias_chain A/B: 2 full examples (primary-
+   form prompt, gold answer token, the full candidate token set) and
+   the exact scoring rule.
+3. Disjointness beyond exact-string exclusion, per WEAK-8 cell vs the
+   training mix: number of distinct templates; share of eval items
+   whose template also appears in training; 8-gram Jaccard (train vs
+   eval); overlap of entity / variable / column-name pools.
+4. Independent gold check: a fresh read-only reviewer that has NOT
+   seen the generator code writes its own solver from the task
+   description and recomputes the gold answer for 50 items per WEAK-8
+   cell and per alias_chain form. Report mismatches with the items
+   shown to the Author in chat.
+
+PART B (forward-only, untouched model, queue after P3, before U)
+5. Untouched per-form scores on the 8 WEAK-8 cells (primary, raw,
+   q_near, free), per cell.
+6. For all 8 WEAK-8 cells, primary form: probability mass on the
+   candidate token set, and the untouched model's top-1 unrestricted
+   next token (as a token id plus a short category: answer-like /
+   preamble / formatting). For table_rows_2 and scope_V1:py_nocmt
+   only, show 2 failing examples per cell in chat.
+
+QUEUE: L (running) -> K2 -> P3 -> audit Part B -> U.
+
+Zero paper/ edits. Chat-model results stay exploratory.
+```
