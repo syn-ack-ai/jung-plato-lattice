@@ -7463,3 +7463,127 @@ untouched only, 0 training)
   - `R-P1`: `zeroing L15H1 gives the largest table_rows_2 drop of the six heads, and it is >= 0.20.`
   - `R-P2`: `(low confidence): at least one of L27H7, L29H1, L29H5 is AC_A_LIFTER.`
   - `R-P3`: `(low confidence): no head is AC_B_DRAG (the alias_chain:B cost is spread).`
+
+### Item R Post-Run Record (`507a3db` → this commit, `2026-12-08 11:17 PT`)
+- **Script (unchanged since `507a3db`):** `run_exploratory_gemma4_e2b_it_item_r_union6_zeroing_cuda.py` (`SHA e659512ec13c37156c0a62efcd4a7cf86b64dd91e8ae5820548435631c842b74`).
+- **Report:** `exploratory_gemma4_e2b_it_item_r_union6_zeroing_report.json` (`182,463 B`, `SHA 4e7744fe05836bb2ad2dd2bc7e4f926cbea9826d80b939f97e6537abce640e99`, `768.4 s`, `post_unload_vram_mb = 8.12 MB`, `zero_text_stored = True`, `allow_tf32 = False`, `boot_seed = 20262795`).
+- **Power / watchdog (`300.00 W` cap):** `RB = 41,108 → RA = 41,490` (`+382` new rows, `new_max = 359.88 W`, `gt400 = 0`; cumulative `41,489` data rows, `cum_max = 381.64 W`, `cum_gt400 = 0`, `OVERPOWER_FLAG = ABSENT`, `0` Xids).
+- **Exact `FULL` reproduction gate vs `b458bca` (`0ad7ba28...`):** **`PASSED`** (`max_abs_diff_weak8 = 0.0`, `max_abs_diff_cell_acc = 0.0`, `max_abs_diff_fp32_kl = 0.0`, `max_abs_diff_fp32_id48 = 0.0`, token prediction diffs vs saved `.npy`: `s101=0, s102=0, s103=0`). `fp32 chat50` parity: `ZERO_CONTROL_kl = 0.0 (id48 = 1.0)`, `S_HEAD_TOP3 s101 = 7.41201968e-5` (`abs_diff = 0.000e+00` vs `89851fa`).
+- **Caveat (verbatim):** *"The heads were trained jointly, so zeroing one after training is not the same as training without it. Read results as pointers, not proof."*
+- **Per-head 3-seed mean results (`ZERO_<head>` − `FULL`, seeds-pooled `10k` bootstrap `95% CI`; item-clustered companion labels agree `6/6`):**
+  - `FULL` (`UNION6_BROAD`): `W8 = 0.961458`, `W6 = 0.979167`, `tbl2 = 0.908333` (`not_rec 0.92083, rec 0.89583`), `scope_V1 = 0.91667`, `fab:B (trained) = 0.99583`, `ac:A = 0.72083`, `ac:B = 0.68750`, `fp32 KL = 4.393202e-5` (`1.00000×`, `id48 = 0.96000`).
+  - `ZERO_L24H7` (**`TABLE_CARRIER`**): `d_W8 = -0.171875`, **`d_tbl2 = -0.425000` (`[-0.45625, -0.39375]`, largest of 6!)**, `d_sV1 = -0.112500`, `d_fabB = 0.000000`, `d_acA = -0.002083`, `d_acB = +0.029167` (`[+0.01250, +0.04792]`), `KL/FULL = 0.75738×` (`3.327342e-5`, `id48 = 0.95333`).
+  - `ZERO_L24H3` (**`TABLE_CARRIER`**): `d_W8 = -0.165104`, `d_tbl2 = -0.308333` (`[-0.33750, -0.27917]`), `d_sV1 = -0.085417`, `d_fabB = -0.025000`, `d_acA = +0.010417`, `d_acB = +0.037500` (`[+0.01875, +0.05625]`), `KL/FULL = 0.88047×` (`3.868103e-5`, `id48 = 0.96000`).
+  - `ZERO_L15H1` (**`TABLE_CARRIER`**): `d_W8 = -0.084375`, `d_tbl2 = -0.314583` (`[-0.34479, -0.28542]`, `#2` of 6), `d_sV1 = -0.012500`, `d_fabB = 0.000000`, `d_acA = -0.002083`, `d_acB = +0.004167`, `KL/FULL = 0.51116×` (`2.245630e-5`, `id48 = 0.95333`).
+  - `ZERO_L27H7` (**`AC_A_LIFTER`**): `d_W8 = -0.131510`, `d_tbl2 = -0.110417` (`[-0.13021, -0.09062]`), `d_sV1 = -0.745833`, `d_fabB = -0.004167`, **`d_acA = -0.125000` (`[-0.15625, -0.09583]`, `0/60`)**, `d_acB = +0.047917` (`[+0.02917, +0.06667]`, `23/0`, `0.0021` below `+0.05`), `KL/FULL = 0.93160×` (`4.092702e-5`, `id48 = 0.94667`).
+  - `ZERO_L29H1` (**`TABLE_CARRIER`**): `d_W8 = -0.145573`, `d_tbl2 = -0.280208` (`[-0.30938, -0.25208]`), `d_sV1 = -0.475000`, `d_fabB = -0.006250`, `d_acA = -0.045833` (`[-0.06458, -0.02917]`, `0/22`, `0.0042` below `-0.05`), `d_acB = +0.002083`, `KL/FULL = 0.99077×` (`4.352646e-5`, `id48 = 0.96000`).
+  - `ZERO_L29H5` (**`TABLE_CARRIER`**): `d_W8 = -0.065625`, `d_tbl2 = -0.221875` (`[-0.24792, -0.19583]`), `d_sV1 = -0.031250`, `d_fabB = 0.000000`, `d_acA = 0.000000`, `d_acB = +0.002083`, `KL/FULL = 0.94674×` (`4.159225e-5`, `id48 = 0.95333`).
+- **Blind `10:27 PT` referee scorecard: `2/3`** (`R-P1` MISS: `L15H1` drop `0.314583 >= 0.20` was `#2`, behind `L24H7` `0.425000`; `R-P2` HIT: `L27H7` is `AC_A_LIFTER`; `R-P3` HIT: `0` heads are `AC_B_DRAG`, with `L27H7` at `+0.047917`).
+- **Note:** Sum of `table_rows_2` drops (`1.660`) exceeds `FULL`'s `0.908` (super-additive drop under joint training). Zeroed-head `KL` ratios are consistent with load-sharing, not proof. `SPEC4` and `UNION6` are two head sets sharing `L24H7` and `L24H3`.
+
+---
+
+## Verbatim Author's Note — `2026-12-08 11:18 PT` (Queue Update + Item S)
+
+```text
+AUTHOR'S NOTE 2026-12-08 11:18 PT
+FOR: PAPER AGENT (antigravity, dreamer). Not for tinyarch.
+Do not interrupt Item R, Q2, or O2.
+
+QUEUE: R -> Q2 -> O2 -> S -> K -> L.
+
+ITEM S: Chat-Fisher nullspace & task-conflict diagnostic (0 training,
+forward/backward only, untouched gemma-4-E2B-it, Q rows only)
+Goal: does K-FAC chat curvature (per head: G_h (x) A_l) predict
+(1) table signal per head, (2) task crowding on BROAD_9600, and
+(3) whether stepping in its low-curvature directions cuts REAL fp32
+chat50 KL per unit of 1-step task-loss drop?
+
+Heads (11):
+- L15H1, L18H7, L20H3, L22H3, L24H3, L24H7, L27H7, L29H1, L29H5.
+- 2 scouts: top 2 by label-free S_freq (6986d01) among SLIDING heads
+  in L15..L17, excluding L15H1 (same shared-K/V regime as L18H7).
+  Log names and ranks in the prereg before running.
+
+Curvature:
+- A keyed per layer (1536x1536), G per layer:head; all 14 X_struct
+  cells, seed 20262641, M = 2. Reuse bbf05227 factors for L15, L18,
+  L20, L22, L24 (assert max_rel_diff = 0.0); compute L27, L29 and
+  any new scout layer the same way.
+- Eigendecompose A and G; eigenvalues lam_ij = lam_G[i]*lam_A[j],
+  clamped >= 0. Head-set computations treat curvature as block-
+  diagonal across heads (no cross-head terms).
+- Damping: the training penalty has NO damping. Primary for NAT and
+  whitened norms: unfactored F + gamma*I with gamma = 1e-4
+  (kron_lam1e4). Sensitivity: gamma = 1e-5 and 1e-3. Side check:
+  factored B2(iv), (G + 0.01 I) (x) (A + 0.01 I).
+
+Task gradients (untouched model, BROAD_9600 training pool only):
+- Deterministic subsample, seed 20262850: up to N = 512 gradient
+  items per group, and a disjoint validation slice from the same
+  group (seed 20262851). If a group has fewer than 1,024 training
+  items, split it 50/50 between gradient and validation instead.
+  Log the counts.
+    g_table: table_rows_2 training items
+    g_weak6: the other WEAK-6 training items
+    g_broad: fab + eib training items
+  and pooled g_all.
+- Never use any eval item, X_struct item, held-out alias_chain item,
+  or fab:B eval item. No held-out alias_chain gradient.
+
+Measurements:
+(a) Per head (g_table and g_all): raw norm; whitened norm
+    ||(F + gamma I)^(-1/2) g||; share of ||g||^2 in the bottom 50%
+    (also 25%, 10%) of lam_ij.
+(b) Per head set (SPEC4, UNION6, P2_CTRL4, SPEC4+L15H1, SPEC4 with
+    L18H7 swapped for each scout): cos(g_table, g_weak6) and
+    cos(g_table, g_broad) in Euclidean and damped inverse-Fisher
+    inner products; orthogonal innovation ratio of g_table vs
+    span(g_weak6, g_broad) in the damped inverse-Fisher metric.
+(c) One-step test on SPEC4 and P2_CTRL4. Directions, each scaled to
+    total Q-row L2 = eps over the head set:
+      RAW: g_all; NAT: (F + gamma I)^(-1) g_all;
+      NULL50 / NULL25: g_all projected onto the bottom 50% / 25% of
+      lam_ij, cutoff taken GLOBALLY over the head set's pooled
+      eigenvalues (primary); per-head cutoff logged beside it;
+      RAND: Gaussian direction (seed 20262852);
+      NULL50_RAND: RAND projected the same way as NULL50.
+    Apply -eps * dir to untouched Q rows. eps = 0.05 primary, 0.02
+    check. For each: fp32 chat50 KL + id48 (89851fa protocol);
+    1-step loss drop on the validation slices, split table / WEAK-6
+    / fab+eib; efficiency = loss drop / KL; K-FAC predicted KL
+    0.5 * d^T (G (x) A) d beside the measured KL (ratio logged: this
+    is the D0 under-count check). Also log the first-order
+    prediction for NULL50's loss-drop ratio, sqrt(bottom-50% energy
+    share of g_all), beside the measured ratio.
+    Local-regime check: KL(0.05) / KL(0.02) within 6.25 +/- 25%.
+
+Labels (eps = 0.05, primary gamma, SPEC4):
+- FISHER_RANK_MATCH (consistency check; 6986d01 already ranks
+  L18H7 above L22H3): on g_table, L18H7 and L15H1 both have
+  >= 2.0x the whitened norm of L22H3.
+- KFAC_NULLSPACE_VALID (geometry): NULL50_RAND real KL <= 0.5x RAND
+  real KL.
+- NULLSPACE_EFFICIENCY_GAIN (task): NULL50 real KL <= 0.5x RAW real
+  KL AND NULL50 loss drop >= 0.5x RAW loss drop.
+- TABLE_CROWDING_SEEN: g_table innovation ratio in SPEC4 lower than
+  in UNION6 by >= 0.05 (else descriptive).
+
+Caveat to print: Item S measures step-0 local geometry and single
+small steps. It points to heads and optimizer ideas; it does not
+show 500-step training behaviour.
+
+Guards: commit prereg + script before running; log head list,
+gamma, seeds and group counts. ZERO_CONTROL KL = 0.0 exact; Q-row-
+only assert; zero text stored. 300 W cap, 2 s watchdog, TF32 off.
+
+Blind referee predictions (log verbatim):
+  S-P1: FISHER_RANK_MATCH holds.
+  S-P2: KFAC_NULLSPACE_VALID holds.
+  S-P3 (low confidence): NULLSPACE_EFFICIENCY_GAIN does NOT hold on
+    SPEC4 (projecting the task gradient into the bottom half keeps
+    less than half of its loss drop).
+  S-P4 (low confidence): TABLE_CROWDING_SEEN holds.
+
+Zero paper/ edits. Chat-model results stay exploratory.
+```
