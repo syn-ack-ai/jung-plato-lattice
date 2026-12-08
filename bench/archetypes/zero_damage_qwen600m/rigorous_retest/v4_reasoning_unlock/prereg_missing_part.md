@@ -7025,3 +7025,38 @@ All three gates run **before** any Arm 1–10 training and **never** touch `fres
   - `P2` (`N2` `ac:A` or `ac:B` drop `>= 0.05` w/ `c3` rising vs `PB s101`): **MISS by `1/160` item** (`ac:B` drop `+0.04375` = `7/160` vs `>= 0.05`, with `c3` rising `+0.04375` exact; `ac:A` drop `+0.00625`).
   - `P3` (`0` missed cost bars on `N1`): **HIT** (`0` missed bars on both `N1` and `N2`).
   - *Note:* `N1` vs `N2` differ by only `2/160` items (`0.0125`) on both `ac:A` (`0.619 vs 0.606`) and `ac:B` (`0.688 vs 0.675`) — small on 1 seed despite matching the 4-family rank direction (`var_shadow 32.4% < prose 97.3% < assign 99.5% < compute 100.0%`).
+
+---
+
+### Pre-Registration: Item `O` — `BBH-TRACK` Road-Check (`2026-12-08 09:04 PT`, `0` training, forward-only)
+- **Authority:** `2026-12-08 08:01 PT` Author's Note (approved download of ONLY the `7` active public BBH task files from pinned official GitHub repo; exploratory road-check; `0` `paper/` diffs).
+- **Standalone script:** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/scripts/run_exploratory_gemma4_e2b_it_item_o_bbh_track_cuda.py`
+  - **`SHA-256`:** `6203fd99f094ea61b8ff677c7150909e4faa49a469bf687fb038f2f67419f78b`
+  - Output JSON: `bench/archetypes/zero_damage_qwen600m/rigorous_retest/v4_reasoning_unlock/exploratory_gemma4_e2b_it_item_o_bbh_track_report.json` (`zero_text_stored = true`, `code_executed = false`).
+- **Dataset provenance (Author-approved pinned download; `0` sealed files fetched, opened, or evaluated):**
+  - **Source:** `github:suzgunmirac/BIG-Bench-Hard` (official GitHub repo; HF fallback not needed)
+  - **Pinned commit:** `9ee07bd481feebf959a6b59d61ea57bdcf30964d` (`2022-10-22T07:35:24Z`)
+  - **7 active files (`1,646` items total; `1,146` tracking-5 + `250` `disambiguation_qa` + `250` `sports_understanding`):**
+    - `penguins_in_a_table.json` (`n = 146`, `74,516 B`, `k_i in {4:1, 5:145}`, `floor <= 0.2503`, `SHA-256: bb87ee449698eee51215e025a453b1bcb2f5e6589c2063b2c79e68b8f0655228`) — tracking primary-eligible
+    - `tracking_shuffled_objects_three_objects.json` (`n = 250`, `128,736 B`, `k = 3`, `floor <= 0.3833`, `SHA-256: 546cc7bf10c6a01a6a4c17ae28a4966485f21f29fd5d111f37858ec78e354f6b`) — tracking primary-eligible
+    - `tracking_shuffled_objects_five_objects.json` (`n = 250`, `169,722 B`, `k = 5`, `floor <= 0.2500`, `SHA-256: 2063a46a4fb484236ed4310523606543a3e1dd4a4dc34eda65d407910ece25a5`) — tracking primary-eligible
+    - `tracking_shuffled_objects_seven_objects.json` (`n = 250`, `214,906 B`, `k = 7`, `floor <= 0.1929`, `SHA-256: b59fd05b850c37cf57cb514ae1e6975c00b1638ade2291722056b2af3c54084d`) — tracking primary-eligible
+    - `web_of_lies.json` (`n = 250`, `52,964 B`, `k = 2` [`No/Yes`], `floor <= 0.5500`, `SHA-256: 3e60323f8514a107fdb4edf35f8832a9171c5a09c0eaa47823559de905e8ab8b`) — tracking primary-eligible
+    - `disambiguation_qa.json` (`n = 250`, `85,255 B`, `k_i in {3:247, 4:3}`, `floor <= 0.3823`, `SHA-256: cf06df9ebf911b883671cb1b35d3fbd1a1c306b19b9e9a012407e596c85fe8c6`) — companion, **near the protected `pronoun_reference` family** (not clean transfer)
+    - `sports_understanding.json` (`n = 250`, `28,617 B`, `k = 2` [`no/yes`], `floor <= 0.5500`, `SHA-256: 63ca262858f6176864515cd8cf53cdaa40839ebecc155b726d77930855d167bf`) — non-tracking control (flag arm if drop `>= 0.03`)
+  - **6 sealed tasks (asserted absent on disk; never fetched, opened, or evaluated):** `logical_deduction_three_objects`, `logical_deduction_five_objects`, `logical_deduction_seven_objects`, `navigate`, `temporal_sequences`, `boolean_expressions`.
+- **Direct 0-shot chat template & pre-commit tokenizer check (no XML tags; `enable_thinking = False`):**
+  - **`TMPL_SPEC_SHA256`:** `b68c4cf47096058f85254e7f3ea4b2af84dceca0a6ed6ba6d9e3148f7813231f`
+  - MC tasks (`penguins`, `tracking 3/5/7`, `disambiguation_qa`): user suffix `\n\nAnswer with ONLY the option letter inside parentheses, e.g. (A).`, assistant prefill `"("` (`[236769]`), candidates `A..G` (`[236776, 236799, 236780, 236796, 236788, 236811, 236823]`).
+  - `web_of_lies`: user suffix `\n\nAnswer with ONLY Yes or No.`, assistant prefill `""`, candidates `No/Yes` (`[3771, 10784]`). *(Trailing space after `"Answer: "` caused SentencePiece merge on `500/500` binary items during CPU tokenizer check; switched to empty prefill before commit.)*
+  - `sports_understanding`: user suffix `\n\nAnswer with ONLY yes or no.`, assistant prefill `""`, candidates `no/yes` (`[1904, 4443]`).
+  - **Pre-commit check (`--mode self_test`, CPU only, `0` GPU edits loaded):** `1,646 / 1,646` (`100%`) items pass zero BPE merge across prompt/candidate seam & identical single-token candidate length (`len == 1`); `0` sealed files on disk; `18 / 18` Q-row-only checkpoints verified (`0` `o_proj` keys).
+- **Scoring & controls:** `bf16` forward (`sdpa`) + `fp32` `softcap = 30.0` readout + `fp32` `log_softmax` restricted to each item's valid options (logs both full-vocab `raw_opt_lsm` restricted to valid options, renormalized conditional `cond_opt_lsm`, total option mass `opt_mass`, and exact log-prob margin `v[gold] - max_{c != gold} v[c]`). `ZERO_CONTROL` parity (`max_abs_logprob_diff == 0.0` exact) asserted BEFORE any edited arm loads. Floor rule locked on untouched BEFORE any edited arm loads: `is_floor = (untouched_acc <= mean_i(1/k_i) + 0.05)`. Reports untouched predicted-letter vs gold-letter distribution per task.
+- **Arms (`1` untouched + `6 x 3 = 18` saved Q-row-only checkpoints, read-only):** `S_HEAD_TOP3` (`1,966,080`), `GRADNORM_TOP3` (`1,572,864`), `TESTC_KFAC` (`1,966,080`), `UNION6_BROAD` (`3,932,160`), `M1_SWAP3` (`1,966,080`), `M2_SPEC4` (`2,359,296`), seeds `101, 102, 103` each.
+- **Disjoint bootstrap seed:** `boot_seed = 20262780` (`10,000` paired bootstrap reps; disjoint from all prior seeds `<= 20262755`, Item `K/L` `20262760..62`, Item `P` `20262790..99`, `D1/G3b` `20262800+`).
+- **PRIMARY (one number):** `UNION6_BROAD` 3-seed mean minus untouched on pooled items of non-FLOOR tracking tasks (`penguins`, `tracking 3/5/7`, `web_of_lies`), paired bootstrap `95%` CI (`20262780`).
+- **Blind `08:01 PT` referee predictions (`P1–P4`):**
+  - `P1`: untouched is non-FLOOR on `tracking_shuffled_objects_three_objects` and `penguins_in_a_table`.
+  - `P2`: PRIMARY diff in `[-0.02, +0.03]`.
+  - `P3`: no arm flagged on `sports_understanding` (drop `>= 0.03`).
+  - `P4`: `GRADNORM_TOP3` mean margin change pooled over all `5` tracking tasks (FLOOR included, `n = 1,146`) exceeds `S_HEAD_TOP3`'s (3-seed means).
