@@ -7587,3 +7587,32 @@ Blind referee predictions (log verbatim):
 
 Zero paper/ edits. Chat-model results stay exploratory.
 ```
+
+---
+
+## Pre-Registration — Item Q2 (`k=3` Suppression Check + Fair Probe Baselines, `2026-12-08 11:05 PT`)
+- **Authority:** `AUTHOR'S NOTE 2026-12-08 11:05 PT` (Item Q2). Exploratory forward-only diagnostic on untouched `google/gemma-4-E2B-it@4adf15748de9e1a0097b6274cee9c15836c41c37` ONLY; **`0` training**, **`0` `paper/` diffs**, **`zero_text_stored = True`**, **`allow_tf32 = False`**, `torch.set_float32_matmul_precision("highest")`.
+- **Script:** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/scripts/run_exploratory_gemma4_e2b_it_item_q2_suppression_cuda.py`
+  - **SHA-256:** `86ac7410395b439fd51ec3fd83b41cc01fc92b51b5000ac48a5aeeef8a80eb3f`
+- **Independent pre-run subagent code review:** `Item Q2 Code Reviewer` (`f78eec9f-1919-43cb-a507-63eb3e65522a`, fresh read-only context) flagged `0` `[BLOCKER]`, `3` `[MODERATE]` (rounded vs unrounded `better_baseline` tie-break hitting `55/150`; `mode_self_test()` coverage; `never_swapped` partition invariant in `mode_run()`). All 3 fixed + cleanups; re-verified **`PASS`** (`0` `[BLOCKER]`, `0` `[MODERATE]`). Live Gates 1–3 + `--mode self_test` passed (`SELF_TEST_OK`, `900/900` zero-merge twin parity; `final == start` `(never_swapped, swapped, total)` on `all300`: `k=3 (0, 96, 96)`, `k=5 (17, 48, 65)`, `k=7 (22, 33, 55)` — `0` never-swapped at `k=3` is exact because `gen_q` forbids consecutive undo swaps).
+- **Upstream pinned hashes (asserted at runtime):**
+  - `gen_item_q_swap_twins.py`: `fc971fd3c880cc98ed6d2f34b71addbdf73a05501be57f087994774c971b3959`
+  - `run_exploratory_gemma4_e2b_it_item_q_swap_probe_cuda.py`: `c577344251e5e23c05035166d1f160cb8cb5f61037687f59d77348e94f57ce3e`
+  - `exploratory_gemma4_e2b_it_item_q_swap_probe_report.json`: `3887811ea13ba649c51ff0fba744bd7aa7909f9288b55790f056153f73ab7503`
+- **Seeds (all disjoint):** `SEED_GEN = 20262800`, `SEED_SPLIT = 20262801`, `SEED_CV = 20262802`, `SEED_LR = 20262805` (same as Item Q), **`BOOT_SEED_Q2 = 20262808`** (`10,000` bootstrap reps).
+- **Scope:** Fit probes on **`L19..29` only** (skip `L0..18` and the 10-shuffle controls already run in Item Q `3887811e`). Same peak-layer tie-break `(test_acc, -l)` as Item Q.
+- **Measurements & primary vs companion conventions:**
+  - **(a) Logit lens `L19..34`:** `m = logit(start) - max_{j != start} logit(j)` over each `k`'s fixed candidate object tokens (`fp32` post-softcap `30.0` logits; pre-matmul candidate slice exact since softcap is elementwise and `lm_head.bias is None`). **`all_n300` primary**, `test_n150` beside it, reported separately for `final == start` and `final != start`, plus `final == start` split into `never_swapped` (queried person's `q_open_pos` appears in zero swaps) vs `swapped` (`>= 1` swap) with exact counts at `k = 3, 5, 7`.
+  - **(b) Start-only baselines on probe-test (`n = 150`):** `always_start` (`start_obj_id == final_obj_id`) vs multinomial L2 LR on `k`-dim `start_obj_id` one-hot alone using Item Q's exact helper (`iq_mod.fit_eval_l2_logistic_cv`, same 5-fold CV & `C_GRID`, standardized = **primary**; unstandardized companion `fit_eval_onehot_unstd_cv` + flag `oh_unstd_beats_primary_better` / `oh_unstd_would_change_tbs` logged beside it). `better_baseline` compared by **exact integer correct counts** (`n_ok_oh_std > n_ok_always`, avoiding 6-decimal rounding ties such as `55/150`). Paired item bootstrap of best band primary probe (`L19..29`) minus the better baseline.
+  - **(c) `open_pos` vs `final_obj_id` paired by item (`n = 150`):** primary = each probe at its own best layer in `L19..29`; same-layer paired diffs logged at both peak layers.
+- **Labels (per `k`, unrounded `obs > 0.0` & `lo > 0.0`):**
+  - `LATE_SUPPRESSION`: on `final == start` (`all_n300` primary; `test_n150` companion), mean `m > 0` at some layer in `L19..23` AND `< 0` at `L34`.
+  - `TRACKING_IN_SUPPRESSION` vs `NO_CONDITIONAL_DIFFERENCE`: at `L34`, mean `m(final == start) - mean m(final != start) > 0` with two-sample bootstrap 95% CI excluding `0`.
+  - `TRACKING_BEYOND_START`: `(b)` paired 95% CI excludes `0`, probe higher.
+  - `SLOT_OVER_OBJECT`: `(c)` primary paired 95% CI excludes `0`, `open_pos` higher.
+- **Blind `11:05 PT` referee predictions (verbatim):**
+  - `Q2-P1: LATE_SUPPRESSION at k=3.`
+  - `Q2-P2 (low confidence): TRACKING_IN_SUPPRESSION at k=3.`
+  - `Q2-P3 (low confidence): TRACKING_BEYOND_START at k=3.`
+  - `Q2-P4 (low confidence): SLOT_OVER_OBJECT at no k.`
+- **Output report target:** `exploratory_gemma4_e2b_it_item_q2_suppression_report.json`.
