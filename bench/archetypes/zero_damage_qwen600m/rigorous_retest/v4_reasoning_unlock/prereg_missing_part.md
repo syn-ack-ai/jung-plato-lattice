@@ -5781,3 +5781,47 @@ All three gates run **before** any Arm 1–10 training and **never** touch `fres
   - **`MIXED`:** otherwise.
 - **Blind Referee Prediction (`15:34 PT` Sec 3):** **`ROLE`**.
 - **Power & ETA:** forward-only `~1.5–3 min`; `300.00 W` cap, `OMP/MKL/OPENBLAS_NUM_THREADS=4`, single GPU model (`< 128 MB` residual post-unload), 2 s watchdog (`tag = gemma4_e2b_it_alias_line_swap`).
+
+---
+
+### Receipts & Wording Locks (`AUTHOR'S NOTES 2026-12-07 16:07 PT & 16:13 PT`)
+- **Referee receipts logged:**
+  - `Test B` Stage 1 blind commit `6acbea6` (`SHA-256: e2d7960c763834832f0d6f8d6d8f03852dcabd825b5c0f58e5cbce27517a196d`) verified prior to Stage 2 single held-out read `6acc54f` (`SHA-256: bb33e47a8764496ef65618b6ace0e49cbf5289e8e9083f69432c09491c2e1d6e`), pre-reg `dca8d19`, `0` `paper/` diffs.
+  - `LINE-ORDER SWAP` commit `7332827` (`SHA-256: 07cc5716f900b95aae639a7b1901474bbaca10a3d8aa036d3a7cca833b4f5e49`), pre-reg `47d0e05`, `0` `paper/` diffs.
+- **Additional active wording locks (`16:07 / 16:13 PT` Sec 1):**
+  - `Test B` is *"one seed, offline replay"*; held-out protection is not shown until `Test C`.
+  - `B2 (iv)`: write *"the `S_head` ranking differs from attention-based head choice"*, NOT *"`S_head` finds the causal heads"*, until an `S_head`-picked arm is tested. Use *"consistent with"* (NOT *"explains"*) for `L24H0` in the control set and `NOT_SPECIFIC`, and for `L24H3` and `BASE_HEADS`' `WEAK-8` (noting much of that lead came from the `E0` table cells).
+  - `alias_chain`: NEVER describe as *"general"* or *"order-invariant chaining"*. Untouched Gemma-4-E2B-it scores `0.00` on both forms when `b`'s line moves after `a`'s. Describe the protected edit as keeping and lifting the original-order circuit by removing the trained line-1 pull.
+- **Updated post-`Test C` conditional queue (`16:13 PT` Sec 4; each pre-registered & committed before running):**
+  - `(a) NO_SCOPE` (`15:34 PT` Sec 2(c) + line-1 `delta_alpha` on original-order `alias_chain`).
+  - `(b) PROTECTED_BROAD` (only if `Test C` holds: `BROAD_9600` on `CHAT_OWN` + identical frozen penalty recipe, 3 seeds + penalty-trained control; candidate flagship for Phase G3 & G3b alongside `BROAD`).
+  - `(c) S_HEAD_ARM` (only if `Test C` holds: top-3 post-L14 heads by `S_head` at `lambda = 0.01` = `L24H7, L24H3, L15H1` + identical frozen penalty recipe vs 3 median-`S_head` heads under same recipe, 3 seeds each; read on damage + accuracy at **step 100 AND step 500**; report `+0.10` specificity bar without using it as main reading since controls already reach `0.92–0.96`).
+  - `(d) SCOPE_SHUFFLED` (only if `NO_SCOPE` reads `SCOPE_CAUSES`: `NARROW` recipe with scope items regenerated under semantics-preserving outer-line randomization + matched control, 3 seeds each; referee pred: `alias_chain:A` drop under half of `NARROW` while `scope_V1/V2` stay within `0.05` of `NARROW`).
+  - `Phase G3` (one-shot coding) → `Phase G3b` (3-turn agent-mode Python sandbox on `dreamer`).
+
+### Pre-Registration: `Test C` — Full 3-Seed True-Fisher K-FAC Verification Arm (`2026-12-07 16:18 PT`)
+- **Authority:** `AUTHOR'S NOTE 12:31 PT` Sec 5 + `15:34 PT` Sec 2(b) fork + `16:07 / 16:13 PT` Sec 2.
+- **Script:** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/scripts/run_exploratory_gemma4_e2b_it_testc_kfac_cuda.py` (`SHA-256: 6ed1aea84e6642dae760cf063c0aca16873d217629d404791848fbb10147813b`).
+- **Output Report:** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/v4_reasoning_unlock/exploratory_gemma4_e2b_it_testc_kfac_report.json`; checkpoints in `~/systemone/saved_livesync_ckpts/gemma4_e2b_it_testc_kfac/`.
+- **4-Step Pre-Run Code Review Gate (PASSED prior to commit):**
+  1. Static AST `py_compile` + privacy audit (`0` hardcoded `/home/` or `/Users/`) + attribute & `inspect.signature` binding audit (`128` cross-module calls bound, `0` unused imports; caught & fixed `s0_mod` module name & removed unused `pc_mod` import before commit!).
+  2. CPU `--mode self_test`: exact K-FAC gradient-accumulation equivalence (`err_ga = 0.00e+00`), analytic `mu * G @ dW @ A` gradient match (`rel_err = 9.53e-08`), `frozen_testb_bundle.pt` exact SHA + symmetry + PSD audit, exact `10/10` `7332827` 5-order swap prompt SHA-256 parity check, end-to-end `build_testc_report` against real committed Step 2 (`93b4b8b`) & Part C (`6bf166c`) reports + `eval_chat_alone.json`, atomic JSON & torch save/load round-trip.
+  3. Structured numerical line review: verified `(mu * fpen).backward()` executes ONCE per optimizer step outside the `GRAD_ACCUM` loop (zero `GA * mu` inflation), NO custom gradient hooks, pure `float32` K-FAC penalty computation, `AC_LINE_ROLES == ALL_SEM_ROLES`, `A27/A29` parity assertion `< 0.05` vs `frozen_testb_bundle.pt`, zero-text leak guard before atomic JSON write.
+  4. Unpiped `verify_repro.py` PASS prior to commit.
+- **No-Retuning Lock (`16:07 / 16:13 PT` Sec 2):** Primary config frozen **verbatim** from `6acbea6`: **`kfac_pen_mu2000_s500`** (`mu = 2000.0`, `steps = 500`, `fisher_set = wt2_chat_guards`, `lambda_kl = 0.0`, `LR = 3e-4`, `WARMUP = 30`, cosine to `0.1 * LR`, `WD = 0.01`, `GRAD_CLIP = 1.0`, `eff_bs = 16`, `c67f00ed` `8,000` items, seeds `101, 102, 103`, `rng_seed = 20261441..20261443`). **Zero retuning.**
+- **Loss Formula (NO custom gradient hooks):** `full_vocab_CE(softcap=30.0, fp32) + (mu / 2) * sum_h Tr(dW_h^T @ G_all[h] @ dW_h @ A_all[l])`.
+- **Two Groups × 3 Seeds = 6 Deltas:**
+  - `TESTC_KFAC` (`CHAT_OWN = L29H1, L27H7, L29H5`): loads `A_all / G_all` verbatim from SHA-locked `frozen_testb_bundle.pt` (`cb1a08bd...`).
+  - `CTRL_TESTC_KFAC` (`CTRL_CHAT_OWN = L24H0, L27H0, L29H6`): identical frozen recipe with matched true-Fisher `A_all / G_all` computed at each control head's own layer (`L24, L27, L29`, `M = 2`, `Categorical(p_0)`) on the **exact same non-test pool & seeds** (`20262501..20262505`, `0` held-out items; exact SHA assertions on `X_struct = 4244700d...`, `wt2_fisher = 15d6303f...`, `chat_fisher = 1912eb84...`).
+- **Evaluation & Pre-Registered Bars:**
+  - Full Step 2 `sdpa` `bf16` weights + exact `fp32` readout (`softcap = 30.0`), all 4 prompt forms (`primary, q_near, raw, free`), full `dWT2 with BOS` (`<= +0.01`, base `5.206671`) & `without BOS` (base `9.733856`), `dev_kl`, multi-token `chat50`, `E2` tables, `G1(h)` transitions.
+  - Per-seed price-of-protection table placing `untouched`, committed unprotected `NARROW` (`93b4b8b`), `TESTC_KFAC`, and `CTRL_TESTC_KFAC` side by side; head-to-head vs `NARROW, BASE_HEADS, BROAD, CONSOLIDATE, LOOP_DISTILL`; two-sided `TESTC_KFAC - CTRL_TESTC_KFAC`.
+  - Exact 7-class `alias_chain:A/B` & 3-class `func_arg_binding:A/B` breakdowns, eager line-level `delta_alpha` on Step 2 eval `alias_chain:A/B`, **AND** all 5 swapped line orders from `7332827` (exact SHA parity verified; both `sdpa` 7-class and eager `slot_1`/`role` `delta_alpha` on **all 6 seeds**!).
+  - Held-out bar (`12:31 PT` Sec 5): `max_stayout_drop < 0.22813` (half of committed `NARROW` `0.45625`), plus `alias_chain:B < 0.16042`, `func_arg_binding:A < 0.05000`, `func_arg_binding:B < 0.22500`, and full `evaluate_cost_bars`.
+- **Blind Referee Predictions (`16:07 / 16:13 PT` Sec 3, logged BEFORE running):**
+  1. `alias_chain:A` drop `< 0.22813` on `3/3` seeds; `alias_chain:B` drop `< 0.16042` on `>= 2/3` seeds.
+  2. `WEAK-6` mean in `[0.87, 0.93]`; `scope_V1:py_nocmt` mean `>= 0.80`.
+  3. `dWT2 with BOS <= +0.005`; `chat50 identical >= 0.85`.
+  4. Penalty-trained control `CTRL_TESTC_KFAC` is also protected on `alias_chain:A` (drop `< 0.228`), so protection belongs to the penalty; accuracy reads `NOT_SPECIFIC`.
+  5. Line-1 (`slot_1`) `delta_alpha` near zero (`|value| < 0.03`) on all seeds and all 5 orders.
+- **Power & ETA:** `~20–26 min` GPU; `300.00 W` cap, `OMP/MKL/OPENBLAS_NUM_THREADS=4`, single GPU model (`< 128 MB` post-unload), 2 s watchdog (`tag = gemma4_e2b_it_testc_kfac`).
