@@ -98,7 +98,7 @@ def default_report_path() -> Path:
 
 
 def build_chat50_prompt_ids(gtok: Any) -> tuple[list[list[int]], str]:
-    chat50_p = gp_mod.default_data_dir() / "chat_cost_50_requests.json"
+    chat50_p = v0935.default_chat50_path()
     sha = old_s2.sha256_file(chat50_p)
     assert sha == v0935.EXPECTED_CHAT50_SHA, f"chat50 sha mismatch: {sha}"
     reqs = list(json.loads(chat50_p.read_text(encoding="utf-8"))["requests"])
@@ -772,6 +772,7 @@ def mode_self_test() -> None:
 
     # 5. Upstream report SHAs, JSON parity keys, count_bf16_weight_changes schema & all 9 checkpoint files
     v4 = default_v4_dir()
+    assert old_s2.sha256_file(v0935.default_chat50_path()) == v0935.EXPECTED_CHAT50_SHA
     unt_sha_chk, exp_kls_chk, _ = load_expected_bf16_refs(v4)
     assert len(unt_sha_chk) == 64 and len(exp_kls_chk) == 9 and all(v > 0.0 for v in exp_kls_chk.values())
     class _DummyProj:
