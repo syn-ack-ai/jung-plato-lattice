@@ -8380,3 +8380,24 @@ Chat-model results stay exploratory.
   - `L3_UNION6_OFTV2_B768_NOCOMPUTE_s101` (`OFTv2 b=768`, `3,534,336 = 89.88%`, delta SHA `681fbc0cd81a...`, step100 `7b44c1d5bda4...`): `orth_f64 = 0.0 -> 3.775e-15` (`f32_cast = 2.325e-6`), `row_norm_max_rel = 5.387e-9`, `ce500 = 0.039028` (`last10 = 0.146536`), `||dW||_F = 3.5399 -> 4.9027`, `fpen500 = 5.754e-5`; `priW8 = 0.746094`, `qnW8 = 0.789062`, `rawW8 = 0.989844`, `freeW8 = 0.666406`, `priW6 = 0.812500`, **`tbl2 = 0.546875`, `sV1 = 0.037500`**, `fabB = 0.987500`, `acA = 0.481250 (drop +0.068750)`, `acB = 0.687500 (drop +0.075000)`, `miss = 0 ([])`, `dWT2 with BOS = +0.000743`, `without BOS = +0.001066`, **`fp32 KL = 8.61261123e-5` (`1.60x L1`), `id48 = 0.90`** → **`OFTV2_CAPS_TABLES`**.
 - **Blind referee scorecard (`2/4`):** `L-P1` (`L1 ac:B` drop `> 0.10`) **MISS** (`0.0875`); `L-P2` (`L2` drop `< L1`) **HIT** (`0.03125 < 0.0875`); `L-P3` (`L2 = OFTV2_CAPS_TABLES`) **MISS** (`OFTV2_NOT_ENOUGH`, missed `ac:A`); `L-P4` (low conf: `L3 tbl2 - L2 tbl2 >= 0.10`) **HIT** (`+0.221875`).
 - **Wording caveat (07:05 PT):** 1 seed; one learning rate (the additive recipe's); `mu` was tuned for additive edits. A `CAPS_TABLES` read on `L2` alone is a capacity-or-geometry lead, not a verdict; read it against `L3`. Never claim a structural win over additive edits without `L1`.
+
+---
+
+## Item K2 Pre-Registration (2026-12-08 15:37 PT — Locked BEFORE GPU Run)
+
+- **Authority:** `AUTHOR'S NOTE 2026-12-08 13:47 PT` (`QUEUE: T -> L -> K2 -> P3`).
+- **Script:** `run_exploratory_gemma4_e2b_it_item_k2_rank_truncation_cuda.py` (`983` lines, `47,391 B`, `SHA256 = 39b6c896cc155506a2ea8197b9a1dd5a1aa3b5d247a64a9a162803099b25deb2`).
+- **Independent read-only subagent review:** `5b487e37` — v2 **`PASS`** (`0` `[BLOCKER]`, `0` `[MODERATE]`, `0` `[NIT]`; patched v1's 3 moderates & 7 nits incl. unrounded `fp64` SVD audit sums, privacy hostname removal, `/fkl <= 0` guards before `REPRO_MISMATCH`, Parseval check, exact `r=4` boundary test). Live `--mode self_test` PASS on remote Linux host (`SVD trunc+rescale exact | 3/3 UNION6_BROAD Q-row deltas verified untouched | labels & K2-P1 OK`).
+- **Inputs (0 training, read-only, Q-row-only assert `3,932,160` params, SHAs checked pre- and post-run):** `UNION6_BROAD` step-500 Q-row deltas `s101..s103` (`b458bca`, report `0ad7ba28...`): `s101 ed64a240...`, `s102 5f18ca2d...`, `s103 9ff79b16...`; heads `['24:7','24:3','15:1','27:7','29:1','29:5']`.
+- **Protocol (`9` arms × `3` seeds = `27` evals, primary prompt form ONLY — skip `raw`/`free`/`q_near`/WT2):**
+  - Per head, keep top-`r` singular components via `fp64` SVD, `r in {1, 2, 4, 8}`, all 6 heads at the same `r`.
+  - Primary: truncated as is (`TRUNC_r{1,2,4,8}`). Companion: rescaled per head to the head's original Frobenius norm (`RESCALE_r{1,2,4,8}`).
+  - Repro gate: `FULL` must reproduce `b458bca` primary metrics (`WEAK-8`, 8 cells, `table_rows_2`, `ac:A`, `ac:B`, `fab:B`, `scope_V1:py_nocmt`) and IEEE `fp32` `chat50 KL + id48` (`89851fa` protocol, `TF32=False`, `ZERO_CONTROL == 0.0`, `S_HEAD_TOP3 s101` parity `7.41201968e-5`); else `status = 'REPRO_MISMATCH'`, exit 2.
+  - Item R eval code (`bf16` sdpa, `fp32 softcap=30.0` readout, `TF32=False`), incl. 7-class `alias_chain:A/B`.
+- **Disjoint Bootstrap Seed:** **`boot_seed = 20262865`** (`10,000` reps, paired item bootstrap vs `FULL`, seeds pooled; companion item-clustered seed-averaged bootstrap via `SeedSequence([20262865, 1])` + exact McNemar counts).
+- **Label rule (truncated-as-is primary variant, 3-seed mean, unrounded floats; companion also logged for `RESCALE_r{r}`):**
+  - `LOW_RANK_SUFFICIENT(r)`: smallest `r in {1, 2, 4, 8}` with primary `WEAK-8 >= FULL - 0.02` AND `fp32 chat50 KL <= 1.10x FULL`.
+  - None → `NEEDS_FULL_RANK`.
+- **Blind referee prediction (verbatim from `13:47 PT`):**
+  - `K2-P1 (low confidence): LOW_RANK_SUFFICIENT at r <= 4.`
+- **Report target:** `exploratory_gemma4_e2b_it_item_k2_rank_truncation_report.json`. `zero_text_stored = True`, `code_executed = False`, `300.00 W` cap, 2 s watchdog, `TF32 = False`, `0` `paper/` diffs.
