@@ -6745,3 +6745,18 @@ All three gates run **before** any Arm 1–10 training and **never** touch `fres
   - Companion `800` (`indices 0..799`): `parseable = 696/800 (0.87000)`, `unparseable = 104/800 (0.13000)`, `acc = 307/800 (0.38375)`.
 - **Blind `06:44 PT` Referee Scorecard:** **`0/1` scored** — **`P1` (`untouched parseable >= 0.90` on `790`) = MISS (`0.86835`)**; **`P2` & `P3` = `UNSCOREABLE_INVALID_V2`** (zero arm differences read).
 - **Proceeding straight to Item `F` (`GRADNORM_TOP3`, 3 seeds) + `fp32` `L15`-tail `chat50 KL` per `06:44 PT` queue** (leaving `G3-CRUX-V2` untouched and NOT running a `V3` without explicit author instruction; e.g., assistant `<answer>` prefill or `n = 50` untouched calibration slice could close the `95` tag-omission items if authorized later).
+
+---
+
+### Pre-Registration Addendum: Item `F` (`GRADNORM_TOP3`, `3` seeds) + IEEE `fp32` `L15`-Tail `chat50 KL` Companion (`2026-12-08 06:56 PT`)
+- **Authorization:** `20:02 PT` Item `F` (already pre-registered at `83b04eb` / `9bbb08c`) + `22:05 PT` & `2026-12-08 06:44 PT` (`fp32` `L15`-tail `chat50 KL` mandatory for comparisons `< 1e-3`).
+- **Primary Training & Eval Runner (kept BYTE-FOR-BYTE UNTOUCHED):**
+  - `bench/archetypes/zero_damage_qwen600m/rigorous_retest/scripts/run_exploratory_gemma4_e2b_it_shead_followups_cuda.py` (`--mode run --arm gradnorm_top3`)
+  - **Script `SHA-256` (unchanged vs `83b04eb`, `3ec1c08`, `5dc6799`, `65cf5d5`):** `1dd3cc19716b138e30ca42b42b99d80b42dd5d6f36287a24876f1f5f2fe7863e`
+  - Heads: `L24H7 (full), L20H3 (slid), L18H7 (slid)` (`1,572,864` params, `-20.0%` vs `TOP3`'s `1,966,080` — NOT param-matched specificity), `c67f00ed` `8,000`-item mix (both `alias_chain` & `func_arg_binding` strictly held out), `mu = 2000`, `500` steps (`early = 100`), `3` seeds (`101, 102, 103`), `boot_seed = 20262658` (pre-registered `83b04eb`). Report: `exploratory_gemma4_e2b_it_gradnorm_top3_report.json`.
+- **Companion Forward-Only `fp32` `L15`-Tail `chat50 KL` Runner (`89851fa` protocol, `allow_tf32 = False`, runs sequentially right after `1dd3cc19` unloads GPU):**
+  - `bench/archetypes/zero_damage_qwen600m/rigorous_retest/scripts/run_exploratory_gemma4_e2b_it_gradnorm_top3_chat50_fp32_cuda.py`
+  - **Script `SHA-256`:** `5d469b45e96196501e49f8af6b6805240b182ca467609009735966b5db0e008e`
+  - Evaluates `ZERO_CONTROL` (`KL == 0.0, id48 == 1.0`), `S_HEAD_TOP3` `s101–s103` (asserts `s101` parity vs `89851fa` `7.41201968e-05` `< 1e-10`), `GRADNORM_TOP3` `s101–s103` step 500 + `s101` step 100, and `GRADNORM_TOP3` per-head solos (`L24H7, L20H3, L18H7`, `3` seeds + additivity ratio). Report: `exploratory_gemma4_e2b_it_gradnorm_top3_chat50_fp32_report.json`.
+  - Note: `1dd3cc19`'s internal `c50kl > 0.000645` check was written in the retired pre-`89851fa` `bf16` era; both the untouched `1dd3cc19` JSON column (flagged retired) and the primary 3-seed `fp32` comparison (`GRADNORM_TOP3 > S_HEAD_TOP3`) will be reported.
+- **Gates 1–3 PASS:** `privacy = 0`, all `ast.Attribute` + signatures + live `eval_chat_alone.json` verified, `SELF_TEST_OK` on both scripts, `0` `paper/` diffs.
