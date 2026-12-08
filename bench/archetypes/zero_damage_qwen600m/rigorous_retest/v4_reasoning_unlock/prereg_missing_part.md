@@ -7915,3 +7915,21 @@ ITEM Q3 AMENDMENT 2026-12-08 12:15 PT (before its prereg commit; folds into the 
   - `k=5` (**`TOUCH_DOSE=True`**, `n=235`): `tc = -1.7892 [-2.1292, -1.4375]` (`lsi = +0.2124 [-0.0925, +0.4934]`, `R^2=0.2997`); `tc`-only `-1.6451`. (`eq` `tc = +0.2682 [-0.7500, +1.6185]`, flat for `tc >= 2`.)
   - `k=7` (**`TOUCH_DOSE=True`**, `n=245`): `tc = -1.7051 [-2.2237, -1.2111]` (`lsi = +0.4587 [+0.1678, +0.7387]`, `R^2=0.1521`); `tc`-only `-1.2922`. (`eq` `tc = -0.0280 [-1.6344, +1.5259]`, flat at `-6.8..-6.9` for `tc >= 2`.)
 - **Blind referee scorecard (`11:58 PT` + `12:15 PT` amendment):** **`2/3`** (`0 N/A`; `Q3-P1 HIT` [`k=3 WALL_BROKEN`], `Q3-P2 MISS` [`k=7` NOT `CAP_BOUND`, `WALL_BROKEN=True`], `Q3-P3 HIT` [`TOUCH_DOSE` at `k=5` & `k=7`]).
+---
+
+## Item K — Pre-Registration (`POME Spectral Equalization Probe`, 2026-12-08 12:58 PT)
+
+- **Authority:** `AUTHOR'S NOTE 2026-12-08 07:05 PT` (Item K).
+- **Script (committed BEFORE GPU run):** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/scripts/run_exploratory_gemma4_e2b_it_item_k_pome_cuda.py` (`SHA256 764f662fecd904023dec4b82a07336025ee8fe0e622ed0fd49a662bc939cd667`, `1,001` lines).
+- **Independent code review:** Fresh-context read-only subagent `0d1cd25d` (`Item K Code Reviewer`) — verdict **`PASS`** (`0` blocker, `0` moderate remaining after patching fail-fast `s101..s103` parity order, full `cost_bars_*_full` storage + 1/3-elem `self_test`, `atomic_torch_save` test, 4 prompt forms for `fab:B`/`ac:A`/`ac:B`, `S[-1]>0` polar guard, `p*log(p)` underflow guard, removal of retired legacy `bf16` greedy `chat50` calls).
+- **Live `--mode self_test`:** `SELF_TEST_OK` — `3/3` `UNION6_BROAD` (`b458bca`) Q-row deltas (`0` `o_proj` keys, `3,932,160` params) & all `6` `s101` head SVDs (`256/512`) verified (`s101 L15H1` effective rank `orig=61.92, sqrt=193.68, polar=256.00`), `evaluate_cost_bars(1 & 3)` + zero-text verified, `t3_dq` layers `[15, 24] ⊆ (15, 24, 27, 29)`, `eval_chat_alone raw ac:B = 0.56875`.
+- **Protocol (`0` training, read-only on `b458bca`, `TF32=False`, `softcap=30.0`, `zero_text_stored=True`, `0` `paper/` diffs):**
+  - Saved deltas (verified untouched before & after): `s101 ed64a240...`, `s102 5f18ca2d...`, `s103 9ff79b16...` (report `0ad7ba28...`).
+  - Parity first: `UNMODIFIED` `s101..s103` reproduce `b458bca` primary `WEAK-8` (`[0.962500, 0.966406, 0.955469]`, fail-fast) and `fp32` L15-tail `chat50` KL (`[4.77864382e-5, 4.24705746e-5, 4.15390507e-5]`), plus `ZERO_CONTROL KL = 0.0` (`id48=1.0`) and `S_HEAD_TOP3 s101 = 7.41201968e-5`.
+  - Per-head exact `fp64` thin SVD `dW = U S V^T` (`6` heads × `3` seeds = `18` matrices):
+    - **`POME_POLAR` (primary):** `alpha * (U @ V^T)`, `alpha` matches `||dW||_F` exact.
+    - **`POME_SQRT` (companion):** `alpha * (U * S^0.5) @ V^T`, `alpha` matches `||dW||_F` exact.
+  - Eval: all `4` prompt forms (`primary, raw, free, q_near`) on `WEAK-8, WEAK-6, table_rows_2, scope_V1:py_nocmt, fab:B, ac:A, ac:B`; held-out `ac:A/B` 7-class errors; all cost bars (per-seed & 3-seed); `dWT2` with BOS (`5.206671`) & without BOS (`9.733856`); dev KL; IEEE `fp32` L15-tail `chat50` KL + `id48` (`89851fa`); paired item bootstraps (`boot_seed = 20262760`, `10,000` reps).
+- **Labels (`POME_POLAR` primary, `POME_SQRT` companion, paired per seed vs `UNION6_BROAD`):** shared `C` = `primary WEAK-8 >= 0.94` on `3/3` AND `0` missed cost bars on `3/3` AND `fp32 chat50 KL <= 1.25x` same seed's `UNION6_BROAD` on `3/3`; `POME_FREE_GAIN` (`free WEAK-8` rises `>= 0.02` on `3/3` AND `C`); `POME_ACB_GAIN` (`ac:B` raw drop falls `>= 0.02` on `3/3` AND `C`); else `POME_NO_GAIN`.
+- **Blind referee prediction (verbatim, locked `07:00 PT` / `07:05 PT`):** `POME_NO_GAIN for POME_POLAR, with ac:B raw drop worse than UNION6_BROAD on >= 2/3 seeds.`
+- **Target report:** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/v4_reasoning_unlock/exploratory_gemma4_e2b_it_item_k_pome_report.json`.
