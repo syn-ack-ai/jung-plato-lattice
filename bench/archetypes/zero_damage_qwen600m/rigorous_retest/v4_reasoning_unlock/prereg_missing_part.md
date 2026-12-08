@@ -7258,3 +7258,40 @@ Item O2 (same as 09:21 PT note + COMPANION cross-trace bullet):
 - **Registered label (`08:46 PT`):** **`PRE19_SUPPORTED`** (both exact `0.17188 <= 0.54479` AND rounded `<= 0.545` agree).
 - **Blind `08:46 PT` referee scorecard:** `P2` **`1/1` HIT** (low confidence: `PRE19_SUPPORTED`). **Item `P` combined: `5/6` (`P1 4/5 + P2 1/1`).**
 - *Note:* `L22H3` is the unanimous `#1` `L20..23` sliding head on label-free `6986d01` (`S_freq/S_unif = 0.767x L18H7`), with smaller raw gradient norm (`||g||_real^2 = 3.62 [#23]` vs `L18H7 10.93 [#3]`, `0.331x`) and labelled `S_real` (`680.95` vs `1222.31`, `0.557x`), while still moving `L2 = 1.207` during training; single-head swap (`L18H7 -> L22H3`).
+
+---
+
+### Pre-Registration: Item `Q` — Swap-Tracking Twins Internal Probe & Output Read (`2026-12-08 10:23 PT`, `0` training, forward-only)
+- **Authority:** `2026-12-08 09:50 PT` Author's Note (exploratory forward-only diagnostic on untouched `google/gemma-4-E2B-it@4adf15748de9e1a0097b6274cee9c15836c41c37` + output-only companions `UNION6_BROAD` & `M2_SPEC4`; `0` `paper/` diffs).
+- **Standalone generator & runner (both committed before any model runs):**
+  - Generator: `bench/archetypes/zero_damage_qwen600m/rigorous_retest/scripts/gen_item_q_swap_twins.py`
+    - **`SHA-256`:** `fc971fd3c880cc98ed6d2f34b71addbdf73a05501be57f087994774c971b3959`
+    - **`TEMPLATE_SPEC_SHA256`:** `493c2eecfdf7811a...` (full hash recorded inside JSON report)
+  - Runner: `bench/archetypes/zero_damage_qwen600m/rigorous_retest/scripts/run_exploratory_gemma4_e2b_it_item_q_swap_probe_cuda.py`
+    - **`SHA-256`:** `c577344251e5e23c05035166d1f160cb8cb5f61037687f59d77348e94f57ce3e`
+  - Output JSON: `bench/archetypes/zero_damage_qwen600m/rigorous_retest/v4_reasoning_unlock/exploratory_gemma4_e2b_it_item_q_swap_probe_report.json` (`zero_text_stored = true`, `code_executed = false`).
+- **Original non-BBH dataset & pre-commit tokenizer/content-hash guards:**
+  - Names pool (`0` occurrences across all `7` fetched BBH files): `["Maya", "Nolan", "Priya", "Devon", "Tessa", "Caleb", "Hana"]`.
+  - Fixed single-token objects per `k` (leading space, `0` occurrences across all `7` fetched BBH files; Gemma-4 token IDs verified):
+    - `" key": 2307`, `" map": 4187`, `" coin": 14864`, `" lamp": 15123`, `" bell": 19974`, `" mug": 24199`, `" lock": 6623`
+    - `k = 3`: `[" key", " map", " coin"]` (`[2307, 4187, 14864]`) | `item_list_sha256` prefix `5dfa00695c20` (`eq_start = 0.320`, `tr = [52,44,54]`, `te = [45,46,59]`)
+    - `k = 5`: `[" key", " map", " coin", " lamp", " bell"]` (`[2307, 4187, 14864, 15123, 19974]`) | `item_list_sha256` prefix `8e61f80bd675` (`eq_start = 0.217`, `tr = [33,34,38,22,23]`, `te = [20,39,35,30,26]`)
+    - `k = 7`: `[" key", " map", " coin", " lamp", " bell", " mug", " lock"]` (`[2307, 4187, 14864, 15123, 19974, 24199, 6623]`) | `item_list_sha256` prefix `168fe42cb516` (`eq_start = 0.183`, `tr = [25,13,24,24,21,20,23]`, `te = [16,24,24,23,19,21,23]`)
+  - Design: `300` unique items per `k` (`900` total; random person order + random object assignment; `k` pairwise swaps avoiding exact immediate consecutive repeat; uniform queried person, `final == start` allowed), split `150` probe-train / `150` probe-test by item. Assistant prefill: `"At the end, <Name> has the"` (`enable_thinking = False`).
+  - **Pre-run Gates 1–3 `PASS`:** `900 / 900` (`100%`) items single-token & zero BPE seam merge; `0` sentence collisions against all `3,288` unique sentences in the `7` active BBH files (`0` sealed BBH files present); thin-SVD exact L2 logistic equivalence verified (`max_prob_diff = 1.41e-14`); `6/6` companion Q-row-only checkpoints verified (`0` `o_proj` keys).
+- **Disjoint top-level seeds (ALL strictly inside `20262800..20262809`; `D1` at `20262810+`, `G3b` at `20262820+`):**
+  - `SEED_GEN = 20262800`, `SEED_SPLIT = 20262801`, `SEED_CV = 20262802`, `SEED_SHUF_MASTER = 20262803` (`10` child seeds generated via `SeedSequence(20262803)` & logged with per-shuffle `perm_sha256`), `SEED_SHUF_CV = 20262804`, `SEED_LR = 20262805`, `SEED_BOOT_PROBE = 20262806`, `SEED_BOOT_ARMS = 20262807`.
+- **Output & internal read config:**
+  - Output: `bf16` forward (`sdpa`) + `fp32` `lm_head` + `fp32` `softcap = 30.0` + `fp32` `log_softmax`; `ZERO_CONTROL == 0.0` exact; reports acc, gold rank in `k`, gold rank in full vocab, valid option mass, error types on error items only (`starting` > `mid_way` > `other`, logging `starting_also_reheld_midway`), plus `UNION6_BROAD` & `M2_SPEC4` (`3` seeds each, output read only).
+  - Internal (untouched, last prefill token, post-block residual of every layer `0..34`; layer-34 logit lens parity `< 1e-4` asserted):
+    - PRIMARY: L2 multinomial `LogisticRegression` (`l1_ratio = 0.0, solver = lbfgs, max_iter = 1000`) predicting `final_obj_id` (`k` classes); train-only standardization inside each CV fold + full probe-train; exact thin-SVD basis reduction; `5`-fold `StratifiedKFold` inner CV over `C_GRID = [1e-4, 3e-4, 1e-3, 3e-3, 1e-2, 3e-2, 1e-1, 3e-1, 1.0, 3.0, 10.0]` (tie-break: smallest `C`); single eval on `probe-test`.
+    - Companions: `(a)` `start_obj_id` probe (`0..34`); `(b)` `final_obj_open_pos` probe (`0..34`); `(c)` `10` independent shuffled-label controls with full inner CV at **every** layer `0..34`; `(d)` logit lens (`norm + lm_head + softcap=30.0`, read layers `19..34` only: gold-vs-starting margin on `final != start`, gold-vs-best-distractor margin on all items).
+- **Exact `09:50 PT` labels (untouched, per `k`, on `probe-test n = 150`, band = layers `19..29` inclusive, primary probe):**
+  - `TWIN_MISMATCH` (report, no label) if untouched `k = 3` output accuracy `> 0.80`.
+  - `HELD_NOT_SAID` if `best_band >= out + 0.20` AND `best_band >= 1/k + 0.25` AND `shuf10_at_best <= 1/k + 0.05`.
+  - `NOT_HELD` if `best_band <= 1/k + 0.10`.
+  - Otherwise `PARTIAL`.
+- **Blind `09:50 PT` referee predictions (`P1–P3`):**
+  - `P1`: untouched `k = 3` output accuracy `< 0.45` AND among errors the most common type is `STARTING` object.
+  - `P2` (low confidence): `k = 3` reads `HELD_NOT_SAID`.
+  - `P3`: `k = 7` reads `NOT_HELD`.
