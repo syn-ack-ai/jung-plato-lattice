@@ -318,8 +318,21 @@ def run_fp32_line_test_for_delta(
 
 
 def summarize_group_ext(delta_recs: list[dict[str, Any]]) -> dict[str, Any]:
-    """Combine d0_mod.classify_d0_group with fp32 line-test & decomposition means."""
-    base = d0_mod.classify_d0_group(delta_recs)
+    """Group D0 label (>=2/3 curved, or 1/1 single-seed) + fp32 line-test & decomposition means."""
+    n = len(delta_recs)
+    n_c = sum(1 for r in delta_recs if r["verdict"]["label"] == "CURVED")
+    req = 2 if n == 3 else (n // 2 + 1)
+    lbl = "CURVED" if n_c >= req else "FLAT_ENOUGH"
+    rm = float(np.mean([float(r["kfac_curvature"]["r_curv_over_r_floor_mean"]) for r in delta_recs]))
+    base = {
+        "label": lbl,
+        "n_curved": n_c,
+        "n_seeds": n,
+        "threshold_curved": req,
+        "direction_mean_kfac": "UNDER_COUNTS" if rm > 1.0 else ("OVER_CHARGES" if rm < 1.0 else "EXACT_1"),
+        "nontest_q1_over_q05_seeds": [r["line_test_fp32_primary"]["nontest_pool"]["q1p0_over_q0p5"] for r in delta_recs],
+        "heldback_chat_q1_over_q05_seeds": [r["line_test_fp32_primary"]["heldback_chat"]["q1p0_over_q0p5"] for r in delta_recs],
+    }
     rfs = [r["noise_floor"]["r_floor_mean"] for r in delta_recs]
     rcs = [r["kfac_curvature"]["r_curv"] for r in delta_recs]
     rr = [r["kfac_curvature"]["r_curv_over_r_floor_mean"] for r in delta_recs]
@@ -421,6 +434,19 @@ def mode_self_test() -> None:
     assert d0_mod.classify_d0_delta(1.10, ln_flat, ln_tiny)["label"] == "FLAT_ENOUGH"
     assert d0_mod.classify_d0_delta(1.10, ln_curv, ln_tiny)["label"] == "CURVED"
     assert d0_mod.classify_d0_delta(1.80, ln_flat, ln_tiny)["label"] == "CURVED"
+    # Verify summarize_group_ext end-to-end with exact line_test_fp32_primary schema
+    fake_rec = {
+        "delta_l2": 3.5, "stored_kfac_tr0": tr0_syn,
+        "noise_floor": {"r_floor_mean": rf_syn},
+        "kfac_curvature": {"r_curv": 3.0, "r_curv_over_r_floor_mean": 2.0},
+        "line_test_fp32_primary": {
+            "nontest_pool": ln_curv, "heldback_chat": ln_tiny,
+            "heldback_wt2_companion": ln_tiny, "kl_over_kfac_decomposition": dec,
+        },
+        "verdict": d0_mod.classify_d0_delta(2.0, ln_curv, ln_tiny),
+    }
+    gs_syn = summarize_group_ext([fake_rec, fake_rec, fake_rec])
+    assert gs_syn["label"] == "CURVED" and gs_syn["n_curved"] == 3 and gs_syn["n_seeds"] == 3, gs_syn
 
     # 5. Upstream SHA locks & saved delta presence
     v4 = default_v4_dir()
