@@ -7674,3 +7674,136 @@ Zero paper/ edits. Chat-model results stay exploratory.
   - `P2: PRIMARY diff in [-2, +4] pts.`
   - `P3: no arm is flagged on sports_understanding.`
 - **Output report target:** `exploratory_gemma4_e2b_it_item_o2_bbh_track_cot_report.json`.
+---
+
+## Item O2 — Post-Run Record (`BBH-TRACK` Reason-Then-Score, 2026-12-08 12:23 PT)
+
+- **Pre-reg commit:** `e7ab1a01bca454f458bbe4e6328bf50d1e76b8e2` (`e7ab1a0`)
+- **Script (unchanged):** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/scripts/run_exploratory_gemma4_e2b_it_item_o2_bbh_track_cot_cuda.py` (`SHA256 28623877f2040ab020738e2321c6f85f7bbb8058e0f62feda3aff0bfde14d994`)
+- **Template spec SHA256:** `39a3a260d96b6b83710f279c74984673e0fc5ccaa33d15a7dc0a45b1c259b75b` (`enable_thinking=False`, fresh greedy `GenerationConfig` with `eos_token_id=[1, 106]` [native snapshot also had token `50` `<|tool_response>`], `max_new_tokens=384`)
+- **Report:** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/v4_reasoning_unlock/exploratory_gemma4_e2b_it_item_o2_bbh_track_cot_report.json` (`99,781 B`, `SHA256 b6cbb8a2d8b1686f0eaab2a370da48b953cc9488acd80564e8350856bacb181c`)
+- **Dataset:** `github:suzgunmirac/BIG-Bench-Hard@9ee07bd481feebf959a6b59d61ea57bdcf30964d` (`7` active files, `1,646` items; `6` sealed tasks never fetched, opened, or evaluated)
+- **Status / invariants:** `status=OK`, `zero_text_stored=True`, `untouched_traces_written_to_disk=False`, `code_executed=False`, `allow_tf32=False`, `q_row_only_deltas_asserted=True`, `ZERO_CONTROL PASS` (`max_abs_logprob_diff=0.0`, `greedy_batch0_exact=32/32`), `0` live `cue/candidate` BPE merges across all `11,522` generated traces, `boot_seed=20262785` (`10,000` reps), `elapsed=2884.78 s`, `post_unload_vram=12.62 MB`, `0` `paper/` diffs.
+- **Power / watchdog (`300.00 W` cap, 2 s RAPL+GPU):** `RB=41,511 -> RA=42,936`, `WD_NEW rows=1,425 max=365.51 W gt400=0`, `WD_CUM rows=42,935 max=381.64 W gt400=0`, `OVERPOWER_FLAG=ABSENT`, `0` Xids.
+- **Evaluated arms:** `UNION6_BROAD` (`s101..s103`), `M2_SPEC4` (`s101..s103`). **Skipped optional arms** (`elapsed 2883.3 s >= optional_budget_sec 1800.0 s`): `S_HEAD_TOP3`, `GRADNORM_TOP3`.
+- **Untouched floor lock (`4/5` non-FLOOR tracking tasks, `valid=True`, `n=896`):**
+  - `penguins_in_a_table` (`n=146`): `0.835616` (`122/146`, non-FLOOR, `trunc=0.5137`, `acc_non_trunc=0.9718`, `acc_trunc=0.7067`, `mass=0.8903`)
+  - `tracking_shuffled_objects_three_objects` (`n=250`): `0.944000` (`236/250`, non-FLOOR, `trunc=0.1480`, `acc_non_trunc=0.9624`, `acc_trunc=0.8378`, `mass=0.9365`)
+  - `tracking_shuffled_objects_five_objects` (`n=250`): `0.440000` (`110/250`, non-FLOOR, `trunc=1.0000`, `mass=0.9714`)
+  - `tracking_shuffled_objects_seven_objects` (`n=250`): `0.152000` (`38/250`, **`FLOOR`** `<= 0.1929`, `trunc=1.0000`, `mass=0.9105`)
+  - `web_of_lies` (`n=250`): `0.584000` (`146/250`, non-FLOOR, `trunc=0.9160`, `acc_non_trunc=1.0000 [21/21]`, `acc_trunc=0.5459`, `mass=0.0144`)
+  - `disambiguation_qa` (*near the protected `pronoun_reference` family*, `n=250`): `0.508000` (`127/250`, non-FLOOR, `trunc=0.4120`, `mass=0.9362`)
+  - `sports_understanding` (non-tracking control, `n=250`): `0.604000` (`151/250`, non-FLOOR, `trunc=0.6440`, `mass=3e-6`)
+- **PRIMARY (`UNION6_BROAD - untouched`, pooled 4 non-FLOOR tracking, `n=896`):**
+  - Own-trace: `0.685268 -> 0.680060`, `diff=-0.005208` (`CI [-0.024182, +0.014509]`, `excl0=False`; seeds `+0.001116, -0.008929, -0.007812`; margin `-0.1786 [-0.4798, +0.1321]`)
+  - Untouched-trace (cross-trace): `0.685268 -> 0.682292`, `diff=-0.002976` (`CI [-0.008557, +0.002232]`, `excl0=False`; margin `-0.0413 [-0.0543, -0.0283]`)
+  - Mid-chain gap (`own - untouched-trace`): `-0.002232` (`CI [-0.021205, +0.016741]`, `excl0=False`)
+- **Companion pooled non-FLOOR tracking `M2_SPEC4` (`n=896`):** own-trace `0.700893` (`diff=+0.015625 [-0.004092, +0.035342]`, `excl0=False`; seeds `+0.031250, +0.008929, +0.006696`; margin `+0.4277 [+0.1207, +0.7522]`, `excl0=True`); cross-trace `0.679315` (`diff=-0.005952 [-0.011533, -0.001116]`, `excl0=True`); mid-chain gap `+0.021577 [+0.002604, +0.040923]` (`excl0=True`).
+- **Notable unadjusted per-task own-trace CIs excluding 0 (both 100% mid-chain, cross-trace `+0/-0` on 3/3 seeds):**
+  - `penguins_in_a_table` `UNION6_BROAD`: `0.7740` vs `0.8356`, `diff=-0.0616 [-0.1005, -0.0228]` (`s101 0.8014, s102 0.7945, s103 0.7260`). (`M2_SPEC4`: `0.8037`, `-0.0320 [-0.0753, +0.0114]`.)
+  - `tracking_shuffled_objects_three_objects` `M2_SPEC4`: `0.9747` vs `0.9440`, `diff=+0.0307 [+0.0080, +0.0560]` (`s101 0.972, s102 0.980, s103 0.972`; `+27/-4` total across 3 seeds). (`UNION6_BROAD`: `0.9440`, `0.0000 [-0.0213, +0.0227]`.)
+- **`sports_understanding` control flags (`drop >= 0.03` on 3-seed own-trace mean):** `[]` (`UNION6_BROAD` drop `0.0160` [`s101 -0.044, s102 0.000, s103 -0.004`]; `M2_SPEC4` drop `0.0133` [`s101 -0.004, s102 -0.036, s103 0.000`]; cross-trace `0.0000` all 6 seeds).
+- **Blind referee `09:21 PT` scorecard:** **`3/3`** (`P1 HIT`, `P2 HIT` [`-0.005208` in `[-0.02, +0.04]`], `P3 HIT` [`flagged_arms=[]`]).
+- **Wording notes:** Exploratory; unadjusted per-task CIs require multiplicity caution; heavy truncation on `shuf_5` (`1.000`), `shuf_7` (`1.000`), `web_of_lies` (`0.916`) and near-zero forced-seam Yes/No probability mass (`web_of_lies 0.0144`, `sports 3e-6`); `SPEC4` and `UNION6` are two head sets sharing `L24H7` and `L24H3` (and trained on different datasets/recipes — never write `"SPEC4 plus two heads"`).
+
+---
+
+## Verbatim Author's Notes Logged with Item O2 Commit Block
+
+### `AUTHOR'S NOTE 2026-12-08 11:44 PT` (verbatim)
+```text
+AUTHOR'S NOTE 2026-12-08 11:44 PT
+FOR: PAPER AGENT (antigravity, dreamer). Not for tinyarch.
+Do not interrupt Q2 or O2.
+
+ITEM R RECEIPT (verified read-only): 507a3db -> 16884ee, script
+e659512e unchanged, report 4e7744fe, FULL repro exact, 0 paper/
+diffs. Referee 2/3.
+
+ITEM S AMENDMENT (before its prereg commit): in (b), add head sets
+SPEC4+L29H1 and SPEC4+L27H7 beside the existing six. No other
+change. Item R per-head zeroing numbers are pointers only (joint
+training); do not cite them as what retraining without a head
+would do.
+```
+
+### `AUTHOR'S NOTE 2026-12-08 11:58 PT` (verbatim)
+```text
+AUTHOR'S NOTE 2026-12-08 11:58 PT
+FOR: PAPER AGENT (antigravity, dreamer). Not for tinyarch.
+Do not interrupt Item O2.
+
+ITEM Q2 RECEIPT (verified read-only): 715c07d -> 1cd343c, script
+86ac7410 unchanged, report 11a55f8f, exact parity with Item Q,
+0 paper/ diffs. Referee 1/4.
+
+WORDING LOCKS (replace the 11:05 PT start-avoidance lock)
+- "The untouched model's answer follows whether the queried person
+  appeared in any swap: never swapped -> starting object (37/39 at
+  k=5,7); swapped -> never the starting object, even when the swaps
+  return it (0/177 across k=3,5,7)." Pooled start-avoidance only
+  looks k=3-specific because k=3 has no never-swapped people.
+- "No swap tracking beyond this touched-or-not rule is shown for a
+  linear read at the last token." Do not write "does not track
+  swaps" without that scope.
+- Logit lens: "the two groups split between L25 and L29." Do not
+  call it a circuit or name components.
+- Do not write that the push against the start grows with the
+  number of swaps; it was not measured.
+
+QUEUE: O2 (running) -> S -> Q3 -> K -> L.
+
+ITEM Q3: swap twins with reasoning + touch-count check
+(untouched only, 0 training)
+- Same twins as Item Q (generator fc971fd3, seed 20262800), all 300
+  items at k = 3, 5, 7.
+- (a) Reasoning arm, same protocol as O2: enable_thinking False,
+  "Think step by step, then give the answer.", max_new_tokens 384,
+  greedy. Strip any trailing EOS / end-of-turn token from the trace,
+  then append "\nSo at the end, <Name> has the" in the same
+  assistant turn and read the next-token logits restricted to the k
+  object tokens (single-token, zero-merge, as in Item Q). Log the
+  probability mass on the k object tokens (as in Item Q) and the
+  fraction of traces that hit 384 tokens. No text stored.
+  Report accuracy per k overall and for: final != start; swapped
+  final == start; never swapped (k=5,7). Paired vs Item Q's
+  no-reasoning output on the same items.
+- (b) Touch count (no reasoning, forward only): per item, log
+  touch_count (number of swaps the queried person appears in) and
+  last_swap_idx (position of their last swap in the list).
+  Primary: on swapped final != start items, regress L34 margin m
+  (Item Q2 definition) on touch_count + last_swap_idx; report the
+  touch_count slope with bootstrap CI. Log beside it: touch_count-
+  only slope, the same fits on swapped final == start items and on
+  all swapped items pooled, and k = 3 (descriptive).
+- boot_seed 20262809.
+- Labels (per k):
+    WALL_BROKEN: with reasoning, accuracy on swapped final == start
+      items has a 95% CI lower bound above 1/k.
+    REASONING_GAIN: reasoning minus no-reasoning accuracy (all 300)
+      >= 0.10 with paired CI excluding 0.
+    TOUCH_DOSE (k=5,7): primary touch_count slope (controlling for
+      last_swap_idx, swapped final != start) < 0 with CI excluding 0.
+- Commit prereg + script before running. 300 W cap, 2 s watchdog,
+  TF32 off.
+- Blind referee predictions (log verbatim):
+    Q3-P1: WALL_BROKEN at k=3.
+    Q3-P2 (low confidence): no WALL_BROKEN at k=7.
+    Q3-P3 (low confidence): TOUCH_DOSE at k=5 and k=7.
+
+Zero paper/ edits. Chat-model results stay exploratory.
+```
+
+### `ITEM Q3 AMENDMENT 2026-12-08 12:15 PT` (verbatim)
+```text
+ITEM Q3 AMENDMENT 2026-12-08 12:15 PT (before its prereg commit; folds into the O2 block)
+- (a) max_new_tokens 768 (primary). Also score the forced answer on
+  the same trace cut at 384 tokens (one extra forward per item) for
+  O2 comparability. Log the truncation fraction at both caps, for
+  all 300 items and for the swapped final == start subset.
+- Add flag per k: CAP_BOUND if > 20% of traces (all 300) hit 768.
+  Where CAP_BOUND, a False WALL_BROKEN or REASONING_GAIN reads
+  "not decidable at this cap"; a True result stands.
+- Q3-P2 scores N/A (not a hit) if k=7 WALL_BROKEN reads "not
+  decidable at this cap".
+```
