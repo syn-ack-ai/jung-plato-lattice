@@ -8171,3 +8171,31 @@ Zero paper/ edits. Chat-model results stay exploratory.
 - **Blind referee predictions (verbatim from 13:06 PT):**
   - `S2-P1 (low confidence): NAT_HEADROOM does NOT hold.`
   - `S2-P2: P1_DELTA measured/predicted KL ratio lies between 10 and 60 (the under-count range seen in training).`
+
+
+---
+
+## Item S2 Post-Run Record (2026-12-08 13:38 PT)
+
+- **Pre-reg commit:** `fc1ee87fc43505fb17365863f117f4bc17298448` (`fc1ee87`)
+- **Script (unchanged pre->post):** `run_exploratory_gemma4_e2b_it_item_s2_trained_delta_efficiency_cuda.py` (`SHA256 = aafb27f8a1a6fa1a88c92aeea84c787529d37221c757bdd23f8e3c661c05940d`)
+- **Report:** `exploratory_gemma4_e2b_it_item_s2_trained_delta_efficiency_report.json` (`64,991 B`, `SHA256 = c49b053e68ef4a692a5366dabba960ab80559260c96266ac2aad9eaced1291c7`)
+- **Status / Runtime / Power:** `status = OK`, `115.12 s` (`RC=0`), `TF32=False`, `q_row_only=True`, `zero_text_stored=True`, `9/9` saved deltas verified unmodified post-run, `post_unload_vram_mb = 16.62 MB`, `power.limit = 300.00 W`, 2 s watchdog `RB=43906 -> RA=43966` (`WD_NEW rows=60 max=372.17 W gt400=0`; `WD_CUM rows=43965 max=381.64 W gt400=0`; `OVERPOWER_FLAG=ABSENT`; `0` Xids).
+- **Parity & Item S Repro Gate (`<= 1e-6` relative):**
+  - `ZERO_CONTROL KL = 0.0` (`id48 = 1.0`); `S_HEAD_TOP3 s101 = 7.41201968e-5` (`diff = 0.0`); `kfac_rel_diffs = 0.0` exact on all 7 `A/G` matrices.
+  - **`item_s_repro_gate_1e6` PASS (`max_rel = 2.859294e-9`)**: `kl_rel = 0.0`, `val_drop_pooled_rel = 0.0`, `eff_pooled_rel = 0.0`, `id48_exact_match = True` on all 5/5 pairs (only `pred_kfac_kl_rel = 4.84e-10..2.86e-9` from Item S's `.8e` serialization).
+  - Local-regime quadratic scaling `KL(0.05)/KL(0.02)`: `12/12` within 25% of `6.25` (range `5.5925..6.2751`).
+- **Key `eps=0.05` Results (3-seed means for saved deltas):**
+  - `RAW`: `KL=1.1423e-03`, `pred=1.5157e-02`, `m/p=0.0754`, `id48=0.62`, `dL_pool=+0.549600`, `eff=4.8114e+02`
+  - `NAT_1e-4`: `KL=8.2279e-08`, `pred=4.2370e-08`, `m/p=1.9419`, `id48=1.00`, `dL_pool=+0.197611`, `eff=2.4017e+06`
+  - `NAT_1e-3`: `KL=5.2190e-07`, `pred=4.2128e-07`, `m/p=1.2389`, `id48=1.00`, `dL_pool=+0.263533`, `eff=5.0495e+05`
+  - `P1_DELTA` (step-500): `KL=7.0445e-09`, `pred=9.8792e-09`, `m/p=0.715521` `[0.748495, 0.680399, 0.717669]`, `id48=1.00`, `dL_pool=+0.052911`, `eff_mean=7.5305e+06` (`ratio_of_means=7.5110e+06`)
+  - `P1_DELTA100` (step-100): `KL=1.9549e-08`, `pred=5.7079e-07`, `m/p=0.035871`, `id48=1.00`, `dL_pool=+0.087413`, `eff_mean=4.5452e+06`
+  - `M2_DELTA` (step-500): `KL=7.0862e-09`, `pred=1.1193e-08`, `m/p=0.642133`, `id48=1.00`, `dL_pool=+0.047981` (`tbl=+0.081567`, `w6=+0.051840`, `broad=+0.001059`), `eff_mean=6.7976e+06`
+- **Label:** `NAT_HEADROOM = False` (`active_labels = []`; better NAT = `NAT_1e-4`, ratio `NAT_1e-4 / mean(P1_DELTA) = 0.3189302` [companion ratio-of-means `0.3197594`], vs `>= 10.0` bar).
+- **Blind referee scorecard (13:06 PT):** **`1/2`** — `S2-P1` (no `NAT_HEADROOM`, low conf) = **HIT**; `S2-P2` (`P1_DELTA m/p in [10, 60]`) = **MISS** (`0.715521`, seeds `[0.748495, 0.680399, 0.717669]`, `0/3` seeds in band).
+- **Mandatory caveats (13:06 PT, verbatim):**
+  - (i) compares step directions at one small size, not 500-step training;
+  - (ii) a trained delta is a 500-step chord, not a step-0 tangent, which lowers its step-0 loss drop;
+  - (iii) P1 trained on the BROAD_9600 pool the validation slices are drawn from, which raises its loss drop;
+  - (iv) M2 trained on the narrower M2 mix, so read M2_DELTA mainly on table and WEAK-6.
