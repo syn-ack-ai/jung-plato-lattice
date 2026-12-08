@@ -7640,3 +7640,37 @@ Zero paper/ edits. Chat-model results stay exploratory.
   - `k=5`: own-peak `L19 0.220000` vs `L24 0.260000` → `-0.040000 [-0.140000, +0.053333]` (`L19`: `+0.020000`; `L24`: `-0.086667`).
   - `k=7`: own-peak `L26 0.180000` vs `L21 0.173333` → `+0.006667 [-0.080000, +0.093333]` (`L26`: `+0.073333 [0.0, +0.146667]`; `L21`: `-0.013333`).
 - **Blind `11:05 PT` referee scorecard: `1/4`** (`Q2-P1` MISS, `Q2-P2` MISS, `Q2-P3` MISS, `Q2-P4` HIT).
+
+---
+
+## Pre-Registration — Item O2 (`BBH-TRACK` Reason-Then-Score + Cross-Trace Companion, `2026-12-08 09:21 / 09:50 PT`)
+- **Authority:** `AUTHOR'S NOTE 2026-12-08 09:21 PT` + `09:50 PT` (Item O2 + cross-trace companion). Exploratory forward-only benchmark check; **`0` training**, **`0` `paper/` diffs**, **`zero_text_stored = True`**, **`untouched_traces_written_to_disk = False`**, **`code_executed = False`**, **`allow_tf32 = False`**, `torch.set_float32_matmul_precision("highest")`.
+- **Script:** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/scripts/run_exploratory_gemma4_e2b_it_item_o2_bbh_track_cot_cuda.py`
+  - **SHA-256:** `28623877f2040ab020738e2321c6f85f7bbb8058e0f62feda3aff0bfde14d994`
+- **Upstream script (pinned & asserted):** `run_exploratory_gemma4_e2b_it_item_o_bbh_track_cuda.py` (`SHA 6203fd99f094ea61b8ff677c7150909e4faa49a469bf687fb038f2f67419f78b`).
+- **Independent pre-run subagent code review:** `Item O2 Code Reviewer` (`8ad867a0-499b-4607-b6ae-141b95103b6d`, fresh read-only context) flagged `0` `[BLOCKER]`, `3` `[MODERATE]` (unchecked snapshot `generation_config` inheritance; NaN-safe `ZERO_CONTROL`; static `\n+\n` prompt/cue merge watchpoint — confirmed hit `1646/1646` because Gemma-4 template ends with `<|turn>model\n` `107`). All 3 fixed + cleanups; re-verified **`PASS`** (`0` `[BLOCKER]`, `0` `[MODERATE]`). Snapshot's native `generation_config.json` `eos_token_id = [1, 106, 50]` checked: `1 = <eos>`, `106 = <turn|>`, `50 = <|tool_response>` (tool-call token, not EOS/end_of_turn), so explicit greedy `GenerationConfig` stops on `[1, 106]`. Live `--mode self_test` passed (`SELF_TEST_OK`, `1,646/1,646`, `12/12` Q-row-only deltas verified, `GenerationConfig.validate() PASS`).
+- **Dataset:** exact same 7 active BIG-Bench Hard files pinned at `github:suzgunmirac/BIG-Bench-Hard@9ee07bd481feebf959a6b59d61ea57bdcf30964d` (`1,646` items); all 6 sealed tasks asserted absent (never fetched, opened, or evaluated).
+- **Template, cues & token IDs:**
+  - `TMPL_SPEC_O2_SHA256`: **`39a3a260d96b6b83710f279c74984673e0fc5ccaa33d15a7dc0a45b1c259b75b`**
+  - User content: `inp + "\n\nThink step by step, then give the answer."`; `apply_chat_template(..., add_generation_prompt=True, enable_thinking=False)`.
+  - Decoding: fresh explicit `GenerationConfig(do_sample=False, num_beams=1, max_new_tokens=384, eos_token_id=[1, 106], pad_token_id=0, bos_token_id=2, use_cache=True)`. Strip trailing `{1, 106, 0}`; truncated reasoning (`len == 384` with no stop token) IS still scored; truncation rate logged.
+  - MC cue: `"\nSo the answer is:\n("` → token IDs `[107, 4324, 506, 3890, 563, 236787, 107, 236769]`; score valid letters in `A..G` with Item O IDs `[236776, 236799, 236780, 236796, 236788, 236811, 236823]`.
+  - Binary cue: `"\nSo the answer is:\n"` → token IDs `[107, 4324, 506, 3890, 563, 236787, 107]`; score `No/Yes [3771, 10784]` (`web_of_lies`) and `no/yes [1904, 4443]` (`sports_understanding`).
+  - Scoring: `bf16` forward (`sdpa`, `use_cache=False`, `score_batch_size=16`, `gen_batch_size=32`) + `fp32` `softcap=30.0` readout + `fp32` full-vocab `log_softmax` restricted to each item's valid options. Cue concatenated directly by token IDs (`prompt_ids + r_ids + cue_ids`); 100%-item static & live in-RAM cue/candidate BPE seam audit (`0` merges asserted; any text `\n+\n` merge at reasoning/cue seam bypassed by token concat & counted).
+- **Floor rule & validity gate (fixed on untouched BEFORE any edited arm loads):**
+  - `is_floor = (untouched_acc <= mean_i(1/k_i) + 0.05)`.
+  - If `< 2` of the `5` tracking tasks are non-FLOOR on untouched → output `status = "INVALID_O2"`, load `0` edited arms, stop cleanly.
+- **Arms & cross-trace companion (`09:50 PT`):**
+  - `untouched` (traces held strictly in RAM as `list[int]` token IDs only — NEVER written to disk).
+  - Core edited (always run if valid): `UNION6_BROAD` (`s101..s103`), `M2_SPEC4` (`s101..s103`).
+  - Optional edited (`--arms all`, run each 3-seed arm if `elapsed_sec < optional_budget_sec = 1800.0`): `S_HEAD_TOP3` (`s101..s103`), `GRADNORM_TOP3` (`s101..s103`). Q-row-only asserted on every `.pt` load; `ZERO_CONTROL` log-prob `max_abs == 0.0` (NaN-safe) + greedy batch-0 exact determinism asserted before any edited arm loads.
+  - For every edited arm: score BOTH (a) `own-trace` (edited model's own greedy reasoning) AND (b) `untouched-trace` (edited model scoring after untouched's in-RAM token-ID traces, same cue & seam); report own-trace diff, untouched-trace diff, and paired mid-chain gap (`own - untouched_trace`).
+- **PRIMARY & controls:**
+  - `PRIMARY`: `UNION6_BROAD` 3-seed item-level mean minus `untouched` (`own_trace`) on pooled items of the non-FLOOR tracking tasks, paired item bootstrap `95% CI` (`10,000` reps, **`boot_seed = 20262785`** — drawn first, invariant to optional arms).
+  - `disambiguation_qa`: companion labeled *"near the protected `pronoun_reference` family"* (not clean transfer).
+  - `sports_understanding`: non-tracking control; flag any arm whose raw drop `untouched - arm_3seed_mean_own_trace >= 0.03` (cross-trace drop logged beside it).
+- **Blind `09:21 PT` referee predictions (verbatim; note `P2` upper bound is `+0.04`):**
+  - `P1: untouched is non-FLOOR on tracking_three_objects and penguins with reasoning.`
+  - `P2: PRIMARY diff in [-2, +4] pts.`
+  - `P3: no arm is flagged on sports_understanding.`
+- **Output report target:** `exploratory_gemma4_e2b_it_item_o2_bbh_track_cot_report.json`.
