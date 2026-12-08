@@ -627,6 +627,7 @@ def mode_run(args: argparse.Namespace) -> None:
     # Save per-cell bundle (zero raw text; fp32 tensors + fp64 parity checked before save)
     bundle_p = out_dir / "per_cell_xstruct_kfac_L15_24_27_29.pt"
     old_s2.atomic_torch_save(
+        bundle_p,
         {
             "A_flu": {str(li): torch.from_numpy(A_flu[li]) for li in TARGET_LAYERS},
             "G_flu": {f"{l}:{h}": torch.from_numpy(G_flu[(l, h)]) for l, h in UNION6_HEADS},
@@ -634,7 +635,6 @@ def mode_run(args: argparse.Namespace) -> None:
             "G_cells": {c: {f"{l}:{h}": torch.from_numpy(G_cells[c][(l, h)]) for l, h in UNION6_HEADS} for c in ALL_14_CELLS},
             "meta_json": json.dumps({"cells": list(ALL_14_CELLS), "seed_j_mc": SEED_J_MC, "cell_mc_seeds": cell_mc_seeds, "flu_seed": flu_seed, "mc_samples": MC_SAMPLES}),
         },
-        bundle_p,
     )
     bundle_sha = old_s2.sha256_file(bundle_p)
 
