@@ -5875,3 +5875,16 @@ All three gates run **before** any Arm 1–10 training and **never** touch `fres
 - **Logged metrics:** `ac:A/B`, `fab:A/B`, 7-class `ac` & 3-class `fab`, eager original-order `slot_1` / `chain_source` / `offchain_last_lit` `delta_alpha`, full `dWT2` with & without BOS, `chat50 KL` & ident, all 4 prompt forms, 3-way `s101` table (`NARROW [mu=0,kl=1]`, `NOPEN_KL0 [mu=0,kl=0]`, `TESTC_KFAC [mu=2000,kl=0]`).
 - **Blind Referee Predictions (`17:00 PT` Queue B):** `ac:A < 0.20`; `slot_1 delta_alpha > +0.15`; `dWT2 with BOS > +0.00426` (`NARROW` mean). If `ac:A` does NOT collapse, rewrite protection claim.
 - **Power & ETA:** `~3.5–4.5 min` GPU; `300.00 W` cap, `OMP/MKL/OPENBLAS_NUM_THREADS=4`, single GPU model (`< 128 MB` post-unload), 2 s watchdog (`tag = gemma4_e2b_it_nopen_kl0`).
+
+---
+
+### Pre-Registration: Queue C — Forward-Only `dWT2 without BOS` Position Split & `Test C` Paired Bootstrap (`2026-12-07 17:38 PT`)
+- **Authority:** `AUTHOR'S NOTE 2026-12-07 17:00 PT` Queue C + Fix #1 (runs right after `NOPEN_KL0_s101`, committed at `d7d94a4`, `SHA 994af079...`).
+- **Script:** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/scripts/run_exploratory_gemma4_e2b_it_wt2_pos_split_and_boot_cuda.py` (`SHA-256: d7600b0198827e26daa489a87f26c63241c98bcaef5225b102eb8ad29626f8aa`).
+- **Output Report:** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/v4_reasoning_unlock/exploratory_gemma4_e2b_it_wt2_pos_split_and_boot_report.json`.
+- **4-Step Review Gate:** Gate 1 AST + signature audit PASS (`0` unused imports); Gate 2 CPU `--mode self_test` PASS (early/late bucket sum identity & verdict boundary tests, McNemar/bootstrap unit test, all 4 upstream SHA locks, atomic IO); Gate 3 line review verified exact `fp32` streaming `logsumexp` parity with `gp_mod.eval_wt2_nll_gemma` (`32 x 512`, `511` predicted tokens/chunk, runtime assert `< 2e-5` vs committed `8e0bf4d` / `93b4b8b` / `d7d94a4`); Gate 4 unpiped `verify_repro.py` PASS.
+- **Design (forward-only, zero training):**
+  1. Split `dWT2 without BOS` (and `with BOS` companion) across 1-indexed predicted positions `k = 1..511`: `pos_1_first` (`k = 1`, `32` toks), `pos_2_15_early` (`2..15`, `448` toks), `pos_16_plus_late` (`16..511`, `15,872` toks), plus 9 fine sub-buckets (`1, 2..3, 4..7, 8..15, 16..31, 32..63, 64..127, 128..255, 256..511`). Primary: 3 saved `TESTC_KFAC` deltas; companions: `CTRL_TESTC_KFAC` (3), `NARROW` (3), `NOPEN_KL0_s101` (1).
+  2. Reading: `MOSTLY_16_PLUS_LOST_BOS_SINK` if `pos_16_plus` carries `> 50%` of total weighted `dWT2 without BOS`; `MOSTLY_FIRST_EARLY_MISSING_STARTS` if `pos_1 + pos_2_15` carries `> 50%`. Referee guess: mostly `16+`.
+  3. Paired per-item bootstrap 95% CIs (`SEED_BOOT_C = 20262621`, `N_BOOT = 10,000`, + exact McNemar per seed) for `TESTC_KFAC` & `CTRL_TESTC_KFAC` vs untouched on `primary` original-order `alias_chain:A/B` for **both** Step 2 eval (`n = 160`) and fresh `7332827` `orig_order` (`n = 160`, exact prompt SHA + accuracy parity asserted), plus `q_near` reference table.
+- **Power & ETA:** `~40–60 s` GPU; `300.00 W` cap, `OMP/MKL/OPENBLAS_NUM_THREADS=4`, single GPU model (`< 128 MB` post-unload), 2 s watchdog (`tag = gemma4_e2b_it_wt2_pos_split`).
