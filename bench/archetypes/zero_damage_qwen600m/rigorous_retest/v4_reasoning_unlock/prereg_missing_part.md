@@ -6907,3 +6907,47 @@ All three gates run **before** any Arm 1–10 training and **never** touch `fres
 - **Disjoint Seeds (`20262740..20262749`, disjoint from `V3` `20262731` and `J/K/L` `>= 20262750`):** `SEED_M1_BOOT = 20262740`, `SEED_M2_BOOT = 20262741`, `SEED_M_PAIR_BOOT = 20262742`.
 - **Labels & Blind Referee Predictions (`07:27 PT`, low confidence):** Per arm `BETTER_BUILD` if `table_rows_2 >= 0.56` AND `scope_V1:py_nocmt >= 0.70` AND `fp32 chat50 KL <= 0.6 * TOP3` (`7.60992318e-05` exact -> `4.56595e-05`; also checked vs rounded `7.61e-05` -> `4.566e-05`) AND held-out `alias_chain:B` raw drop `< 0.03` vs untouched AND `0` missed bars; else `NOT_BETTER`. Ref `M1`: `tbl2 >= 0.56, sV1 >= 0.75, fp32_kl <= 4.5e-5, acB >= 0.78`. Ref `M2`: `tbl2 >= M1 - 0.03, sV1 >= M1, fp32_kl <= 4.5e-5, acB >= 0.79`.
 - **Gates 1–2 PASS:** `privacy = 0`, all `16` sibling modules + signatures + live upstream JSON keys verified, `SELF_TEST_OK`, `0` `paper/` diffs.
+
+---
+
+### Author's Note Logged: `2026-12-08 07:49 PT` (Item `J` Receipt + Wording Locks + `Item N`)
+- **Referee-verified receipt (Item `J`):** `850058e -> 932cc76` (pre-metric save-arg fix, `0` outputs read) `-> b882113` (script `b6124db5`; report `0c5c29e2`; `0` `paper/` diffs; `0` held-out items in any Fisher). Ref `0/2` clauses (`1/3` sub-checks). Diagnostic only.
+- **Wording locks (Item `J`, permanent):**
+  - *"python_assign and compute_inc occupy different input directions (A-space projected overlap 13th of 15 pairs); removing either still raises c3 errors (H, I), so shared failure does not imply shared directions."*
+  - **The `0.01` damping that suppresses `G` applies to the Item `J` log-det and the `S_head` score, NOT the training penalty (`Tr(dW^T G dW A)`, no damping). Do NOT write that the training shield ignores `G`.**
+  - The unfactored (`kron`) rankings include `M = 2` MC noise in `G` (`0.21–0.55` relative between draws); do not read them as a flip.
+- **Authorized: `Item N`** (forward test of Item `J`'s `mixed | fixed | B2(iv)` percentile as a shield-safety predictor; 2 arms, `s101`, same runner `run_exploratory_gemma4_e2b_it_pool_renorm_s101_cuda.py` & arm as `abf0fa9` / `7fb97aa`: `Test C` heads `CHAT_OWN`, `BROAD_9600`, `mu = 2000`, `500` steps; old-arm parity check before running; `fp32` `L15`-tail `chat50 KL`; seeds in `20262752..20262759` [allocated: `N1 = 20262752/20262753`, `N2 = 20262754/20262755`; `K` shifted to `20262760`, `L` to `20262761/20262762`]; pre-register & commit first):
+  - `N1 NOVARSHADOW_RENORM_s101`: drop `c2:var_shadowing:A/B` (Item `J` mixed pct `32.4%`); re-weight remaining `12` cells by `7/6`.
+  - `N2 NOPROSE_RENORM_s101`: drop `s3a:prose_ledger_not_recent/recent` (Item `J` mixed pct `97.3%`); re-weight remaining `12` cells by `7/6`.
+  - **Blind referee prediction (locked `07:49 PT`; vs `PROTECTED_BROAD s101`, primary):** `P1`: `N1` `ac:A` and `ac:B` each drop `< 0.03`; `P2`: `N2` `ac:A` or `ac:B` drops `>= 0.05`, with `c3` rising; `P3`: `0` missed cost bars on `N1`.
+
+---
+
+### Author's Note Logged: `2026-12-08 08:01 PT` (`G3-CRUX-V3` Receipt + `Item O: BBH-TRACK Road-Check`)
+- **Referee-verified receipt (`G3-CRUX-V3`):** `b197f7e -> 2c22ea2` (script `0287b193`; report `d1a19a6f`; `0` `paper/` diffs). `INVALID_V3` (`689/790 = 87.2%` parseable; `86` continuations lacked `">"`), `0` edited arms loaded. Ref `P1` MISS; `P2–P4` `UNSCOREABLE`. **CRUXEval-O parked permanently (no `V4`). Never cite `bdcfa74`, `50d826d`, or `2c22ea2` as a coding result.**
+- **Active strict sequential GPU queue (`300 W` cap):** **`Item M -> Item N -> Item O -> Item K -> Item L`**.
+- **Authorized: `Item O` (`BBH-TRACK` Road-Check; standalone script; `0` training; forward-only exact conditional log-prob scoring; `boot_seed = 20262780`; `D1/G3b` shifted to `20262790+`):**
+  - Author-approved download: ONLY the **7 active task files** from official GitHub `suzgunmirac/BIG-Bench-Hard` at a pinned commit (HF `lukaemon/bbh` only if GitHub unreachable; log which + commit + each file's `SHA-256`; never substitute synthetic data).
+  - Active `7`: `penguins_in_a_table`, `tracking_shuffled_objects_{three,five,seven}_objects`, `web_of_lies`, `disambiguation_qa` (labeled *"near the protected pronoun_reference family"*, not clean transfer), `sports_understanding` (non-tracking control; flag if drop `>= 0.03`).
+  - **SEALED (never fetch, open, or evaluate):** `logical_deduction_{three,five,seven}_objects`, `navigate`, `temporal_sequences`, `boolean_expressions`.
+  - Protocol: direct `0`-shot chat template (`enable_thinking = False`, no XML tags); exact conditional log-prob over valid options (`bf16` forward, `fp32` `log_softmax`); pre-commit tokenizer check (untouched only): `100%` zero BPE merge across prompt/candidate seam & equal option token length within each task; `ZERO_CONTROL` parity (`max abs diff == 0.0`); floor rule `unt_acc <= mean_i(1/k_i) + 0.05` (FLOOR logged in JSON, excluded from primary); report untouched predicted-letter vs gold distribution per task; pre-reg & commit before any edited arm loads.
+  - Arms (`1` unt + `6 x 3 = 18` saved Q-row checkpoints): `untouched`, `S_HEAD_TOP3`, `GRADNORM_TOP3`, `TESTC_KFAC`, `UNION6_BROAD`, `M1 SWAP3`, `M2 SPEC4`.
+  - **PRIMARY (one number):** `UNION6_BROAD` 3-seed mean minus untouched on pooled items of non-FLOOR tracking tasks (`penguins`, `tracking 3/5/7`, `web_of_lies`), paired bootstrap `95%` CI (`10k`, `boot_seed = 20262780`).
+  - **Blind referee prediction (locked `08:01 PT`):** `P1`: untouched non-FLOOR on `tracking_three_objects` and `penguins`; `P2`: PRIMARY diff in `[-0.02, +0.03]`; `P3`: no arm flagged on `sports_understanding`; `P4`: `GRADNORM_TOP3` mean margin change pooled over all `5` tracking tasks (FLOOR included) exceeds `S_HEAD_TOP3`'s (3-seed means). `zero_text_stored = true`, `code_executed = false`, `0` `paper/` diffs.
+
+---
+
+### Post-Run Record: Item `M` / `M1_SWAP3` (`2026-12-08 08:16 PT`, `3` seeds, exact weight match to `S_HEAD_TOP3`)
+- **Pre-reg -> Results:** `a1033cc` (script **`SHA-256: e4acc435386262562e640a7cbd1022eea8be6db9dca8c8b36da801ad1b95ba4b`** unchanged; `1dd3cc19` & `5d469b45` untouched) -> **`exploratory_gemma4_e2b_it_item_m1_swap3_report.json`** (`112,355 B`, **`SHA-256: c69642dd277679b29ab670c3bf391ecd6305c86a1dca26eef6d69662ece2004a`**; `1,022.2 s`, `post_unload_vram_mb = 16.25 MB`, `boot_seed = 20262740`, `0` `paper/` diffs, `zero_text_stored = true`, Q-row-only asserted).
+- **Delta `SHA-256`s (`s101–s103` step 500):** `s101 = 818fe7db...`, `s102 = 6179685d...`, `s103 = ac4ed951...` (step-100: `be6847c3...`, `9e87f1f4...`, `e97e2594...`).
+- **Parity:** `shead_kfac_ext` (`93e324f1`, seed `20262641`, `max_rel = 0.0`); `ZERO_CONTROL KL = 0.0, id48 = 1.0`; **`S_HEAD_TOP3 s101 fp32_kl = 7.41201968e-05` (`abs_diff = 0.0` exact vs `89851fa`)**.
+- **Watchdog (`300.00 W` cap):** `507` new rows, `new_max = 358.94 W`, `new_gt400 = 0` | cumulative **`38,726`** rows, `cum_max = 381.64 W`, `cum_gt400 = 0`, `OVERPOWER_FLAG = ABSENT`, `0` Xids.
+- **Step-500 3-Seed Means (`L24H7 full [512], L24H3 full [512], L20H3 slid [256]`; `1,966,080` weights — exact match to `S_HEAD_TOP3`, isolating `L15H1 -> L20H3`):**
+  - `primary WEAK-8 = 0.73464` (`0.73438, 0.73438, 0.73516`; `−0.10391` vs `TOP3`), **`WEAK-6 = 0.94861`** (`0.95000, 0.95000, 0.94583`), `raw WEAK-8 = 0.96536`, `q_near WEAK-8 = 0.79688`, `free WEAK-8 = 0.54427`.
+  - **`table_rows_2 = 0.09271`** (`0.08750, 0.08750, 0.10313`; `nr = 0.11875, r = 0.06667`; **`−0.52083` vs `TOP3` `0.61354`**).
+  - **`scope_V1:py_nocmt = 0.88542`** (`0.88750, 0.88125, 0.88750`; **`+0.31250` vs `TOP3` `0.57292`**); `scope_V2:py_nocmt = 0.98542`.
+  - Held-out `4` cells (primary): `ac:A = 0.56250` (`0.5625, 0.56875, 0.55625`; `+0.0125` CI `[−0.025, +0.052]`; 7-class `c3: 0.1375->0.0625, c4: 0.3125->0.3750`); **`ac:B = 0.74792`** (`0.74375, 0.75000, 0.75000`; raw drop `0.01458`, CI `[−0.040, +0.004]`, McNemar `fixed/broken = 0/3, 1/3, 1/3` [`2` fixed, `9` broken], 7-class `c3: 0.2125->0.2333`); `fab:A = 0.99375`; **`fab:B = 0.93750`** (`0.00000` drop `3/3` seeds).
+  - Cost bars: **`0` missed**. `dWT2 with BOS = +0.000120` (`base 5.206671`, `+0.0023%`, seeds `+0.000432, +0.000118, −0.000190`); **`dWT2 without BOS = −0.004439`** (`base 9.733856`, `−0.0456%`, seeds `−0.004007, −0.004448, −0.004862`). `delta_l2_mean = 3.21283` (`L24H7 1.848, L24H3 1.965, L20H3 1.744`), stored `fpen = 3.6547e-05` *(under-counts 16–52x per D0)*.
+  - **Primary IEEE `fp32` `L15`-tail `chat50 KL`:** **`3.34145e-05`** (`std 1.84e-06`; seeds `3.5525e-05, 3.2126e-05, 3.2592e-05`; **`0.43909x` of `TOP3` `7.6099e-05`**), `id48 = 0.96667` (`0.94, 0.98, 0.98`); `s101` step-100 `2.4273e-05` (`id48 = 0.96`). Post-hoc zeroed solos inside jointly trained deltas: `L24H7 = 1.3788e-05 (41.2%, id48=0.993)`, `L20H3 = 8.7146e-06 (26.1%, id48=0.953)`, `L24H3 = 6.8974e-06 (20.6%, id48=0.980)`; sum/joint additivity = **`0.87927x`** (`0.897, 0.871, 0.869`).
+  - Shared-head cosines (`fp64`): vs `S_HEAD_TOP3` (`L24H7, L24H3`) `0.8780` (`0.877, 0.879`); vs `GRADNORM_TOP3` (`L24H7, L20H3`) `0.7954` (`0.850, 0.742`).
+- **Registered label & blind `07:27 PT` referee scorecard:** **`NOT_BETTER`** (passed `4/5` conditions; missed `tables >= 0.56` [`0.09271`]; exact & rounded `7.61e-5` bars agree). Referee **`2/4`** — `tables >= 0.56` **MISS** (`0.09271`); `scope_V1 >= 0.75` **HIT** (`0.88542`); `fp32_kl <= 4.5e-5` **HIT** (`3.3415e-05`); `ac:B >= 0.78` **MISS** (`0.74792`).
