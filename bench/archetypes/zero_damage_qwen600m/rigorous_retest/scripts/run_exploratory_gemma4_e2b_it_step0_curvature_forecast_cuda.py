@@ -90,7 +90,7 @@ PROBE_R_HALF = 0.5
 FROZEN_MU = 2000.0
 B2IV_LAM = 0.01
 N_NULL_DIRS = 200
-VOCAB_CHUNK = 64
+VOCAB_CHUNK = 16
 
 # Disjoint seeds strictly above Item I (20262710..20262711) and disjoint from 20263600..09
 SEED_CURV_NULL = 20262720
@@ -1052,7 +1052,7 @@ def mode_run(args: argparse.Namespace) -> None:
             "bf16_gemm_M_L_vs_M_1_cos": round(cos_g, 7),
         }
         assert cos_g > 0.95, (test_lh, rel_g, cos_g)
-    del inp4, att4, lp4, sub4_ans
+    del inp4, att4, lp4, sub4_ans, hs_f, hr_f, lg_f, hs_l, hr_l, lg_l, hr_r, lg_r, hr_15, lg_15, hr_li, lg_li, dq_t, dq_p, dq_last, xc_s, dl_s, xc_15, dl_15
     print(f"  [FINITE-PERTURB GRAD PARITY (r=1.0)] {grad_replay_parity}", flush=True)
 
     # Run all 15 heads x 3 directions (v_nat, v_raw, v_adam) = 45 full-8,000-item finite-difference CE probes
@@ -1348,6 +1348,7 @@ def mode_run(args: argparse.Namespace) -> None:
         part_b_sec = round(time.time() - t_b0, 2)
         print(f"[PART B DONE] 90 fp32 replays in {part_b_sec:.1f}s | peak VRAM={peak_fp32_vram_mb:.1f} MB", flush=True)
 
+        del _collect_pool_from_layer, _set_head_f32, h0_parts, xs_c, gl, xc, pre_h, _phk, hk
         del layers_f32, norm_f32, W_f32, orig_q_f32, h0_all, inter_full, inter_xs, pool_c15
         del orig_snap, lm_head, _norm, layers, lm, model
         gc.collect(); torch.cuda.empty_cache(); torch.cuda.synchronize()
