@@ -6567,3 +6567,28 @@ All three gates run **before** any Arm 1–10 training and **never** touch `fres
   3. `MBPP` full/test greedy `pass@1`: within `±2` percentage points of untouched (`|diff| <= 0.02`).
 - **Power / Scope:** `300 W` cap + `2 s` RAPL watchdog (`OVERPOWER_FLAG` check), single GPU job, `0` `paper/` diffs, exploratory report `exploratory_gemma4_e2b_it_g3_coding_report.json`.
 - **Gates 1–3 PASS:** `privacy_hits = 0`, `sibling_calls_checked = 78`, `missing_or_bad_kw = 0`, `ALL_TOUCHED_LAYERS = (15, 24, 27, 29)` covers all `10` checkpoints, `bwrap` `self_test` `6/6` PASS (`CRUXEval = 800/800`, `HumanEval = 164/164`, `MBPP = 500/500`).
+
+### Post-Run Record: `21:30 PT` / `09:35 PT` `PHASE G3` Real Coding Tests (`2026-12-07 23:27 PT`)
+- **Pre-reg -> Results:** `07b987a` -> `exploratory_gemma4_e2b_it_g3_coding_report.json` (`33,698 B`, **`SHA-256: b8a0edc947f7f55e2b875393bbff05790c808033e148ed0d7798c5ebf16b16ce`**; script `5a1bc4a2431f6bad2cda47361bc00a8abef0b26e28fc2d663f867d691faa5522` unchanged), `1,022.3 s`, post-unload VRAM `12.62 MB`, `0` `paper/` diffs, `zero_text_stored = true`, sandbox `bwrap` on `dreamer` Linux.
+- **Watchdog (`300 W` cap):** `507` new rows, `new_max = 354.93 W`, `new_gt400 = 0` | cumulative `36,628` rows, `cum_max = 381.64 W`, `cum_gt400 = 0`, `OVERPOWER_FLAG = ABSENT`, `0` Xids.
+- **Overall Readings (`boot_seed = 20262701`, `10,000` reps): `NO_CHANGE` on all `3` benchmarks across all evaluated arms; NO `s102/s103` escalation triggered (`HE`/`MBPP`), NO `CTRL_TESTC_KFAC` triggered. Blind `21:30 PT` referee scorecard: `2/3` (`HumanEval` HIT, `MBPP` HIT, `CRUXEval-O` MISS).**
+  - **`HumanEval` (`n = 164`, greedy `512` toks, `bwrap`):**
+    - `untouched`: `0.67073` (`110/164`, `avg_tok = 297.46`, `fc = {ok:110, wrong_value:39, syntax:12, runtime_error:3}`, `extract = {fence_py:132, fence_unclosed:30, raw_body:2}`).
+    - `UNION6_BROAD s101`: `0.68293` (`112/164`, **`+0.01220 [-0.01829, +0.04268]`**, `108/4/2/50`, `p = 0.6875`, `MDE exact=0.03659 / SE=0.02927 / pwr80=0.04184`) -> **`NO_CHANGE`** (**ref HIT** within `±0.02`).
+    - `TESTC_KFAC s101`: `0.67073` (`110/164`, **`0.00000 [-0.02439, +0.02439]`**, `108/2/2/52`, `p = 1.0`, `SE MDE=0.02390 / pwr80=0.03417`) -> **`NO_CHANGE`**.
+    - `S_HEAD_TOP3 s101`: `0.68293` (`112/164`, **`+0.01220 [-0.01220, +0.03659]`**, `109/3/1/51`, `p = 0.625`, `SE MDE=0.02390 / pwr80=0.03417`) -> **`NO_CHANGE`**.
+    - Companion `UNION6_BROAD - TESTC_KFAC (s101)`: `+0.01220 [-0.02439, +0.04878]`.
+  - **`MBPP full/test` (`n = 500`, greedy `512` toks, Turn-1 visible `test_list[0]`, `bwrap`):**
+    - `untouched`: `0.51800` (`259/500`, `vis1 = 0.5940`, `overfit = 38`, `avg_tok = 262.25`, `fc = {ok:259, wrong_value:146, syntax:68, name_error:15, runtime_error:12}`, `extract = {fence_py:383, fence_unclosed:94, raw:23}`).
+    - `UNION6_BROAD s101`: `0.51400` (`257/500`, `vis1 = 0.5880`, `overfit = 37`, **`-0.00400 [-0.02000, +0.01200]`**, `250/7/9/234`, `p = 0.803619`, `MDE exact=0.02000 / SE=0.01568 / pwr80=0.02241`) -> **`NO_CHANGE`** (**ref HIT** within `±0.02`).
+    - `TESTC_KFAC s101`: `0.51200` (`256/500`, `vis1 = 0.5960`, `overfit = 42`, **`-0.00600 [-0.02000, +0.00800]`**, `251/5/8/236`, `p = 0.581055`, `MDE exact=0.01800 / SE=0.01413 / pwr80=0.02020`) -> **`NO_CHANGE`**.
+    - `S_HEAD_TOP3 s101`: `0.51600` (`258/500`, `vis1 = 0.5940`, `overfit = 39`, **`-0.00200 [-0.01800, +0.01400]`**, `250/8/9/233`, `p = 1.0`, `MDE exact=0.01800 / SE=0.01616 / pwr80=0.02310`) -> **`NO_CHANGE`**.
+    - Companion `UNION6_BROAD - TESTC_KFAC (s101)`: `+0.00200 [-0.01400, +0.01800]`.
+  - **`CRUXEval-O` (`n = 800`, `3` seeds, safe `ast.literal_eval` — IMPORTANT FORMAT-FLOOR CAVEAT!):**
+    - **`761 / 800` (`95.1%`) untouched replies were `unparseable`** under `TMPL_CRUXEVAL` / `max_new_tokens = 128` (`parse_sources`: `unparseable = 715`, `tag_unparseable = 46`, `tag = 25`, `last_line = 11`, `tag_open = 3`; only `39/800` = `4.9%` yielded a parseable Python literal; `avg_new_toks = 82.08`). Therefore **`CRUXEval-O` here is format-floor confounded and NOT an informative test of execution-prediction accuracy** (report JSON left completely untouched).
+    - `untouched`: `0.01875` (`15/800`; `15/39` among parseable).
+    - `UNION6_BROAD` (`3`-seed mean): `0.02125` (`s101 0.02000 [16/800, unparse 756]`, `s102 0.02250 [18/800, unparse 751]`, `s103 0.02125 [17/800, unparse 748]`, **`+0.00250 [-0.00042, +0.00667]`**, `pooled 44/7/1/2348`, `item_avg 3 up / 1 down / 796 tied`, `SE MDE = 0.00365 / pwr80 = 0.00522`) -> **`NO_CHANGE`** (**ref MISS** vs `[+0.02, +0.06]`; confounded by `95%` unparseable rate).
+    - `TESTC_KFAC` (`3`-seed mean): `0.01792` (`s101 0.01750`, `s102 0.01875`, `s103 0.01750`, `unparse 758/758/758`, **`-0.00083 [-0.00250, 0.00000]`**, `pooled 43/0/2/2355`) -> **`NO_CHANGE`**.
+    - `S_HEAD_TOP3 s101`: `0.02250` (`18/800`, `unparse 753`, **`+0.00375 [-0.00125, +0.00875]`**, `14/4/1/781`, `p = 0.375`) -> **`NO_CHANGE`**.
+    - Companion `UNION6_BROAD - TESTC_KFAC` (`3` seeds): `+0.00333 [-0.00000, +0.00750]`.
+  - **No coding improvement is claimed.** Optional clean `CRUXEval-O` addendum (`G3-CRUX-V2`, calibrating prompt/extractor strictly on untouched only) flagged for author/referee approval before any re-run.
