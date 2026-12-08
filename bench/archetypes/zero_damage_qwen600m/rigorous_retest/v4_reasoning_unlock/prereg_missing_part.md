@@ -6716,3 +6716,22 @@ All three gates run **before** any Arm 1–10 training and **never** touch `fres
     - `P3`: `TESTC_KFAC` 3-seed mean diff vs `untouched` within `±2` pts (`[-0.02, +0.02]`).
   - Standalone script, frozen template `SHA-256`, and safe extractor will be committed and pushed BEFORE any edited arm loads.
 - **Queue after `G3-CRUX-V2`:** straight to **Item `F` (`GRADNORM_TOP3`, 3 seeds)** with `fp32` `L15`-tail `chat50 KL` (`89851fa` protocol).
+
+### Pre-Registration: `G3-CRUX-V2` Frozen Template, Extractor & Standalone Script (`2026-12-08 06:47 PT`, committed BEFORE any edited arm loads)
+- **Calibration Summary (strictly `untouched` `google/gemma-4-E2B-it`, locked `indices 0..9` from `20cf6e4`, greedy `max_new_tokens = 512`, `enable_thinking = False`, zero edited arms loaded, zero raw text stored/printed; `21 + 13 = 34` WD rows `max = 258.91 W`, `over_400 = 0`, cum `37,533` rows `OVERPOWER_FLAG = ABSENT`):**
+  - Round 1 diag: `T0_old_0shot` (`max=128`): `6/10` truncated, `1/10` parseable (`0/10` ok); `T0_old_0shot` (`max=512`): `3/10` truncated, `3/10` parseable (`2/10` ok); `T1_direct_0shot_ex`: `0/10` truncated (`tok 3/9/25`), `8/10` parseable (`2` unquoted literals); `T2_direct_2shot_official`: `1/10` truncated, `9/10` parseable; `T3_direct_2shot_lit`: `1/10` truncated, `6/10` parseable; `T4_short_cot_2shot`: `1/10` truncated, `8/10` parseable.
+  - Round 2 candidates (`gold_types = [list, dict, str, str, str, tuple, list, list, str, bool]`):
+    - **`T5_direct_0shot_repr_quotes` (SELECTED):** **`10/10` parseable (`srcs = {'tag': 10}`), `0/10` truncated (`tok = 6/12/24`), `10/10` exact Python return-type match, `4/10` ok (`0.5 s`)**.
+    - `T6_direct_3shot_xml_repr`: `8/10` parseable, `2/10` truncated; `T7_direct_3shot_assert_strict`: `9/10` parseable, `1/10` truncated; `T8_direct_3shot_pyfence`: `10/10` parseable, `0/10` truncated (`tok 8/13/19`, `9/10` type match, `3/10` ok).
+- **Standalone Script:** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/scripts/run_exploratory_gemma4_e2b_it_g3_crux_v2_cuda.py`
+  - **Script `SHA-256`:** `9be42d6977730df75b97872828635a0263c6d83c9cf33f382c83d1f2f95d50f8`
+- **Frozen Prompt Template (`T5_direct_0shot_repr_quotes`, zero-shot):**
+  - **Template `SHA-256`:** `7f4aa04f99737a9a03b475ae929e4b9aea2b8a620aeea1ea73c585ba95152119`
+  - **Safe Extractor:** `extract_and_score_crux_v2` — strictly `ast.literal_eval` ONLY (`bool != int`, `tuple != list`, exact recursive equality; model output NEVER executed): (1) last `<answer>...</answer>` (stripping optional outer fence/backticks/assert prefix; else last line inside tag); (2) unclosed `<answer>` first non-empty line; (3) last fenced code block; (4) last inline `assert f(...) == <literal>`; (5) last non-empty line.
+- **Splits, Arms, Seeds, Gate & Predictions (exact `06:44 PT` note; `bdcfa74` asserted untouched `b8a0edc9...`):**
+  - Primary read: **`790` non-calibration items (`indices 10..799`)**; companion: full `800` (`indices 0..799`) + `common_parseable` descriptive companion.
+  - Arms/seeds: `untouched` (evaluated FIRST); `UNION6_BROAD` (`s101/s102/s103`, keeps `PROVISIONAL_HELPED_NO_MATCHED_CTRL`); `TESTC_KFAC` (`s101/s102/s103`, auto-runs `CTRL_TESTC_KFAC` `s101/s102/s103` if `CI > 0` & `3/3 > unt`); `S_HEAD_TOP3` (`s101`).
+  - Validity gate: if `untouched` unparseable `> 10%` (`> 79/790`) on the `790`, halts BEFORE any edited arm loads, writes `status = "INVALID_V2"`, `arm_differences_read = false`.
+  - Disjoint bootstrap seed: **`SEED_CRUX_V2_BOOT = 20262730`** (`10,000` reps; internal `CTRL` trigger RNGs `20263631..32`).
+  - Blind `06:44 PT` scorecard (`P1–P3` on `790`): `P1` untouched parseable `>= 0.90`; `P2` `UNION6_BROAD` 3-seed mean diff in `[+0.01, +0.05]`; `P3` `TESTC_KFAC` 3-seed mean diff in `[-0.02, +0.02]`.
+- **Gates 1–3 PASS:** `privacy = 0`, all `ast.Attribute` + signatures verified, `SELF_TEST_OK` `7/7` (canonical `800/800`, injection rejection, `79/790` vs `80/790` gate, `P1–P3` boundaries, `bdcfa74` untouched, `10` ckpts verified). Report: `exploratory_gemma4_e2b_it_g3_crux_v2_report.json`.
