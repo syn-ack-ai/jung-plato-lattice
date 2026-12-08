@@ -8149,3 +8149,25 @@ took (eval only, 0 training)
 
 Zero paper/ edits. Chat-model results stay exploratory.
 ```
+
+
+---
+
+## Item S2 Pre-Registration (2026-12-08 13:34 PT — Locked BEFORE GPU Run)
+
+- **Authority:** `AUTHOR'S NOTE 2026-12-08 13:06 PT` (logged verbatim above).
+- **Script:** `run_exploratory_gemma4_e2b_it_item_s2_trained_delta_efficiency_cuda.py` (`875` lines, `45,234 B`, `SHA256 = aafb27f8a1a6fa1a88c92aeea84c787529d37221c757bdd23f8e3c661c05940d`).
+- **Independent read-only subagent review:** `ebe49226` — v1 caught 1-line `[BLOCKER]` import typo (`shead_d0_companion_cuda` -> `shead_d0_curvature_cuda`); patched in v2 along with moderates/nits -> **`PASS`** (zero new blockers, moderates, or nits). Live `--mode self_test` PASS on `dreamer`.
+- **Protocol (0 training, eval only, TF32=False, IEEE fp32 L15..34 tail, Q-row-only, zero text stored):**
+  - Model: `google/gemma-4-E2B-it@4adf15748de9e1a0097b6274cee9c15836c41c37`.
+  - Heads: `SPEC4` (`L24H7`, `L24H3`, `L20H3`, `L18H7`), exact Item S `BROAD_9600` splits (`grad_seed=20262850`, `val_seed=20262851`), exact K-FAC `bbf05227` (assert `max_rel=0.0` vs `93e324f1`, `seed=20262641`).
+  - Step sizes (total `SPEC4` Q-row L2 = `eps`): `0.05` (primary), `0.02` (local-regime check).
+  - Directions (12 total):
+    - Saved descent deltas (`W_0 + eps * d`, all 9 verified present & unmodified, Q-row-only): `P1_DELTA_s101..s103` (step-500), `P1_DELTA100_s101..s103` (step-100, existing saved files only), `M2_DELTA_s101..s103` (step-500).
+    - Gradient directions (`W_0 - eps * d`): `RAW`, `NAT_1e-4`, `NAT_1e-3`. Must match Item S (`452c0e0e`) to `<= 1e-6` relative (`id48` exact), else `status="REPRO_MISMATCH"` + `SystemExit(2)`.
+  - Report target: `exploratory_gemma4_e2b_it_item_s2_trained_delta_efficiency_report.json`.
+  - Label `NAT_HEADROOM`: `max(eff(NAT_1e-4), eff(NAT_1e-3)) >= 10x mean(eff(P1_DELTA_s101..s103))` at `eps=0.05` (unrounded).
+  - Power / safety: `300.00 W` cap, 2 s watchdog, `< 128 MB` post-unload VRAM, `0` `paper/` diffs.
+- **Blind referee predictions (verbatim from 13:06 PT):**
+  - `S2-P1 (low confidence): NAT_HEADROOM does NOT hold.`
+  - `S2-P2: P1_DELTA measured/predicted KL ratio lies between 10 and 60 (the under-count range seen in training).`
