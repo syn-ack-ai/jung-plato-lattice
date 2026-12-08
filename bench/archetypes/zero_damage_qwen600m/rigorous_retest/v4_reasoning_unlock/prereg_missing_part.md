@@ -6155,3 +6155,12 @@ All three gates run **before** any Arm 1–10 training and **never** touch `fres
   - **E (`D1`, gated in on `TESTC / c67f00ed`, keeping `d5d3160` 3-seed labels intact):** note refreshed arms re-sample `(A, G)` each stage while `REANCHOR_FROZEN` keeps one `M = 2` draw; add two **1-seed `s101` attribution companions** (`STATIC_M8`: anchor `W_0`, `M = 8` fresh draws, `mu = 2000`; `STATIC_MU2X`: anchor `W_0`, stored `(A_0, G_0)`, `mu = 4000`; expand to 3 seeds only if `D1` triggers `CURVATURE_HELPS`). Credit curvature over `M/mu` only if winning refreshed arm beats both companions on `s101` `WEAK-8 / q_near` frontier (stronger `q_near` at `WEAK-8` within `1 pp`, OR `>= +1.5 pp` `WEAK-8` at matched-or-better `q_near` and pool KL).
   - **Parked:** `POOL_NOBOS_s101`, `SCOPE_HALF`, `SCOPE_SHUFFLED`, `BASE_HEADS`. **Skipped:** `CONSOLIDATE`, `LOOP_DISTILL`.
   - **Then:** `Phase G3` → `Phase G3b`.
+
+- **Queue Insertion (`AUTHOR'S NOTE 2026-12-07 19:44 PT`, replaces `19:36` & `19:40` notes; received `19:35:12 PT`; `S_HEAD_ARM` untouched):**
+  - Inserted right after `S_HEAD_ARM` and BEFORE the `D0` repeat (`~36 s`, forward/backward only, zero training; items `C/D/E` from `19:20 PT` unchanged): **`S_head` within-family deranged-target control** (`c67f00ed` `8,000` items, `lam = 0.01`, exact `B2(iv)` pool & `M = 1`, `SEED_TB_FISHER_L15_MC = 20262506`, answer type preserved per family via deterministic within-family derangement with logged seed `>= 20262645`).
+  - Exact `B2(iv)` formula logged: `S_head(lam) = sum_{i,j} M_{ij}^2 / ((e_{G,i} + lam) * (e_{A,j} + lam))`, `M = Q_G^T grad Q_A`; numerator alone = `||grad||_F^2 = sum M_{ij}^2`; denominator inverse-trace = `Tr((G + lam I)^-1) * Tr((A + lam I)^-1)` (and `Tr(G) * Tr(A)` reported alongside).
+  - Report: (1) Spearman `rho` (real vs shuffled `S_head`) over all `160` heads AND within `full` (`32`) and `sliding` (`128`); (2) shuffled ranks of `TOP3 (L24H7, L24H3, L15H1)` and `MED3 (L24H1, L29H3, L21H0)` on full `S_head` AND numerator alone; (3) `rho` real vs shuffled for numerator alone, and `rho` real `S_head` vs denominator term alone.
+  - **Blind Referee Predictions (`G1–G3`, logged BEFORE control runs):**
+    * `G1`: Numerator-alone `rho` (real vs shuffled) `< 0.5` over `160` heads.
+    * `G2`: At most `1` of the `3` `TOP3` heads stays in the shuffled full-`S_head` top `10` (shuffled numerator ranks reported alongside).
+    * `G3`: Full-`S_head` `rho` is higher than numerator-alone `rho` (shared denominator).
