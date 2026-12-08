@@ -7372,3 +7372,94 @@ ITEM R: UNION6_BROAD per-head zeroing (eval only, 0 training)
   - `M2_SPEC4`: `k=3 all +0.0067 (6/0) / test +0.0000`, `k=5 all +0.0011 (11/10) / test +0.0133`, `k=7 all −0.0011 (6/7) / test −0.0000`.
 - **Blind `09:50 PT` referee scorecard (`1/3`):** `P1` (`k=3 acc < 0.45` & top error `STARTING`) **MISS** (`acc = 0.3133 < 0.45` ok, top error **`mid_way = 78` vs `starting = 1`**; `all300` agrees); `P2` (`k=3 HELD_NOT_SAID`, low conf) **MISS** (`PARTIAL`, `0.4667` vs bars `0.5133 / 0.5833`); `P3` (`k=7 NOT_HELD`) **HIT** (`0.1733 <= 0.2429`).
 - **10 shuffle child seeds (`SeedSequence(20262803)`):** `[3581067452, 2526169558, 2843730405, 3191092110, 879365076, 157981566, 1580131908, 3603281647, 4005983272, 1960254963]`.
+
+---
+
+### Author's Note Logged: `2026-12-08 11:05 PT` (`Item Q` Receipt + Wording Locks + `Item Q2`)
+```text
+AUTHOR'S NOTE 2026-12-08 11:05 PT
+FOR: PAPER AGENT (antigravity, dreamer). Not for tinyarch.
+Do not interrupt Item R.
+
+ITEM Q RECEIPT (verified read-only): cce2881 -> f4c778a, generator
+fc971fd3 and runner c5773442 unchanged, report 3887811e, 0 paper/
+diffs. k=3 PARTIAL, k=5 NOT_HELD, k=7 NOT_HELD. Referee 1/3.
+
+WORDING LOCKS
+- k=3 untouched output: "never names the starting object (0/96 when
+  it is the answer) and splits ~50/50 between the other two; that
+  rule alone predicts 0.34 vs 0.35 observed." Do not describe the
+  k=3 output as partial tracking; mid_way errors follow from this
+  rule.
+- Start-avoidance is shown at k=3 only. At k=5/7 answers lean on
+  object-name priors; do not write "anti-start push at every size".
+- Item Q rules out a hidden multi-swap answer at k=5/7 for a linear
+  probe at the last token only. It says nothing about what training
+  or distillation could teach. Never write "rules out distillation".
+- The k=3 probe (0.467) must be compared with an "always the start"
+  rule (0.367 on the test split), not only with the output.
+
+QUEUE: R -> Q2 -> O2 -> K -> L.
+
+ITEM Q2: k=3 suppression check + fair probe baseline (forward only,
+untouched only, 0 training)
+- Same twins and splits as Item Q (generator fc971fd3, seeds
+  20262800/20262801), k = 3, 5, 7. Fit probes on L19..29 only; skip
+  L0..18 and the 10-shuffle controls (Item Q already ran them).
+- (a) Logit lens L19..34, on all 300 items (test 150 beside it):
+  margin m = logit(start) - max logit over the other k-1 objects,
+  per layer, reported separately for final == start and
+  final != start items. At k=5 and k=7, also split final == start
+  items into never-swapped (queried person in no swap) and swapped,
+  with counts.
+- (b) Start-only baselines on the Item Q test split: "always answer
+  the start", and a multinomial LR on start_obj_id one-hot alone
+  (same CV and C grid as Item Q). Paired item bootstrap of the best
+  band primary probe minus the better of the two baselines.
+- (c) open_pos vs final_obj_id, paired by item: primary = each probe
+  at its own best layer in L19..29; also log the same-layer diff at
+  both peak layers.
+- boot_seed 20262808.
+- Labels (per k):
+    LATE_SUPPRESSION: on final == start items, mean m is > 0 at some
+      layer in L19..23 and < 0 at L34.
+    TRACKING_IN_SUPPRESSION: at L34, mean m on final == start items
+      minus mean m on final != start items > 0, two-sample bootstrap
+      CI excluding 0 (the start is pushed down less when it is the
+      answer). Otherwise NO_CONDITIONAL_DIFFERENCE.
+    TRACKING_BEYOND_START: (b) CI excludes 0, probe higher.
+    SLOT_OVER_OBJECT: (c) primary CI excludes 0, open_pos higher.
+- Commit prereg + script before running. 300 W cap, 2 s watchdog,
+  TF32 off.
+- Blind referee predictions (log verbatim):
+    Q2-P1: LATE_SUPPRESSION at k=3.
+    Q2-P2 (low confidence): TRACKING_IN_SUPPRESSION at k=3.
+    Q2-P3 (low confidence): TRACKING_BEYOND_START at k=3.
+    Q2-P4 (low confidence): SLOT_OVER_OBJECT at no k.
+```
+
+---
+
+### Pre-Registration: Item `R` — `UNION6_BROAD` Per-Head Zeroing (`2026-12-08 11:03 PT`, eval only, `0` training)
+- **Authority:** `2026-12-08 10:27 PT` Author's Note (exploratory open-book diagnostic; `0` `paper/` diffs; `zero_text_stored = true`; `code_executed = false`; TF32 disabled globally via `allow_tf32 = False` + `set_float32_matmul_precision("highest")`).
+- **Standalone script:** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/scripts/run_exploratory_gemma4_e2b_it_item_r_union6_zeroing_cuda.py`
+  - **`SHA-256`:** `e659512ec13c37156c0a62efcd4a7cf86b64dd91e8ae5820548435631c842b74`
+  - Output JSON: `bench/archetypes/zero_damage_qwen600m/rigorous_retest/v4_reasoning_unlock/exploratory_gemma4_e2b_it_item_r_union6_zeroing_report.json`
+  - **Pre-run review & gates:** Independent read-only fresh-context `research` subagent review (`0` `[BLOCKER]`s; all `5` `[MODERATE]` defensive hardening items patched: zero-guard on `fp32` stdout/ratios, head-key/count assert in `fp32` zeroing loop, `S_HEAD_TOP3` `TOUCHED_LAYERS` assert, explicit `TABLE_2_CELLS ⊆ WEAK_8_CELLS` & `len == 160` & disjointness asserts, post-restore untouched & TF32 re-assert before `fp32` context; plus `d10_tids` strict 1-tok check & `src != dst` guard). Inline Gates 1–3 `PASS` (`GATE1_RECHECK_OK`, `SELF_TEST_OK`, `GATE3_OK`: saved `b458bca` preds reproduce `max_dW8 = 0.00e+00`, `max_dCell = 0.00e+00`, `fp32_mean = 4.393202e-05`).
+- **Inputs (read-only `UNION6_BROAD` step-500 Q-row-only deltas from `b458bca`; `3,932,160` params, `0` `o_proj` keys; masked via temp copies, originals re-hashed after eval):**
+  - `delta_UNION6_BROAD_s101.pt`: `ed64a240656e27cbe6263c73d8105cad037a202b476a9323f29c586f461084dd`
+  - `delta_UNION6_BROAD_s102.pt`: `5f18ca2da55b63255b03e5d78ebb117b21e2cfbe0be290ac887bc48fa63d3d3a`
+  - `delta_UNION6_BROAD_s103.pt`: `9ff79b161f6ac43277146bdc9bb41447ce85193cc30678c164496cd4a1776edc`
+- **Arms (`7 × 3 = 21` evals):** `FULL` + `ZERO_<head>` for each of `L24H7, L24H3, L15H1, L27H7, L29H1, L29H5` (zero that single head's `dq`, keep the other 5).
+- **`FULL` reproduction gate vs `b458bca` (`0ad7ba28...`):** per-seed primary `WEAK-8` (`tol 2e-6`), all key cells (`tol 1e-5`), `fp32 chat50 KL` (`tol 1e-10`), `id48` (`tol 1e-12`). If any fails, output `status = "REPRO_MISMATCH"` and report without labels or interpretation.
+- **Metrics & stats:** primary form (`WEAK-8` + all per-cell values, `table_rows_2` both cells, held-out `alias_chain:A/B` + 7-class errors, trained `fab:B`, `scope_V1:py_nocmt`) + IEEE `fp32` `L15`-tail `chat50 KL` & `id48` (`89851fa` protocol, ratio to `FULL`, no label). Primary paired item bootstrap of `ZERO_<head>` vs `FULL`, **seeds pooled** (`10,000` reps, **`boot_seed = 20262795`**; descriptive companion item-clustered seed-averaged bootstrap alongside). Note: McNemar `p` on pooled correlated seeds is descriptive only.
+- **Per-head labels (3-seed means, seeds-pooled paired 95% CI must exclude `0` in the stated direction; multiple allowed):**
+  - `TABLE_CARRIER`: zeroing drops `table_rows_2` by `>= 0.20`
+  - `AC_A_LIFTER`: zeroing drops `alias_chain:A` by `>= 0.05`
+  - `AC_B_DRAG`: zeroing raises `alias_chain:B` by `>= 0.05`
+  - None → `NO_SINGLE_HEAD_EFFECT`
+- **Caveat printed in report & stdout:** *"The heads were trained jointly, so zeroing one after training is not the same as training without it. Read results as pointers, not proof."*
+- **Blind `10:27 PT` referee predictions (verbatim; strict tie-break logged for `R-P1`: `L15H1` strictly largest drop `>= 0.20`):**
+  - `R-P1`: `zeroing L15H1 gives the largest table_rows_2 drop of the six heads, and it is >= 0.20.`
+  - `R-P2`: `(low confidence): at least one of L27H7, L29H1, L29H5 is AC_A_LIFTER.`
+  - `R-P3`: `(low confidence): no head is AC_B_DRAG (the alias_chain:B cost is spread).`
