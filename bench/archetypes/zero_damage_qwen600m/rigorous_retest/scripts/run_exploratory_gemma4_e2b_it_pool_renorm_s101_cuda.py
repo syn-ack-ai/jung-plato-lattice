@@ -381,6 +381,9 @@ def mode_self_test() -> None:
     _obs_tie = dict(_pb7, c1_correct_chain_end=0.5625, c3_prior_literal_intermediate_name_first_lit=0.11875, c4_offchain_last_literal=0.31875)
     sc2 = score_referee_nocompute(0.5625, 0.6875, ["c2:alias_chain:A(stay_out_8)"], _obs_tie, 0.6125, 0.71875, _pb7)
     assert sc2["registered_label"] == "COMPUTE_NOT_MAIN_SHIELD_A" and sc2["referee_prediction"]["n_matched"] == 0
+    _pb_live = json.loads((default_v4_dir() / "exploratory_gemma4_e2b_it_protected_broad_report.json").read_text(encoding="utf-8"))
+    _pb7_live = dict(_pb_live["heldout_alias_chain_7class_primary"]["c2:alias_chain:A"]["PROTECTED_BROAD"]["per_seed_frac_all"]["s101"])
+    assert _pb7_live == _pb7, _pb7_live
 
     # 4. Upstream SHA locks
     v4 = default_v4_dir()
@@ -960,7 +963,7 @@ def mode_run(args: argparse.Namespace) -> None:
         br_g = s2_rep["group_summaries"]["BROAD"]["cell_means_primary"]
         pb_ac_a = float(pb_e["c2:alias_chain:A"]["acc"])
         pb_ac_b = float(pb_e["c2:alias_chain:B"]["acc"])
-        pb_ac_a_7 = dict(pb_rep["heldout_alias_chain_7class_primary"]["c2:alias_chain:A"]["per_seed_frac_all"]["s101"])
+        pb_ac_a_7 = dict(pb_rep["heldout_alias_chain_7class_primary"]["c2:alias_chain:A"]["PROTECTED_BROAD"]["per_seed_frac_all"]["s101"])
         obs_ac_a_7 = dict(ac_bd["c2:alias_chain:A"][gn])
         assert abs(float(pb_ac_a_7["c1_correct_chain_end"]) - pb_ac_a) < 1e-6
         verdict = score_referee_nocompute(
