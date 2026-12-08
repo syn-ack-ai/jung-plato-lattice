@@ -6632,3 +6632,33 @@ All three gates run **before** any Arm 1–10 training and **never** touch `fres
 - **4 prompt forms (`WEAK-8 / WEAK-6`, `gs500.mix = BROAD_9600`):** `primary 0.68672 / 0.88438` (`tbl2 0.09375`, `sV1_nc 0.88125`, `sV2_nc 0.77500`), `q_near 0.83437 / 0.89375`, `raw 0.82500 / 0.96458`, `free 0.63984 / 0.80729`. All `4` dropped `c2:compute_inc` cells rose to `NOOV_RENORM`/`BROAD` levels (`A: 0.8875 -> 0.93125`, `A2: 0.98125 -> 0.99375`, `A3: 0.9875 -> 0.99375`, `B: 0.99375 -> 1.00000`), while kept `python_assign_not_recent` stayed pinned at `0.85000` (identical to `PB s101`, vs `0.9125` in `NOASSIGN_RENORM_s101`).
 - **Fluency (true IEEE `fp32` `L15`-tail `chat50 KL` primary, `allow_tf32 = False`, `89851fa` protocol):** step 500 **`1.9704e-05`** (`fp32ref 1.7243e-05`, `full48 2.5406e-05`, teacher-forced **`id48 = 0.90`** `[45/50]`, `id32 = 0.94`; step 100 `9.2760e-06`, `id48 = 0.94`). `dWT2 with BOS = -0.000635` (base `5.206671`), `dWT2 without BOS = +0.008350` (descriptive, base `9.733856`). `L2 = 4.97804`, stored `fpen = 2.3663e-05` *(loose underestimate)*.
 - **Cosines (`f64`, combined):** vs `PB_s101 = 0.8868`, `NOASSIGN_RENORM_s101 = 0.8763`, `NOOV_RENORM_s101 = 0.8089`, `NOOV_s101 = 0.8433`, `BROAD_s101 = 0.5328`, `TESTC_KFAC_s101 = 0.7837`.
+
+---
+
+### Pre-Registration: `20:56 PT` Retrospective Step-`0` Curvature & Direction Forecast (`2026-12-08 00:02 PT`)
+- **Authorization:** `AUTHOR'S NOTE 2026-12-07 20:56 PT` (queued after `Item I` per `21:30 PT` / `22:16 PT` / `22:25 PT`; `0` training steps, `0` held-out items read, `0` `paper/` diffs).
+- **Script:** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/scripts/run_exploratory_gemma4_e2b_it_step0_curvature_forecast_cuda.py`
+  - **Script `SHA-256`:** `d1faefb598373b75a143033bad22c6ea0b52ba675b0628813a77bd5c182312da`
+- **Model & Saved Inputs (`15` pairwise-disjoint edited heads across `5` `c67f00ed`-trained arms, `3` seeds `101/102/103` each = `15` step-500 + `9` step-100 deltas; exact per-arm saved training `F_keep,h = (A_all, G_all)`):**
+  - `S_HEAD_TOP3` (`L24H7, L24H3, L15H1`; `shead_kfac_all.pt` `a6c75a1d...`; step-100 saved; `D0` in `6ed6f02`)
+  - `S_HEAD_MED3` (`L24H1, L29H3, L21H0`; `shead_kfac_all.pt` `a6c75a1d...`; step-100 saved; `D0` in `6ed6f02`)
+  - `LAYER_LOW3` (`L24H5, L24H6, L15H0`; `shead_kfac_ext_L15_18_20_21_24_27_29.pt` `93e324f1...`; step-100 saved; no `D0`)
+  - `TESTC_KFAC` (`L29H1, L27H7, L29H5`; `frozen_testb_bundle.pt` `cb1a08bd...`; no step-100; `D0` in `56c95da`)
+  - `CTRL_TESTC_KFAC` (`L29H6, L24H0, L27H0`; `ctrl_kfac_all.pt` `73815776...`; no step-100; `D0` in `56c95da`)
+  - Verified `D0` reports: `56c95da` (`13fdb477...`) & `6ed6f02` (`a50ebfe3...`) -> **`n = 12 >= 9` unique audited heads** for `R4` (3-seed mean `R_curv/R_floor`; seeds NEVER repeated). `c67f00ed_nc_sha256 = c67f00ed8b89...`, `nc_8000_tokenized_ids_sha256 = b6e943cb...`.
+- **Exact Formulas & Hyperparameters (NO post-training norms in probe radius `r`!):**
+  - `g0`: exact mean CE gradient over all `8,000` `c67f00ed` items at `theta_0` (exact single-token replay via Gemma-4-E2B shared donor KV at `L13/L14`, cross-checked against full `lm()` at `theta_0 + 1.0 * v_nat` on `L15H1` & `L24H7` and vs `e22679d` `numer_real_fro2`).
+  - `M_h(X) = (G_h + lam I) @ X @ (A_l + lam I)` (`B2(iv)` factored damping, `lam = 0.01`; side checks logged for unfactored `G x A + lam I`, `G x A + lam^2 I`, `mu (G x A) + I`, `b2iv_mu_scaled`).
+  - `u_nat = -M_h^{-1}(g0)`, `v_nat = u_nat / ||u_nat||_F`, `v_raw = -g0 / ||g0||_F`, `v_adam = -sign(g0) / ||sign(g0)||_F` (`g0_exact_zeros` logged).
+  - Fixed uniform probe radius **`r = 1.0`** (`r/2 = 0.5`). Single head perturbed at a time (`15 x 3 = 45` full-`8,000` FD probes): `a_ce(v) = (g_ce(theta_0 + r*v) - g0) / r`, `a_tot(v) = a_ce(v) + mu * (G_h @ v @ A_l)` with `mu = 2000.0` (exact gradient of `mu * 0.5 * Tr(dW^T G dW A)`; CE-only companions logged).
+  - Arc-length second-order endpoints (conditional on each seed's actual step-500 / step-100 L2 `r_s`, explicitly stated in report):
+    - `e2_raw = r_s * v_raw - (r_s^2 / (2 ||g0||_F)) * P_perp_{v_raw}(a_tot(v_raw))`
+    - `e2_nat = r_s * v_nat - (r_s^2 / (2 ||u_nat||_F)) * P_perp_{v_nat}(M_h^{-1}(a_tot(v_nat)))`
+  - Output-bend scores on exact `3,168`-pos protection pool (`1,024 WT2 + 1,024 chat_fisher + 1,120 X_struct`) in **IEEE `fp32` tail (`allow_tf32 = False`, common `L15` start layer, bit-exact intermediate cache asserted `max_diff == 0.0`, vocab streamed in `64`-pos chunks keeping VRAM `< 8 GB`)**:
+    - Primary `beta_h = ||f(r) - 2 f(r/2) + f(0)||_F / ||f(r) - f(0)||_F` (softcapped `fp32` logits); companions `q_probe = KL(r) / (4 * KL(r/2))`, `beta_h_logp`, `beta_h_prob`.
+- **Disjoint Seeds (strictly above `Item I` `20262711`):** `SEED_CURV_NULL = 20262720` (`200` isotropic random unit vectors in `{u : <u, v> = 0}` per head×seed×direction), `SEED_CURV_BOOT = 20262721` (`5,000` Spearman bootstrap reps).
+- **Labels & Blind Referee Predictions (`20:56 PT`, locked `e3f61d8`, `C1–C3`):**
+  - `BEND_FORECAST_WORKS`: `R4` Spearman `rho >= 0.5` over `n = 12 >= 9` unique audited heads (`v_nat beta_h` primary); else `NOT_SHOWN`.
+  - `DIRECTION_FORECAST_WORKS`: `R2 - R1 >= +0.05` on `>= 2/3` seeds for `>= 2/3` `TOP3` heads (on `v_nat` or `v_raw`, report both) AND `R3 > 95th` null pct on `>= 2/3` seeds for those same heads; else `NOT_SHOWN`.
+  - `C1`: `R1(v_nat)` on `TOP3` heads in `[0.2, 0.6]` (primary: 3-seed means of all 3 heads; companion: all 9 head×seed entries). `C2`: `DIRECTION_FORECAST_WORKS == False`. `C3`: `BEND_FORECAST_WORKS == True` AND `beta_h(v_nat)` higher on both `L24H7` and `L24H3` than on `L15H1`.
+- **Gates 1–3 PASS:** `privacy = 0`, `n_attr = 209`, `miss = 0`, `TR0_PARITY_12_OF_12_OK`, `ALL_POOLS_OK`, `SELF_TEST_OK` `7/7`. Report: `exploratory_gemma4_e2b_it_step0_curvature_forecast_report.json`.
