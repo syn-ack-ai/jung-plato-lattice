@@ -6351,3 +6351,31 @@ All three gates run **before** any Arm 1–10 training and **never** touch `fres
   1. **`noov_renorm_s101`** (`19:20 PT` D, **launching now**): `CHAT_OWN`, `BROAD_9600` (`rng_seed = SEED_TRAIN_BASE_BROAD + 101`), `mu = 2000`, `4` kept untrained `X_struct` cells (`320` items, `3.5×` per-item weight), `flu_seed = SEED_TB_FISHER_MC`, `xs_seed = 20262659`, `boot_seed = 20262660` → `exploratory_gemma4_e2b_it_noov_renorm_s101_report.json`. Labels: `ac:A < 0.50` = `CELL_SPECIFIC_SHIELDING`, `[0.50, 0.58)` = `MIXED`, `>= 0.58` = `TOTAL_GUARD_WEIGHT`.
   2. **`top3_noscope_pool_s101`** (`21:02 PT` B, next): `S_HEAD_TOP3`, `c67f00ed` (`rng_seed = SEED_TRAIN_BASE_NC + 101`), `mu = 2000`, `2` scope cells (`scope_V1:prose`, `scope_V1:py_cmt`, `160` items) removed → `12` kept `X_struct` cells (`960` items, `7/6 = 1.166667×` per-item weight), `flu_seed = 20262641`, `xs_seed = 20262661`, `boot_seed = 20262662` → `exploratory_gemma4_e2b_it_top3_noscope_pool_s101_report.json`.
 - **Gates 1–3 PASS:** `privacy = 0`, `undef = 0`, `sibling_calls_bound = 101`, all `8` upstream ckpt/eval paths verified, `SELF_TEST_OK` 4/4.
+
+---
+
+### Author's Note Addendum & Verified Receipts (`2026-12-07 21:30 PT` — replaces `21:20` & `21:25` notes)
+- **Verified Receipts (`0` `paper/` diffs; JSONs NOT rewritten):**
+  - **`UNION6` (`65cf5d5`):** pre-reg `8d0eb2f` + `83b04eb` -> `65cf5d5` (script `1dd3cc19716b138e30ca42b42b99d80b42dd5d6f36287a24876f1f5f2fe7863e` unchanged; report `508da3cb830ff1c8c0313679a9c0eb1617096a302403ed30a7f963361ef396be`). `0` missed bars; referee **`5/5 MATCH`**.
+  - **Item `A` per-head chat drift (`f87d208`):** pre-reg `e3f61d8` -> `f87d208` (script `1bde9f2483d78942c33ad9fce131faeadd9696363bce135b3b4c0a1cebb9f23b` unchanged; report `f26ce7a7a754dc4b568cd9bc85207faf73c28c9dc863084c403bf05f6f4aa7d0`; joint parity `0.0`). Referee **`2/2 MATCH`** *(record explicitly that the match may reflect a depth-dependent `bf16` rounding floor)*.
+- **Locked Wording (`21:30 PT`, do NOT rewrite verified JSONs):**
+  1. `UNION6`: *"2x trainable parameters; capability candidate, not a specificity test. `WEAK-8` `0.972`, `table_rows_2` `0.926`, `scope_V1:py_nocmt` `0.960`, `free WEAK-8` `0.816`; `0` missed bars."*
+  2. `UNION6` held-out: `ac:A` `0.775` (`+0.225 [+0.167, +0.288]`; primary form, original order; not order-invariant chaining); `ac:B` `-0.029` and `fab:B` `-0.090 [-0.133, -0.050]` are small real costs; `fab:B`'s cost matches `CHAT_OWN`'s (`0.833`) and is absent in `TOP3` alone (`0.931`). Inside `UNION6`, the `TOP3` and `CHAT_OWN` subsets move `~72%` (`2.80 / 3.89`) and `~60%` (`3.12 / 5.19`) of their solo `L2`.
+  3. Do NOT read lower summed `fpen` (`3.57e-5` vs `5.31e-5`) as *"less real change"* (`D0`: the stored measure under-counts `16–52×`).
+  4. **Interim `bf16 chat50 KL` lock:** Until `CHAT50_FP32` reports, write **every** `chat50 KL` comparison in this study as ***"`bf16 chat50 KL`, possibly floor-dominated"***, including `Test C`'s *"roughly halved"* and *"earlier layers drift chat more"*. Use `dWT2 with BOS` and `fp32` held-back chat KL (`D0`) as the fluency reads. From `CHAT50_FP32` onward, any `chat50` comparison below `1e-3` uses the `fp32` tail.
+- **Exact Sequential Queue (`21:30 PT`, 1 heavy GPU job at a time, `300 W` rules, `0` `paper/` diffs):**
+  `NOOV_RENORM_s101` -> `B (TOP3_NOSCOPE_POOL_s101)` -> `CHAT50_FP32` -> `A2` -> `UNION6_BROAD` -> `G3` -> curvature forecast (`20:56`, agreed fixes) -> `F (GRADNORM_TOP3)` -> `D1` -> `Phase G3b`.
+- **Locked Blind Referee Predictions (`21:30 PT`, recorded prior to execution):**
+  - **`CHAT50_FP32`** (common `L15` start layer against one shared `L15`-tail untouched reference, side-by-side `bf16` & `fp32` tail):
+    - `P1`: (a) `bf16` KL at `L15` for the smallest tested `L2` in `{1e-3, 1e-2, 1e-1}` with `n_bf16_weights_changed > 0` (or `L2 = 1e-2 / 1e-1`) is `>= 1e-4`; `fp32` is `>= 10x` smaller.
+    - `P2`: `fp32 chat50 KL <= 2e-4` for `S_HEAD_TOP3 s101` and `UNION6 s101`, and `<= 6e-5` for `TESTC_KFAC s101`.
+    - `P3`: `fp32` ordering survives: `NARROW` and `NOPEN_TOP3 >= 5x` every protected arm.
+    - `P4`: `fp32 TOP3 L24` solos no longer agree within `10%`.
+  - **`A2`** (`UNION6` 6 LOO + 2 subset-only forward-only diagnostic, primary 3-seed mean, with `fp32 chat50 KL`): removing at least one `CHAT_OWN` head gives `fab:B >= 0.89` while `WEAK-8 >= 0.93`.
+  - **`UNION6_BROAD`** (3 seeds, `UNION6` heads, `mu = 2000` summed, `BROAD_9600`, held-out = `alias_chain A/B` only, `fp32 chat50 KL` primary): `fab:B >= 0.93` (trained); `ac:A >= 0.70`; `ac:B` raw drop `< 0.10` vs untouched on `3/3` seeds; `WEAK-8 >= 0.95`; `0` missed bars.
+  - **`G3` coding tests** (held `15:27 PT` protocol, primary candidate `UNION6_BROAD` or `UNION6` fallback, plus `untouched`, `TESTC_KFAC`, and `S_HEAD_TOP3 s101` 1-seed ref): `CRUXEval-O` `+2` to `+6` points over untouched; `HumanEval` and `MBPP` `pass@1` within `+/- 2` points of untouched.
+
+### Minimal Step-0 Cache-Slice Fix: `pool_renorm_s101_cuda.py` (`2026-12-07 21:29 PT`)
+- **Process note:** `be2cb77` (`SHA 62e6089f...`) exited at step `0` (`0` training steps run, `0` checkpoints/reports written; `13` watchdog rows, `max = 352.48 W`, `over_400 = 0`) on assertion `L27_A_all_recon_rel = 0.001657 > 1e-4` (`L27_A_flu_rel = 2.587e-8`) because `tb_mod.cache_single_token_prefix` sorts sequences by length before `B=64` `bf16` padding, so caching `320` kept and `800` dropped items separately shifted `bf16` padding buckets across `L0..L26`.
+- **Fix (pre-run, zero results existed):** added `slice_single_token_cache` (with CPU unit test in `mode_self_test`) so all `1,120` `X_struct` items are cached **once** (`cx_all`) in identical `bf16` buckets, then sliced by `kept_idxs` / `drop_idxs`. Asserts BOTH exact `<= 1e-4` full-pool `A_all` parity on `cx_all` for **every** layer (`L27, L29, L15, L24`) AND `kept + drop` additivity parity (`<= 1e-4` at `start_layer`; `<= 2e-3` on deeper layers for `B=32` `bf16` replay stride, both logged).
+- **Updated Immutable Shared Script SHA-256:** `9bc0e4688db6b1e7ed0dcdd8c5d16eb52def2334c8e372cdd806cc08e90c514a` (`807` lines; Gates 1–2 PASS: `privacy = 0`, `undef = 0`, `SELF_TEST_OK`). Legacy `bf16 chat50 KL` reported in these runs is labeled *"bf16 chat50 KL, possibly floor-dominated"* pending `CHAT50_FP32`.

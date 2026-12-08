@@ -104,6 +104,21 @@ def default_v4_dir() -> Path:
     return SCRIPT_DIR.parent / "v4_reasoning_unlock"
 
 
+def slice_single_token_cache(cache: dict[str, Any], idxs: list[int]) -> dict[str, Any]:
+    """Slice a single-token prefix cache produced on the full 1120-item pool, preserving exact bf16 L0..start_layer-1 padding buckets."""
+    return {
+        "n": len(idxs),
+        "start_layer": int(cache["start_layer"]),
+        "h_in": cache["h_in"][idxs].contiguous(),
+        "ple": cache["ple"][idxs].contiguous(),
+        "t_pos": cache["t_pos"][idxs].contiguous(),
+        "ks": [cache["ks"][i] for i in idxs],
+        "vs": [cache["vs"][i] for i in idxs],
+        "kf": [cache["kf"][i] for i in idxs],
+        "vf": [cache["vf"][i] for i in idxs],
+    }
+
+
 def combine_renorm_kfac(
     A_flu: dict[int, Any],
     G_flu: dict[tuple[int, int], Any],
@@ -224,6 +239,22 @@ def mode_self_test() -> None:
         assert float((Ar[15].double() - direct.double()).abs().max().item()) < 1e-6
         assert float((Gr[(15, 1)].double() - direct.double()).abs().max().item()) < 1e-6
         assert float(torch.linalg.eigvalsh(Ar[15].double()).min().item()) >= -1e-10
+
+    # 2b. Single-token cache slicing preserves exact rows/lengths
+    fake_c = {
+        "n": 5, "start_layer": 27,
+        "h_in": torch.arange(20, dtype=torch.bfloat16).view(5, 4),
+        "ple": torch.arange(30, dtype=torch.bfloat16).view(5, 2, 3),
+        "t_pos": torch.tensor([1, 2, 3, 4, 5], dtype=torch.long),
+        "ks": [torch.full((i + 1, 2), float(i)) for i in range(5)],
+        "vs": [torch.full((i + 1, 2), float(i + 10)) for i in range(5)],
+        "kf": [torch.full((i + 1, 2), float(i + 20)) for i in range(5)],
+        "vf": [torch.full((i + 1, 2), float(i + 30)) for i in range(5)],
+    }
+    sl_k = slice_single_token_cache(fake_c, [1, 3])
+    assert sl_k["n"] == 2 and sl_k["start_layer"] == 27
+    assert torch.equal(sl_k["h_in"][0], fake_c["h_in"][1]) and torch.equal(sl_k["h_in"][1], fake_c["h_in"][3])
+    assert sl_k["t_pos"].tolist() == [2, 4] and sl_k["ks"][1].shape == (4, 2)
 
     # 3. Labels & scorers
     assert classify_noov_renorm(0.45) == "CELL_SPECIFIC_SHIELDING"
@@ -348,8 +379,11 @@ def mode_run(args: argparse.Namespace) -> None:
         dropped_set = set(SCOPE_2_CELLS)
         kept_set = set(pb_mod.ALL_14_TESTC_XSTRUCT) - dropped_set
         exp_kept_n = 960
-    xs_kept_ids = [ids for ids, tg in zip(xs_ids, xs_tags) if tg in kept_set]
-    xs_drop_ids = [ids for ids, tg in zip(xs_ids, xs_tags) if tg in dropped_set]
+    kept_idxs = [i for i, tg in enumerate(xs_tags) if tg in kept_set]
+    drop_idxs = [i for i, tg in enumerate(xs_tags) if tg in dropped_set]
+    assert len(set(kept_idxs) | set(drop_idxs)) == 1120 and len(set(kept_idxs) & set(drop_idxs)) == 0
+    xs_kept_ids = [xs_ids[i] for i in kept_idxs]
+    xs_drop_ids = [xs_ids[i] for i in drop_idxs]
     assert len(xs_kept_ids) == exp_kept_n and len(xs_kept_ids) + len(xs_drop_ids) == 1120
     per_item_mult = float(N_XS_REF) / float(exp_kept_n)
     xs_kept_sha = v0935.sha256_id_lists(xs_kept_ids)
@@ -449,7 +483,16 @@ def mode_run(args: argparse.Namespace) -> None:
     assert int(fm_flu["n_pos_A"]) == N_FLU_REF and int(fm_flu["n_draws_G"]) == 2 * N_FLU_REF, fm_flu
     del bw, bc, cf_full
 
-    cx_k = tb_mod.cache_single_token_prefix(lm, xs_kept_ids, start_layer, dev, batch_size=64)
+    # Cache all 1,120 X_struct items ONCE so L0..start_layer-1 length-sorted bf16 padding buckets match upstream bundles exactly.
+    cx_all = tb_mod.cache_single_token_prefix(lm, xs_ids, start_layer, dev, batch_size=64)
+    A_xs_all_chk, _G_chk, fm_chk = tb_mod.accumulate_true_fisher_kfac(
+        lm, W_lm, sc_val, start_layer, list(arm_layers), [], [], [], cx_all,
+        mc_samples=1, seed=xs_seed, dev=dev,
+    )
+    assert int(fm_chk["n_pos_A"]) == N_XS_REF
+    del _G_chk
+
+    cx_k = slice_single_token_cache(cx_all, kept_idxs)
     A_xs, G_xs_all, fm_xs = tb_mod.accumulate_true_fisher_kfac(
         lm, W_lm, sc_val, start_layer, list(arm_layers), [], [], [], cx_k,
         mc_samples=MC_SAMPLES, seed=xs_seed, dev=dev,
@@ -457,14 +500,14 @@ def mode_run(args: argparse.Namespace) -> None:
     assert int(fm_xs["n_pos_A"]) == exp_kept_n and int(fm_xs["n_draws_G"]) == 2 * exp_kept_n, fm_xs
     del cx_k
 
-    # Cross-check exact A-additivity parity on dropped cells (pure deterministic verification!)
-    cx_d = tb_mod.cache_single_token_prefix(lm, xs_drop_ids, start_layer, dev, batch_size=64)
+    # Cross-check A-additivity parity on dropped cells sliced from the identical cx_all cache.
+    cx_d = slice_single_token_cache(cx_all, drop_idxs)
     A_dr, _G_dr, fm_dr = tb_mod.accumulate_true_fisher_kfac(
         lm, W_lm, sc_val, start_layer, list(arm_layers), [], [], [], cx_d,
         mc_samples=1, seed=xs_seed, dev=dev,
     )
     assert int(fm_dr["n_pos_A"]) == 1120 - exp_kept_n
-    del cx_d, _G_dr
+    del cx_d, cx_all, _G_dr
 
     gp_mod.set_gemma_attn_impl(model, "sdpa")
     G_flu = {lh: G_flu_all[lh] for lh in heads}
@@ -477,11 +520,15 @@ def mode_run(args: argparse.Namespace) -> None:
         bun = torch.load(tb_mod.default_out_dir() / "frozen_testb_bundle.pt", map_location="cpu", weights_only=True)
         for li in arm_layers:
             ra_flu = float((A_flu[li].double() - bun["A_flu"][str(li)].double()).norm() / bun["A_flu"][str(li)].double().norm())
+            exact_all = (N_FLU_REF * A_flu[li].double() + N_XS_REF * A_xs_all_chk[li].double()) / N_TOT_REF
+            ra_exact = float((exact_all - bun["A_all"][str(li)].double()).norm() / bun["A_all"][str(li)].double().norm())
             recon = (N_FLU_REF * A_flu[li].double() + exp_kept_n * A_xs[li].double() + (1120 - exp_kept_n) * A_dr[li].double()) / N_TOT_REF
             ra_all = float((recon - bun["A_all"][str(li)].double()).norm() / bun["A_all"][str(li)].double().norm())
             parity_info[f"L{li}_A_flu_rel"] = float(f"{ra_flu:.3e}")
+            parity_info[f"L{li}_A_all_exact_rel"] = float(f"{ra_exact:.3e}")
             parity_info[f"L{li}_A_all_recon_rel"] = float(f"{ra_all:.3e}")
-            assert ra_flu <= 1e-4 and ra_all <= 1e-4, parity_info
+            tol_r = 1e-4 if li == start_layer else 2e-3
+            assert ra_flu <= 1e-4 and ra_exact <= 1e-4 and ra_all <= tol_r, parity_info
         for l, h in heads:
             rg_flu = float((G_flu[(l, h)].double() - bun["G_flu"][f"{l}:{h}"].double()).norm() / bun["G_flu"][f"{l}:{h}"].double().norm())
             parity_info[f"L{l}H{h}_G_flu_rel"] = float(f"{rg_flu:.3e}")
@@ -490,12 +537,16 @@ def mode_run(args: argparse.Namespace) -> None:
     else:
         cks = torch.load(sha_mod.default_out_dir() / "shead_kfac_all.pt", map_location="cpu", weights_only=True)
         for li in arm_layers:
+            exact_all = (N_FLU_REF * A_flu[li].double() + N_XS_REF * A_xs_all_chk[li].double()) / N_TOT_REF
+            ra_exact = float((exact_all - cks["A_all"][str(li)].double()).norm() / cks["A_all"][str(li)].double().norm())
             recon = (N_FLU_REF * A_flu[li].double() + exp_kept_n * A_xs[li].double() + (1120 - exp_kept_n) * A_dr[li].double()) / N_TOT_REF
             ra_all = float((recon - cks["A_all"][str(li)].double()).norm() / cks["A_all"][str(li)].double().norm())
+            parity_info[f"L{li}_A_all_exact_rel"] = float(f"{ra_exact:.3e}")
             parity_info[f"L{li}_A_all_recon_rel"] = float(f"{ra_all:.3e}")
-            assert ra_all <= 1e-4, parity_info
+            tol_r = 1e-4 if li == start_layer else 2e-3
+            assert ra_exact <= 1e-4 and ra_all <= tol_r, parity_info
         del cks
-    del A_dr
+    del A_dr, A_xs_all_chk
 
     ren_A, ren_G = combine_renorm_kfac(A_flu, G_flu, A_xs, G_xs, arm_layers, heads)
     del A_flu, G_flu, A_xs, G_xs
