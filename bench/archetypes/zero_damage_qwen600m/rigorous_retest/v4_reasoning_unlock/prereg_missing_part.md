@@ -5852,3 +5852,26 @@ All three gates run **before** any Arm 1–10 training and **never** touch `fres
   - **`SCOPE_CAUSES`** iff `NO_SCOPE` 3-seed mean drops (`primary`, vs untouched `93b4b8b`) satisfy ALL three: `alias_chain:A < 0.228125`, `func_arg_binding:A < 0.050000`, `func_arg_binding:B < 0.225000` (plus `alias_chain:B < 0.160417` companion); else **`SCOPE_NOT_SOLE_CAUSE`**. Triggers conditional `SCOPE_SHUFFLED` (`16:13 PT` Sec 4(d)) iff `SCOPE_CAUSES`.
 - **Blind Referee Prediction (`15:34 PT` Sec 3):** **`SCOPE_CAUSES`** on both families; `WEAK-6` loses mostly on the scope cells.
 - **Power & ETA:** `~24–28 min` GPU; `300.00 W` cap, `OMP/MKL/OPENBLAS_NUM_THREADS=4`, single GPU model (`< 128 MB` post-unload), 2 s watchdog (`tag = gemma4_e2b_it_noscope`).
+
+---
+
+### Addendum: `Test C` (`8e0bf4d`) Wording Locks & `17:00 PT / 17:24 PT` Receipts (`2026-12-07 17:29 PT`)
+- **`Test C` verified receipt (`17:00 PT`):** `8e0bf4d` on pre-reg `12ecbc4`, report `SHA 035559f2...`, script `SHA 6ed1aea8...`, `0` `paper/` diffs; `1231_PASS` stands. Verified JSON left untouched; 7 wording locks recorded:
+  1. `alias_chain:A` above untouched is shown for `primary` form, original order on two item sets (Step 2 eval `0.550 → 0.633`; fresh `7332827` set `0.487 → 0.621`), **NOT** in `q_near` (`ac:A 0.769 → 0.685`, `fab:B 0.719 → 0.600`). Not order-invariant chaining. Paired per-item bootstrap added in Queue C.
+  2. Fluency: *"no measured cost with BOS (`-0.0004`); `+0.014` without BOS, above `NARROW` `+0.007`."* Use `chat50 KL` (`0.00017` vs `0.00032`) as fluency signal (`chat50` exact-match gaps ~2/50 are noise); drop *"study-best"*.
+  3. Attribution: *"protection follows the penalty, not the head set (control `0.073 → 0.708`)"* — with caveat that `Test C` changed both `mu` (`0 → 2000`) and `lambda_kl` (`1.0 → 0.0`). Say *"the penalty"*, not *"the true-Fisher geometry"*.
+  4. Line-1 (`TESTC_KFAC`): *"near zero on form A (`15/15 < 0.03`), under `0.04` everywhere (form B `13/15`)"* (`CTRL_TESTC_KFAC` up to `0.079`). Not *"extinction"*. Scorecard P5 = referee MISS.
+  5. `var_shadowing:B` pinned at untouched (`0.525 → 0.548`) is a COST (blocks a `0.99` gain). Rule: **families meant to improve stay out of the protection set**.
+  6. Use the drops directly (`+0.027` vs `+0.456`), not *"16.8×"*.
+  7. *"consistent with"* for `L24H0` and `NOT_SPECIFIC` (`B2(iv)` lock).
+- **`17:24 PT` `NO_SCOPE` blind predictions logged BEFORE `task-35930` finished ( vs , committed at `d4c5eb6`, `SHA 9d7be3a4...`):** `N1` (`ac:A` `delta_c4 >= +0.15, delta_c3 <= +0.10`: **MATCH** `+0.2167 / +0.0354`), `N2` (`slot_1 < 0.5 * NARROW` every seed & `offchain_last_lit_line` rises: **MATCH** `+0.0054` vs `+0.2761`, `last +0.1887`), `N3` (`CTRL_NO_SCOPE` `ac:A` drop `< 0.228` on `>= 2/3`: **MATCH** `3/3` `[+0.150, +0.125, +0.181]`). `SCOPE_NOT_SOLE_CAUSE` stands; `SCOPE_SHUFFLED` stays untriggered.
+
+### Pre-Registration: Queue B — `NOPEN_KL0_s101` (`mu = 0, lambda_kl = 0`, `2026-12-07 17:29 PT`)
+- **Authority:** `AUTHOR'S NOTE 2026-12-07 17:00 PT` Queue B.
+- **Script:** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/scripts/run_exploratory_gemma4_e2b_it_nopen_kl0_cuda.py` (`SHA-256: 1df3eaa683cf15942c75abf702c8523484069a047f7eacaf7f3474e91163e9c1`).
+- **Output Report:** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/v4_reasoning_unlock/exploratory_gemma4_e2b_it_nopen_kl0_s101_report.json`; checkpoint in `~/systemone/saved_livesync_ckpts/gemma4_e2b_it_nopen_kl0/`.
+- **Config:** 1 seed (`s101`, `rng_seed = 20261441`), `CHAT_OWN = (L29H1, L27H7, L29H5)`, `c67f00ed` `8,000` items (exact `Test C` SHA asserted), ****, all else frozen identical to `kfac_pen_mu2000_s500` via `tc_mod.train_one_kfac_delta` (`500` steps, `eff_bs = 16`, `LR = 3e-4`, `WARMUP = 30`, `WD = 0.01`, `GRAD_CLIP = 1.0`).
+- **4-Step Review Gate:** Gate 1 AST + signature audit PASS (`0` unused imports); Gate 2 CPU `self_test` PASS (scorecard boundary, `mu=0` zero-penalty grad check, upstream SHA locks, atomic IO); Gate 3 line review verified `if mu > 0.0: (mu * fpen).backward()` skips backward at `mu=0` while still logging diagnostic unpenalized `final_fisher_pen_all`; Gate 4 unpiped `verify_repro.py` PASS.
+- **Logged metrics:** `ac:A/B`, `fab:A/B`, 7-class `ac` & 3-class `fab`, eager original-order `slot_1` / `chain_source` / `offchain_last_lit` `delta_alpha`, full `dWT2` with & without BOS, `chat50 KL` & ident, all 4 prompt forms, 3-way `s101` table (`NARROW [mu=0,kl=1]`, `NOPEN_KL0 [mu=0,kl=0]`, `TESTC_KFAC [mu=2000,kl=0]`).
+- **Blind Referee Predictions (`17:00 PT` Queue B):** `ac:A < 0.20`; `slot_1 delta_alpha > +0.15`; `dWT2 with BOS > +0.00426` (`NARROW` mean). If `ac:A` does NOT collapse, rewrite protection claim.
+- **Power & ETA:** `~3.5–4.5 min` GPU; `300.00 W` cap, `OMP/MKL/OPENBLAS_NUM_THREADS=4`, single GPU model (`< 128 MB` post-unload), 2 s watchdog (`tag = gemma4_e2b_it_nopen_kl0`).
