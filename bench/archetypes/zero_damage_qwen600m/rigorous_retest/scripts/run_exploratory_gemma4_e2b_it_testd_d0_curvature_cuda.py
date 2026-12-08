@@ -867,8 +867,9 @@ def mode_run(args: argparse.Namespace) -> None:
         assert iv["untargeted_q_o_and_donor_k_exact_match"] is True
 
         if an in ("TESTC_KFAC_s101", "CTRL_TESTC_KFAC_s101", "NARROW_s101"):
-            chk_p = tb_mod.cache_single_token_prefix(lm, xs_ids[:8], sl, dev, batch_size=8)
-            md = float((chk_p["h_in"].float() - cc["xs_full"]["h_in"][:8].float()).abs().max().item())
+            # Match exact batch_size=64 cuBLAS tiling & padding used when building cc["xs_full"]
+            chk_p = tb_mod.cache_single_token_prefix(lm, xs_ids[:64], sl, dev, batch_size=64)
+            md = float((chk_p["h_in"].float() - cc["xs_full"]["h_in"][:64].float()).abs().max().item())
             direct_hin_checks[an] = md
             assert md == 0.0, f"Upstream h_in changed for {an}: {md}"
             del chk_p

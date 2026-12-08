@@ -6092,3 +6092,5 @@ All three gates run **before** any Arm 1–10 training and **never** touch `fres
 - **`D0-4`:** `NARROW` and `NOPEN_KL0_s101` (unprotected) sit farther from flat than every `TESTC_KFAC` seed on both `R_curv / R_floor` and the line test.
 - **`D1-1` *(if `D1` runs)*:** `GEODESIC` within `1.5 pp` of `REANCHOR_FROZEN`; both re-anchored arms gain `WEAK-8` with higher pool KL (`WEAKER_PROTECTION` or `REANCHOR_ONLY`).
 - **Power & ETA (`D0`):** `~2.5–4.0 min` GPU; `300.00 W` cap, `OMP/MKL/OPENBLAS_NUM_THREADS=4`, single GPU model (`< 128 MB` post-unload), 2 s watchdog (`tag = gemma4_e2b_it_testd_d0`).
+
+- *`D0` 1-line sanity-check fix (`18:46 PT`, before any delta completed; `R_floor/R_curv/line test` unseen):* matched `batch_size=64` (instead of `8`) on the diagnostic `xs_ids[:64]` upstream `h_in` bit-exact check to avoid a 1-ULP (`0.5` at `|h|~128`) `bf16` GEMM-tiling diff. Updated `D0` script `SHA-256: 2a9a78234a13968670b91a41acd20778b098128fc40c2b259d7c939c765bf262`.
