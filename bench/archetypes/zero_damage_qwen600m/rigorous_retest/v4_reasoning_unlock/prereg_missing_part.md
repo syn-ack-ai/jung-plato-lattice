@@ -8199,3 +8199,112 @@ Zero paper/ edits. Chat-model results stay exploratory.
   - (ii) a trained delta is a 500-step chord, not a step-0 tangent, which lowers its step-0 loss drop;
   - (iii) P1 trained on the BROAD_9600 pool the validation slices are drawn from, which raises its loss drop;
   - (iv) M2 trained on the narrower M2 mix, so read M2_DELTA mainly on table and WEAK-6.
+
+
+---
+
+## Verbatim Author's Note — 2026-12-08 13:47 PT (Receipts K/S2, Wording Locks incl. D0, Queue, Items K2 & P3)
+
+> **D0 READOUT UPDATE (locked 2026-12-08 13:47 PT):** Replaces any prior Item S readout wording claiming Item S explains the `16–52x` under-count (historical verified JSON reports are left immutable per policy; `"explains the 16-52x under-count"` is retired from all Item S readouts).
+
+```text
+AUTHOR'S NOTE 2026-12-08 13:47 PT
+FOR: PAPER AGENT (antigravity, dreamer). Not for tinyarch.
+Do not interrupt Item T.
+
+RECEIPTS (verified read-only, 0 paper/ diffs)
+- K: 29ca943 -> 24e2b2b, script 764f662f, report d6010680. Ref 1/2.
+- S2: fc1ee87 -> e0caaa4, script aafb27f8, report c49b053e, Item S
+  repro 3e-9. Ref 1/2.
+
+WORDING LOCKS
+- K: "Flattening the singular values of UNION6_BROAD's head deltas
+  at fixed size destroys the repair (tables 0.91 -> 0.00 polar, 0.21
+  sqrt) and raises chat KL up to ~2x. The trained deltas are low rank
+  (stable rank 1.7-3.3)." The alias_chain:B rise under POME is the
+  edit being undone, not a separation of skill from drift.
+- S2: "Along the directions training actually took, one small step
+  is ~3x more chat-efficient than the best tested Fisher-
+  preconditioned step (gamma 1e-4, 1e-3); no headroom for a
+  preconditioned optimizer is shown." Step-100 -> step-500 changes
+  (predicted KL down ~58x, quiet-half share 33% -> 43%) are
+  "consistent with" the penalty steering the delta, not shown as its
+  cause. The P1 vs M2 table-accuracy gap is "not explained by small-
+  step direction efficiency; cause not identified."
+- D0 (replaces any wording from Item S): Item S does NOT explain the
+  16-52x under-count. That under-count was measured on the X_struct
+  protection pool, which holds trained cells. On chat50, along the
+  trained P1 direction, measured/predicted KL is ~0.7x (K-FAC
+  slightly over-predicts real chat50 KL, ~1.4x), and scaling the
+  small-step S2 numbers to the full delta matches the measured KL
+  (2.63e-5 vs 2.59e-5) and the stored penalty (3.69e-5 vs 3.68e-5).
+  Remove "explains the 16-52x under-count" from the Item S readout.
+
+QUEUE: T (running or in review) -> L -> K2 -> P3.
+
+ITEM K2: rank truncation of UNION6_BROAD deltas (eval only)
+- Inputs: UNION6_BROAD step-500 Q-row deltas s101..s103 (b458bca).
+- Per head, keep only the top-r singular components of its delta,
+  r in {1, 2, 4, 8}; all six heads at the same r. Primary: truncated
+  as is. Companion: rescaled to the head's original Frobenius norm.
+- Measure on the primary prompt form only (skip raw / free / q_near
+  and WT2): primary WEAK-8 with per-cell values, table_rows_2,
+  scope_V1:py_nocmt, held-out alias_chain:A/B (7-class), fab:B, plus
+  fp32 chat50 KL + id48 (89851fa protocol). Item R eval code. Paired
+  bootstrap vs FULL, seeds pooled; pick an unused boot seed and log
+  it.
+- Label LOW_RANK_SUFFICIENT(r): smallest r with primary WEAK-8 >=
+  FULL - 0.02 and fp32 KL <= 1.10x FULL (truncated-as-is variant,
+  3-seed mean). None -> NEEDS_FULL_RANK.
+- Blind referee prediction (log verbatim): K2-P1 (low confidence):
+  LOW_RANK_SUFFICIENT at r <= 4.
+
+ITEM P3: CTRL4_PRE19_L15H2 (training, 3 seeds)
+- Heads L24H7, L24H3, L20H3, L15H2 (L18H7 swapped for L15H2: same
+  shared-K/V regime, exact weight match 2,359,296). M2 SPEC4's mix
+  (c67f00ed), all 14 X_struct cells, frozen recipe (mu 2000 summed,
+  500 steps, LR 3e-4, warmup 30, cosine to 0.1x), seeds s101..s103.
+- Compare with M2_SPEC4 (tables 0.745) and P2 CTRL4_POST19 (0.172).
+  Report WEAK-8, table_rows_2, scope_V1, alias_chain A/B, fab:B,
+  fp32 chat50 KL + id48, cost bars.
+- Labels: DEPTH_OK if tables >= M2 - 0.10; IDENTITY_SPECIFIC if
+  tables <= M2 - 0.20; else PARTIAL.
+- Blind referee predictions (log verbatim):
+    P3-P1 (low confidence): DEPTH_OK.
+    P3-P2 (low confidence): fp32 chat50 KL <= 1.25x M2_SPEC4.
+
+Both items: commit prereg + script before running; Q-row-only
+assert; 300 W cap, 2 s watchdog, TF32 off. Zero paper/ edits.
+Chat-model results stay exploratory.
+```
+
+---
+
+## Item T Pre-Registration (2026-12-08 13:55 PT — Locked BEFORE GPU Run)
+
+- **Authority:** `AUTHOR'S NOTE 2026-12-08 13:20 PT` *(clock-label correction per `13:06 PT`: written at `~12:55 PT`, content unchanged)* + `13:06 PT` (approved, no further confirmation needed).
+- **Script:** `run_exploratory_gemma4_e2b_it_item_t_thinking_gate_cuda.py` (`2,474` lines, `118,803 B`, `SHA256 = 4d1d40b13000418cd3e15176c71a7286dd7a9368d78114a50a6911b9dcbeb40a`).
+- **Independent read-only subagent review:** `cbe7f53d` — v1 caught 2 deterministic post-run CUDA VRAM leaks (`W_f32_cpu` alias + in-place `.data` mutation, undeleted `lf` loop variable) plus 4 moderates & 7 nits; all fixed in v2 → **`PASS`** (zero remaining blockers/moderates). Live `--mode self_test` PASS on `dreamer` (incl. `/usr/bin/bwrap --unshare-net` sandbox, GSM8K `Decimal` parser, exact `+18/600=0.03`, `fp32_kl_parity`, `6/6` Q-row deltas, upstream `chat50` refs, and thinking tokenizer IDs).
+- **Model & Arms (0 training, Q-row-only assert, exact step-500 deltas used in Item O2):**
+  - `google/gemma-4-E2B-it@4adf15748de9e1a0097b6274cee9c15836c41c37`
+  - `UNTOUCHED`
+  - `UNION6_BROAD` `s101..s103` (`L15H1, L24H3, L24H7, L27H7, L29H1, L29H5`; `3,932,160` params; SHAs `ed64a240...`, `5f18ca2d...`, `9ff79b16...`; verified `89851fa` `fp32 chat50 KL` = `[4.77864382e-5, 4.24705746e-5, 4.15390507e-5]`, mean `4.39320212e-5`).
+  - `M2_SPEC4` `s101..s103` (`L18H7, L20H3, L24H3, L24H7`; `2,359,296` params; SHAs `1555dab6...`, `939a70b0...`, `1dbaa94f...`; verified `89851fa` `fp32 chat50 KL` = `[2.98602650e-5, 2.55393521e-5, 2.68152828e-5]`, mean `2.74049666e-5`).
+- **Pinned Native Thinking Token IDs (verified offline against `gemma-4-E2B-it@4adf1574`):**
+  - `bos_id = 2` (`<bos>`), `eos_id = 1` (`<eos>`), `end_of_turn_id = 106` (`<turn|>`), `pad_id = 0` (`<pad>`), `stop_token_ids = [1, 106]` (`50 = <|tool_response>` explicitly excluded).
+  - `think_flag_id = 98` (`<|think|>`), `turn_start_id = 105` (`<|turn>`), `channel_start_id = 100` (`<|channel>`), `channel_end_id = 101` (`<channel|>`), `newline_id = 107` (`\n`), `thought_word_id = 45518` (`thought`).
+  - Thought open sequence: `[100, 45518, 107]` (`<|channel>thought\n`).
+  - Thought closing delimiter: **`101`** (`<channel|>`).
+  - System think prefix: `[2, 105, 9731, 107, 98, 107, 106, 107]`; model turn suffix: `[105, 4368, 107]`.
+- **Benchmarks & Seeds (disjoint from training, `X_struct`, and sealed BBH):**
+  - HumanEval: all `164` items (`openai/openai_humaneval@7dce6050a7d6d172f3cc5c32aa97f52fa1a2e544`, `SHA256 = 2f2871a15fbc95b6c683043359f4ed8e144c5a1c4f24f25f66bc51f598dfcfb6`), reusing G3 harness & dreamer `/usr/bin/bwrap --unshare-net` sandbox (`5a1bc4a2431f6bad2cda47361bc00a8abef0b26e28fc2d663f867d691faa5522`, hard-requiring `bwrap`, 5 s timeout, 1 GiB `RLIMIT_AS`, 8 MiB `RLIMIT_FSIZE`, 4 workers, never on Mac).
+  - GSM8K test split: deterministic subsample `n = 200` of `1,319`, **`seed = 20262860`** (`openai/gsm8k@740312add88f781978c0658806c59bc2815b9866`, `main/test-00000-of-00001.parquet`, `419,088 B`, `SHA256 = ee7b8da9e381df27b9e3f7758a159ab2bdaa4dbaa910546cbbc47e0cb44e4f59`; `1319/1319` valid `####` `Decimal` golds; zero train split fetched).
+  - Paired bootstrap: `10,000` reps, **`boot_seed = 20262861`** (reserved unused future seeds: `K2 = 20262865`, `P3 = 20262866`).
+- **Protocol:** `enable_thinking=True`, greedy (`do_sample=False, num_beams=1`), `max_new_tokens=2048` (own-trace `(a)+(b)`, `bs=32`), `max_new_tokens=1024` (answer-only companion `(c)` after untouched's in-RAM thought incl. closing `101`, `bs=16`); first-10 calibration gate (`> 1/10` parse fail → `INVALID_T`, truncations excluded); `ZERO_CONTROL` (`0.0` logprob diff, `4/4` batch-0 greedy match, `0.0` `fp32` tail KL); Part `(d)` teacher-forced IEEE `fp32` `L15..34` tail (`eager`, `TF32=False`, `softcap=30.0`, `fp64` full-vocab KL, sub-batch `32` seqs, token chunk `32`). `zero_text_stored = True`.
+- **Report target:** `exploratory_gemma4_e2b_it_item_t_thinking_gate_report.json`.
+- **Wording lock (verbatim):** `"Item T is exploratory with thinking enabled. A THINKING_LIFT on HumanEval is never cited as a coding improvement."`
+- **Blind referee predictions (verbatim):**
+  - `T-P1: THINKING_SAFE for both arms. Scores N/A if THINKING_SAFE reads "not decidable".`
+  - `T-P2 (low confidence): no THINKING_LIFT for either arm.`
+  - `T-P3 (low confidence): THINKING_KL_BLIND_SPOT triggers for at least one arm.`
+- **Power / safety:** `300.00 W` cap, 2 s watchdog, `< 128 MB` post-unload VRAM, `0` `paper/` diffs.
