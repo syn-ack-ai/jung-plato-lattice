@@ -7807,3 +7807,42 @@ ITEM Q3 AMENDMENT 2026-12-08 12:15 PT (before its prereg commit; folds into the 
 - Q3-P2 scores N/A (not a hit) if k=7 WALL_BROKEN reads "not
   decidable at this cap".
 ```
+---
+
+## Item S — Pre-Registration (`Chat-Fisher Nullspace & Task-Conflict Diagnostic`, 2026-12-08 12:31 PT)
+
+- **Authority:** `AUTHOR'S NOTE 2026-12-08 11:18 PT` + `AUTHOR'S NOTE 2026-12-08 11:44 PT` amendment (adds `SPEC4+L29H1` and `SPEC4+L27H7` in `(b)`).
+- **Script (committed BEFORE GPU run):** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/scripts/run_exploratory_gemma4_e2b_it_item_s_nullspace_cuda.py` (`SHA256 b5d101b6aef72cbfcfb3c19c73ea839bfdc91df547f3bdb0dbaff6c824ef7817`, `1,667` lines).
+- **Independent code review:** Fresh-context read-only subagent `89541caf` (`Item S Code Reviewer`) — verdict **`PASS`** after patching VRAM unload cleanup, `--grad-batch-size 16` + CPU `fp64` accumulation, unclamped Kronecker check, recursive lazy cache clone, `atomic_torch_save` test, prompt/token-ID leakage guards, `n_tied_at_cutoff`, unrounded `damping_label_sens` & `innov_sq`, plus the `11:44 PT` amendment.
+- **Live `--mode self_test`:** `SELF_TEST_OK` (`scouts=['L15H3(#5)', 'L15H2(#6)']`, `bbf05227==93e324f1 max_rel=0.0`, Kronecker/B2iv/Taylor exact, splits `table=500/500`, `weak6=512/512`, `broad=400/400`, `0` eval/`X_struct`/`alias_chain` overlap, `t3_dq` layers ⊆ `ALL_7_LAYERS`, `apply_scaled_delta_fp32_tail` full restore verified).
+- **Model & regime:** Untouched `google/gemma-4-E2B-it@4adf15748de9e1a0097b6274cee9c15836c41c37`, `0` training, forward/backward only, **Q rows only**, IEEE `fp32` `L15..34` tail replay (`T_q=1`), `TF32=False`, `softcap=30.0`, `ZERO_CONTROL KL = 0.0` exact, `zero_text_stored=True`, `0` `paper/` diffs.
+- **Heads (11 total across 7 layers `L15, L18, L20, L22, L24, L27, L29`):**
+  - Core 9: `L15H1, L18H7, L20H3, L22H3, L24H3, L24H7, L27H7, L29H1, L29H5`.
+  - **2 scouts** (top 2 by label-free `S_freq` from `6986d01` among SLIDING heads in `L15..L17` excluding `L15H1`):
+    1. **`L15H3`** (`head_dim=256`, `S_freq=3271.94`, overall rank **`#5`**; `S_unif=3293.31 [#5]`, `S_real=183.87 [#65]`).
+    2. **`L15H2`** (`head_dim=256`, `S_freq=3199.71`, overall rank **`#6`**; `S_unif=3217.89 [#6]`, `S_real=1533.61 [#7]`).
+    *(Reference: `L15H1` is `S_freq=1827.92 [#17]`, `S_real=2068.55 [#3]`.)*
+- **Curvature (`14` `X_struct` cells, `seed=20262641`, `M=2`, block-diagonal across heads):**
+  - Reuse `shead_kfac_item_p2_L15_18_20_22_24.pt` (`SHA bbf05227125e180afe0f5286fae3966293438fe35c39f339494e073f942f6cbb`) for `L15, L18, L20, L22, L24` (assert `max_rel_diff = 0.0`); compute `L15` scout `G` (`15:2, 15:3`) + `L27, L29` identically (`accumulate_true_fisher_kfac`).
+  - Damping: primary unfactored `F + gamma*I` with **`gamma = 1e-4`** (`kron_lam1e4`); sensitivities `gamma = 1e-5` and `1e-3`; side check factored `B2(iv)` `(G + 0.01 I) (x) (A + 0.01 I)`. Note: the training penalty itself uses NO damping.
+- **Task gradient & disjoint validation pools (`BROAD_9600` training pool only; `0` eval / `X_struct` / held-out `alias_chain` / `fab:B` eval items):**
+  - Seeds: **`20262850`** (gradient subsample), **`20262851`** (validation subsample), **`20262852`** (`RAND` Gaussian direction).
+  - Exact counts (`< 1,024` split 50/50):
+    - `g_table` (`lk{2,3}_table_rows_{nr,r}`, pool `1,000`): **`500` grad / `500` val**
+    - `g_weak6` (`lk{2,3}_kv_log_{nr,r}` + `scope_V1_A` + `scope_V2_A` + `scope_V2_B`, excl. protected `X_struct` `scope_V1_B` prose; pool `2,500`): **`512` grad / `512` val**
+    - `g_broad` (`added:{func_arg_binding,entity_in_box}:{A,B}`, pool `800`): **`400` grad / `400` val**
+    - Pooled `g_all`: item-pooled across **`1,412` grad / `1,412` val** items (matching pooled validation loss).
+- **`(b)` Head sets (8 total — 6 from `11:18 PT` + 2 from `11:44 PT` amendment):**
+  - `SPEC4`, `UNION6`, `P2_CTRL4`, `SPEC4_PLUS_L15H1`, `SPEC4_SCOUT_L15H3`, `SPEC4_SCOUT_L15H2`, **`SPEC4_PLUS_L29H1`**, **`SPEC4_PLUS_L27H7`**.
+  - Innovation metric: `innovation_norm_ratio` (primary: `||g_table_perp|| / ||g_table||` in damped inverse-Fisher metric) + squared energy ratio companion `innov_sq`.
+- **`(c)` One-step test (`SPEC4` & `P2_CTRL4`, `eps=0.05` primary, `0.02` check, local-regime band `KL(0.05)/KL(0.02) in 6.25 +/- 25%` = `[4.6875, 7.8125]`):**
+  - Directions scaled to total Q-row L2 `= eps`: `RAW`, `NAT`, `NULL50`, `NULL25` (global pooled eigenvalue cutoff primary; per-head cutoff companion), `RAND`, `NULL50_RAND`.
+  - Measures: `fp32` `chat50` KL + teacher-forced `id48` (`89851fa`), `fp32` 1-step val loss drop (`table / weak6 / broad / pooled`), efficiency `loss_drop / KL`, K-FAC predicted KL `0.5 * d^T (G (x) A) d` vs real KL (D0 under-count ratio), first-order `sqrt(bottom-50% energy share)` vs measured `NULL50/RAW` loss-drop ratio.
+- **Labels (`eps=0.05`, `gamma=1e-4`, `SPEC4`):** `FISHER_RANK_MATCH`, `KFAC_NULLSPACE_VALID`, `NULLSPACE_EFFICIENCY_GAIN`, `TABLE_CROWDING_SEEN` (exact `11:18 PT` definitions).
+- **Mandatory verbatim caveat:** *"Item S measures step-0 local geometry and single small steps. It points to heads and optimizer ideas; it does not show 500-step training behaviour."*
+- **Blind referee predictions (verbatim `11:18 PT`):**
+  - `S-P1: FISHER_RANK_MATCH holds.`
+  - `S-P2: KFAC_NULLSPACE_VALID holds.`
+  - `S-P3 (low confidence): NULLSPACE_EFFICIENCY_GAIN does NOT hold on SPEC4 (projecting the task gradient into the bottom half keeps less than half of its loss drop).`
+  - `S-P4 (low confidence): TABLE_CROWDING_SEEN holds.`
+- **Target report:** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/v4_reasoning_unlock/exploratory_gemma4_e2b_it_item_s_nullspace_report.json`.
