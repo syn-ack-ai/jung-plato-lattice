@@ -6007,3 +6007,10 @@ All three gates run **before** any Arm 1–10 training and **never** touch `fres
   - `B7`: `q_near` `alias_chain:A` mean between `0.62` and `0.74` (untouched `0.769`, `TESTC_KFAC` `0.685`): the `q_near` dip persists under the broad mix.
   - `B8`: `CTRL_PROTECTED_BROAD` `alias_chain:A` drop `< 0.228` on `3/3` seeds, and `PROTECTED_BROAD`'s `WEAK-8` margin over it `< +0.10` (`NOT_SPECIFIC`).
   - Reporting note: describe `NOOV_s101` (what it changes vs `PROTECTED_BROAD` and why it was added) in one line.
+
+- **Mid-run Addendum update (`AUTHOR'S NOTE 2026-12-07 18:16 PT`, received `18:12:03 PT`, committed BEFORE final JSON; seen so far: `PROTECTED_BROAD_s101` `primary`-form log line ONLY; blind to `q_near`, `s102/s103`, `CTRL_PROTECTED_BROAD`, `NOOV_s101`, cosine sims, and final JSON):**
+  - `B7` & `B8` unchanged from `2e4f3eb`.
+  - `B9`: `NOOV_s101` vs `PROTECTED_BROAD_s101`: every family dropped from `X_struct` rises toward its unprotected-`BROAD` score (each moves `>=` half the gap); `alias_chain:A` within `0.03` and `WEAK-8` within `0.02` of `PROTECTED_BROAD_s101`.
+  - Extra reporting items (computed post-run from saved deltas without touching running script SHA `e8da2a6a...`):
+    1. One-line `NOOV_s101` description listing which `X_struct` cells it drops (`10` cells, all `c67f00ed`-trained, `0` `ADDED_1600`, `0` neither; `4` kept cells = neither).
+    2. Cosine similarity between `PROTECTED_BROAD` and `TESTC_KFAC` deltas per seed (same heads), beside `L2` and `fisher_pen_all`.
