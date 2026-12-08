@@ -79,6 +79,7 @@ W_FLU = float(N_FLU_REF) / float(N_TOT_REF)  # 0.6464646464646465
 W_XS = float(N_XS_REF) / float(N_TOT_REF)    # 0.35353535353535354
 
 SCOPE_2_CELLS: tuple[str, str] = ("scope_V1:prose", "scope_V1:py_cmt")
+ASSIGN_2_CELLS: tuple[str, str] = ("s3a:python_assign_not_recent", "s3a:python_assign_recent")
 TABLE_2_CELLS: tuple[str, str] = ("s3a:table_rows_not_recent", "s3a:table_rows_recent")
 HELDOUT_4: tuple[str, ...] = fu_mod.HELDOUT_4
 
@@ -87,6 +88,9 @@ SEED_NOOV_XS_MC = 20262659
 SEED_NOOV_BOOT = 20262660
 SEED_NOSCOPE_XS_MC = 20262661
 SEED_NOSCOPE_BOOT = 20262662
+# Disjoint seeds strictly above CHAT50_FP32 (20262665..20262691)
+SEED_NOASSIGN_XS_MC = 20262692
+SEED_NOASSIGN_BOOT = 20262693
 
 EXPECTED_STEP2_SHA = fu_mod.EXPECTED_STEP2_SHA
 EXPECTED_TESTC_SHA = fu_mod.EXPECTED_TESTC_SHA
@@ -198,6 +202,43 @@ def score_referee_top3_noscope(
     }
 
 
+def score_referee_noassign(
+    ac_a_acc: float,
+    ac_b_acc: float,
+    py_nr_acc: float,
+    distinct_missed_labels: list[str],
+    pb_ac_a: float,
+    pb_ac_b: float,
+    pb_py_nr: float,
+) -> dict[str, Any]:
+    """21:53 PT Item H label & blind 4-check referee scorecard (primary, s101 vs PROTECTED_BROAD_s101)."""
+    drop_a_vs_pb = round(pb_ac_a - ac_a_acc, 6)
+    drop_b_vs_pb = round(pb_ac_b - ac_b_acc, 6)
+    ok_a = drop_a_vs_pb >= 0.08 - 1e-12
+    ok_b = drop_b_vs_pb >= 0.03 - 1e-12
+    ok_bars = set(distinct_missed_labels).issubset({"c2:alias_chain:B(stay_out_8)"})
+    ok_py = py_nr_acc > pb_py_nr + 1e-12
+    label = "ASSIGN_SHIELDS" if ac_a_acc <= 0.53 + 1e-12 else "ASSIGN_NOT_MAIN_SHIELD"
+    n_hit = int(ok_a) + int(ok_b) + int(ok_bars) + int(ok_py)
+    return {
+        "registered_label": label,
+        "threshold_assign_shields_le": 0.53,
+        "referee_prediction": {
+            "status": "BLIND_BEFORE_PREREG_AND_RUN",
+            "authority": "AUTHOR'S NOTE 2026-12-07 21:53 PT item H (locked at 89851fa)",
+            "n_matched": n_hit,
+            "n_total": 4,
+            "overall_match": bool(n_hit == 4),
+            "checks": {
+                "acA_drops_ge_0p08_vs_PB_s101": {"match": bool(ok_a), "observed": round(ac_a_acc, 5), "pb_s101": round(pb_ac_a, 5), "drop_vs_pb": drop_a_vs_pb},
+                "acB_drops_ge_0p03_vs_PB_s101": {"match": bool(ok_b), "observed": round(ac_b_acc, 5), "pb_s101": round(pb_ac_b, 5), "drop_vs_pb": drop_b_vs_pb},
+                "zero_missed_bars_except_acB_allowed": {"match": bool(ok_bars), "distinct_missed_labels": list(distinct_missed_labels)},
+                "python_assign_not_recent_rises_vs_PB_s101": {"match": bool(ok_py), "observed": round(py_nr_acc, 5), "pb_s101": round(pb_py_nr, 5), "delta_vs_pb": round(py_nr_acc - pb_py_nr, 6)},
+            },
+        },
+    }
+
+
 def delta_cosine_f64(pt_a: Path, pt_b: Path, heads: tuple[tuple[int, int], ...]) -> dict[str, Any]:
     import torch
 
@@ -262,6 +303,11 @@ def mode_self_test() -> None:
     assert classify_noov_renorm(0.58) == "TOTAL_GUARD_WEIGHT"
     st = score_referee_top3_noscope(0.85, 0.52, 0.72, 0.60, 0.55, 0.7625, 0.61875)
     assert st["referee_prediction"]["overall_match"] is True and st["referee_prediction"]["n_matched"] == 3
+    assert {SEED_NOASSIGN_XS_MC, SEED_NOASSIGN_BOOT}.isdisjoint(set(range(20262641, 20262692)))
+    sn1 = score_referee_noassign(0.525, 0.68125, 0.8875, ["c2:alias_chain:B(stay_out_8)"], 0.6125, 0.71875, 0.85)
+    assert sn1["registered_label"] == "ASSIGN_SHIELDS" and sn1["referee_prediction"]["overall_match"] is True
+    sn2 = score_referee_noassign(0.53125, 0.70, 0.85, ["c2:alias_chain:A(stay_out_8)"], 0.6125, 0.71875, 0.85)
+    assert sn2["registered_label"] == "ASSIGN_NOT_MAIN_SHIELD" and sn2["referee_prediction"]["n_matched"] == 1
 
     # 4. Upstream SHA locks
     v4 = default_v4_dir()
@@ -289,6 +335,8 @@ def mode_run(args: argparse.Namespace) -> None:
     assert torch.cuda.is_available()
     arm_key = str(args.arm)
     is_noov = arm_key == "noov_renorm_s101"
+    is_noassign = arm_key == "noassign_renorm_s101"
+    is_chat_own_broad = is_noov or is_noassign
 
     v4 = default_v4_dir()
     s2_rep = json.loads((v4 / "exploratory_gemma4_e2b_it_g2_step2_v0935_report.json").read_text(encoding="utf-8"))
@@ -303,13 +351,13 @@ def mode_run(args: argparse.Namespace) -> None:
     assert old_s2.sha256_file(tb_mod.default_out_dir() / "frozen_testb_bundle.pt") == EXPECTED_BUNDLE_SHA
     assert old_s2.sha256_file(sha_mod.default_out_dir() / "shead_kfac_all.pt") == EXPECTED_SHEAD_KFAC_SHA
 
-    gn = "NOOV_RENORM_s101" if is_noov else "TOP3_NOSCOPE_POOL_s101"
-    heads = tuple(v0935.CHAT_OWN) if is_noov else sha_mod.S_HEAD_TOP3
+    gn = "NOOV_RENORM_s101" if is_noov else ("NOASSIGN_RENORM_s101" if is_noassign else "TOP3_NOSCOPE_POOL_s101")
+    heads = tuple(v0935.CHAT_OWN) if is_chat_own_broad else sha_mod.S_HEAD_TOP3
     arm_layers = tuple(sorted({li for li, _ in heads}))
     start_layer = min(arm_layers)  # 27 for CHAT_OWN, 15 for TOP3
-    flu_seed = int(tb_mod.SEED_TB_FISHER_MC) if is_noov else int(sha_mod.SEED_SH_KFAC_MC)
-    xs_seed = SEED_NOOV_XS_MC if is_noov else SEED_NOSCOPE_XS_MC
-    boot_seed = SEED_NOOV_BOOT if is_noov else SEED_NOSCOPE_BOOT
+    flu_seed = int(tb_mod.SEED_TB_FISHER_MC) if is_chat_own_broad else int(sha_mod.SEED_SH_KFAC_MC)
+    xs_seed = SEED_NOOV_XS_MC if is_noov else (SEED_NOASSIGN_XS_MC if is_noassign else SEED_NOSCOPE_XS_MC)
+    boot_seed = SEED_NOOV_BOOT if is_noov else (SEED_NOASSIGN_BOOT if is_noassign else SEED_NOSCOPE_BOOT)
     out_dir = Path.home() / "systemone/saved_livesync_ckpts" / f"gemma4_e2b_it_{arm_key}"
     out_dir.mkdir(parents=True, exist_ok=True)
     rep_path = Path(args.report_path) if args.report_path else (v4 / f"exploratory_gemma4_e2b_it_{arm_key}_report.json")
@@ -328,7 +376,7 @@ def mode_run(args: argparse.Namespace) -> None:
     aux = v0935.build_g1h_metas_and_e2_tables(gtok, records, slice_indices, raw_prompts)
 
     mix = v0935.build_training_mixes(qtok, gtok, raw_prompts)
-    if is_noov:
+    if is_chat_own_broad:
         tr_ids = mix["broad_ids"]
         tr_ans = [int(x) for x in mix["broad_ans"]]
         mix_name = "BROAD_9600"
@@ -375,6 +423,10 @@ def mode_run(args: argparse.Namespace) -> None:
         dropped_set = {c for c, _, _ in pb_mod.TESTC_XSTRUCT_C67F_OVERLAP_10}
         kept_set = set(pb_mod.TESTC_XSTRUCT_UNTRAINED_4)
         exp_kept_n = 320
+    elif is_noassign:
+        dropped_set = set(ASSIGN_2_CELLS)
+        kept_set = set(pb_mod.ALL_14_TESTC_XSTRUCT) - dropped_set
+        exp_kept_n = 960
     else:
         dropped_set = set(SCOPE_2_CELLS)
         kept_set = set(pb_mod.ALL_14_TESTC_XSTRUCT) - dropped_set
@@ -516,7 +568,7 @@ def mode_run(args: argparse.Namespace) -> None:
 
     # Verify exact algebraic A parity vs committed full 14-cell K-FAC & fluency bundle!
     parity_info: dict[str, Any] = {}
-    if is_noov:
+    if is_chat_own_broad:
         bun = torch.load(tb_mod.default_out_dir() / "frozen_testb_bundle.pt", map_location="cpu", weights_only=True)
         for li in arm_layers:
             ra_flu = float((A_flu[li].double() - bun["A_flu"][str(li)].double()).norm() / bun["A_flu"][str(li)].double().norm())
@@ -660,6 +712,32 @@ def mode_run(args: argparse.Namespace) -> None:
     }
     old_s2.restore_q_weights_any_hd(lm, orig_snap)
 
+    chat50_fp32_out: dict[str, Any] | None = None
+    if is_noassign:
+        import run_exploratory_gemma4_e2b_it_chat50_fp32_cuda as c50_mod
+        import run_exploratory_gemma4_e2b_it_testd_d0_curvature_cuda as d0_mod
+        print(f"  [FP32 CHAT50] Evaluating {gn} (step 100 & 500) on shared L15 IEEE fp32 tail (allow_tf32=False)...", flush=True)
+        fp32_ctx = c50_mod.build_chat50_fp32_context(
+            model, lm, W_lm, sc_val, gtok, chat50_ids, ref_chat_cache,
+            arm_layers, 15, dev, batch_size=10,
+        )
+        dq_100, _, _ = d0_mod.load_delta_dq(dp100)
+        dq_500, _, _ = d0_mod.load_delta_dq(dp500)
+        z_chk = c50_mod.eval_chat50_fp32_cached(fp32_ctx, lm, {}, dev, scale=0.0)
+        assert z_chk["mean_kl_first32_full_vocab"] == 0.0 and z_chk["frac_identical_tok_seq_48"] == 1.0
+        f_100 = c50_mod.eval_chat50_fp32_cached(fp32_ctx, lm, dq_100, dev, scale=1.0)
+        f_500 = c50_mod.eval_chat50_fp32_cached(fp32_ctx, lm, dq_500, dev, scale=1.0)
+        chat50_fp32_out = {
+            "common_start_layer": 15,
+            "allow_tf32": False,
+            "reference_meta": dict(fp32_ctx["meta"]),
+            "step_100": f_100,
+            "step_500": f_500,
+        }
+        print(f"  [FP32 CHAT50 OK] step500 kl={f_500['mean_kl_first32_full_vocab']:.3e} (fp32ref={f_500['mean_kl_first32_fp32ref_full_vocab']:.3e}) id48={f_500['frac_identical_tok_seq_48']:.2f}", flush=True)
+        c50_mod.release_chat50_fp32_context(fp32_ctx)
+        del dq_100, dq_500
+
     del orig_snap, dev_ref_raw, dev_ref_tpl, ref_chat_cache, W_lm, lm_head, _norm, layers, lm, model
     gc.collect(); torch.cuda.empty_cache(); torch.cuda.synchronize()
     resid_mb = round(torch.cuda.memory_allocated() / (1024.0 * 1024.0), 2)
@@ -680,6 +758,8 @@ def mode_run(args: argparse.Namespace) -> None:
 
     unt_aggs = {fm: v0935.compute_aggregates(chat_rec["forms"][fm]) for fm in ("primary", "q_near", "raw", "free")}
     gs500 = fu_mod.summarize_group_any_n(gn, heads, [rec500], unt_aggs, u_wt2_bos, u_wt2_raw)
+    if is_noassign:
+        gs500["mix"] = mix_name
     cb500 = v0935.evaluate_cost_bars(unt_pri, [sc_p], [float(rec500["d_wt2_bos_nll"])], u_wt2_bos)
 
     brng = np.random.default_rng(boot_seed)
@@ -735,6 +815,53 @@ def mode_run(args: argparse.Namespace) -> None:
             "dropped_10_cells_gap_closure": drop_tbl,
             "delta_cosines_f64": cosines,
         }
+    elif is_noassign:
+        pb_e = json.loads((ck_root / "gemma4_e2b_it_protected_broad/eval_PROTECTED_BROAD_s101.json").read_text(encoding="utf-8"))["forms"]["primary"]
+        nv_e = json.loads((ck_root / "gemma4_e2b_it_protected_broad/eval_PROTECTED_BROAD_NOOV_s101.json").read_text(encoding="utf-8"))["forms"]["primary"]
+        nr_e = json.loads((ck_root / "gemma4_e2b_it_noov_renorm_s101/eval_NOOV_RENORM_s101.json").read_text(encoding="utf-8"))["forms"]["primary"]
+        br_g = s2_rep["group_summaries"]["BROAD"]["cell_means_primary"]
+        pb_ac_a = float(pb_e["c2:alias_chain:A"]["acc"])
+        pb_ac_b = float(pb_e["c2:alias_chain:B"]["acc"])
+        pb_py_nr = float(pb_e["s3a:python_assign_not_recent"]["acc"])
+        verdict = score_referee_noassign(
+            sc_p["c2:alias_chain:A"]["acc"], sc_p["c2:alias_chain:B"]["acc"],
+            sc_p["s3a:python_assign_not_recent"]["acc"], list(cb500["distinct_missed_labels"]),
+            pb_ac_a, pb_ac_b, pb_py_nr,
+        )
+        pb_w8 = float(pb_rep["group_summaries"]["PROTECTED_BROAD"]["aggregates_by_form"]["primary"]["WEAK_8"]["seeds"][0])
+        br_w8 = float(s2_rep["group_summaries"]["BROAD"]["aggregates_by_form"]["primary"]["WEAK_8"]["seeds"][0])
+        cosines = {
+            "vs_PROTECTED_BROAD_s101": delta_cosine_f64(dp500, ck_root / "gemma4_e2b_it_protected_broad/delta_PROTECTED_BROAD_s101.pt", heads),
+            "vs_NOOV_RENORM_s101": delta_cosine_f64(dp500, ck_root / "gemma4_e2b_it_noov_renorm_s101/delta_NOOV_RENORM_s101.pt", heads),
+            "vs_NOOV_s101": delta_cosine_f64(dp500, ck_root / "gemma4_e2b_it_protected_broad/delta_PROTECTED_BROAD_NOOV_s101.pt", heads),
+            "vs_BROAD_s101": delta_cosine_f64(dp500, ck_root / "gemma4_e2b_it_g2_step2_v0935/delta_BROAD_s101.pt", heads),
+            "vs_TESTC_KFAC_s101": delta_cosine_f64(dp500, ck_root / "gemma4_e2b_it_testc_kfac/delta_TESTC_KFAC_s101.pt", heads),
+        }
+        cell_cmp = {}
+        for c in ("c2:alias_chain:A", "c2:alias_chain:B", "s3a:python_assign_not_recent", "s3a:python_assign_recent", "s3a:prose_ledger_not_recent", "scope_V1:py_nocmt", "scope_V2:py_nocmt", "scope_V1:prose", "scope_V1:py_cmt", "c2:compute_inc:A", "c2:func_arg_binding:B", "c2:entity_in_box:B", "c2:var_shadowing:A", "c2:var_shadowing:B", "c2:pronoun_reference:A", "c2:pronoun_reference:B"):
+            cell_cmp[c] = {
+                "untouched": float(unt_pri[c]["acc"]),
+                "PB_s101_14cell": float(pb_e[c]["acc"]),
+                "NOASSIGN_RENORM_s101_12cell": float(sc_p[c]["acc"]),
+                "NOOV_RENORM_s101_4cell": float(nr_e[c]["acc"]),
+                "NOOV_s101_4cell_unrenorm": float(nv_e[c]["acc"]),
+                "BROAD_s101_unprot": float(br_g[c]["seeds"][0]),
+            }
+        extras = {
+            "five_way_s101_summary": {
+                "heldout_note": "BROAD_9600 trains func_arg_binding/entity_in_box/list_indexing/dict_lookup; alias_chain:A/B are strictly held-out.",
+                "PB_s101_acA_acB_W8": [pb_ac_a, pb_ac_b, pb_w8],
+                "NOASSIGN_RENORM_s101_acA_acB_W8": [sc_p["c2:alias_chain:A"]["acc"], sc_p["c2:alias_chain:B"]["acc"], gs500["aggregates_by_form"]["primary"]["WEAK_8"]["mean"]],
+                "NOOV_RENORM_s101_acA_acB_W8": [float(nr_e["c2:alias_chain:A"]["acc"]), float(nr_e["c2:alias_chain:B"]["acc"]), 0.672656],
+                "NOOV_s101_acA_acB_W8": [float(nv_e["c2:alias_chain:A"]["acc"]), float(nv_e["c2:alias_chain:B"]["acc"]), 0.70703],
+                "BROAD_s101_acA_acB_W8": [float(br_g["c2:alias_chain:A"]["seeds"][0]), float(br_g["c2:alias_chain:B"]["seeds"][0]), br_w8],
+                "frac_of_PB_to_NOOV_RENORM_acA_drop": round((pb_ac_a - sc_p["c2:alias_chain:A"]["acc"]) / max(1e-9, pb_ac_a - float(nr_e["c2:alias_chain:A"]["acc"])), 4),
+                "frac_of_PB_to_NOOV_RENORM_acB_drop": round((pb_ac_b - sc_p["c2:alias_chain:B"]["acc"]) / max(1e-9, pb_ac_b - float(nr_e["c2:alias_chain:B"]["acc"])), 4),
+            },
+            "key_cells_comparison_s101_primary": cell_cmp,
+            "delta_cosines_f64": cosines,
+            "chat50_fp32_l15_tail_primary": chat50_fp32_out,
+        }
     else:
         gt = sh_rep["group_summaries_step500"]["S_HEAD_TOP3"]["cell_means_primary"]
         top3_s101_t2 = 0.5 * (float(gt["s3a:table_rows_not_recent"]["seeds"][0]) + float(gt["s3a:table_rows_recent"]["seeds"][0]))
@@ -760,7 +887,7 @@ def mode_run(args: argparse.Namespace) -> None:
         "status": "OK",
         "experiment": arm_key,
         "group_name": gn,
-        "authority_ref": "AUTHOR'S NOTE 2026-12-07 19:20 PT item D" if is_noov else "AUTHOR'S NOTE 2026-12-07 21:02 PT item B",
+        "authority_ref": "AUTHOR'S NOTE 2026-12-07 19:20 PT item D" if is_noov else ("AUTHOR'S NOTE 2026-12-07 21:53 PT item H" if is_noassign else "AUTHOR'S NOTE 2026-12-07 21:02 PT item B"),
         "model_chat": f"google/gemma-4-E2B-it@{REV_E2B_IT}",
         "open_book_disclaimer": "Exploratory open-book scores only (1 seed; 0 paper/ diffs; not a coding benchmark).",
         "zero_text_stored": True,
@@ -790,7 +917,7 @@ def mode_run(args: argparse.Namespace) -> None:
 def parse_args() -> argparse.Namespace:
     ap = argparse.ArgumentParser(description="Renormalized X_struct pool s101 controls (NOOV_RENORM & TOP3_NOSCOPE_POOL).")
     ap.add_argument("--mode", choices=("self_test", "run"), required=True)
-    ap.add_argument("--arm", choices=("noov_renorm_s101", "top3_noscope_pool_s101"), default="noov_renorm_s101")
+    ap.add_argument("--arm", choices=("noov_renorm_s101", "top3_noscope_pool_s101", "noassign_renorm_s101"), default="noov_renorm_s101")
     ap.add_argument("--report-path", default="")
     return ap.parse_args()
 
