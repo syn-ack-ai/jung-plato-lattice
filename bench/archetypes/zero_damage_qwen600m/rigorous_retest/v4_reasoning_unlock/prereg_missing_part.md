@@ -6127,3 +6127,31 @@ All three gates run **before** any Arm 1–10 training and **never** touch `fres
   - **Wording lock (`16:07 PT`):** keep *"the `S_head` ranking differs from attention-based head choice"* until results are read.
   - **Follow-up right after `S_HEAD_ARM`:** repeat **`Test D` `D0`** on `S_HEAD_ARM` deltas (using `shead_kfac_all.pt` and **true `fp32` tail line test**!).
 - **Power & ETA:** `~26–32 min` GPU (`6` deltas, `12` checkpoint evals); `300.00 W` cap, `OMP/MKL/OPENBLAS_NUM_THREADS=4`, single GPU model (`< 128 MB` post-unload), 2 s watchdog (`tag = gemma4_e2b_it_shead_arm`).
+
+---
+
+### Addendum: Verified Receipts, Wording Locks & Blind `S_HEAD_ARM` Predictions (`AUTHOR'S NOTE 2026-12-07 19:20 PT`, received `19:14:04 PT`, committed strictly BEFORE any `S_HEAD_ARM` result is seen)
+- **Verified commits (`0` `paper/` diffs; script SHAs exact match; verified JSONs untouched; registered labels stand):**
+  - `PROTECTED_BROAD`: `cf02d30` (`+ 2e4f3eb, f588958`) `-> 115e7b5` (report `SHA-256: 89d3ff2b...`).
+  - `Test D` `D0`: `d5d3160` (`+ 29f6f75, f53b5d6`, both before any delta result) `-> 56c95da` (report `SHA-256: 13fdb477...`).
+  - `S_HEAD_ARM` pre-reg `bff1078` seen (`SHA e86d89a7...`, untouched while running).
+- **5 Active Wording Locks (verified JSONs untouched):**
+  1. `PROTECTED_BROAD`: *"first protected arm with `0` missed cost bars"*. `ac:A` gain `+0.050 [+0.019, +0.085]` (`s103` alone not significant); `ac:B -0.042` is a small real cost. `fab:B` and `eib:B` were trained.
+  2. `NOOV_s101` / `B9`: referee **MISS**. **Retired / withdrawn rule (`17:58 PT`):** *"families meant to improve stay out of the protection set"*. Write: *"removing the `10` trained cells freed them but lost held-out `alias_chain` protection (`0.613 -> 0.375`); confounded with a `-62%` cut in `X_struct` share (`-71%` `X_struct/fluency` ratio); cell-specific shielding vs weaker guard not yet separated"*.
+  3. Delta cosine `0.87–0.88` (`PROTECTED_BROAD` vs `TESTC_KFAC`): add the unprotected `NARROW` vs `BROAD` baseline before interpreting (mixes share `~83%` of items + seeds + heads).
+  4. `D0`: protected arms `CURVED / UNDER_COUNTS` on the K-FAC ratio. Headline the `fp32` finding: actual pool KL is `~16×` the stored K-FAC prediction (`TESTC_s101`), decomposed `~1.5×` draw selection, `~5×` Kronecker gap, `~2×` finite-step growth; held-back chat stays flat and tiny. Drop *"canyon walls"* language; say *"the stored measure is a loose underestimate and grows with step size"*.
+  5. Line test: the registered `bf16` line test is invalid at these KL sizes (rounding floor `~2–4e-4 > 1e-4` guard) — a referee design error. Report the `fp32` tail as the valid line test; mark `NOOV_s101`'s `CURVED` label as resting on the `bf16` artifact (its K-FAC ratio `1.41` is inside `[0.67, 1.50]`). Referee `D0` score: **`3/4` (`D0-3` MISS)**.
+- **Blind `S_HEAD_ARM` Referee Predictions (`H1–H5`, ZERO `S_HEAD_ARM` results read before commit):**
+  - `H1`: Step `500` `WEAK-8`: `S_HEAD_TOP3` above `S_HEAD_MED3` by **`+0.03` to `+0.12`** (3-seed means, `primary`).
+  - `H2`: Step `100` `WEAK-8`: the `TOP3` lead over `MED3` is **larger than at step `500` AND `>= +0.05`**.
+  - `H3`: Step `500` `TOP3` `WEAK-8` **within `±0.05` of `TESTC_KFAC` (`0.70625`)**.
+  - `H4`: Both head sets keep **`ac:A` drop `< 0.228`** on `3/3` seeds (step `500`, `primary`).
+  - `H5`: Pairwise specificity **`|TOP3 - MED3| < 0.10`** on `WEAK-8` at step `500`.
+- **Updated Active Queue (`19:20 PT`, strictly 1 GPU job at a time, `300 W` rules):**
+  - **A (running):** `S_HEAD_ARM` (`bff1078`).
+  - **B:** `D0` repeat on `S_HEAD_ARM` deltas, using **`fp32` tail replay as the primary line test** starting from each arm's earliest edited layer through `L34` (`L15..L34` for `S_HEAD_TOP3`, `L21..L34` for `S_HEAD_MED3`).
+  - **C (CPU, seconds):** cosine between unprotected `NARROW` and `BROAD` deltas, per seed, same heads (baseline for item 3).
+  - **D (`~4 min`, 1 seed, before `D1`):** `NOOV_RENORM_s101` (`NOOV_s101` with the `4` kept `X_struct` cells re-weighted in **both `A` and `G`** so `X_struct` keeps its exact `Test C` weight share **`35.35%` vs `64.65%` fluency**; `mu = 2000`). Referee pred: `ac:A < 0.50` (cell-specific shielding) and dropped cells still rise toward unprotected `BROAD`. Reading: `ac:A < 0.50` = `CELL_SPECIFIC_SHIELDING`; `0.50 <= ac:A < 0.58` = `MIXED`; `ac:A >= 0.58` = `TOTAL_GUARD_WEIGHT`.
+  - **E (`D1`, gated in on `TESTC / c67f00ed`, keeping `d5d3160` 3-seed labels intact):** note refreshed arms re-sample `(A, G)` each stage while `REANCHOR_FROZEN` keeps one `M = 2` draw; add two **1-seed `s101` attribution companions** (`STATIC_M8`: anchor `W_0`, `M = 8` fresh draws, `mu = 2000`; `STATIC_MU2X`: anchor `W_0`, stored `(A_0, G_0)`, `mu = 4000`; expand to 3 seeds only if `D1` triggers `CURVATURE_HELPS`). Credit curvature over `M/mu` only if winning refreshed arm beats both companions on `s101` `WEAK-8 / q_near` frontier (stronger `q_near` at `WEAK-8` within `1 pp`, OR `>= +1.5 pp` `WEAK-8` at matched-or-better `q_near` and pool KL).
+  - **Parked:** `POOL_NOBOS_s101`, `SCOPE_HALF`, `SCOPE_SHUFFLED`, `BASE_HEADS`. **Skipped:** `CONSOLIDATE`, `LOOP_DISTILL`.
+  - **Then:** `Phase G3` → `Phase G3b`.
