@@ -7616,3 +7616,27 @@ Zero paper/ edits. Chat-model results stay exploratory.
   - `Q2-P3 (low confidence): TRACKING_BEYOND_START at k=3.`
   - `Q2-P4 (low confidence): SLOT_OVER_OBJECT at no k.`
 - **Output report target:** `exploratory_gemma4_e2b_it_item_q2_suppression_report.json`.
+
+### Item Q2 Post-Run Record (`715c07d` → this commit, `2026-12-08 11:25 PT`)
+- **Script (unchanged since `715c07d`):** `run_exploratory_gemma4_e2b_it_item_q2_suppression_cuda.py` (`SHA 86ac7410395b439fd51ec3fd83b41cc01fc92b51b5000ac48a5aeeef8a80eb3f`).
+- **Report:** `exploratory_gemma4_e2b_it_item_q2_suppression_report.json` (`122,958 B`, `SHA 11a55f8f57c7b9557d8bd0b09854b4b4e60082121ccfa0683fe7043e7430a49d`, `36.1 s`, `post_unload_vram_mb = 12.62 MB`, `zero_text_stored = True`, `allow_tf32 = False`, `boot_seed = 20262808`).
+- **Power / watchdog (`300.00 W` cap, `OMP_NUM_THREADS=1`):** `RB = 41,490 → RA = 41,511` (`+21` rows, `new_max = 353.61 W`, `gt400 = 0`; cumulative `41,510` data rows, `cum_max = 381.64 W`, `cum_gt400 = 0`, `OVERPOWER_FLAG = ABSENT`, `0` Xids).
+- **Parity vs Item Q (`3887811e`):** `0.0` exact diff on output accuracy (`all300` & `test150`) AND `0.0` exact diff on ALL `L19..29` primary (`final_obj_id`) & `open_pos` probes across `k = 3, 5, 7`. `L34` logit-lens margin diff vs output: `2.70e-5 (k=3)`, `3.24e-5 (k=5)`, `2.68e-5 (k=7)`.
+- **Labels (per `k`, `all_n300` primary for `(a)`):**
+  - `k=3`: `['NO_CONDITIONAL_DIFFERENCE']` (`LATE_SUPPRESSION=False`, `TRACKING_IN_SUPPRESSION=False`, `TRACKING_BEYOND_START=False`, `SLOT_OVER_OBJECT=False`; `all300` & `test150` agree).
+  - `k=5`: `['TRACKING_IN_SUPPRESSION']` (`LATE_SUPPRESSION=False`, `TRACKING_BEYOND_START=False`, `SLOT_OVER_OBJECT=False`; `all300` & `test150` agree).
+  - `k=7`: `['TRACKING_IN_SUPPRESSION']` (`LATE_SUPPRESSION=False`, `TRACKING_BEYOND_START=False`, `SLOT_OVER_OBJECT=False`; `test150` companion `diff=+1.85 [-0.62, +4.36]` crosses `0`).
+- **Key `(a)` `L34` split of `final == start` (`all_n300`, `m = logit(start) - max_{j != start} logit(j)`):**
+  - `k=3`: `never_swapped n=0`; `swapped n=96 mean=-10.67462 (frac_gt_0=0.0, 0/96)` vs `final != start n=204 mean=-9.24385` → `diff = -1.43076 [-2.01076, -0.85059]`.
+  - `k=5`: `never_swapped n=17 mean=+5.75809 (frac_gt_0=1.0, 17/17)`; `swapped n=48 mean=-6.15514 (frac_gt_0=0.0, 0/48)` vs `final != start n=235 mean=-5.15515` → pooled `eq - ne = +2.11578 [+0.67533, +3.60144]`, whereas **`swapped_eq - ne = -0.99998 [-1.78707, -0.21199]`**.
+  - `k=7`: `never_swapped n=22 mean=+4.40427 (frac_gt_0=0.90909, 20/22)`; `swapped n=33 mean=-6.83380 (frac_gt_0=0.0, 0/33)` vs `final != start n=245 mean=-4.56314` → pooled `eq - ne = +2.22457 [+0.50761, +3.99236]`, whereas **`swapped_eq - ne = -2.27066 [-3.32555, -1.19011]`**.
+  - Across `k=5` and `k=7`, the positive pooled `TRACKING_IN_SUPPRESSION` difference is driven by `never_swapped` items (`37/39` with `m > 0`), while `swapped` `final == start` items are strictly negative (`0/177` with `m > 0` across `k=3,5,7`) and lower than `final != start` at all three `k`.
+- **Key `(b)` probe vs better start-only baseline (`test_n150`, `oh_unstd` never beats primary better):**
+  - `k=3`: `L29 0.466667` vs `always_start 0.366667 (55/150)` (`oh_std=oh_unstd=0.340000 [51/150]`) → `diff = +0.100000 [-0.013333, +0.213333]` (crosses `0`; vs `oh_std`: `+0.126667 [+0.033333, +0.220000]`).
+  - `k=5`: `L24 0.260000 (tied [24,25,29])` vs `start_onehot_lr_std 0.233333 (35/150)` (`oh_unstd=0.213333`, `always_start=0.166667`) → `diff = +0.026667 [-0.040000, +0.093333]`.
+  - `k=7`: `L21 0.173333` vs `always_start 0.153333 (23/150)` (`oh_std=oh_unstd=0.146667`) → `diff = +0.020000 [-0.060000, +0.100000]`.
+- **Key `(c)` `open_pos` vs `final_obj_id` (`test_n150`):**
+  - `k=3`: own-peak `L21 0.533333` vs `L29 0.466667` → `+0.066667 [-0.046667, +0.180000]` (same-layer `L21`: `+0.206667 [+0.100000, +0.313333]`; `L29`: `-0.033333 [-0.140000, +0.073333]`).
+  - `k=5`: own-peak `L19 0.220000` vs `L24 0.260000` → `-0.040000 [-0.140000, +0.053333]` (`L19`: `+0.020000`; `L24`: `-0.086667`).
+  - `k=7`: own-peak `L26 0.180000` vs `L21 0.173333` → `+0.006667 [-0.080000, +0.093333]` (`L26`: `+0.073333 [0.0, +0.146667]`; `L21`: `-0.013333`).
+- **Blind `11:05 PT` referee scorecard: `1/4`** (`Q2-P1` MISS, `Q2-P2` MISS, `Q2-P3` MISS, `Q2-P4` HIT).
