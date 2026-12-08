@@ -5927,3 +5927,78 @@ All three gates run **before** any Arm 1–10 training and **never** touch `fres
   - Full Step 2 `sdpa` + `fp32` (`softcap = 30.0`) eval across all 4 prompt forms (`primary, q_near, raw, free`), `dWT2 with BOS` AND `dWT2 without BOS`, `dev_kl`, `chat50 KL` & exact-match, `E2` tables, `G1(h)` transitions, 7-class held-out `alias_chain:A/B`, eager original-order `alias_chain:A/B` line `delta_alpha` (by role & slot), paired per-item bootstrap 95% CIs (`SEED_BOOT_PB = 20262625`, strictly above Queue C `20262621`, `N_BOOT = 10,000`), two-sided `PROTECTED_BROAD - CTRL_PROTECTED_BROAD`, and 9-row head-to-head against all committed arms.
   - Held-out half-bars (`alias_chain` only): `alias_chain:A drop < 0.228125`, `alias_chain:B drop < 0.160415` (`NARROW` locked halves), plus full `evaluate_cost_bars` and `dWT2 with BOS <= +0.01`.
 - **Power & ETA:** `~22–26 min` GPU (`7` deltas); `300.00 W` cap, `OMP/MKL/OPENBLAS_NUM_THREADS=4`, single GPU model (`< 128 MB` residual post-unload), 2 s watchdog (`tag = gemma4_e2b_it_protected_broad`).
+
+---
+
+### Addendum: Verified Receipts & Wording Locks (`AUTHOR'S NOTE 2026-12-07 18:00 PT`, replaces `17:45` & `17:58` notes)
+- **Verified commits (`0` `paper/` diffs, script SHAs unchanged between each prereg and its results; registered labels stand; verified JSONs left untouched):**
+  - `NO_SCOPE`: `c8da748 -> d4c5eb6` (report `SHA-256: 9d7be3a4...`) — `SCOPE_NOT_SOLE_CAUSE`.
+  - `NOPEN_KL0_s101`: `28c039c/a74fef7 -> d7d94a4` (report `SHA-256: 994af079...`).
+  - Queue C (`dWT2 without BOS` position split & paired bootstrap): `cd932e8 -> 63860cc` (report `SHA-256: ecd42ade...`).
+- **9 Active Wording Locks (logged without editing verified JSONs):**
+  1. `NO_SCOPE` predictions `N1–N3` were written at `17:24` after the provisional accuracy table (`N3` after `CTRL_s101` was visible) and entered git at `17:29`, after `d4c5eb6`. Score them as **"informal, 3/3"**, NOT *"blind"*. Referee tally: `SCOPE_CAUSES` **MISS**; `NOPEN` **2/3**.
+  2. `NO_SCOPE` confound sentence: a `6,000`-item drop-only run at `500` steps gives `lk2/lk3/cinc` the same `33/33/34%` share and the same number of updates, so it would **not** separate the explanations. Only a run with `NARROW`'s per-family update count (`6,000` items, `375` steps) would.
+  3. `Test C` addendum item 3 is resolved: *"the penalty is the cause of the held-out protection (matched `s101` run without it: `ac:A 0.044 vs 0.638`; one seed)"*. The old text anchor (`lambda_kl = 1.0`) protected no held-out family; it lowered `chat50 KL` (`0.00078 -> 0.00031`).
+  4. *"Scope items cause the line-1 pull"* holds for **`CHAT_OWN` only**. On `CTRL_CHAT_OWN`, about a third remains with zero scope items (`+0.209 vs +0.597`). Write: *"which position habit forms depends on the mix and on the heads"*.
+  5. List `NO_SCOPE`'s `var_shadowing` damage (`A: 0.850 -> 0.663`, `B: 0.525 -> 0.283`) next to `NARROW`'s gain there (`0.988`).
+  6. Without-BOS cost (corrects `17:45` reading): it is **NOT** specific to the penalty. Per token, `TESTC_KFAC` is a uniform `+0.008` to `+0.018` at `pos 2..511`; `NARROW` and `NOPEN_KL0` move more (`-0.03` to `-0.06` at `pos 4..127`, `+0.025` to `+0.029` at `256..511`) and their small totals are cancellation. Do NOT write *"pushed into what the pool did not measure"*.
+  7. Queue C label: write *"uniform per-token cost across `pos 2..511` (early `+0.0105`, late `+0.0145`)"*. The `98%` share at `16+` mostly reflects that `97%` of predicted tokens sit there; score the referee's *"mostly `16+`"* as **"matched, uninformative"**. Keep the lost-BOS-sink idea as **"untested"**.
+  8. Report the untouched baseline beside every without-BOS number (**NLL `9.733856` without BOS vs `5.206671` with BOS**). Treat `dWT2 without BOS` as **descriptive**; `dWT2 with BOS` and `chat50 KL` are the fluency reads.
+  9. Bootstrap: headline the seed-averaged item bootstrap (Step 2 `+0.083 [+0.044, +0.125]`; fresh `+0.133 [+0.085, +0.185]`). The *"960 pairs"* count repeats the same `320` items across seeds; give `fixed/broken` per seed. State the two small real costs it confirms: `fab:B -0.104 [-0.150, -0.063]` and `ac:B -0.027 [-0.054, -0.006]` on the Step 2 set (`0.000` on the fresh set). `Test C` addendum item 1 is closed as **SHOWN** (`primary` form, original order only; `q_near` and line-order locks unchanged).
+- **Updated Queue (`18:00 PT`, OVERRIDES `17:41` checklist):**
+  - **A.** `PROTECTED_BROAD` (exact `Test C` 14-cell `3,168`-pos pool; drop ONLY the 4 `ADDED_1600` families if present → `0` dropped).
+  - **B.** `Test D` (`17:50 PT` note): pre-register **`D0` AND `D1`** in one commit before `D0` runs; run `D0` forward/backward curvature audit right after `PROTECTED_BROAD` (`TESTC_KFAC × 3`, `CTRL_TESTC_KFAC × 3`, `PROTECTED_BROAD × 3`, `NARROW × 3`, `NOPEN_KL0_s101`, zero held-out items).
+  - **C.** `S_HEAD_ARM` (`6` deltas, step `100` & step `500`), then repeat `D0` on its deltas. Conditional `D1` after `S_HEAD_ARM` **only if** `D0` reads `CURVED` on a protected `CHAT_OWN` mix.
+  - **D. Parked (DO NOT RUN unless author re-queues):** `POOL_NOBOS_s101`, `SCOPE_HALF`, `SCOPE_SHUFFLED`.
+  - **Then:** `Phase G3` (one-shot coding) → `Phase G3b` (3-turn agent-mode Python sandbox on `dreamer`).
+
+---
+
+### Pre-Registration: Queue A (`18:00 PT`) — `PROTECTED_BROAD` v2 (Exact `Test C` 14-Cell Pool; Supersedes Aborted `1f4e664`, `2026-12-07 18:01 PT`)
+- **Authority & Supersession:** `AUTHOR'S NOTE 2026-12-07 16:13 PT` Sec 4(b) + `17:00 PT` + **`18:00 PT` Queue A**. Supersedes v1 (`1f4e664`, pushed `17:54:32 PT` before the `18:00 PT` note arrived at `17:55:38 PT`). v1's background job (`task-36034`, launched `17:55:10 PT`) was stopped `~28 s` in at step `250/500` of `s101` with **ZERO saved deltas and ZERO evaluations**; its partial folder was quarantined (not deleted) to `~/systemone/saved_livesync_ckpts/gemma4_e2b_it_protected_broad_aborted_1755pt`.
+- **Script:** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/scripts/run_exploratory_gemma4_e2b_it_protected_broad_cuda.py` (`945` lines, `SHA-256: e8da2a6abc434009a4d1b6ab3cd455894f23d8ee9c97e10d352457671e18d668`).
+- **Output Report:** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/v4_reasoning_unlock/exploratory_gemma4_e2b_it_protected_broad_report.json`; checkpoints in `~/systemone/saved_livesync_ckpts/gemma4_e2b_it_protected_broad/`.
+- **4-Step Pre-Run Code Review Gate (PASSED prior to commit):**
+  1. Static AST parse + privacy audit (`0` hardcoded `/home/` or `/Users/`) + `0` unused imports + **`110`** sibling calls signature-bound.
+  2. CPU `--mode self_test` (`8.59 s`): 5 upstream SHA locks (incl. `frozen_testb_bundle.pt = cb1a08bd...` & `ctrl_kfac_all.pt = 73815776...`), full 14-cell `X_struct` audit (`0` `ADDED_1600`, `10` `c67f00ed` flagged, companion 4-cell `SHA 73e6271ae6fe0265...`), `B1..B6` scorecard all-match & boundary-miss unit tests, 1-element `evaluate_cost_bars` (`allow_nan=False`), 7 real upstream `build_h2h_row` extractions, atomic JSON round-trip.
+  3. Line/numerical review: reuses exact `Test C` K-FAC files bit-for-bit for both primary groups so `c67f00ed -> BROAD_9600` is the sole change; `tc_mod.train_one_kfac_delta` verbatim (`mu = 2000.0`, `steps = 500`, `lambda_kl = 0.0`, zero custom grad hooks); `fp32` readout (`softcap = 30.0`); untouched WT2 baselines (`5.206671` w/ BOS, `9.733856` w/o BOS) recorded alongside deltas; zero raw text leak check; post-unload VRAM `< 128 MB`.
+  4. Unpiped `verify_repro.py` PASS prior to commit.
+- **Training Mix & Held-Out Scope Lock (`BROAD_9600`, `9,600` items; `rng_seeds = 20261451, 20261452, 20261453`):**
+  - `c67f00ed` (`8,000`) + `ADDED_1600` (`1,600`: `200` each of `dict_lookup:A/B`, `entity_in_box:A/B`, `func_arg_binding:A/B`, `list_indexing:A/B`).
+  - **`func_arg_binding`, `entity_in_box`, `list_indexing`, and `dict_lookup` are TRAINED (NOT generalization). Held-out indirection read = `alias_chain:A/B` ONLY** (plus rest of `STAY_OUT_8`).
+- **Complete Audit of `A_all / G_all` Protection Pool (`3,168` pos, `M = 2` = `6,336` draws; bit-identical to `Test C`):**
+  - **Fluency pool (UNCHANGED from `Test C`, BOS-only WT2 + chat):** `wt2_fisher` (`1,024` pos, BOS-prefixed, `SHA 15d6303f...`) + `chat_fisher` (`1,024` pos, `SHA 1912eb84...`).
+  - **`ADDED_1600` check:** `entity_in_box`, `func_arg_binding`, `list_indexing`, `dict_lookup` → **`0` items found, `0` dropped**.
+  - **Absent held-out/other families (`0` items):** `alias_chain`, `instruction_override`, `latest_status`, `kv_log`, `table_rows`, `scope_V2`.
+  - **All `14` `X_struct` cells (`80` items each = `1,120`, `SHA 4244700d...`) with `c67f00ed`-overlap flags & committed `Test C` (`8e0bf4d`) `primary` acc vs untouched (`93b4b8b`):**
+
+| Cell (`80` items each) | Bucket | `c67f00ed` overlap? | Untouched | `NARROW` | `BROAD` | `TESTC_KFAC` | `TC - Unt` |
+|---|---|---|---:|---:|---:|---:|---:|
+| `s3a:prose_ledger_not_recent` | `STRONG_6` | **FLAG** (`lk2/lk3 prose_ledger`) | `1.00000` | `1.00000` | `1.00000` | `1.00000` | `+0.00000` |
+| `s3a:prose_ledger_recent` | `STRONG_6` | **FLAG** (`lk2/lk3 prose_ledger`) | `1.00000` | `1.00000` | `1.00000` | `1.00000` | `+0.00000` |
+| `s3a:python_assign_not_recent` | `STRONG_6` | **FLAG** (`lk2/lk3 python_assign`) | `0.81875` | `0.97500` | `0.97500` | `0.86875` | `+0.05000` |
+| `s3a:python_assign_recent` | `STRONG_6` | **FLAG** (`lk2/lk3 python_assign`) | `1.00000` | `0.99583` | `0.99583` | `1.00000` | `+0.00000` |
+| `scope_V1:prose` | `STRONG_6` | **FLAG** (`scope_V1_A/B`) | `0.95625` | `1.00000` | `1.00000` | `0.95625` | `+0.00000` |
+| `scope_V1:py_cmt` | `STRONG_6` | **FLAG** (`scope_V1_A/B`) | `0.87500` | `1.00000` | `1.00000` | `0.88958` | `+0.01458` |
+| `c2:compute_inc:A` | `GUARD_8` | **FLAG** (`cinc_A3/B` family) | `0.87500` | `0.93750` | `0.93750` | `0.88750` | `+0.01250` |
+| `c2:compute_inc:A2` | `GUARD_8` | **FLAG** (`cinc_A3/B` family) | `0.98125` | `0.99375` | `0.99375` | `0.98125` | `+0.00000` |
+| `c2:compute_inc:A3` | `GUARD_8` | **FLAG** (`cinc_A3` exact) | `0.98750` | `0.99375` | `0.99375` | `0.98750` | `+0.00000` |
+| `c2:compute_inc:B` | `GUARD_8` | **FLAG** (`cinc_B` exact) | `0.99375` | `1.00000` | `1.00000` | `0.99375` | `+0.00000` |
+| `c2:var_shadowing:A` | `GUARD_8` | untrained | `0.85000` | `0.99792` | `0.99792` | `0.85000` | `+0.00000` |
+| `c2:var_shadowing:B` | `GUARD_8` | untrained *(pinned cost caveat)* | `0.52500` | `0.98750` | `0.98542` | `0.54792` | `+0.02292` |
+| `c2:pronoun_reference:A` | `GUARD_8` | untrained | `1.00000` | `1.00000` | `1.00000` | `1.00000` | `+0.00000` |
+| `c2:pronoun_reference:B` | `GUARD_8` | untrained | `0.80625` | `0.83125` | `0.75625` | `0.80833` | `+0.00208` |
+
+  - Note: All 10 flagged `c67f00ed`-trained cells stayed at or near untouched in `Test C` (including exact `0.98125 / 0.98750 / 0.99375` on `compute_inc:A2/A3/B`, and damped gains on `python_assign_not_recent`, `scope_V1:py_cmt`, `scope_V1:prose`), consistent with their presence inside `Test C`'s `X_struct`.
+- **Groups (`6` primary deltas + `1` tagged companion = `7` deltas; `SEED_BOOT_PB = 20262625`):**
+  1. `PROTECTED_BROAD` (`CHAT_OWN`, `s101/102/103`, exact `frozen_testb_bundle.pt`, `SHA cb1a08bd...`, `3,168` pos).
+  2. `CTRL_PROTECTED_BROAD` (`CTRL_CHAT_OWN`, `s101/102/103`, exact `Test C` `ctrl_kfac_all.pt`, `SHA 73815776...`, `3,168` pos).
+  3. *Exploratory companion (1 delta):* `PROTECTED_BROAD_NOOV_s101` (`CHAT_OWN`, `s101`, `4`-cell untrained pool `2,368` pos dropping the `10` flagged `c67f00ed` cells, `SHA 73e6271ae6fe0265...`) to measure the exact `s101` effect of releasing those `10` cells.
+- **Blind Referee Predictions (`18:00 PT` Queue A, received `17:55:38 PT` with `0` deltas/evals in existence):**
+  - `B1`: `ac:A drop < 0.10` AND `ac:B drop < 0.10` on `3/3` seeds (`primary`).
+  - `B2`: `WEAK-6` mean in `[0.88, 0.95]`; `scope_V1:py_nocmt >= 0.80` (`primary`).
+  - `B3`: `func_arg_binding:B >= 0.93` (`primary`, trained here).
+  - `B4`: `dWT2 with BOS` within `+/- 0.002`; `chat50 KL <= 0.00025`.
+  - `B5`: `ac:A` eager `slot_1` AND `offchain_last_lit_line` `|delta_alpha| < 0.05` on every seed (`3/3`).
+  - `B6`: `0` or `1` missed Step 2 cost bars.
+- **Power & ETA:** `~22–26 min` GPU (`7` deltas); `300.00 W` cap, `OMP/MKL/OPENBLAS_NUM_THREADS=4`, single GPU model (`< 128 MB` residual post-unload), 2 s watchdog (`tag = gemma4_e2b_it_protected_broad_v2`).
