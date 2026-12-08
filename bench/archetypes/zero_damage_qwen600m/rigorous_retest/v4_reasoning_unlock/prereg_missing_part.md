@@ -5825,3 +5825,30 @@ All three gates run **before** any Arm 1–10 training and **never** touch `fres
   4. Penalty-trained control `CTRL_TESTC_KFAC` is also protected on `alias_chain:A` (drop `< 0.228`), so protection belongs to the penalty; accuracy reads `NOT_SPECIFIC`.
   5. Line-1 (`slot_1`) `delta_alpha` near zero (`|value| < 0.03`) on all seeds and all 5 orders.
 - **Power & ETA:** `~20–26 min` GPU; `300.00 W` cap, `OMP/MKL/OPENBLAS_NUM_THREADS=4`, single GPU model (`< 128 MB` post-unload), 2 s watchdog (`tag = gemma4_e2b_it_testc_kfac`).
+
+---
+
+### Pre-Registration: `NO_SCOPE` Causal Ablation Arm (`2026-12-07 16:50 PT`)
+- **Authority:** `AUTHOR'S NOTE 15:34 PT` Sec 2(c) + `16:13 PT` Sec 4(a) (runs right after `Test C` committed at `8e0bf4d`, `SHA 035559f2...`, `1231_PASS = True`, which also unlocked `PROTECTED_BROAD` & `S_HEAD_ARM` right after `NO_SCOPE`).
+- **Script:** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/scripts/run_exploratory_gemma4_e2b_it_noscope_cuda.py` (`SHA-256: 0efeada103882135a4d182f0d460eb3b1851424fc1ac46b1cce5913d9a8f71f1`).
+- **Output Report:** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/v4_reasoning_unlock/exploratory_gemma4_e2b_it_noscope_report.json`; checkpoints in `~/systemone/saved_livesync_ckpts/gemma4_e2b_it_noscope/`.
+- **4-Step Pre-Run Code Review Gate (PASSED prior to commit):**
+  1. Static AST `py_compile` + privacy audit (`0` hardcoded `/home/` or `/Users/`) + attribute & `inspect.signature` binding audit (`88` cross-module calls bound, `0` unused imports).
+  2. CPU `--mode self_test` (`7.60 s`): `classify_scope_causes` boundary unit tests, full 8,000-item deterministic mix build (`all_ids_sha = dda5284c700394c8...`, `0` scope items, `0` `def ` strings, `0` overlap with eval / `excl_p1` / `c67f00ed` / `BROAD_9600`, encoder parity check against `mix['nc_ids']`), end-to-end `build_noscope_report` against real committed Step 2 (`93b4b8b`), Part C (`6bf166c`), and Test C (`8e0bf4d`) JSONs, zero-text leak check, atomic JSON round-trip.
+  3. Line/numerical review: calls `v0935.train_one_delta` verbatim (unprotected `NARROW` recipe), exact `4,000 pri / 4,000 raw` balance, post-softmax attention sum assert `< 1e-2`, strict VRAM unload `< 128 MB`.
+  4. Unpiped `verify_repro.py` PASS prior to commit.
+- **Training Mix (`8,000` items, exact proportional scope removal; disjoint seeds strictly above `20262605`):**
+  - Removed: all `2,000` scope items (`scope_V1_A/B`, `scope_V2_A/B`, `500` each) from `c67f00ed`.
+  - Kept verbatim: all `6,000` non-scope `c67f00ed` items (`2,000 lk2, 2,000 lk3, 2,000 cinc`, `3,000 pri / 3,000 raw`).
+  - Added (`2,000` fresh disjoint items, `0` overlap w/ eval, `excl_p1`, `c67f00ed`, `BROAD_9600`):
+    * `lk2`: `80 × 8 = 640` (`SEED_NS_LK2 = 20262611`) → `2,640` total (`33.0%`)
+    * `lk3`: `80 × 8 = 640` (`SEED_NS_LK3 = 20262612`) → `2,640` total (`33.0%`)
+    * `cinc`: `360 × 2 = 720` (`A3 & B`, `SEED_NS_CINC = 20262613`) → `2,720` total (`34.0%`)
+    * Stratified 50/50 `primary/raw` mask on replacements (`SEED_NS_MASK = 20262614`) → `4,000 pri / 4,000 raw`.
+  - `alias_chain` and `func_arg_binding` stay strictly held out.
+- **Recipe & Groups (6 deltas):** exact unprotected `NARROW` recipe (`ce_hard`, `LAMBDA_KL = 1.0`, `500` steps, `eff_bs = 16`, `LR = 3e-4`, `WARMUP = 30`, `WD = 0.01`, `GRAD_CLIP = 1.0`, seeds `101/102/103`, `rng_seed = 20261441..43`, NO K-FAC penalty): `NO_SCOPE` (`CHAT_OWN`) + `CTRL_NO_SCOPE` (`CTRL_CHAT_OWN`).
+- **Evaluation & Pre-Registered Reading (`15:34 PT` Sec 2(c) + `16:13 PT` Sec 4(a)):**
+  - Full Step 2 `sdpa` + `fp32` (`softcap=30.0`) eval (4 forms, `dWT2 w/ & w/o BOS`, `chat50`, `E2`, `G1(h)`, 7-class `alias_chain`, 3-class `func_arg_binding`, **plus eager-mode original-order `alias_chain:A/B` line-1 `delta_alpha` on all 6 seeds**).
+  - **`SCOPE_CAUSES`** iff `NO_SCOPE` 3-seed mean drops (`primary`, vs untouched `93b4b8b`) satisfy ALL three: `alias_chain:A < 0.228125`, `func_arg_binding:A < 0.050000`, `func_arg_binding:B < 0.225000` (plus `alias_chain:B < 0.160417` companion); else **`SCOPE_NOT_SOLE_CAUSE`**. Triggers conditional `SCOPE_SHUFFLED` (`16:13 PT` Sec 4(d)) iff `SCOPE_CAUSES`.
+- **Blind Referee Prediction (`15:34 PT` Sec 3):** **`SCOPE_CAUSES`** on both families; `WEAK-6` loses mostly on the scope cells.
+- **Power & ETA:** `~24–28 min` GPU; `300.00 W` cap, `OMP/MKL/OPENBLAS_NUM_THREADS=4`, single GPU model (`< 128 MB` post-unload), 2 s watchdog (`tag = gemma4_e2b_it_noscope`).
