@@ -6592,3 +6592,26 @@ All three gates run **before** any Arm 1–10 training and **never** touch `fres
     - `S_HEAD_TOP3 s101`: `0.02250` (`18/800`, `unparse 753`, **`+0.00375 [-0.00125, +0.00875]`**, `14/4/1/781`, `p = 0.375`) -> **`NO_CHANGE`**.
     - Companion `UNION6_BROAD - TESTC_KFAC` (`3` seeds): `+0.00333 [-0.00000, +0.00750]`.
   - **No coding improvement is claimed.** Optional clean `CRUXEval-O` addendum (`G3-CRUX-V2`, calibrating prompt/extractor strictly on untouched only) flagged for author/referee approval before any re-run.
+
+---
+
+### Pre-Registration: `22:16 PT` Old-Arm K-FAC Parity Re-Check & Item `I` (`NOCOMPUTE_RENORM_s101`, `2026-12-07 23:33 PT`)
+- **Authorization:** `AUTHOR'S NOTE 2026-12-07 22:16 PT` (placed immediately after `G3`; queue unchanged by `22:25 PT`).
+- **Runner (extended cleanly; existing three arms `--mode run` behavior untouched):**
+  - `bench/archetypes/zero_damage_qwen600m/rigorous_retest/scripts/run_exploratory_gemma4_e2b_it_pool_renorm_s101_cuda.py`
+  - **Prior `SHA-256` (`bf1c5ab` / `abf0fa9`):** `af596bcad49b65f68ddedd39fd5a6a8a0861b087bca798ce6dfee1e4959a4e7c`
+  - **New `SHA-256`:** `86fc52fae5acb22c03e7ed8cd886fb34804b64d2022a3d4f4758f494ff7bea97`
+- **Step 1 — Pre-Item-`I` Old-Arm Verification (per `22:16 PT` after `bf1c5ab` dispatch refactor):**
+  - Run CPU `--mode self_test` for `noov_renorm_s101` & `top3_noscope_pool_s101` (already PASS before & after patch) AND read-only GPU `--mode kfac_parity_only` (returns cleanly before `atomic_torch_save` so existing `.pt` files are untouched) under the `300 W` watchdog sequentially before Item `I`, asserting exact parity match vs `a8a907d` (`noov_renorm_s101`) and `63d9150` (`top3_noscope_pool_s101`).
+- **Step 2 — Item `I` (`--arm nocompute_renorm_s101`, exploratory `1` seed `s101`):**
+  - Same arm & training mix as `PROTECTED_BROAD_s101`: `CHAT_OWN` (`L29H1, L27H7, L29H5`), `BROAD_9600`, `s101`, `mu = 2000`, `500` steps (`early = 100`), `lambda_kl = 0`, Test C fluency pool unchanged (`flu_mc_seed = 20262505`).
+  - **Protection pool intervention:** drop ONLY the `4` `c2:compute_inc` cells (`A, A2, A3, B`; `320` items) from the `14`-cell `X_struct` pool; keep the remaining `10` cells (`800` items) and re-weight by exact **`1120 / 800 = 1.4×`** in both `A` and `G` to maintain exact **`35.3535%` (`1120/3168`) `X_struct` / `64.6465%` (`2048/3168`) fluency** share.
+  - **Disjoint seeds (strictly above `UNION6_BROAD` `20262700` & `G3` `20262701` / `20263601..04`):** `SEED_NOCOMPUTE_XS_MC = 20262710`, `SEED_NOCOMPUTE_BOOT = 20262711`.
+  - **Fluency read:** includes primary true IEEE **`fp32` `L15`-tail `chat50 KL` & teacher-forced `fp32 id48`** (`allow_tf32 = False`, exact `89851fa` protocol, `ZERO_CONTROL == 0.0`, steps `100` & `500`), plus `dWT2 with BOS` (and `without BOS` descriptive). `gs500["mix"] = "BROAD_9600"`.
+  - **Registered Label:** **`COMPUTE_SHIELDS_A`** if primary `ac:A <= 0.55`; else **`COMPUTE_NOT_MAIN_SHIELD_A`**.
+  - **Blind Referee Predictions (`22:16 PT`, 4 checks, primary `s101` vs `PROTECTED_BROAD s101`):**
+    1. `ac:A` drops by `>= 0.06` vs `PB s101` (`0.6125`, i.e. `<= 0.5525`).
+    2. `ac:B` drops by `< 0.03` vs `PB s101` (`0.71875`, i.e. `> 0.68875`).
+    3. `0` missed cost bars.
+    4. vs `PB s101` (`{c1: 0.6125, c2: 0.0, c3: 0.09375, c4: 0.29375, c5: 0.0, c6: 0.0, c7: 0.0}`), **`c4` (`c4_offchain_last_literal`) has the strictly largest positive rise among the `7` `ac:A` error classes** (strictly larger than `c3` and every other class; also logs companion check over the `6` wrong classes `c2..c7`).
+- **Gates 1–3 PASS:** `privacy = 0`, `sibling_calls = 144`, `missing = 0`, `ALL_19_CELL_KEYS_OK`, `SELF_TEST_OK` on all `4` arms (`noov`, `top3_noscope`, `noassign`, `nocompute`). `0` `paper/` diffs; exploratory report `exploratory_gemma4_e2b_it_nocompute_renorm_s101_report.json`.
