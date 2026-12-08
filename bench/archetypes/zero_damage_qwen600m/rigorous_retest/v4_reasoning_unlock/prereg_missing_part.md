@@ -6690,3 +6690,29 @@ All three gates run **before** any Arm 1–10 training and **never** touch `fres
   - **Wording lock (`Item I`):** *"On `s101` (`Test C` heads, `BROAD_9600`), dropping the `4` `c2:compute_inc` cells lowers both `alias_chain:A` (`0.613 -> 0.519`, `-0.094`) and `alias_chain:B` (`0.719 -> 0.631`, `-0.088`, missing the `0.10` stay-out bar at `-0.131` vs untouched), shifting BOTH toward `c3` (line-1 intermediate literal: `ac:A c3 0.094 -> 0.200`, `ac:B c3 0.213 -> 0.338`) rather than `c4` (`-0.013`)."* **Do NOT attribute exact shield shares from `1`-seed ablations.**
 - **Step-`0` curvature forecast (`246ec92 -> 5ce8789`):** `45/45 -> 43/45` individual `v_nat` `R2 > R1` seed count corrected above; `5ce8789` JSON untouched (`287bb2ea...`).
 - **Queue paused cleanly** before Item `F` (`GRADNORM_TOP3`) awaiting decision on optional `G3-CRUX-V2` vs proceeding straight to Item `F`.
+
+---
+
+### Author's Note Receipts, Wording Locks & Pre-Calibration Rule Lock (`2026-12-08 06:44 PT`, replaces `06:41` drafts; `0` `paper/` diffs)
+- **Independent Referee-Verified Receipts (all JSONs untouched):**
+  - `UNION6_BROAD`: `687494f -> 923e906 -> c1bb6d8 -> b458bca` (script `a4036919...`, report `0ad7ba28...`). Referee `5/5`, `0` missed bars.
+  - `G3`: `07b987a -> bdcfa74` (script `5a1bc4a2...`, report `b8a0edc9...`). `HumanEval` / `MBPP` **`NO_CHANGE`** (referee **`2/2`**). **`CRUXEval-O` is `INVALID` (format floor); the `21:30 PT` CRUX prediction is `UNSCOREABLE`, NOT a miss and NOT a null.** Keep `bdcfa74` untouched.
+  - Item `I` (`NOCOMPUTE_RENORM_s101`): `cb16e89 -> 160a757 -> 7fb97aa` (script `171fb7d8...`, report `f0781aaf...`). `COMPUTE_SHIELDS_A`, referee `1/4`, old-arm parity PASS.
+  - Curvature forecast (`20:56 PT`): `28b908e -> ... -> 5ce8789`, `7ed1019` (script `ee3a43ab...`, report `287bb2ea...`). Both labels `NOT_SHOWN`, referee `1/3`.
+- **Additional Locked Wording (`06:44 PT`):**
+  - `G3`: *"On HumanEval (164) and MBPP (500), s101 UNION6_BROAD, TESTC_KFAC and S_HEAD_TOP3 read NO_CHANGE vs untouched (-0.6 to +1.2 pts)."* **Never cite the `bdcfa74` `CRUXEval-O` numbers as a coding result.**
+  - `Item I + H`: *"Dropping either python_assign or compute_inc shifts alias_chain errors toward c3 (stale first-line literal); both families shield the same failure mode (s101, 1 seed each)."*
+  - `Curvature`: *"Step-0 curvature did not forecast bend (rho 0.37, n 12) or clear the registered direction bar for TOP3 (+0.036 to +0.047 vs +0.05); the second-order term improved direction on 43/45 head-seeds."* **The `v_raw` `q_probe` `rho = 0.80` is 1 of 15 companions; never cite it as a forecast that works.**
+- **Parked (no run yet):** read-only check of whether `kron_lam1e4` damping explains the `D0` under-count (awaiting referee write-up).
+- **Pre-Calibration Lock for `G3-CRUX-V2` (committed BEFORE any model runs; `bdcfa74` item IDs & outcomes NOT consulted):**
+  - **Fixed calibration subset rule:** strictly row **`indices 0..9`** (`10` rows: first 10 lines of `cruxeval-org/cruxeval@b96af0450242eb4da433032b90998f25588a5d0f/test.jsonl`, `SHA-256: 8368b81047dc5014e4caf5a2f97604eff7644e0ecd7415e3ceeb184bbc2e0c96`).
+  - **Primary held-out evaluation subset:** strictly the **`790` non-calibration items (`indices 10..799`)**; full `800` (`indices 0..799`) reported as companion only.
+  - **Calibration constraints:** `untouched` `google/gemma-4-E2B-it@4adf15748de9e1a0097b6274cee9c15836c41c37` ONLY (zero edited arms loaded), greedy decoding (`do_sample = False`), `max_new_tokens = 512`, chat template `enable_thinking = False`, safe `ast.literal_eval` only (NEVER execute model output), zero raw text stored. Target: **`>= 9/10` parseable AND `0/10` truncated** (EOS reached before `512` tokens).
+  - **Disjoint bootstrap seed (reserved):** `SEED_CRUX_V2_BOOT = 20262730` (`10,000` paired reps; strictly above `20262721`, avoiding `20263600..09`).
+  - **Validity gate:** if `untouched` unparseable rate `> 10%` (`> 79 / 790`) on the `790` non-calibration items, report **`INVALID_V2`** and read NO arm differences.
+  - **Blind Referee Predictions (`06:44 PT`, scored on primary `790`; `21:30 PT` `+2..+6` NOT carried over):**
+    - `P1`: `untouched` parseable `>= 90%` (`>= 711 / 790`) on the `790`.
+    - `P2`: `UNION6_BROAD` 3-seed mean diff vs `untouched` in `[+1, +5]` pts (`[+0.01, +0.05]`).
+    - `P3`: `TESTC_KFAC` 3-seed mean diff vs `untouched` within `±2` pts (`[-0.02, +0.02]`).
+  - Standalone script, frozen template `SHA-256`, and safe extractor will be committed and pushed BEFORE any edited arm loads.
+- **Queue after `G3-CRUX-V2`:** straight to **Item `F` (`GRADNORM_TOP3`, 3 seeds)** with `fp32` `L15`-tail `chat50 KL` (`89851fa` protocol).
