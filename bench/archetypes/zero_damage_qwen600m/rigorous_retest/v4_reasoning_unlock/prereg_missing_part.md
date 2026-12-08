@@ -7103,3 +7103,37 @@ X_struct cells in every build.
   - `P2` (PRIMARY diff in `[−0.02, +0.03]`): **HIT** (`+0.00000`, `penguins` only, `n = 146`).
   - `P3` (no arm flagged on `sports_understanding` drop `>= 0.03`): **HIT** (`[]`, max raw drop `0.008`).
   - `P4` (`GRADNORM_TOP3` pooled all-5 tracking margin change > `S_HEAD_TOP3`): **MISS** (`−0.06850` vs `+0.00080`, paired diff `−0.06930`, CI `[−0.08997, −0.04855]`).
+
+---
+
+### Pre-Registration: Item `P` — `P1 SPEC4_BROAD` & `P2 CTRL4_POST19` (`2026-12-08 09:28 PT`, `3` seeds each)
+- **Authority:** `2026-12-08 08:46 PT` Author's Note (plus `2026-12-08 09:03 PT`: keep all `14` `X_struct` cells in every build; exploratory open-book; `0` `paper/` diffs).
+- **Standalone script:** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/scripts/run_exploratory_gemma4_e2b_it_item_p_spec4_broad_ctrl4_cuda.py`
+  - **`SHA-256`:** `870edda459c4162280f0f01548efc76c7df85c12efa15046b75b5db82b57e243`
+  - Leaves `item_m` (`e4acc435`), `shead_followups` (`1dd3cc19`), `gradnorm_top3_chat50_fp32` (`5d469b45`), and `union6_broad` strictly untouched (SHAs asserted inside runner).
+  - Pre-run Gates 1–3 `PASS`: AST + privacy clean (`Path.home()` only), `0` duplicated 20-line blocks, `72` unique sibling attributes & `136` call signatures bound, `--mode self_test` `SELF_TEST_OK`, live CPU data-prep `GATE3_OK` (`broad_sha = db2b515d6bba`, `nc_sha = b6e943cbe70a`, `14`-cell `X_struct = 1,120` items `0` overlap w/ `BROAD_9600`, `wt_fish = 64`, `cf_prompts = 64`).
+- **Shared frozen recipe:** `google/gemma-4-E2B-it@4adf15748de9e1a0097b6274cee9c15836c41c37`, **Q-row deltas ONLY** (`0` `o_proj` keys asserted on every step-100 & step-500 delta), `mu = 2000.0` strictly **summed** over `4` heads, `lambda_kl = 0.0`, `500` steps (+ step-100 snapshot), seeds `101, 102, 103`, **all `14` `X_struct` cells kept** (`1,120` items, `SHA 4244700dc2c0a7ed56424ded9e292c3bc9649cbc8312350564316ae64e2014f3`; `3,168` total positions), `KFAC_MC_SEED = 20262641` (`M = 2`), primary **IEEE `fp32` `L15`-tail `chat50 KL`** (`89851fa` protocol, `allow_tf32 = False`, `ZERO_CONTROL == 0.0`, `S_HEAD_TOP3 s101` exact parity `7.41201968e-05`) + post-hoc zeroed per-head solos (*"consistent with load-sharing"*, never *"the mechanism is"*). Legacy `bf16 chat50 KL` below `1e-3` is retired. `zero_text_stored = true`.
+- **Disjoint bootstrap seeds strictly inside `20262790..20262799` (`D1/G3b` at `20262800+`):**
+  - `SEED_P1_BOOT = 20262790` (`P1` vs untouched), `SEED_P1_VS_U6_BOOT = 20262791` (`P1 − UNION6_BROAD`)
+  - `SEED_P2_BOOT = 20262792` (`P2` vs untouched), `SEED_P2_VS_M2_BOOT = 20262793` (`P2 − M2_SPEC4`), `SEED_P2_VS_M1_BOOT = 20262794` (`P2 − M1_SWAP3`)
+- **Pre-run `P2 CTRL4_POST19` head selection (strictly pinned to label-free `S_head` ranking at `6986d01`; `6acc54fd` omitted per `08:46 PT` correction):**
+  - Source: `exploratory_gemma4_e2b_it_shead_labelfree_report.json` (`6986d01`, `SHA-256: 28cfb7a17099ad15059dd1221e978cd01ca8a19d2bf60df9714f9279a04f8b1d`); verified top-3 are `L24H7, L19H4, L18H7` in both `L_freq` and `L_unif`.
+  - Eligible pool: `31` sliding (`head_dim = 256`) heads in layers `20..23` excluding `L20H3` (already in `SPEC4`).
+  - **Chosen head: `L22H3` (`layer = 22, h = 3, sliding_attention, head_dim = 256, 393,216` weights)** — **unanimous `#1` across `S_freq`, `S_unif`, and `S_shuf_e22679d`** (runner-up `L23H0`: `S_freq = 2003.26 [#16]`, `S_unif = 2003.45 [#16]`; note `L23H0` leads on labelled `S_real = 1261.97 [#10]`, not used per `08:46 PT` pin).
+  - **Side-by-side values from `6986d01` (`L22H3` selected vs `L18H7` replaced):**
+    - `L22H3`: `S_freq = 2614.0080 (#11/160)`, `S_unif = 2614.2217 (#11/160)`, `S_shuf = 3216.7450 (#12/160)`, `S_real = 680.9484 (#24/160)` | `||g||_freq^2 = 3.8439 (||g|| = 1.9606, #44)`, `||g||_unif^2 = 3.8262 (||g|| = 1.9561, #44)`, `||g||_real^2 = 3.6165 (||g|| = 1.9017, #23)` | `s/numer_freq = 680.04`, `s/numer_real = 188.29`, `denom_curv_trace = 82.861`.
+    - `L18H7`: `S_freq = 3409.3612 (#3/160)`, `S_unif = 3409.4910 (#3/160)`, `S_shuf = 4229.9247 (#4/160)`, `S_real = 1222.3081 (#12/160)` | `||g||_freq^2 = 60.4396 (||g|| = 7.7743, #1)`, `||g||_unif^2 = 60.4836 (||g|| = 7.7771, #1)`, `||g||_real^2 = 10.9257 (||g|| = 3.3054, #3)` | `s/numer_freq = 56.41`, `s/numer_real = 111.87`, `denom_curv_trace = 49.637`.
+    - Ratios (`L22H3 / L18H7`): `S_freq = 0.7667x`, `S_unif = 0.7667x`, `S_real = 0.5571x`, `||g||_real^2 = 0.3310x` (`||g||_real = 0.5753x`), `||g||_freq^2 = 0.0636x`.
+- **Two arms (run strictly sequentially, report `P1` in full before starting `P2`):**
+  1. **`P1 SPEC4_BROAD`** (`--arm p1_spec4_broad` -> `exploratory_gemma4_e2b_it_item_p1_spec4_broad_report.json`):
+     - Heads: `L24H7 (512), L24H3 (512), L20H3 (256), L18H7 (256)` = `2,359,296` Q-row weights (`0.60x` `UNION6_BROAD` `3,932,160`; NOT weight-matched; fair mix comparison on `BROAD_9600`).
+     - Mix: `BROAD_9600` (`n = 9,600`, `SHA db2b515d6bba012c9dda29051da7ad60f90f9aa864d5d1290b6dfa612296cb2b`, `rng_seed = SEED_TRAIN_BASE_BROAD + s`, identical to `b458bca`). Strictly held-out: `c2:alias_chain:A/B` (`fab:B, eib:B, list_indexing, dict_lookup` are trained in `BROAD_9600`).
+     - K-FAC: reuses cached `shead_kfac_ext_L15_18_20_21_24_27_29.pt` (`SHA 93e324f1...`, `seed = 20262641`, `max_rel = 0.0`).
+     - Label: **`BROAD_BUILD_OK`** if `0` missed cost bars AND `WEAK-8 >= 0.95` AND `fp32 chat50 KL <= 4.0e-5` AND `alias_chain:B` raw drop `< 0.05` vs untouched (`0.7625`); else `NOT_BROAD_BUILD_OK` (report all deltas, 7-class chain errors, per-head solos).
+     - Blind `08:46 PT` referee (`5` checks): `WEAK-8 >= 0.95`; `fab:B >= 0.98`; `ac:B >= 0.74`; `ac:A < 0.65`; `fp32 chat50 KL <= 4.0e-5`.
+  2. **`P2 CTRL4_POST19`** (`--arm p2_ctrl4_post19` -> `exploratory_gemma4_e2b_it_item_p2_ctrl4_post19_report.json`):
+     - Heads: `L24H7 (512), L24H3 (512), L20H3 (256), L22H3 (256)` = `2,359,296` Q-row weights (**exact weight match to `M2_SPEC4`**; isolates `L18H7 -> L22H3`).
+     - Mix: `c67f00ed` (`n = 8,000`, `SHA b6e943cbe70a...`, `rng_seed = SEED_TRAIN_BASE_NC + s`, exact Item `M` recipe). Strictly held-out: `HELDOUT_4` (`ac:A/B, fab:A/B`).
+     - K-FAC: reuses `L20/L24` directly from `93e324f1` and collects `L22H3` under identical `SEED_SH_KFAC_MC = 20262641` (`start_layer = 15`, `M = 2`, `3,168` pos), asserting `chat_cuts` exact match and `max_rel_diff <= 1e-5` on `L15/18/20/24` `A` and `15:1/18:7/20:3/24:3/24:7` `G` vs `93e324f1` (saved to `shead_kfac_item_p2_L15_18_20_22_24.pt`).
+     - Label (vs `M2_SPEC4` `table_rows_2 = 0.74479` exact; also checked vs rounded `0.745`): **`PRE19_SUPPORTED`** if `tables <= M2 - 0.20` (`<= 0.54479` / `0.545`); **`ANY_FOURTH_HEAD`** if `|tables - M2| <= 0.10` (`[0.64479, 0.84479]`); else **`MIXED`**.
+     - Blind `08:46 PT` referee (`1` check, low confidence): `PRE19_SUPPORTED`.
