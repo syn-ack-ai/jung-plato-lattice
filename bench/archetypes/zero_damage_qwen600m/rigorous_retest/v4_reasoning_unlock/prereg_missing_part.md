@@ -6034,3 +6034,61 @@ All three gates run **before** any Arm 1–10 training and **never** touch `fres
   - Companion `s101` cosines: `NOOV_s101 vs PB_s101 = 0.803457` (`27:7 0.851014, 29:1 0.809648, 29:5 0.757917`); `NOOV_s101 vs TC_s101 = 0.700923`; `NOOV_s101 vs BROAD_s101 = 0.613571`; `PB_s101 vs BROAD_s101 = 0.547845`.
   - Scorecard: fully pre-run blind **`B1–B6 = 6/6 MATCH`**; mid-run (after `s101` primary line, blind to targets) **`B7–B9 = 2/3 MATCH`** (`B7` MATCH `q_near ac:A = 0.65833`; `B8` MATCH `CTRL ac:A drops [-0.075, -0.100, -0.063]`, `W8 margin +0.05651`; `B9` **MISS** `ac:A 0.6125 -> 0.3750 [-0.2375]`, `scope_V1:prose/py_cmt` closed `42.9%/11.1%` [< 50%], though `compute_inc` closed `100%`, `python_assign_nr` `70.0%`, `WEAK-8 +0.01172 <= 0.02`).
   - Watchdog (`pwr_watchdog_2s.csv`): `pb_v2` `717` rows, `max = 358.77 W`, `over_400 = 0`; cumulative `32,137` rows, `max_all = 381.64 W`, `over_400_all = 0`, `OVERPOWER_FLAG = ABSENT`, `0` Xids.
+
+---
+
+### Pre-Registration: Queue B — Test D (`D0` Curvature Audit AND Conditional `D1` `2 × 2` Refresh/Re-Anchor Experiment, `2026-12-07 18:43 PT`)
+- **Authority:** `AUTHOR'S NOTE 2026-12-07 17:50 PT` + `18:00 PT` Queue B + `18:25 PT` (both **`D0` AND `D1`** pre-registered in this single commit BEFORE `D0` runs; runs right after `PROTECTED_BROAD` committed at `115e7b5`, `SHA 89d3ff2b...`).
+- **Question:** Does the frozen `W_0` K-FAC protection measure `(A_0, G_0)` go stale along the 500-step edit?
+- **`D0` Script:** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/scripts/run_exploratory_gemma4_e2b_it_testd_d0_curvature_cuda.py` (`1,109` lines, `SHA-256: 551078ca34feb150154bf0f9c6e8e46622b4f9c07ec196592d44968f4c742b80`).
+- **`D0` Output Report:** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/v4_reasoning_unlock/exploratory_gemma4_e2b_it_testd_d0_curvature_report.json`.
+- **4-Step Pre-Run Code Review Gate (`D0`, PASSED prior to commit):**
+  1. Static AST parse (`23` unique top-level defs) + privacy audit (`0` hardcoded `/home/` or `/Users/`) + `0` unused imports + **`65`** sibling calls signature-bound.
+  2. CPU `--mode self_test` (`0.62 s`): exact Kronecker identity `quad_tr_f64` vs `vec(dW)^T (G ⊗ A) vec(dW)` (`err = 9.09e-13`) and `0.5` factor parity with `tb_mod.fisher_quad_penalty`; exact softmax KL second-order Taylor check (`KL(t) / (0.5 t^2 dW^T F dW) = 1.000126` at `t = 1e-4`); label boundary unit tests (including `KL(1.0) >= 1e-4` eligibility gate and `0.67 / 1.50` K-FAC thresholds); group label & `D0-1..D0-4` scorecard unit test; 6 upstream report/K-FAC SHA locks + all 17 saved delta files verified; atomic JSON round-trip.
+  3. Line/numerical review: **ZERO held-out items ever loaded onto GPU** (no `alias_chain`, no `func_arg_binding`, no eval items; CPU `excl_eval` discarded immediately after verifying `X_struct` `SHA 4244700d...`); exact position-selection parity (`linspace`) with `tb_mod.accumulate_true_fisher_kfac`; `float64` `A/G` accumulation & quadratic trace; `fp32` softcapped (`30.0`) full-vocab `log_softmax` with `float64` `KL(p_0 || p_t)` accumulation (`t = 0` sanity assert `< 1e-12`); direct `L0..start_layer` `h_in` bit-exact invariance check on 8 `X_struct` items for `TESTC_KFAC_s101`, `CTRL_TESTC_KFAC_s101`, `NARROW_s101`; post-unload VRAM `< 128 MB`.
+  4. Unpiped `verify_repro.py` PASS prior to commit.
+
+#### Part 1: `D0` — Forward/Backward Curvature Audit (ZERO Training, ZERO Held-Out Reads)
+- **Frozen recipe & shared non-test pool (`M = 2` `Categorical(p)` true-Fisher draws):**
+  - `wt2_fisher` (`64 × 16 = 1,024` pos, BOS-prefixed, `SHA 15d6303f...`), `chat_fisher` (`64 × 16 = 1,024` pos, `SHA 1912eb84...`, untouched greedy replies `<= 48` toks), `X_struct` (`14` cells × `80` = `1,120` pos, `SHA 4244700d...`) → **`3,168` positions** (`6,336` MC draws).
+  - Stored `(A_0, G_0)`: `frozen_testb_bundle.pt` (`cb1a08bd...`, `L27/29`) for `CHAT_OWN`, `ctrl_kfac_all.pt` (`73815776...`, `L24/27/29`) for `CTRL_CHAT_OWN` (`PROTECTED_BROAD` primary shares these exact files!).
+  - Held-back chat for line test: `chat_hold` (`32 × 16 = 512` disjoint `cal_local` reply positions, `0` overlap with `chat_fisher`, `KL_POOL`, `chat50`, or eval), plus `wt_hold` (`32 × 16 = 512` pos) descriptive companion.
+- **Disjoint Seeds (strictly above `PROTECTED_BROAD` `20262625`):** `SEED_D0_FLOOR_1 = 20262631`, `SEED_D0_FLOOR_2 = 20262632`, `SEED_D0_END = 20262633`.
+- **Deltas Audited (`13` required + `4` tagged exploratory companions = `17`):**
+  - *Required:* `TESTC_KFAC × 3` (`8e0bf4d`), `CTRL_TESTC_KFAC × 3` (`8e0bf4d`), `PROTECTED_BROAD × 3` (`115e7b5`, same `3,168`-pos pool), unprotected positive controls `NARROW × 3` (`93b4b8b`) & `NOPEN_KL0_s101 × 1` (`d7d94a4`).
+  - *Companions:* `CTRL_PROTECTED_BROAD × 3` (`115e7b5`), `PROTECTED_BROAD_NOOV_s101 × 1` (`115e7b5`, using its own committed 4-cell `2,368`-pos `pb_kfac_companion_noov_L27_L29.pt`).
+  - *Follow-up repeat:* Repeat `D0` on **`S_HEAD_ARM`** deltas right after `S_HEAD_ARM` completes (Queue C).
+- **Three Measurements:**
+  - **(a) Noise floor at `W_0`:** Rebuild `(A_0', G_0')` twice (`20262631`, `20262632`). Parity: `||A_0' - A_0||_F / ||A_0||_F <= 1e-4`. Report `G` Frobenius drift vs stored `G_0` (and `draw1 vs draw2`) and `R_floor = Tr(dW^T G_0' dW A_0') / Tr(dW^T G_0 dW A_0)` for `draw1`, `draw2`, and arithmetic mean `R_floor_mean = 0.5 * (R_floor_1 + R_floor_2)`.
+  - **(b) Curvature at `W_end`:** Rebuild `(A_end, G_end)` at `W_end` with `Categorical(p_end)` draws (`20262633`) on exact same fixed pool sequences/positions. Parity: `A` at earliest edited layer (`L27` for `CHAT_OWN`, `L24` for `CTRL_CHAT_OWN`) has rel diff `<= 1e-4` (plus direct full `L0..start_layer` `h_in` max-abs-diff check `== 0.0` on sample items). Report per-layer `A` & per-head `G` drift, `R_curv`, and `R_curv / R_floor_mean` (plus `draw1`/`draw2` and per-head ratios).
+  - **(c) Line test (Kronecker-independent):** `W_t = W_0 + t * dW`, `t ∈ {0.25, 0.5, 0.75, 1.0}`. Exact `fp32` softcapped (`30.0`) full-vocab `KL(p_0 || p_t)` accumulated in **`float64`** on `nontest_pool` (`3,168` pos + `wt2/chat/x_struct` sub-pools) and `heldback_chat` (`512` pos). Primary forward dtype: `bf16` layers/weights (`eager`), `fp32` readout, `fp64` KL accumulation. Report `KL(t) / t^2`, ratio `KL(t) / ((t^2 / 2) * Tr(dW^T G_0 dW A_0))`, forward dtype, **plus** a descriptive true-`fp32` tail (`L27..L34` + `norm` + `W_lm` in `fp32`) rounding diagnostic on `TESTC_KFAC_s101`, `PROTECTED_BROAD_s101`, and `NARROW_s101`.
+- **Pre-Registered `D0` Labels (per delta group, `>= 2/3` seeds for 3-seed groups; `1/1` for 1-seed):**
+  - **`CURVED`:** `R_curv / R_floor_mean` outside `[0.67, 1.50]`; **OR**, on either `nontest_pool` or `heldback_chat` **and only where `KL(1.0) >= 1e-4`**, `q(t) = KL(t) / t^2` differs by **`> 30%`** between `t = 0.5` and `t = 1.0` (primary symmetric rule: `max(q(1.0)/q(0.5), q(0.5)/q(1.0)) > 1.30`; asymmetric `|q(1.0) - q(0.5)| / q(0.5) > 0.30` also logged with disagreement flag). `t = 0.25, 0.75` are descriptive.
+  - **`FLAT_ENOUGH`:** otherwise.
+  - **Direction (registered):** `ratio > 1` (`UNDER_COUNTS` — stored measure under-counts cost at `W_end`; refreshed penalty should tighten protection e.g. `q_near`, not buy back `WEAK-8`); `ratio < 1` (`OVER_CHARGES` — stored measure over-charges; refreshed penalty could buy back `WEAK-8`).
+- **Gate to `D1`:** Run `D1` (after `S_HEAD_ARM`) **ONLY** on a mix where the protected `CHAT_OWN` deltas read **`CURVED`** (author may override).
+
+#### Part 2: Conditional `D1` — `2 × 2` Refresh / Re-Anchor Design (ONLY if Gated In by `D0` or Author Override)
+- **Setup:** `CHAT_OWN`, `3` seeds (`101/102/103`), `500` total steps split into **`K = 5` stages of `100` steps**, identical LR schedule / batches / data seeds as the gated-in mix (`Test C` `c67f00ed` or `PROTECTED_BROAD` `BROAD_9600`). Refresh = exact same non-test pool (`3,168` pos), `M = 2`, draws from `Categorical(p(·; W_k))` at each stage start `k = 0..4`, draw seeds logged (`>= 20262650`).
+  1. **`STATIC`:** anchor `W_0`, stored `(A_0, G_0)`, `mu = 2000` *(already on disk!)*.
+  2. **`REANCHOR_FROZEN`:** anchor `W_k`, stored `(A_0, G_0)`, `K * mu = 10,000` per stage.
+  3. **`GEODESIC`:** anchor `W_k`, refreshed `(A_k, G_k)`, `K * mu = 10,000` per stage.
+  4. **`ANCHOR0_REFRESH`:** anchor `W_0`, refreshed `(A_k, G_k)`, `mu = 2000`.
+- **Readouts:** Full `Test C` suite (`4` prompt forms, held-out bars, 7-class `alias_chain`, eager line `delta_alpha`, `dWT2` with BOS [base `5.206671`] & without BOS [descriptive, base `9.733856`], `chat50 KL`) **plus** exact end-of-run `KL(p_0 || p_end)` on the non-test pool (*"pool KL"*), chord `L2`, and summed per-stage penalty.
+- **`"Beats X"` Definition (`WEAK-8` `primary` form, `3/3` seeds):**
+  - `>= +2.5 pp` `WEAK-8` above `X` with `pool KL <= 1.1 × STATIC` and NO `Test C` protection bar broken; **OR**
+  - `WEAK-8` within `1.0 pp` of `STATIC` with `>= 30%` smaller drops than `X` on `q_near ac:A` and `q_near fab:B`, and `dWT2 without BOS` no more than `+0.002` above `STATIC`.
+- **Pre-Registered `D1` Labels (first match wins; `WEAK-8` `primary` form, `3/3` seeds):**
+  1. **`FLAT_ENOUGH`:** all arms within `1.5 pp` `WEAK-8` and `0.02` on `primary` and `q_near` held-out drops of `STATIC`.
+  2. **`CURVATURE_HELPS`:** (a) `GEODESIC` beats **BOTH** `STATIC` and `REANCHOR_FROZEN`, **OR** (b) `ANCHOR0_REFRESH` beats `STATIC` (report which).
+  3. **`WEAKER_PROTECTION`:** an arm gains `>= 2.5 pp` `WEAK-8` but its `pool KL >= 1.3 × STATIC` or a protection bar breaks.
+  4. **`REANCHOR_ONLY`:** `GEODESIC` and `REANCHOR_FROZEN` within `1.5 pp` / `0.02` of each other and both differ from `STATIC`.
+  5. **`MIXED`:** anything else (report exact deltas).
+
+#### Blind Referee Predictions (`AUTHOR'S NOTE 2026-12-07 17:50 PT`, logged BEFORE `D0` runs)
+- **`D0-1`:** Both `A` parity checks (`<= 1e-4`) hold on every delta.
+- **`D0-2`:** `R_floor >= 1.0` on every `TESTC_KFAC` delta (selection effect).
+- **`D0-3`:** `TESTC_KFAC` and `CTRL_TESTC_KFAC` read `FLAT_ENOUGH`.
+- **`D0-4`:** `NARROW` and `NOPEN_KL0_s101` (unprotected) sit farther from flat than every `TESTC_KFAC` seed on both `R_curv / R_floor` and the line test.
+- **`D1-1` *(if `D1` runs)*:** `GEODESIC` within `1.5 pp` of `REANCHOR_FROZEN`; both re-anchored arms gain `WEAK-8` with higher pool KL (`WEAKER_PROTECTION` or `REANCHOR_ONLY`).
+- **Power & ETA (`D0`):** `~2.5–4.0 min` GPU; `300.00 W` cap, `OMP/MKL/OPENBLAS_NUM_THREADS=4`, single GPU model (`< 128 MB` post-unload), 2 s watchdog (`tag = gemma4_e2b_it_testd_d0`).
