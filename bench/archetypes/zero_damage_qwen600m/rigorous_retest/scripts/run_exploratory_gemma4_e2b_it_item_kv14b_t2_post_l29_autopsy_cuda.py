@@ -708,13 +708,14 @@ def replay_l15_to_l34_full_autopsy(
                 v_exp = repeat_kv(v_st, sa.num_key_value_groups)
 
                 scores = torch.matmul(q_st, k_exp.transpose(2, 3)) * float(sa.scaling) + masks[lt]
-                probs = torch.softmax(scores, dim=-1, dtype=torch.float32).to(q_st.dtype)
+                probs_f32 = torch.softmax(scores, dim=-1, dtype=torch.float32)
+                probs = probs_f32.to(q_st.dtype)
 
                 if collect_attn_layers_heads:
                     for h_i in range(n_q):
                         if (l, h_i) in collect_attn_layers_heads:
                             hk = f"L{l}H{h_i}"
-                            pr_np = probs[:, h_i, 0, :].float().cpu().numpy()
+                            pr_np = probs_f32[:, h_i, 0, :].cpu().numpy()
                             for bi in range(B_cur):
                                 g_idx = st + bi
                                 m = metas[g_idx]
