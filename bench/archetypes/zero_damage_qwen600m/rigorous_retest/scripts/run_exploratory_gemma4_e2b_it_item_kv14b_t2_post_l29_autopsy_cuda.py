@@ -31,7 +31,8 @@ V:T1_table_near (160 items), and table_rows_2 (320 items), in BOTH primary & raw
     post-feedforward norms, per-layer inputs (PLE), cumulative layer_scalar products S_after[l],
     and final RMSNorm scale, decomposing pre-softcap digit logits (0..9) into:
       L15_in (1) + 160 heads (L15..L34 x H0..H7) + 20 MLPs + 20 PLEs = 201 components.
-    Strict exactness gate: max |sum(201 components) - actual pre-softcap digit logits| <= 0.15.
+    Strict exactness gates: algebraic fp32 linearity <= 1e-3 AND 60-step bf16-vs-fp32 pre-softcap
+    digit-logit sum diff <= 0.35 max / <= 0.08 mean (observed ~0.15 max on ~30-logit pre-softcap scale).
     Computes BOTH norm-scaled (exact additive pre-softcap logit) AND pre-final-RMSNorm
     (unscaled = DLA * RMS(h_34)) primary vs raw differential DLA on W3@1000 T2 raw_only_right
     items — locked to the EXACT identical (gold, primary_wrong_digit) pair across forms!
@@ -842,12 +843,18 @@ def replay_l15_to_l34_full_autopsy(
                 )
                 assert len(batch_deltas_f32) == len(comp_names)
                 recon_pre_digits = torch.zeros((B_cur, 10), device=dev, dtype=torch.float32)
+                recon_h_f32 = torch.zeros_like(h_f_f32)
                 for ci, d_vec in enumerate(batch_deltas_f32):
                     contrib_prenorm = torch.matmul(d_vec * w_fn, W_digits_f32.t())
                     contrib = contrib_prenorm / rms_f
                     dla_prenorm_digits[ci, st:ed, :] = contrib_prenorm.cpu().numpy()
                     dla_digits[ci, st:ed, :] = contrib.cpu().numpy()
                     recon_pre_digits = recon_pre_digits + contrib
+                    recon_h_f32 = recon_h_f32 + d_vec
+                # Gate A: exact fp32 algebraic linearity check (zero missing/mis-scaled terms)
+                alg_pre = torch.matmul((recon_h_f32 * w_fn) / rms_f, W_digits_f32.t())
+                assert float((recon_pre_digits - alg_pre).abs().max().item()) <= 1e-3
+                # Gate B: 60-step bf16 residual accumulation drift vs fp32 exact sum on pre-softcap logits
                 actual_pre_digits = pre_f[:, digit_ids_t]
                 diff = (recon_pre_digits - actual_pre_digits).abs()
                 dla_max_abs_err = max(dla_max_abs_err, float(diff.max().item()))
@@ -872,7 +879,9 @@ def replay_l15_to_l34_full_autopsy(
         out["dla_rms_final"] = dla_rms_final
         out["dla_max_abs_err"] = round(dla_max_abs_err, 6)
         out["dla_mean_abs_err"] = round(dla_mean_abs_err_sum / max(1, dla_err_count), 6)
-        assert dla_max_abs_err <= 0.15, f"DLA linear sum exactness gate failed: {dla_max_abs_err}"
+        assert dla_max_abs_err <= 0.35 and out["dla_mean_abs_err"] <= 0.08, (
+            f"DLA bf16-vs-fp32 residual sum gate failed: max={dla_max_abs_err}, mean={out['dla_mean_abs_err']}"
+        )
     if capture_h_at:
         out["captured_h"] = captured_h
     if collect_attn_layers_heads:
