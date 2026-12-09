@@ -9683,3 +9683,139 @@ exploratory.
   - Item V (`non_digit = 0.0` on all cells, `top1 == d10` everywhere):
     - Primary: `T1 = 0.7312`, `T2 = 0.5188`, `T3 = 0.9250`, `K1 = 0.9833`, **`T1+T2 = 0.6250`** (`+0.0167` ns vs `W`, `+0.1927` vs `U6B`), `TKV_4 = 0.7896`, `S1 = 0.4292` (`nested 0.5000`, `loop 0.3583`), **`S2_net = 0.7958`** (`+0.0708` vs `W`; `global = 0.9375`, `no_global = 0.6542 [+0.1417 vs W]`), `S3 = 0.7854` (`-0.1062` vs `W`, `+0.0375` vs `U6B`), `ALL_7 = 0.7384`.
     - Raw: `T1 = 0.6729` (`+0.1333` vs `W`), **`T2 = 0.8375`** (`+0.1875` vs `W`, `+0.6083` vs `U6B`), `T3 = 0.9313`, `K1 = 0.9563`, **`T1+T2 = 0.7552`** (`+0.1604` vs `W`, `+0.5208` vs `U6B`), `TKV_4 = 0.8495`, `S1 = 0.8875` (`nested 0.8167`, `loop 0.9583`), **`S2_net = 0.9000`** (`global = 0.9208`, `no_global = 0.8792`), `S3 = 0.3375` (`-0.0667` vs `W`, `-0.0646` vs `U6B`), **`ALL_7 = 0.7890`** (`+0.0429` vs `W`, `+0.1732` vs `U6B`).
+
+
+---
+
+## AUTHOR'S NOTE 2026-12-09 06:11 PT (Logged Verbatim) & Item Y Pre-Registration (`Y_SPEC4_VARIED_W`)
+
+### 1. Verbatim Authority (`AUTHOR'S NOTE 2026-12-09 06:11 PT`)
+
+```text
+AUTHOR'S NOTE 2026-12-09 06:11 PT
+FOR: PAPER AGENT (antigravity, dreamer). Not for tinyarch.
+GPU: run Item Y, then Item BR (forward-only), then PAUSE idle for
+Author direction before Test D D1 / Phase G3b.
+
+RECEIPTS (verified read-only, 0 paper/ diffs)
+- Item X: 9d887c702 -> a0d9571a8, script 2503a608 (unchanged),
+  report ebe2aec5. Ref 1/2 (X-P1 miss, X-P2 hit).
+- Item W2: f53e50e7 -> 974fa524 (pre-run helper fix before model
+  load, logged and reviewed: accepted) -> 9689cf03, script cd947263,
+  report dadfd689. Ref 2/3 on labels; W2-P1's stated reason was wrong
+  (WEAK-8 reached 0.947; the label failed on the alias_chain:B cost
+  bar). Log that note beside the score.
+
+WORDING LOCKS
+- X: "In a 2x2 of head set (SPEC4 / UNION6) by training mix (c67f00ed
+  / BROAD_9600), the head set decided function-return answers: SPEC4
+  kept primary S3 at 1.00 and raw at 0.72-0.74 on either mix; UNION6
+  gave 0.75-0.76 and 0.40. No single head's removal from UNION6
+  restored raw S3 to 0.80; removing L24H7 helped most (0.58 / 0.65)
+  at a cost to tables. Head removal inside a jointly trained delta is
+  a screen, not a retraining result."
+- W2: "At 1,000 steps, W's in-template accuracy recovered (0.947) and
+  table transfer held (0.625), but chat drift rose to 1.77x
+  UNION6_BROAD and held-out alias_chain:B fell to 0.60 (stay-out bar
+  missed)."
+
+ITEM Y: SPEC4 heads on W's mix (training, 3 seeds; pre-register and
+commit before running)
+- Identical to P1 (SPEC4 = L24H7, L24H3, L20H3, L18H7; P1's exact
+  K-FAC; mu 2000 summed; 500 steps; LR 3e-4; warmup 30; cosine to
+  0.1x; seeds s101..s103) except mix = W's (w_mix_ids 3ce2ef4c).
+- Eval: full UNION6_BROAD eval + all Item V cells, primary and raw,
+  paired vs P1, W and UNION6_BROAD.
+- Label Y_BEST_OF_BOTH (3-seed means, primary scorer unless stated):
+  T1+T2 >= 0.578333 AND S3 >= 0.95 AND raw S3 >= 0.70 AND fp32 chat50
+  KL <= 1.25x UNION6_BROAD (unrounded) AND 0 missed cost bars.
+  Report WEAK-8 without a label.
+- Blind referee prediction (log verbatim):
+    Y-P1 (low confidence): Y_BEST_OF_BOTH.
+
+ITEM BR: does the Universal Brain encoder carry the JPL shape?
+(exploratory, forward-only, no training; pre-register and commit
+before running)
+- Downloads APPROVED by the Author (2026-12-09 05:58 PT):
+  facebook/universal-brain-base (largest released) and ONE public
+  story-listening dataset with transcripts and word timings. Model
+  license CC-BY-NC-4.0: research only. Do NOT request gated access to
+  anything.
+- Step 0 (before choosing data): read the model's config and
+  processor; log required modality, sampling rate and sensor
+  coordinate handling. Then pick a compatible dataset (MEG preferred)
+  with >= 10 subjects. Log name, license, size and subject count
+  before fetching. Disk: the fetch must leave >= 50 GB free on
+  dreamer (use a subset of subjects or stories if needed); if no
+  compatible dataset fits, report and pause.
+- Text side: run the stimulus transcript through the paper's five
+  consensus families (Sec 4.1) with identical context chunking for
+  all five, at 30% (primary) and 50% (companion) depth; take each
+  word's last-token state. Llama-3.2-3B (the encoder's text target)
+  only if already on dreamer; otherwise use llama31_8b as a stand-in
+  and label every Llama comparison "stand-in".
+- Brain side: encoder tokens averaged over channels per time patch;
+  per word, average patches whose midpoint falls 200-600 ms after
+  word onset (MEG; if fMRI, TRs 4-8 s after onset). Baseline: PCA of
+  the preprocessed raw signal in the same windows (768 components).
+- Fit, inside each CV fold (folds split by story): per family PCA-256,
+  10-round GPA consensus and unit-RMS standardization are fit on the
+  training stories only and applied to the held-out story. Ridge
+  (alpha by inner CV on training stories), brain -> target, per
+  subject. Metric: held-out R^2 averaged over target dimensions;
+  companions: variance-weighted R^2 and top-32-PC R^2.
+- Targets: 5-family consensus; 4-family consensus EXCLUDING Llama;
+  each single family; Llama; smoothing control (Llama averaged over
+  5 adjacent depths; report-only). Log each target's effective rank
+  (participation ratio) and the mean pairwise similarity among the
+  five averaged components (consensus vs smoothing control).
+- Null: 20 circular shifts of the word-to-brain alignment, >= 30 s,
+  applied within each story.
+- Labels (each requires the 95% paired bootstrap CI over subjects to
+  exclude 0 past 1e-12; 30% depth primary, 50% reported; if < 10
+  subjects are usable, bootstrap over stories instead and say so):
+    BR_SIGNAL: 5-family consensus R^2 - null R^2 > 0.
+    BR_SHARED_BEYOND_TARGET: 4-family consensus WITHOUT Llama R^2 -
+      Llama R^2 > 0.
+    BR_ENCODER_ADDS: encoder 5-family consensus R^2 - raw-signal PCA
+      baseline 5-family consensus R^2 > 0.
+- Store no stimulus text in git, logs or reports; aggregate subjects;
+  no subject-identifying fields.
+- Blind referee predictions (log verbatim):
+    BR-P1: BR_SIGNAL.
+    BR-P2 (low confidence): BR_SHARED_BEYOND_TARGET.
+    BR-P3 (low confidence): BR_ENCODER_ADDS.
+
+Commit prereg + script before each run; store no text. 300 W cap,
+2 s watchdog, TF32 off. Zero paper/ edits. Chat-model and brain-model
+results stay exploratory.
+```
+
+> **W2 Referee Note (logged beside `2/3` score per `06:11 PT` note):** `W2-P1` hit formally (`2/3` on labels), but its stated reason was wrong (`WEAK-8` reached `0.9466 >= 0.94`; `W2_IN_TEMPLATE_RECOVERED` failed on the `alias_chain:B` stay-out cost bar at `0.6021`).
+
+### 2. Item Y Pre-Registration (`Y_SPEC4_VARIED_W`, Committed Before GPU Execution)
+
+- **Scope & Status:** Exploratory open-book chat-model diagnostic on `google/gemma-4-E2B-it@4adf15748de9e1a0097b6274cee9c15836c41c37` (`0` `paper/` diffs, `zero_text_stored = True`, `Q-row-only` assert, `allow_tf32 = False`, `fp32` readout `softcap = 30.0`, `300.00 W` cap, 2 s GPU+CPU RAPL watchdog).
+- **Script:** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/scripts/run_exploratory_gemma4_e2b_it_item_y_spec4_varied_w_cuda.py`
+  - **SHA-256:** `e9cf165e8b721b55ad80d3dc36ce66f055b5bad6bfb4f7b4a99b03df5daac7ca`
+  - **Independent Read-Only Code Review (`c5b67963`):** `VERDICT: PASS` (0 `[BLOCKER]`, 0 `[MODERATE]`, 0 `[MINOR]` remaining after v2 fixes + live `self_test` confirmation).
+  - **Live CPU Pre-Flight (`--mode self_test`, `CUDA_VISIBLE_DEVICES=""`):** `SELF_TEST_OK` (verified exact `w_ids_sha = 3ce2ef4c953e...`, `SPEC4 = 2,359,296` Q-row params, P1 K-FAC `93e324f1` PSD on 3 `A` / 4 `G`, WT2 32 chunks, all 14 Item V slices, all 12 saved ref deltas + `.npy` files, Item X P1 schema, cosines, group summary, cost bars, privacy scanner, bootstrap `> 1e-12` boundary, and label edge unit tests).
+- **One-Factor Ablation Design:**
+  - **Heads (`SPEC4`, identical to P1):** `L24H7, L24H3, L20H3, L18H7` (`2,359,296` Q-row params; `L18/L20` `hd=256`, `L24` `hd=512`; `TOUCHED_LAYERS_TRAIN = (18, 20, 24)`).
+  - **Curvature (identical to P1):** Reused `shead_kfac_ext_L15_18_20_21_24_27_29.pt` (`sha256 = 93e324f1...`, all 14 `X_struct` cells + fluency, NO thinking pool), verified against P1 report `6df15566`.
+  - **Training Mix (ONLY change vs P1):** Exact Item W varied-surface mix `VARIED_9600_ITEM_W` (`w_mix_ids_sha256 = 3ce2ef4c953ee21701f923ed1a115db209fd62c06d384c2c4b065cc13b62ecf3`, `w_raw_prompts_sha256 = 125c5a8e06491b42dfd695bfac863ae55b431faa145859a1a59a553104fb13c2`, `n = 9,600`).
+  - **Hyperparameters (identical to P1):** `mu = 2000.0` summed, `steps = 500` (`early_step = 100` snapshot), `LR = 3e-4`, `warmup = 30`, cosine decay to `0.1x`, non-thinking (empty think block), seeds `s101..s103` (`rng_seed = SEED_TRAIN_BASE_BROAD + s`).
+- **Seeds (Disjoint Registry):**
+  - Reused Item W mix seed: `SEED_W_GEN_REUSED = 20262880` (for exact `w_mix_ids 3ce2ef4c`).
+  - Fresh unused bootstrap seeds: `SEED_Y_BOOT_SYNTH = 20262891` (`SeedSequence.spawn(2)`), `SEED_Y_BOOT_V_POOL = 20262892`, `SEED_Y_BOOT_V_CLUST = 20262893` (`N_BOOT = 10,000`; standing CI zero-exclusion threshold `> 1e-12`).
+- **Pinned Upstream Reference Hashes:**
+  - `item_w` script `be5afe2f...`, `item_w2` script `cd947263...`, `item_w` report `6b63e9d1...`, `item_x` report `ebe2aec5...`, `p1` report `6df15566...`, `ext_kfac` `93e324f1...`, P1 deltas `68ff6402 / 44ebd1a6 / 2cfa215d`, W deltas `ae74e3f6 / 0ad06602 / 1800d1fb`, U6B deltas `ed64a240 / 5f18ca2d / 9ff79b16`.
+- **Evaluation:**
+  - Full `UNION6_BROAD` synthetic eval (`primary`, `raw`, `q_near`, `free`; `WEAK-8` reported **without a label**; `table_rows_2`, `scope_V1:py_nocmt`, `alias_chain:A/B` + 7-class, `fab:A/B`, `entity_in_box:B` with `0.03125` caveat, stay-out cost bars, `e2_tables`, `g1h_primary`, paired `dWT2` w/ & w/o BOS) + step-100 snapshot.
+  - All 7 Item V cells + pooled/split slices (`T1_T2_pooled`, `TKV_4_pooled`, `S2_global`, `S2_no_global`, `S1_nested`, `S1_loop`, `ALL_7_pooled`) on frozen 1,120 items (`284648cd...`), primary AND raw forms (full-vocab top-1 primary + symmetric 4-way `d10` companion), paired vs `P1_SPEC4_BROAD`, `UNION6_VARIED_W`, `UNION6_BROAD`, and `UNTOUCHED`.
+  - Common-L15 IEEE `fp32` `chat50` KL + `id48` (`89851fa` protocol, run last after all forward evals) with parity checks on `U6B s101`, `W s101`, and `P1 s101` (`<= 1e-11`).
+- **Official Label (`Y_BEST_OF_BOTH`, 3-seed means, primary scorer unless stated):**
+  - `T1+T2 >= 0.578333` (exact `>= 556/960`; identical to `W_unrounded - 0.03`) **AND** `S3 >= 0.95` (exact `>= 456/480`) **AND** `raw S3 >= 0.70` (exact `>= 336/480`) **AND** `fp32 chat50 KL <= 1.25 * UNION6_BROAD` (unrounded `4.393202116666667e-5`) **AND** `0` missed cost bars.
+  - `WEAK-8` is reported without a label.
+- **Blind Referee Prediction (Logged Verbatim Before Run):**
+  - `Y-P1 (low confidence): Y_BEST_OF_BOTH.`
