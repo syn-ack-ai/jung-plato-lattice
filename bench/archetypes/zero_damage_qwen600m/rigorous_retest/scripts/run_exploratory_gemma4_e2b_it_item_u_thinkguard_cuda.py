@@ -217,6 +217,34 @@ EXPECTED_ITEM_T_U6B_ANSWER_KL_SEEDS: dict[int, float] = {
     103: 1.5572533733087802e-05,
 }
 
+# Frozen 81307d9 Phase 1-3 artifacts (pinned for zero-reroll --reuse-saved-81307d9 completion after Phase 5 L1118 fix)
+FROZEN_81307D9_KFAC_SHA = "b8f609093c9d870ac88c6a238fb19e6ce528441b49784405bdf045b1a763f70b"
+FROZEN_81307D9_DELTA500_SHAS: dict[int, str] = {
+    101: "1500717ff869a7261b91e8e4b6de7ca0015a98f8fcc4b42cb0d4acbe660198d6",
+    102: "6abf487308b763f13197045429bfa23898a9e4bee1ebf6724399dccc099fb0c1",
+    103: "ee8c09700aa89b8a607d12a4fa2ad13068a901ba2a4bc77851af3f3a28e756ae",
+}
+FROZEN_81307D9_DELTA100_SHAS: dict[int, str] = {
+    101: "05b5dead6da0c718ce51cec25a18f4201ede05692cceb5306b5dd27d742c0b3a",
+    102: "1cfc65697a35285815a0972b94f91b327d4426cb92fa3584640f9b5f7a69189f",
+    103: "d090fa8b13e3a07c4315193689ea42c6912d38656044f998ad62d961c2eac560",
+}
+FROZEN_81307D9_EVAL500_SHAS: dict[int, str] = {
+    101: "d72218fc11a3477e9f2beab9ee1ba5d8f3c0e48e8e13ac7d9ee4dab46b3e73ff",
+    102: "f140b8310e6306d77847806aed98fbbb4c38ad0191887557637cc78772bdc46f",
+    103: "50539140027a3fd3df6d6255158f8bf02d844588f8b5a15b4dd9f021b9af8bf1",
+}
+FROZEN_81307D9_PREDS_SHAS: dict[int, str] = {
+    101: "16ada35fe2d51b3ec1b2ad39bf603b3dbb45679abf5e910d5ea054193fbfffc8",
+    102: "bb54217cf597994570f82862e16ab5892885972b8431d40da953304407176565",
+    103: "4ab8d6d2eec4c875c2ed57a499c741ca7a3f6122990e1e2d87087917b7e98e72",
+}
+FROZEN_81307D9_HE_SHA_PREFIXES: dict[int, str] = {
+    101: "7bd06ce479f9",
+    102: "05cb51e1d098",
+    103: "e9adfce40a0a",
+}
+
 VERBATIM_REFEREE_U = {
     "U-P1": "U-P1: THINKGUARD_KL_DOWN.",
     "U-P2": "U-P2 (low confidence): THINKGUARD_SKILL_KEPT.",
@@ -1115,11 +1143,12 @@ def compute_he_fp32_kl_per_item(
                     h0_s = h0_t[j0][:k_take].to(dev)
                     ht_s = hp[0, t_st : t_st + k_take, :].detach()
                     s_ours = t_mod.fp32_kl_sum_from_hidden(h0_s.cpu(), ht_s.cpu(), W_gpu, softcap, chunk=KL_TOK_CHUNK)
-                    kl_vec_ref, _, _ = c50_mod.fp32_kl_and_argmax_from_hidden(h0_s, ht_s, W_gpu, softcap)
-                    s_ref = float(kl_vec_ref.sum().item())
+                    ref_d = c50_mod.fp32_kl_and_argmax_from_hidden(h0_s, ht_s, W_gpu, softcap, chunk=KL_TOK_CHUNK)
+                    assert int(ref_d["n_toks"]) == k_take
+                    s_ref = float(ref_d["mean_kl_full_vocab"]) * float(k_take)
                     c50_diff = abs(s_ours - s_ref)
                     assert c50_diff <= 1e-12, f"c50 parity diff {c50_diff}"
-                    del hp, h0_s, ht_s, kl_vec_ref
+                    del hp, h0_s, ht_s, ref_d
                 parity_info = {"zero_control_kl_4seqs": z_kl, "n_zero_seqs": len(z_js), "c50_fp32_kl_parity_abs_diff": float(f"{c50_diff:.3e}")}
 
         for ak in arm_keys:
@@ -1524,11 +1553,16 @@ def mode_self_test() -> None:
     pa32 = psd_audit_matrix(m_psd_f64.float(), rel_tol=1e-6)
     assert pa64["trace"] > 0.0 and pa32["trace"] > 0.0
 
-    # 3. causal_kl_ranges unit checks (closed, closed empty-answer, t_len==1, unclosed)
+    # 3. causal_kl_ranges & fp32_kl_sum_from_hidden vs c50_mod.fp32_kl_and_argmax_from_hidden parity check
     assert t_mod.causal_kl_ranges(10, 5, True, 2) == (9, 3, 12, 2)
     assert t_mod.causal_kl_ranges(10, 3, True, 2) == (9, 3, 12, 0)
     assert t_mod.causal_kl_ranges(10, 4, True, 0) == (9, 1, 10, 3)
     assert t_mod.causal_kl_ranges(10, 5, False, -1) == (9, 5, 14, 0)
+    h0_kl = torch.randn((17, 32), dtype=torch.float32, generator=g_cpu)
+    ht_kl = h0_kl + 0.05 * torch.randn((17, 32), dtype=torch.float32, generator=g_cpu)
+    s_t_kl = t_mod.fp32_kl_sum_from_hidden(h0_kl, ht_kl, W_test, sc, chunk=8)
+    rd_kl = c50_mod.fp32_kl_and_argmax_from_hidden(h0_kl, ht_kl, W_test, sc, chunk=8)
+    assert int(rd_kl["n_toks"]) == 17 and abs(s_t_kl - float(rd_kl["mean_kl_full_vocab"]) * 17.0) <= 1e-12
 
     # 4. Label, referee, standing CI > 1e-12 rule, exact-zero tie boot & zero-denom KL boot
     assert _ci_excludes_zero(-0.05, -1.35e-18) is False
@@ -1589,10 +1623,12 @@ def mode_self_test() -> None:
     ans_arr = np.asarray([int(r["ans_tid"]) for r in records], dtype=np.int64)
     up = validate_upstream_schemas(he_bench_meta, he_prompts_sha, ans_arr, slice_indices, check_ext_psd=True)
 
-    # Cost bars schema probe
+    # Cost bars, alias_chain 7-class, & shared-6 cosine schema probes
     unt_pri = up["chat_rec"]["forms"]["primary"]
     cb_chk = v0935.evaluate_cost_bars(unt_pri, [unt_pri, unt_pri, unt_pri], [0.0, 0.0, 0.0], float(up["chat_rec"]["wt2_bos_nll"]))
     assert "n_missed_cost_bars" in cb_chk and int(cb_chk["n_missed_cost_bars"]) == 0
+    cos_self = compute_shared6_cosines_vs_u6b(up["u6b_delta_paths"], up["u6b_delta_paths"])
+    assert abs(float(cos_self["mean_combined"]) - 1.0) <= 1e-6
 
     mix = v0935.build_training_mixes(qtok, gtok, eval_raw)
     assert v0935.sha256_id_lists(mix["broad_ids"]) == EXPECTED_BROAD_MIX_SHA
@@ -1860,110 +1896,146 @@ def mode_run(args: argparse.Namespace) -> None:
     assert abs(sc_val - 30.0) < 1e-6
     orig_snap = old_s2.snapshot_q_weights_any_hd(lm, TOUCHED_LAYERS)
 
-    # ==== PHASE 1: Generate N=256 untouched GSM8K TRAIN thinking traces + build thinking-guarded K-FAC ====
-    tk0 = time.time()
-    print(f"\n[PHASE 1A] Generating N={N_THINK_PROMPTS} untouched GSM8K TRAIN thinking traces (greedy, max_new={MAX_NEW_TOKENS})...", flush=True)
-    gsm_raw_gen = t_mod.batch_greedy_generate(model, gsm_tr_prompt_ids, MAX_NEW_TOKENS, THINK_GEN_BS, dev, tag="gsm8k_train_kfac")
-    gsm_parsed = [t_mod.parse_thinking_trace(g, MAX_NEW_TOKENS) for g in gsm_raw_gen]
-    del gsm_raw_gen
-    gsm_trace_summary = t_mod.summarize_traces(gsm_parsed)
-    gsm_gen_sec = round(time.time() - tk0, 2)
-    print(
-        f"  [GSM8K TRAIN GEN OK] {gsm_gen_sec:.1f}s | closed={gsm_trace_summary['thought_closed_count']}/{N_THINK_PROMPTS} "
-        f"trunc={gsm_trace_summary['truncation_count']} sha={gsm_trace_summary['content_ids_sha256'][:12]}",
-        flush=True,
-    )
-
-    # Chat fisher replies (exact fu_mod protocol)
-    cf_tks, _, _ = s0_mod.batch_greedy_with_cutoff(model, gtok, cf_prompts, tb_mod.CHAT_FISHER_MAX_NEW, 32, dev)
-    cf_full = [p + r for p, r in zip(cf_prompts, cf_tks)]
-    cf_plens = [len(p) for p in cf_prompts]
-    del cf_tks
-
-    print(f"\n[PHASE 1B] Accumulating split exact K-FAC (flu 2,048 + X_struct 1,120 @ seed={SEED_SH_KFAC_MC}, eager attn)...", flush=True)
-    gp_mod.set_gemma_attn_impl(model, "eager")
-    c15_x = tb_mod.cache_single_token_prefix(lm, xs_ids, START_LAYER, dev, batch_size=64)
-    b15_w = tb_mod.cache_full_seq_prefix(lm, wt_fish, START_LAYER, dev, batch_size=8)
-    b15_c = tb_mod.cache_full_seq_prefix(lm, cf_full, START_LAYER, dev, batch_size=8)
-    A_flu, G_flu, A_xs, G_xs, fx_counts = accumulate_flu_and_xstruct_split_exact(
-        lm, W_lm, sc_val, START_LAYER, list(TOUCHED_LAYERS), b15_w, b15_c, cf_plens, c15_x, MC_SAMPLES, SEED_SH_KFAC_MC, dev,
-    )
-    del c15_x, b15_w, b15_c, cf_full, wt_fish, cf_prompts, xs_ids
-    gc.collect()
-    torch.cuda.empty_cache()
-
-    # Exact parity assert vs frozen shead_kfac_ext_L15_18_20_21_24_27_29.pt (93e324f1...)
-    ext_ck = torch.load(ext_kp, map_location="cpu", weights_only=True)
-    w_flu_old = 2048.0 / 3168.0
-    w_xs_old = 1120.0 / 3168.0
-    parity_a: dict[str, float] = {}
-    parity_g: dict[str, float] = {}
-    for li in TOUCHED_LAYERS:
-        a_chk = (w_flu_old * A_flu[li] + w_xs_old * A_xs[li]).float().double()
-        a_ref = ext_ck["A_all"][str(li)].double()
-        parity_a[f"L{li}"] = float(((a_chk - a_ref).norm() / a_ref.norm()).item())
-    for l, h in UNION6:
-        g_chk = (w_flu_old * G_flu[(l, h)] + w_xs_old * G_xs[(l, h)]).float().double()
-        g_ref = ext_ck["G_all"][f"{l}:{h}"].double()
-        parity_g[f"L{l}H{h}"] = float(((g_chk - g_ref).norm() / g_ref.norm()).item())
-    del ext_ck
-    max_par_a = max(parity_a.values())
-    max_par_g = max(parity_g.values())
-    print(f"  [K-FAC PARITY vs 93e324f1] max_rel_A={max_par_a:.3e} max_rel_G={max_par_g:.3e}", flush=True)
-    assert max_par_a < 1e-4 and max_par_g < 1e-4, (parity_a, parity_g)
-
-    print(f"\n[PHASE 1C] Accumulating thinking true-Fisher K-FAC (M={MC_SAMPLES}, seed={SEED_U_THINK_MC}, thought + <channel|>)...", flush=True)
-    A_th, G_th, th_kfac_meta = accumulate_thinking_kfac(
-        lm, W_lm, sc_val, START_LAYER, list(TOUCHED_LAYERS), gsm_tr_prompt_ids, gsm_parsed, MC_SAMPLES, SEED_U_THINK_MC, dev,
-    )
-    del gsm_tr_prompt_ids, gsm_parsed
-    gp_mod.set_gemma_attn_impl(model, "sdpa")
-    gc.collect()
-    torch.cuda.empty_cache()
-
-    # Exact convex combination in float64 -> symmetric float32 (audit BOTH float64 @ 1e-12 AND float32 @ 1e-6!)
-    A_mix_cpu: dict[int, Any] = {}
-    G_mix_cpu: dict[tuple[int, int], Any] = {}
-    kfac_psd: dict[str, Any] = {"A": {}, "G": {}}
-    for li in TOUCHED_LAYERS:
-        am = W_XS * A_xs[li] + W_THINK * A_th[li] + W_FLU * A_flu[li]
-        am = 0.5 * (am + am.T)
-        A_mix_cpu[li] = am.float().cpu().clone()
-        kfac_psd["A"][f"L{li}"] = {
-            "flu_f64": psd_audit_matrix(A_flu[li], rel_tol=1e-12),
-            "xstruct_f64": psd_audit_matrix(A_xs[li], rel_tol=1e-12),
-            "think_f64": psd_audit_matrix(A_th[li], rel_tol=1e-12),
-            "mix_f64": psd_audit_matrix(am, rel_tol=1e-12),
-            "mix_f32": psd_audit_matrix(A_mix_cpu[li], rel_tol=1e-6),
-        }
-    for l, h in UNION6:
-        gm = W_XS * G_xs[(l, h)] + W_THINK * G_th[(l, h)] + W_FLU * G_flu[(l, h)]
-        gm = 0.5 * (gm + gm.T)
-        G_mix_cpu[(l, h)] = gm.float().cpu().clone()
-        kfac_psd["G"][f"L{l}H{h}"] = {
-            "flu_f64": psd_audit_matrix(G_flu[(l, h)], rel_tol=1e-12),
-            "xstruct_f64": psd_audit_matrix(G_xs[(l, h)], rel_tol=1e-12),
-            "think_f64": psd_audit_matrix(G_th[(l, h)], rel_tol=1e-12),
-            "mix_f64": psd_audit_matrix(gm, rel_tol=1e-12),
-            "mix_f32": psd_audit_matrix(G_mix_cpu[(l, h)], rel_tol=1e-6),
-        }
-
+    # ==== PHASE 1: Build thinking-guarded K-FAC (OR verify & reuse exact frozen 81307d9 artifacts!) ====
     kfac_save_p = out_dir / "kfac_item_u_thinkguard_L15_24_27_29.pt"
-    kfac_payload = {
-        "A_all": {str(li): A_mix_cpu[li] for li in TOUCHED_LAYERS},
-        "G_all": {f"{l}:{h}": G_mix_cpu[(l, h)] for l, h in UNION6},
-        "meta_json": json.dumps({
-            "weights": {"xstruct": W_XS, "think": W_THINK, "flu": W_FLU},
-            "flu_xstruct_counts": fx_counts,
-            "think_meta": th_kfac_meta,
-            "parity_vs_93e324f1": {"A": parity_a, "G": parity_g},
-        }, allow_nan=False),
-    }
-    tmp_kp = out_dir / "kfac_item_u_thinkguard_L15_24_27_29.tmp.pt"
-    torch.save(kfac_payload, tmp_kp)
-    os.replace(tmp_kp, kfac_save_p)
-    kfac_save_sha = old_s2.sha256_file(kfac_save_p)
-    del A_flu, G_flu, A_xs, G_xs, A_th, G_th, kfac_payload
+    reuse_813 = bool(args.reuse_saved_81307d9)
+    if reuse_813:
+        print("\n[REUSE-81307D9] Zero-reroll eval completion on exact SHA-pinned 81307d9 K-FAC + deltas...", flush=True)
+        assert old_s2.sha256_file(kfac_save_p) == FROZEN_81307D9_KFAC_SHA
+        kfac_save_sha = FROZEN_81307D9_KFAC_SHA
+        k_ck = torch.load(kfac_save_p, map_location="cpu", weights_only=True)
+        k_meta = json.loads(str(k_ck["meta_json"]))
+        assert abs(float(k_meta["weights"]["xstruct"]) - W_XS) < 1e-15
+        assert abs(float(k_meta["weights"]["think"]) - W_THINK) < 1e-15
+        assert abs(float(k_meta["weights"]["flu"]) - W_FLU) < 1e-15
+        fx_counts = dict(k_meta["flu_xstruct_counts"])
+        th_kfac_meta = dict(k_meta["think_meta"])
+        parity_a = {str(k): float(v) for k, v in k_meta["parity_vs_93e324f1"]["A"].items()}
+        parity_g = {str(k): float(v) for k, v in k_meta["parity_vs_93e324f1"]["G"].items()}
+        max_par_a = max(parity_a.values())
+        max_par_g = max(parity_g.values())
+        assert max_par_a < 1e-4 and max_par_g < 1e-4
+        kfac_psd: dict[str, Any] = {"A": {}, "G": {}, "note": "Audited live from SHA-pinned 81307d9 saved float32 K-FAC."}
+        for li in TOUCHED_LAYERS:
+            kfac_psd["A"][f"L{li}"] = {"mix_f32": psd_audit_matrix(k_ck["A_all"][str(li)], rel_tol=1e-6)}
+        for l, h in UNION6:
+            kfac_psd["G"][f"L{l}H{h}"] = {"mix_f32": psd_audit_matrix(k_ck["G_all"][f"{l}:{h}"], rel_tol=1e-6)}
+        del k_ck, k_meta, gsm_tr_prompt_ids, wt_fish, cf_prompts, xs_ids
+        gsm_gen_sec = None
+        gsm_trace_summary = {
+            "reused_from_81307d9_kfac_meta": True,
+            "n_traces_total": int(th_kfac_meta["n_traces_total"]),
+            "thought_closed_count": int(th_kfac_meta["n_traces_closed"]),
+            "truncation_count": int(th_kfac_meta["n_traces_truncated"]),
+            "n_think_pos_total": int(th_kfac_meta["n_think_pos_total"]),
+            "mean_think_pos_per_nonempty_trace": float(th_kfac_meta["mean_think_pos_per_nonempty_trace"]),
+        }
+        A_mix_cpu = {}
+        G_mix_cpu = {}
+        print(f"  [REUSE K-FAC OK] SHA={kfac_save_sha[:12]} | pos={th_kfac_meta['n_think_pos_total']} | par_A={max_par_a:.3e} par_G={max_par_g:.3e}", flush=True)
+    else:
+        tk0 = time.time()
+        print(f"\n[PHASE 1A] Generating N={N_THINK_PROMPTS} untouched GSM8K TRAIN thinking traces (greedy, max_new={MAX_NEW_TOKENS})...", flush=True)
+        gsm_raw_gen = t_mod.batch_greedy_generate(model, gsm_tr_prompt_ids, MAX_NEW_TOKENS, THINK_GEN_BS, dev, tag="gsm8k_train_kfac")
+        gsm_parsed = [t_mod.parse_thinking_trace(g, MAX_NEW_TOKENS) for g in gsm_raw_gen]
+        del gsm_raw_gen
+        gsm_trace_summary = t_mod.summarize_traces(gsm_parsed)
+        gsm_gen_sec = round(time.time() - tk0, 2)
+        print(
+            f"  [GSM8K TRAIN GEN OK] {gsm_gen_sec:.1f}s | closed={gsm_trace_summary['thought_closed_count']}/{N_THINK_PROMPTS} "
+            f"trunc={gsm_trace_summary['truncation_count']} sha={gsm_trace_summary['content_ids_sha256'][:12]}",
+            flush=True,
+        )
+
+        # Chat fisher replies (exact fu_mod protocol)
+        cf_tks, _, _ = s0_mod.batch_greedy_with_cutoff(model, gtok, cf_prompts, tb_mod.CHAT_FISHER_MAX_NEW, 32, dev)
+        cf_full = [p + r for p, r in zip(cf_prompts, cf_tks)]
+        cf_plens = [len(p) for p in cf_prompts]
+        del cf_tks
+
+        print(f"\n[PHASE 1B] Accumulating split exact K-FAC (flu 2,048 + X_struct 1,120 @ seed={SEED_SH_KFAC_MC}, eager attn)...", flush=True)
+        gp_mod.set_gemma_attn_impl(model, "eager")
+        c15_x = tb_mod.cache_single_token_prefix(lm, xs_ids, START_LAYER, dev, batch_size=64)
+        b15_w = tb_mod.cache_full_seq_prefix(lm, wt_fish, START_LAYER, dev, batch_size=8)
+        b15_c = tb_mod.cache_full_seq_prefix(lm, cf_full, START_LAYER, dev, batch_size=8)
+        A_flu, G_flu, A_xs, G_xs, fx_counts = accumulate_flu_and_xstruct_split_exact(
+            lm, W_lm, sc_val, START_LAYER, list(TOUCHED_LAYERS), b15_w, b15_c, cf_plens, c15_x, MC_SAMPLES, SEED_SH_KFAC_MC, dev,
+        )
+        del c15_x, b15_w, b15_c, cf_full, wt_fish, cf_prompts, xs_ids
+        gc.collect()
+        torch.cuda.empty_cache()
+
+        # Exact parity assert vs frozen shead_kfac_ext_L15_18_20_21_24_27_29.pt (93e324f1...)
+        ext_ck = torch.load(ext_kp, map_location="cpu", weights_only=True)
+        w_flu_old = 2048.0 / 3168.0
+        w_xs_old = 1120.0 / 3168.0
+        parity_a = {}
+        parity_g = {}
+        for li in TOUCHED_LAYERS:
+            a_chk = (w_flu_old * A_flu[li] + w_xs_old * A_xs[li]).float().double()
+            a_ref = ext_ck["A_all"][str(li)].double()
+            parity_a[f"L{li}"] = float(((a_chk - a_ref).norm() / a_ref.norm()).item())
+        for l, h in UNION6:
+            g_chk = (w_flu_old * G_flu[(l, h)] + w_xs_old * G_xs[(l, h)]).float().double()
+            g_ref = ext_ck["G_all"][f"{l}:{h}"].double()
+            parity_g[f"L{l}H{h}"] = float(((g_chk - g_ref).norm() / g_ref.norm()).item())
+        del ext_ck
+        max_par_a = max(parity_a.values())
+        max_par_g = max(parity_g.values())
+        print(f"  [K-FAC PARITY vs 93e324f1] max_rel_A={max_par_a:.3e} max_rel_G={max_par_g:.3e}", flush=True)
+        assert max_par_a < 1e-4 and max_par_g < 1e-4, (parity_a, parity_g)
+
+        print(f"\n[PHASE 1C] Accumulating thinking true-Fisher K-FAC (M={MC_SAMPLES}, seed={SEED_U_THINK_MC}, thought + <channel|>)...", flush=True)
+        A_th, G_th, th_kfac_meta = accumulate_thinking_kfac(
+            lm, W_lm, sc_val, START_LAYER, list(TOUCHED_LAYERS), gsm_tr_prompt_ids, gsm_parsed, MC_SAMPLES, SEED_U_THINK_MC, dev,
+        )
+        del gsm_tr_prompt_ids, gsm_parsed
+        gp_mod.set_gemma_attn_impl(model, "sdpa")
+        gc.collect()
+        torch.cuda.empty_cache()
+
+        # Exact convex combination in float64 -> symmetric float32 (audit BOTH float64 @ 1e-12 AND float32 @ 1e-6!)
+        A_mix_cpu = {}
+        G_mix_cpu = {}
+        kfac_psd = {"A": {}, "G": {}}
+        for li in TOUCHED_LAYERS:
+            am = W_XS * A_xs[li] + W_THINK * A_th[li] + W_FLU * A_flu[li]
+            am = 0.5 * (am + am.T)
+            A_mix_cpu[li] = am.float().cpu().clone()
+            kfac_psd["A"][f"L{li}"] = {
+                "flu_f64": psd_audit_matrix(A_flu[li], rel_tol=1e-12),
+                "xstruct_f64": psd_audit_matrix(A_xs[li], rel_tol=1e-12),
+                "think_f64": psd_audit_matrix(A_th[li], rel_tol=1e-12),
+                "mix_f64": psd_audit_matrix(am, rel_tol=1e-12),
+                "mix_f32": psd_audit_matrix(A_mix_cpu[li], rel_tol=1e-6),
+            }
+        for l, h in UNION6:
+            gm = W_XS * G_xs[(l, h)] + W_THINK * G_th[(l, h)] + W_FLU * G_flu[(l, h)]
+            gm = 0.5 * (gm + gm.T)
+            G_mix_cpu[(l, h)] = gm.float().cpu().clone()
+            kfac_psd["G"][f"L{l}H{h}"] = {
+                "flu_f64": psd_audit_matrix(G_flu[(l, h)], rel_tol=1e-12),
+                "xstruct_f64": psd_audit_matrix(G_xs[(l, h)], rel_tol=1e-12),
+                "think_f64": psd_audit_matrix(G_th[(l, h)], rel_tol=1e-12),
+                "mix_f64": psd_audit_matrix(gm, rel_tol=1e-12),
+                "mix_f32": psd_audit_matrix(G_mix_cpu[(l, h)], rel_tol=1e-6),
+            }
+
+        kfac_payload = {
+            "A_all": {str(li): A_mix_cpu[li] for li in TOUCHED_LAYERS},
+            "G_all": {f"{l}:{h}": G_mix_cpu[(l, h)] for l, h in UNION6},
+            "meta_json": json.dumps({
+                "weights": {"xstruct": W_XS, "think": W_THINK, "flu": W_FLU},
+                "flu_xstruct_counts": fx_counts,
+                "think_meta": th_kfac_meta,
+                "parity_vs_93e324f1": {"A": parity_a, "G": parity_g},
+            }, allow_nan=False),
+        }
+        tmp_kp = out_dir / "kfac_item_u_thinkguard_L15_24_27_29.tmp.pt"
+        torch.save(kfac_payload, tmp_kp)
+        os.replace(tmp_kp, kfac_save_p)
+        kfac_save_sha = old_s2.sha256_file(kfac_save_p)
+        del A_flu, G_flu, A_xs, G_xs, A_th, G_th, kfac_payload
 
     # ==== PHASE 1D (17:11 PT Add-ons #2 & #3 baseline): untouched q_near last-row copy & Item V (UNTOUCHED + U6B parity) ====
     print("\n[PHASE 1D] 17:11 PT add-ons: untouched q_near last-row copy + Item V baselines (report-only)...", flush=True)
@@ -2049,9 +2121,13 @@ def mode_run(args: argparse.Namespace) -> None:
                 assert abs(obs_s - ref_s) <= 1e-6, ("ItemV u6b seed parity", s, fm, sk, obs_s, ref_s)
     print("  [ITEM V BASELINES OK] Exact <=1e-6 parity vs d38dfb45 on all 13 slices x 2 forms (UNTOUCHED + U6B).", flush=True)
 
-    # ==== PHASE 2: Train UNION6_THINKGUARD s101..s103 (identical UNION6_BROAD non-thinking recipe) + synthetic eval ====
-    dev_ref_raw = old_s2.build_local_dev_ref_cache(lm, W_lm, softcap, kl_dv_raw, PAD_ID, dev, batch_size=4)
-    dev_ref_tpl = old_s2.build_local_dev_ref_cache(lm, W_lm, softcap, kl_dv_tpl, PAD_ID, dev, batch_size=4)
+    # ==== PHASE 2: Train UNION6_THINKGUARD s101..s103 (OR verify & evaluate frozen 81307d9 deltas) ====
+    if not reuse_813:
+        dev_ref_raw = old_s2.build_local_dev_ref_cache(lm, W_lm, softcap, kl_dv_raw, PAD_ID, dev, batch_size=4)
+        dev_ref_tpl = old_s2.build_local_dev_ref_cache(lm, W_lm, softcap, kl_dv_tpl, PAD_ID, dev, batch_size=4)
+    else:
+        dev_ref_raw = None
+        dev_ref_tpl = None
     cc_0, ref_chat_cache = g2s1_mod.eval_chat_cost_50(model, lm, W_lm, softcap, gtok, chat50_ids, dev, None)
     assert cc_0["replies_sha256"] == chat_rec["chat_cost_50"]["replies_sha256"]
 
@@ -2071,6 +2147,60 @@ def mode_run(args: argparse.Namespace) -> None:
         dp500 = out_dir / f"delta_{an}.pt"
         delta_paths_100[s] = dp100
         delta_paths_500[s] = dp500
+
+        if reuse_813:
+            assert old_s2.sha256_file(dp100) == FROZEN_81307D9_DELTA100_SHAS[s]
+            assert old_s2.sha256_file(dp500) == FROZEN_81307D9_DELTA500_SHAS[s]
+            itm_mod.assert_q_row_only(dp100, UNION6, EXPECTED_N_PARAMS)
+            itm_mod.assert_q_row_only(dp500, UNION6, EXPECTED_N_PARAMS)
+            ev_p = out_dir / f"eval_{an}.json"
+            pp500 = out_dir / f"preds_{an}_pri.npy"
+            assert old_s2.sha256_file(ev_p) == FROZEN_81307D9_EVAL500_SHAS[s]
+            assert old_s2.sha256_file(pp500) == FROZEN_81307D9_PREDS_SHAS[s]
+            ck100 = torch.load(dp100, map_location="cpu", weights_only=True)
+            tm100 = json.loads(str(ck100["meta_json"]))
+            del ck100
+            dsha100 = FROZEN_81307D9_DELTA100_SHAS[s]
+            dsha500 = FROZEN_81307D9_DELTA500_SHAS[s]
+            delta_shas_100[f"s{s}"] = dsha100
+            delta_shas_500[f"s{s}"] = dsha500
+
+            # Step-100 forward eval on frozen 81307d9 delta
+            old_s2.apply_gemma_delta_any_hd(lm, orig_snap, dp100)
+            assert old_s2.verify_untargeted_rows_exact_any_hd(lm, orig_snap, list(UNION6))["untargeted_q_o_and_donor_k_exact_match"] is True
+            t1p_100, _ = gp_mod.eval_fp32_readout_batched(lm, W_lm, softcap, pri_ids, PAD_ID, all_cls, batch_size=32)
+            t1r_100, _ = gp_mod.eval_fp32_readout_batched(lm, W_lm, softcap, raw_ids, PAD_ID, all_cls, batch_size=32)
+            t1q_100, _ = gp_mod.eval_fp32_readout_batched(lm, W_lm, softcap, qn_ids, PAD_ID, all_cls, batch_size=32)
+            wb_100 = float(gp_mod.eval_wt2_nll_gemma(lm, W_lm, softcap, wt2_bos, 64))
+            wr_100 = float(gp_mod.eval_wt2_nll_gemma(lm, W_lm, softcap, wt2_raw, 64))
+            old_s2.restore_q_weights_any_hd(lm, orig_snap)
+            sc_p100, sc_r100, sc_q100 = _sum_st(t1p_100), _sum_st(t1r_100), _sum_st(t1q_100)
+            recs_100.append({
+                "seed": s, "step": EARLY_STEP, "delta_l2": tm100["delta_l2"],
+                "fisher_pen_all": tm100["final_fisher_pen_all"],
+                "d_wt2_bos_nll": round(wb_100 - u_wt2_bos, 6),
+                "d_wt2_raw_nll": round(wr_100 - u_wt2_raw, 6),
+                "forms": {"primary": sc_p100, "raw": sc_r100, "q_near": sc_q100},
+            })
+
+            # Step-500: load frozen 81307d9 eval JSON + preds .npy, and evaluate report-only Item V live!
+            rec500 = json.loads(ev_p.read_text(encoding="utf-8"))
+            assert rec500["delta_sha256"] == dsha500
+            recs_500.append(rec500)
+            tg_preds_pri[s] = np.load(pp500).astype(np.int64)
+            assert tg_preds_pri[s].shape == ans_arr.shape
+            old_s2.apply_gemma_delta_any_hd(lm, orig_snap, dp500)
+            assert old_s2.verify_untargeted_rows_exact_any_hd(lm, orig_snap, list(UNION6))["untargeted_q_o_and_donor_k_exact_match"] is True
+            tg_v[s] = _eval_v_arm()
+            old_s2.restore_q_weights_any_hd(lm, orig_snap)
+            a5 = v0935.compute_aggregates(rec500["forms"]["primary"])
+            print(
+                f"  [REUSE500 {an}] SHA={dsha500[:12]} W8={a5['WEAK_8']:.4f} "
+                f"acB={rec500['forms']['primary']['c2:alias_chain:B']['acc']:.4f} "
+                f"v_all7={float((tg_v[s]['primary']['top1'] == v_ans_arr).mean()):.4f}",
+                flush=True,
+            )
+            continue
 
         print(f"\n=== [TRAIN {an}] BROAD_9600 non-thinking rng={rng_seed} mu={FROZEN_MU} (SUMMED over 6 heads) ===", flush=True)
         tm100, tm500 = fu_mod.train_one_kfac_delta_general(
@@ -2292,6 +2422,8 @@ def mode_run(args: argparse.Namespace) -> None:
         assert old_s2.verify_untargeted_rows_exact_any_hd(lm, orig_snap, list(UNION6))["untargeted_q_o_and_donor_k_exact_match"] is True
         ps, sc_r, ts_r = _run_and_score_he(f"THINKGUARD_s{s}", unt_he_parsed)
         old_s2.restore_q_weights_any_hd(lm, orig_snap)
+        if reuse_813:
+            assert ts_r["content_ids_sha256"].startswith(FROZEN_81307D9_HE_SHA_PREFIXES[s]), (s, ts_r["content_ids_sha256"])
         tg_he_sc[s] = sc_r
         tg_he_ts[s] = ts_r
         tg_he_tlen[s] = np.asarray([len(p["thought_ids"]) for p in ps], dtype=np.int64)
@@ -2579,6 +2711,12 @@ def mode_run(args: argparse.Namespace) -> None:
         "q_row_only_deltas_asserted": True,
         "allow_tf32": False,
         "ci_zero_eps_standing_rule": CI_ZERO_EPS,
+        "reused_frozen_81307d9_deltas_zero_reroll": reuse_813,
+        "reused_81307d9_note": (
+            "Zero-reroll completion on exact SHA-pinned 81307d9 K-FAC + 6 deltas + 3 eval JSONs + 3 .npy preds "
+            "after fixing the 1-line c50_mod dict-unpack bug at Phase 5 L1118 (0 training steps rerun)."
+            if reuse_813 else "Full end-to-end training and evaluation in one invocation."
+        ),
         "heads": [f"L{l}H{h}" for l, h in UNION6],
         "n_params": EXPECTED_N_PARAMS,
         "training_recipe": {
@@ -2744,6 +2882,11 @@ def main() -> None:
     ap = argparse.ArgumentParser(description="Item U: thinking-guarded K-FAC retrain of UNION6_BROAD.")
     ap.add_argument("--mode", choices=("self_test", "run"), required=True)
     ap.add_argument("--report-path", default=None)
+    ap.add_argument(
+        "--reuse-saved-81307d9",
+        action="store_true",
+        help="Zero-reroll eval completion on exact SHA-pinned 81307d9 K-FAC + step-100/500 deltas (0 training).",
+    )
     args = ap.parse_args()
     if args.mode == "self_test":
         mode_self_test()

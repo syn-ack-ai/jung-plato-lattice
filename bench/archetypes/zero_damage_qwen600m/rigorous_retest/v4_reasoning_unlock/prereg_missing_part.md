@@ -9329,3 +9329,21 @@ Zero paper/ edits. Chat-model results stay exploratory.
   - Updated script: `run_exploratory_gemma4_e2b_it_item_u_thinkguard_cuda.py` (`2,755` lines, `143,614` B, **`SHA256 = dc4bd878ddd117444cb055e2631e579a7bc7047f965b2a62257eb9cf2a5bb49a`**).
   - Independent delta review (`c8bd0aee-063d-46f7-96e3-13cd80d82992`): **`VERDICT: PASS`** (`0` blocker, `0` moderate; verified removing only the 8 added lines reconstructs exact `d3f4b699...` byte-for-byte).
   - Re-run executes cleanly end-to-end under `300.00 W` cap + 2 s RAPL watchdog (`tag = item_u_thinkguard_v3`).
+
+### Item U Phase 5 Parity-Line Fix & Zero-Reroll Completion Addendum (2026-12-08 19:22 PT)
+
+- **Attempt 2 (`81307d9`, script `dc4bd878...`) completed ALL of Phases 1–4 cleanly on GPU, then exited `RC=1` on a 1-line diagnostic unpack in Phase 5 (`L1118`):**
+  - **Root cause:** `c50_mod.fp32_kl_and_argmax_from_hidden(h0_s, ht_s, W_gpu, softcap)` returns a dict (`{"n_toks", "mean_kl_full_vocab", ...}`), not a 3-tuple; `kl_vec_ref, _, _ = ...` raised `ValueError: too many values to unpack (expected 3)` on chunk 1 of Phase 5 before any Part (d) KL values were computed.
+  - **Watchdog (`tag = item_u_thinkguard_v3`):** `1,394` new rows (`RB = 49,019 -> RA = 50,413`), `max = 362.18 W`, `gt400 = 0`, `OVERPOWER_FLAG = ABSENT`; cumulative `50,412` data rows, `max = 381.64 W`, `gt400 = 0`. Original log preserved as `item_u_run_81307d9_pre_l1118.log`.
+  - **Scientific integrity — ZERO retraining / ZERO seed reroll:** Because `81307d9` completed 100% of K-FAC construction, 3-seed training, `fp32 chat50`, and Phase 4 HumanEval generation (observed provisional counts: `WEAK-8 = 0.95625`, `0` missed cost bars, `fp32 chat50 = 3.7245e-05`, `HE ok = 123/129/128 [380/492]`, `clean = 123/131/133 [387/492]`), retraining would introduce a bf16 atomic seed reroll after observing Phase 2–4 results. Therefore `v4` completes evaluation forward-only (`0` training steps) via `--reuse-saved-81307d9` on the **exact 13 SHA-256-pinned `81307d9` artifacts**:
+    - `kfac_item_u_thinkguard_L15_24_27_29.pt`: `b8f609093c9d870ac88c6a238fb19e6ce528441b49784405bdf045b1a763f70b` (`42,472,901 B`)
+    - `delta_UNION6_THINKGUARD_s101.pt`: `1500717ff869a7261b91e8e4b6de7ca0015a98f8fcc4b42cb0d4acbe660198d6` (`step100`: `05b5dead6da0c718ce51cec25a18f4201ede05692cceb5306b5dd27d742c0b3a`)
+    - `delta_UNION6_THINKGUARD_s102.pt`: `6abf487308b763f13197045429bfa23898a9e4bee1ebf6724399dccc099fb0c1` (`step100`: `1cfc65697a35285815a0972b94f91b327d4426cb92fa3584640f9b5f7a69189f`)
+    - `delta_UNION6_THINKGUARD_s103.pt`: `ee8c09700aa89b8a607d12a4fa2ad13068a901ba2a4bc77851af3f3a28e756ae` (`step100`: `d090fa8b13e3a07c4315193689ea42c6912d38656044f998ad62d961c2eac560`)
+    - `eval_UNION6_THINKGUARD_s101..103.json`: `d72218fc11a3477e9f2beab9ee1ba5d8f3c0e48e8e13ac7d9ee4dab46b3e73ff` / `f140b8310e6306d77847806aed98fbbb4c38ad0191887557637cc78772bdc46f` / `50539140027a3fd3df6d6255158f8bf02d844588f8b5a15b4dd9f021b9af8bf1`
+    - `preds_UNION6_THINKGUARD_s101..103_pri.npy`: `16ada35fe2d51b3ec1b2ad39bf603b3dbb45679abf5e910d5ea054193fbfffc8` / `bb54217cf597994570f82862e16ab5892885972b8431d40da953304407176565` / `4ab8d6d2eec4c875c2ed57a499c741ca7a3f6122990e1e2d87087917b7e98e72`
+    - Verified Phase 4 HumanEval `content_ids_sha256` prefixes asserted during completion: `s101 = 7bd06ce479f9`, `s102 = 05cb51e1d098`, `s103 = e9adfce40a0a`.
+- **Updated script (`v4`, ZERO changes to K-FAC math, training, seeds, metrics, labels, add-ons, or referee predictions):**
+  - `run_exploratory_gemma4_e2b_it_item_u_thinkguard_cuda.py` (`2,898` lines, `152,582` B, **`SHA256 = d24d2900e5c91de8ba5cc1511838c2a27d6620d9c32d12423b594b048ed76cc3`**).
+  - Independent delta review (`c8bd0aee-063d-46f7-96e3-13cd80d82992`): **`VERDICT: PASS`** (`0` blocker; `ck100["meta_json"]` keys `delta_l2` and `final_fisher_pen_all` verified live).
+  - Completion command: `--mode run --reuse-saved-81307d9` under `300.00 W` cap + 2 s RAPL watchdog (`tag = item_u_thinkguard_v4_eval`).
