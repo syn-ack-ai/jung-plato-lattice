@@ -9312,3 +9312,20 @@ Zero paper/ edits. Chat-model results stay exploratory.
   - `U-P1: THINKGUARD_KL_DOWN.`
   - `U-P2 (low confidence): THINKGUARD_SKILL_KEPT.`
   - `U-P3 (low confidence): THINKGUARD_TERM_OK.`
+
+### Item U Pre-Run Bugfix Addendum — Post-`chat50_fp32` GPU Restore (2026-12-08 18:27 PT)
+
+- **Attempt 1 (`035e150`, script `d3f4b699...`) aborted transparently during Phase 4 (no report written; zero data deleted):**
+  - **Root cause:** `c50_mod.build_chat50_fp32_context` (line 63) moves `model.to("cpu")`, and `c50_mod.release_chat50_fp32_context` does not move `model` back to GPU (in all prior scripts `chat50_fp32` was the final GPU phase). Phase 4 `batch_greedy_generate` therefore launched on CPU at `18:03 PT` (`0%` GPU, `54.9 W`, `UserWarning: input_ids on cuda, model on cpu`).
+  - **Clean halt & watchdog (`tag = item_u_thinkguard`):** `1,315` rows (`RB = 47,704 -> RA = 49,019`), `max = 357.71 W`, `gt400 = 0`, `OVERPOWER_FLAG = ABSENT`; cumulative `49,018` data rows, `max = 381.64 W`, `gt400 = 0`; zero lingering processes (`151 MiB`).
+  - **Quarantined partial artifacts (`_quarantine_item_u_035e150_cpubug`, preserved intact, zero deletions):**
+    - `kfac_item_u_thinkguard_L15_24_27_29.pt`: `f7b90d0a5d8e3abd297d19ab6ab1f1c23934bb542f0850b42ade4ede35b97af6`
+    - `delta_UNION6_THINKGUARD_s101.pt`: `e7f37cc1891913b6f9dca927537b1db86c010e1b616e2c9aa7f6f5ac0d5aa904` (`step100`: `ce7cc3bd5b517fc72c960f58e818944428d5f3f989775bf4dd1255f86684efd1`)
+    - `delta_UNION6_THINKGUARD_s102.pt`: `60b3ad421c50356ad847bf3f2c916f51263a2ffb2d170d09a3855a0f7d65f5a5` (`step100`: `91c7a7e239426bf9014ff78f085e5b9b5554280d61198303d2549fcf5aec513a`)
+    - `delta_UNION6_THINKGUARD_s103.pt`: `0efa77b3147600d1540c1e59ccb12141586e60edcf6c446739d973ffa5e63a2f` (`step100`: `b4cfb952a564f6841e349c699a9d6fd9e877f0cc8d102c3f88bf510fec769fd4`)
+    - Provisional quarantined log summary (Phase 1–3 only; Phase 4/5 never evaluated): `WEAK-8 = 0.9531` (`0.9578/0.9664/0.9352`), `0` missed cost bars, `alias_chain:B = 0.6917`, `fp32 chat50 KL = 3.6552e-05` (`0.8320x` `UNION6_BROAD`), `id48 = [0.96, 0.94, 0.96]`.
+- **Surgical Fix (`v3`, `+8` lines ONLY; ZERO changes to K-FAC, training, data, seeds, metrics, labels, add-ons, or referee predictions):**
+  - Restores `model.to(dev)` and rebinds `W_lm = lm_head.weight.detach()` immediately after `c50_mod.release_chat50_fp32_context(fp32_ctx)`, with explicit GPU device & `allow_tf32 == False` assertions before Phase 4.
+  - Updated script: `run_exploratory_gemma4_e2b_it_item_u_thinkguard_cuda.py` (`2,755` lines, `143,614` B, **`SHA256 = dc4bd878ddd117444cb055e2631e579a7bc7047f965b2a62257eb9cf2a5bb49a`**).
+  - Independent delta review (`c8bd0aee-063d-46f7-96e3-13cd80d82992`): **`VERDICT: PASS`** (`0` blocker, `0` moderate; verified removing only the 8 added lines reconstructs exact `d3f4b699...` byte-for-byte).
+  - Re-run executes cleanly end-to-end under `300.00 W` cap + 2 s RAPL watchdog (`tag = item_u_thinkguard_v3`).

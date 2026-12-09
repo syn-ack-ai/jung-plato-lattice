@@ -2203,6 +2203,13 @@ def mode_run(args: argparse.Namespace) -> None:
     del fp32_ctx, ref_chat_cache, chat50_ids
     gc.collect()
     torch.cuda.empty_cache()
+    # c50_mod.build_chat50_fp32_context calls model.to("cpu"); restore full model + tied W_lm to dev before Phase 4!
+    model.to(dev)
+    W_lm = lm_head.weight.detach()
+    assert torch.backends.cuda.matmul.allow_tf32 is False and torch.backends.cudnn.allow_tf32 is False
+    assert next(model.parameters()).device == dev and lm_head.weight.device == dev
+    assert lm.embed_tokens.weight.device == dev and lm.norm.weight.device == dev
+    assert all(lm.layers[li].self_attn.q_proj.weight.device == dev for li in TOUCHED_LAYERS)
 
     fp32_kls = [float(fp32_500_by_seed[f"s{s}"]["mean_kl_first32_full_vocab"]) for s in SEEDS_3]
     fp32_kls_r = [float(fp32_500_by_seed[f"s{s}"]["mean_kl_first32_fp32ref_full_vocab"]) for s in SEEDS_3]
@@ -2237,6 +2244,7 @@ def mode_run(args: argparse.Namespace) -> None:
         return parsed, sc_res, ts_res
 
     print("\n[PHASE 4] Item T HumanEval (164, enable_thinking=True, greedy, max_new=2048, bwrap sandbox)...", flush=True)
+    assert next(model.parameters()).device == dev and lm_head.weight.device == dev, "Phase 4 model not on GPU!"
     gp_mod.set_gemma_attn_impl(model, "sdpa")
     old_s2.restore_q_weights_any_hd(lm, orig_snap)
     assert old_s2.verify_untargeted_rows_exact_any_hd(lm, orig_snap, [])["untargeted_q_o_and_donor_k_exact_match"] is True
