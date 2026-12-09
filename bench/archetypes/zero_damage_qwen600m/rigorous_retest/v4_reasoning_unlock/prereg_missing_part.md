@@ -8650,3 +8650,76 @@ Zero paper/ edits. Chat-model results stay exploratory.
   - `P3-P1 (low confidence): DEPTH_OK.`
   - `P3-P2 (low confidence): fp32 chat50 KL <= 1.25x M2_SPEC4.`
 - **Report target:** `exploratory_gemma4_e2b_it_item_p3_ctrl4_pre19_l15h2_report.json`. `zero_text_stored = True`, `300.00 W` cap, 2 s watchdog, `TF32 = False`, `0` `paper/` diffs.
+
+
+---
+
+## Item P3 Post-Run Record (2026-12-08 16:25 PT)
+
+- **Pre-reg commit:** `f0701ba72161c0c6e00524af7f1460cccf734569` (`0` `paper/` diffs).
+- **Script (unchanged):** `run_exploratory_gemma4_e2b_it_item_p3_ctrl4_pre19_l15h2_cuda.py` (`SHA256 = b7bbe9140f863668e886fc921f6d41767380d7cf44c3d452c2ffa75856a3e060`).
+- **Report (immutable):** `exploratory_gemma4_e2b_it_item_p3_ctrl4_pre19_l15h2_report.json` (`129,314 B`, `SHA256 = 90df314369b32f01b16df14394e8fb50a17b6713528902d6e874e90ccaf3d21d`).
+- **Runtime / Safety / Parity:** `status = OK`, `elapsed = 1,048.1 s`, `allow_tf32 = False`, `zero_text_stored = True`, `q_row_only_deltas_asserted = True`, `post_unload_vram_mb = 16.25 MB`, `power.limit = 300.00 W`. 2 s RAPL watchdog (`tag = item_p3_ctrl4_pre19_l15h2`): `520` new rows (`RB = 47,133 -> RA = 47,653`), `max = 370.04 W`, `gt400 = 0`; cumulative `47,652` data rows, `max = 381.64 W`, `gt400 = 0`, `OVERPOWER_FLAG = ABSENT`, `0` NVRM Xids. K-FAC exact parity `max_rel_diff_across_all_shared = 0.0` (`93e324f1+73f2c45d+bbf05227`, PSD OK, `sym_err = 0.0`). IEEE `fp32` chat50 parity: `ZERO_CONTROL_kl = 0.0`, `id48 = 1.0`, `S_HEAD_TOP3 s101 = 7.41201968e-5` (`abs_diff = 0.0`). Tiny-CI scan (`0 < |bound| < 1e-6`): `0` hits; every `0.0` CI bound has `excludes_zero = False`.
+- **Saved Q-row-only delta SHA256s:**
+  - `s101`: step-500 `ec4f747b1f3a09e6168391971919b844e0997ae00f2c1abd6959a23569bc99b4` | step-100 `06882c94db5b28a27a07610d2a8953de9f197e94f023c2045aecb66acf9d1c27`
+  - `s102`: step-500 `445480cd7281c3a38142e7cd82d1cfe888a1655b6441ea658495b89de15ac187` | step-100 `33bd9f3731482ff4cd99f567c830c7370a5b7a013b4557f1fea3aed5d292265c`
+  - `s103`: step-500 `01813f5064e9ce057702e8977381a3514598ae4203d9297918a0e5a7f155dbdd` | step-100 `96ec61fa9e212fec6abcb73f69656c4bd20edf07b419919ad5b8324574fce17d`
+- **Registered Label:** **`IDENTITY_SPECIFIC`** (all 3 refs agree: exact `0.74479167`, report `0.74479`, note `0.745`; thresholds `DEPTH_OK >= 0.644792`, `IDENTITY_SPECIFIC <= 0.544792`).
+- **Blind Referee Scorecard (`0/2`):**
+  - `P3-P1 (low confidence): DEPTH_OK.` -> **MISS** (observed `IDENTITY_SPECIFIC`, `table_rows_2 = 0.26875`, `258/960`).
+  - `P3-P2 (low confidence): fp32 chat50 KL <= 1.25x M2_SPEC4.` -> **MISS** (observed `3.43901276e-5` vs `2.74049666e-5`, ratio **`1.254887x`**).
+- **Step-100 summary (3-seed):** `L2 = 1.86024`, `fpen = 3.5406e-4`, `primary WEAK_8 = 0.66927 [0.67422, 0.67578, 0.65781]`, `WEAK_6 = 0.88576`, `table_rows_2 = 0.01979`, `raw table_rows_2 = 0.99687`, `q_near WEAK_8 = 0.81016`, `scope_V1:py_nocmt = 0.6375`, `dWT2 with BOS = +0.000704` / `without BOS = +0.001245`, `s101 fp32 chat50 KL = 2.12672604e-5 (id48 = 0.96)`, `n_missed_cost_bars = 0`.
+- **Step-500 summary (3-seed):** `L2 = 3.58903 [3.63184, 3.54263, 3.59261]`, `fpen = 4.0742e-5` (per-head L2 mean: `L15H2 = 1.955599`, `L20H3 = 1.703847`, `L24H3 = 1.758074`, `L24H7 = 1.749383`).
+  - `table_rows_2 primary = 0.26875` (`258/960`, seeds `[0.28125, 0.225, 0.300]`; `not_recent = 0.28333`, `recent = 0.25417`).
+  - `WEAK_8`: `primary = 0.779948 [0.78125, 0.773438, 0.785156]`, `q_near = 0.802083`, `raw = 0.995052`, `free = 0.562761` | `WEAK_6 primary = 0.950347`.
+  - Other `WEAK_8` primary cells: `kv_nr = 0.95208`, `kv_r = 0.97500`, `scope_V1:py_nocmt = 0.88125`, `scope_V2:prose = 0.98125`, `scope_V2:py_cmt = 0.92708`, `scope_V2:py_nocmt = 0.98542`.
+  - Strictly held-out (`c67f00ed`, primary): `alias_chain:A = 0.56667` (`drop -0.01667`, CI `[-0.02083, +0.05417]`; 7-class `c1/c3/c4 = 0.56667/0.06042/0.37292`), `alias_chain:B = 0.74375` (`drop +0.01875`, CI `[-0.04167, -0.00208]`; 7-class `c1/c3/c4/c5 = 0.74375/0.23750/0.0/0.01875`), `func_arg_binding:A = 0.99375` (`drop 0.0`), `func_arg_binding:B = 0.93750` (`drop 0.0`). `n_missed_cost_bars = 0` (`max_drops`: `strong_6 = 0.0`, `guard_8 = 0.0`, `added_8 = 0.01042`, `stay_out_8 = 0.01875`).
+  - `WT2`: `dWT2 with BOS = +0.000686 [-8.3e-5, +0.001345, +0.000795]` (`base = 5.206671`, `+0.0132%`); `dWT2 without BOS = -0.002115 [-0.000914, -0.002363, -0.003069]` (`base = 9.733856`, `-0.0217%`).
+  - `fp32 chat50 KL`: `3.43901276e-5 [3.60611992e-5, 3.23302385e-5, 3.47789452e-5]`, `id48 = 0.94 [0.94, 0.94, 0.94]` (`fp32ref32 = 3.59901882e-5`, `full48 = 3.70322042e-5`). Post-hoc zeroed solos *(jointly trained pointers only)*: `L24H7 = 1.19116e-5 (34.62%)`, `L20H3 = 7.22812e-6 (21.08%)`, `L24H3 = 5.56562e-6 (16.19%)`, `L15H2 = 4.82563e-6 (13.94%)`, `additivity = 0.85838x`.
+  - Paired comparisons (`seeds 20262867..69`):
+    - `vs M2_SPEC4 (715/960 = 0.74479, KL = 2.7405e-5)`: `tbl2 = -0.47604 [-0.53021, -0.42292]`, `W8 = -0.12161 [-0.14036, -0.10365]`, `freeW8 = -0.112499`, `sV1 = -0.02292 [-0.05417, +0.00833]`, `ac:B = -0.03750 [-0.06458, -0.01458]`, `KL ratio = 1.25489x`. Shared-3 cos: `0.815407` (`L24H7 = 0.907901`, `L24H3 = 0.896302`, `L20H3 = 0.677992`).
+    - `vs P2_CTRL4_POST19 (165/960 = 0.17188, KL = 4.4387e-5)`: `tbl2 = +0.09688 [+0.05937, +0.13437]`, `W8 = +0.02396 [+0.01328, +0.03490]`, `freeW8 = +0.016147`, `sV1 = -0.03750 [-0.06464, -0.01458]`, `ac:B = -0.01042 [-0.02500, +0.00208]`, `KL ratio = 0.77478x`. Shared-3 cos: `0.950415` (`L24H7 = 0.951677`, `L24H3 = 0.940558`, `L20H3 = 0.961811`).
+    - `vs M1_SWAP3 (0.09271, KL = 3.3415e-5)`: `tbl2 = +0.17604 [+0.13852, +0.21458]`, `W8 = +0.04531 [+0.03464, +0.05651]`, `KL ratio = 1.0292x`. Shared-3 cos: `0.954042` (`L24H7 = 0.966372`, `L24H3 = 0.953422`, `L20H3 = 0.944043`).
+  - Scope note: exploratory, open-book; a single pre-L19 sliding swap (`L15H2`, `6986d01` `S_freq = #6`, `S_real = #7`, vs `L18H7` `#3/#12` and `L22H3` `#11/#24`) did not substitute for `L18H7`.
+
+---
+
+## Verbatim Author's Note — 2026-12-08 16:08 PT *(Receipts L/K2, Item V Primary Scorer Correction, Wording Locks)*
+
+```text
+AUTHOR'S NOTE 2026-12-08 16:08 PT
+FOR: PAPER AGENT (antigravity, dreamer). Not for tinyarch.
+Do not interrupt Item P3 or audit Part A.
+
+RECEIPTS (verified read-only, 0 paper/ diffs)
+- L: 5c5187a -> e07ba8d, script 1c224ee4, report b718ff96. Ref 2/4.
+- K2: f92643c -> 2df9611, script 39b6c896, report e63f3cd1, exact
+  repro. Ref 0/1.
+
+CORRECTION TO THE 15:59 PT ITEM V NOTE (scorer)
+- WEAK-8 is scored as full-vocabulary top-1 after the primary-form
+  "Answer:" prefill, not digit-restricted. Item V's PRIMARY scorer
+  must match WEAK-8 exactly (full-vocab top-1, same prefill rule, same
+  forms). Report digit-restricted top-1 as a COMPANION only. All V
+  labels (RER, TRANSFERS / TEMPLATE_BOUND, CEILING_BOUND, scope
+  labels) use the primary scorer. Log the non-digit top-1 share per
+  cell beside accuracy.
+- Audit Part B item 6 stands as written.
+
+WORDING LOCKS
+- K2: "Keeping the top 8 singular directions of each UNION6_BROAD
+  head delta keeps WEAK-8 at 0.946 and chat KL at 1.06x; skills
+  return in layers (tables and scope_V1 by rank 2, alias_chain:B and
+  Python scope_V2 by rank 4, prose scope by rank 8)." "Chat KL is not
+  additive across directions: the top 4 alone drift more than the
+  full delta." Do not write that the penalty "uses" the tail to
+  cancel drift; that is consistent with the data, not shown.
+- L (one seed, s101): "Orthogonal input rotations (block 64 and 768)
+  did not reproduce the additive repair (tables 0.33 / 0.55, scope_V1
+  0.00 / 0.04)." The smaller alias_chain:B drop at block 64 comes
+  with little repair; do not cite it as better protection.
+
+QUEUE: P3 (running) -> audit Part B + V -> U.
+
+Zero paper/ edits. Chat-model results stay exploratory.
+```
