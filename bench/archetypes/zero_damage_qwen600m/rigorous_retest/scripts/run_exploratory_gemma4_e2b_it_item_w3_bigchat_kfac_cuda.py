@@ -196,6 +196,42 @@ EXPECTED_W2_PREDS_PRI_SHAS_1000: dict[int, str] = {
     103: "af79f1b843159fccdbdd5e723a8e34e35b8ee664b0e93b78b99bee3fb473431b",
 }
 
+# Frozen 2016e50 run artifacts (pinned for zero-retraining --mode complete_frozen after L1893 AttributeError)
+FROZEN_2016E50_COMMIT = "2016e50bf8be887cc68aa0b4c3a71339dc569de2"
+FROZEN_2016E50_SCRIPT_SHA = "b8b77924149d8e26ea1c8a68dbe8d4b9a96e90f33db8a5a57b1e439b9d0afcc9"
+FROZEN_2016E50_KFAC_SHA = "ed05fb96c8a5b394909229240d77b4a54c8b795260269a4e0779f140288384e2"
+FROZEN_2016E50_LOG_SHA = "c2f2c46111f716aaa1faedd102ae9843177850aa7c8cf170e2e25475b54f9646"
+FROZEN_2016E50_DELTA_SHAS_500: dict[int, str] = {
+    101: "9c8518c88d560f671e8b448d4cd431e836a0ddd400db34b8948d0c2d57dea89f",
+    102: "ace397ef95db415627a94c4d8ab15a514b44bf2cc42caf7ab55228bf68afdf54",
+    103: "bb45b3e2baa0d30298ce371317ee8fa2c3fa84f1f1ac8bb7663999c2af21e029",
+}
+FROZEN_2016E50_DELTA_SHAS_1000: dict[int, str] = {
+    101: "5993b6d9018f53fc028818e63700221a9c9c69cf820ff4aa7e49e58035860101",
+    102: "a1093084533fd99ba99b23a54e78cefd4d87a5008580c1948a10ac40ece00195",
+    103: "1feff48eb48f65495a0c1b92b95a05271f53be542a96cd3bd69eefc332dbdd25",
+}
+FROZEN_2016E50_PREDS_SHAS_500: dict[int, str] = {
+    101: "8e512e914c26c6921b9d61567de87ebe96d4720a571768a789bf757bfa416075",
+    102: "25e0f8c8ebab22077d0dabb773e4f948daf0aeaa18874a07fc1e8bd97ca13feb",
+    103: "8056a490184b55c72a72dfc3dc7f6b653251f6b47cc9ddc6d8f6ba1c7da0a49b",
+}
+FROZEN_2016E50_PREDS_SHAS_1000: dict[int, str] = {
+    101: "9cdd2d190d6234d6b80fae5925c53471597f452d5cca1833a5d1c1db3a4eb723",
+    102: "007ee7f9e64dcdbf27b5c4cb71758eb8a6fe949827910c5962b26c0e516d2cf0",
+    103: "00c08a46155329540eb94f2d745cd7ae4bc5993d4f84a81aebfad4210511229d",
+}
+FROZEN_2016E50_EVAL_SHAS_500: dict[int, str] = {
+    101: "6ae13e0269a369f0d4d5171bb31cfbd458a0d58d5b9325b730a6f14e77a31d75",
+    102: "335c88f401f6bea5d471ff126d035126a066d94163f5ed03d69d4889190ceff2",
+    103: "f824a50f3a015e2cfccb5f6e8e980f238a2147ccd04b7dd3257587ca811bb947",
+}
+FROZEN_2016E50_EVAL_SHAS_1000: dict[int, str] = {
+    101: "1d03cec1b5fe7f9b7621ebd0691a75d04795479fefa43fee83cf9877bd01e508",
+    102: "3eca798ce1a7a81c9cd74f0e4cee183f326deff32dd8eb25587fc81a54045691",
+    103: "e8c7b549e55454d35c51de16a8c765c7ce5c76f5544f33644edda3fbf9e6003d",
+}
+
 TABLE_2_CELLS: tuple[str, str] = iw_mod.TABLE_2_CELLS
 N_BOOT = 10_000
 CI_ZERO_TOL = 1e-12
@@ -244,6 +280,50 @@ def _grams12(s: str) -> set[tuple[str, ...]]:
 
 def _sha256_json(obj: Any) -> str:
     return hashlib.sha256(json.dumps(obj, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
+
+
+def parse_frozen_2016e50_run_log(log_text: str) -> dict[str, Any]:
+    """Parse parity, pretrain diagnostic, and 10-step monitor lines from the SHA-pinned 2016e50 run log."""
+    m_par = re.search(r"\[93e324f1 PARITY OK\] max_rel_diff=([0-9eE.+-]+)", log_text)
+    assert m_par is not None, "Missing [93e324f1 PARITY OK] line in 2016e50 run log"
+    r0_parity_max_rel_diff = float(m_par.group(1))
+
+    m_kf = re.search(
+        r"\[W3 K-FAC READY\] sha=([0-9a-f]+).*?93e324f1=([0-9.]+)x, W3_full=([0-9.]+)x, W3_bigchat_only=([0-9.]+)x",
+        log_text,
+    )
+    assert m_kf is not None, "Missing [W3 K-FAC READY] line in 2016e50 run log"
+    kfac_sha_prefix = m_kf.group(1)
+    pretrain_93_ratio = float(m_kf.group(2))
+    pretrain_w3_full_ratio = float(m_kf.group(3))
+    pretrain_w3_bigchat_only_ratio = float(m_kf.group(4))
+
+    mon_re = re.compile(
+        r"\[MON step\s+(\d+)\] fresh_fp32_KL=([0-9eE.+-]+) \(seeds=\[([0-9.,\s]+)\]e-5\) \| \|\|dW\|\|=([0-9.]+) \| w3_kfac=([0-9eE.+-]+)"
+    )
+    mon_steps: dict[int, dict[str, Any]] = {}
+    for m in mon_re.finditer(log_text):
+        st = int(m.group(1))
+        m_kl = float(m.group(2))
+        s_kls = [float(tok.strip()) * 1e-5 for tok in m.group(3).split(",")]
+        assert len(s_kls) == len(SEEDS_3), (st, s_kls)
+        mon_steps[st] = {
+            "step": st,
+            "mean_kl": float(f"{m_kl:.8e}"),
+            "mean_kl_unrounded": m_kl,
+            "kl_seeds": [float(f"{x:.8e}") for x in s_kls],
+            "delta_l2_mean": float(m.group(4)),
+            "w3_kfac_pen_mean": float(f"{float(m.group(5)):.6e}"),
+        }
+    assert tuple(sorted(mon_steps.keys())) == MONITOR_STEPS, sorted(mon_steps.keys())
+    return {
+        "r0_parity_max_rel_diff": r0_parity_max_rel_diff,
+        "kfac_sha_prefix": kfac_sha_prefix,
+        "pretrain_93_ratio": pretrain_93_ratio,
+        "pretrain_w3_full_ratio": pretrain_w3_full_ratio,
+        "pretrain_w3_bigchat_only_ratio": pretrain_w3_bigchat_only_ratio,
+        "monitor_steps": mon_steps,
+    }
 
 
 def build_fixed_step0_probe_delta(seed: int = SEED_W3_PROBE) -> dict[tuple[int, int], Any]:
@@ -947,9 +1027,25 @@ def _unit_test_item_w3() -> None:
     )
     assert lb_f["W3_PASS"] is False and lb_f["W3_PASS_components"]["t12_ge_0p578333"] is False
 
-    # 4. Component weight sum == 1.0 + privacy firewall check
+    # 4. Component weight sum == 1.0 + privacy firewall check + frozen 2016e50 log parser + no broken MODEL_ID attr
     assert abs(sum(R0_WEIGHTS.values()) - 1.0) <= 1e-15
     iw_mod._assert_no_privacy_leak(json.dumps({"ok": True, "labels": lb, "ref": rf}, allow_nan=False), "unit_ok")
+    src_txt = Path(__file__).read_text(encoding="utf-8")
+    assert ("MODEL_ID_" + "E2B_IT") not in src_txt, "Broken g1_mod attribute reference found!"
+    fake_log_lines = [
+        "  [93e324f1 PARITY OK] max_rel_diff=2.688e-08 | weights={'wt2': 0.323}",
+        "  [W3 K-FAC READY] sha=ed05fb96c8a5 | pretrain diag W2@1000/W@500: 93e324f1=0.997x, W3_full=1.153x, W3_bigchat_only=1.721x",
+    ]
+    for idx, st in enumerate(MONITOR_STEPS, start=1):
+        fake_log_lines.append(
+            f"  [MON step {st:4d}] fresh_fp32_KL={idx * 1e-5:.4e} (seeds=[{idx:.1f}, {idx + 0.1:.2f}, {idx - 0.1:.2f}]e-5) | "
+            f"||dW||={1.0 + 0.5 * idx:.3f} | w3_kfac={2.0e-4 / idx:.3e}"
+        )
+    pl = parse_frozen_2016e50_run_log("\n".join(fake_log_lines))
+    assert abs(pl["r0_parity_max_rel_diff"] - 2.688e-8) <= 1e-15
+    assert pl["kfac_sha_prefix"] == "ed05fb96c8a5" and pl["pretrain_w3_bigchat_only_ratio"] == 1.721
+    assert abs(pl["monitor_steps"][500]["mean_kl_unrounded"] - 5e-5) <= 1e-12
+    assert abs(pl["monitor_steps"][1000]["kl_seeds"][0] - 10e-5) <= 1e-12
 
 
 def _load_and_verify_w2_kd_dolly(ans_arr: np.ndarray) -> dict[str, Any]:
@@ -1256,237 +1352,10 @@ def mode_run(args: argparse.Namespace) -> None:
             dq_s, _, _ = d0_mod.load_delta_dq(dmap[s])
             ref_deltas[bnm][s] = dq_s
 
-    # ==== PHASE 1: Load Gemma-4-E2B-it, generate replies, rebuild W3 big-chat K-FAC & scale-match ====
-    print(f"[PHASE 1] Loading google/gemma-4-E2B-it@{REV_E2B_IT[:12]} (bf16, TF32=False), generating replies & building W3 K-FAC (1,024 Dolly prompts)...", flush=True)
-    model, lm, _layers, _norm, lm_head, softcap = gc_mod.load_base_model(snap_it, "gemma4")
-    for p in model.parameters():
-        p.requires_grad_(False)
-    del p
-    model.eval()
-    gp_mod.set_gemma_attn_impl(model, "sdpa")
-    assert torch.backends.cuda.matmul.allow_tf32 is False and torch.backends.cudnn.allow_tf32 is False
-    dev = lm_head.weight.device
-    W_lm = lm_head.weight.detach()
-    W_f32_cpu_saved = W_lm.detach().cpu().to(torch.float32).clone()
-    sc_val = float(softcap)
-    assert abs(sc_val - 30.0) < 1e-6
-    orig_snap = old_s2.snapshot_q_weights_any_hd(lm, UNION6_LAYERS)
-
-    # 1a. Greedy 48-token replies for R0 chat (64), KD fresh pool (100), and Dolly-15k W3 pool (1,024)
-    cf_tks, _, _ = s0_mod.batch_greedy_with_cutoff(model, gtok, cf_prompts, int(tb_mod.CHAT_FISHER_MAX_NEW), 32, dev)
-    cf_full = [p + r for p, r in zip(cf_prompts, cf_tks)]
-    cf_plens = [len(p) for p in cf_prompts]
-    del cf_tks
-
-    fr_tks, _, fr_cuts = s0_mod.batch_greedy_with_cutoff(model, gtok, kd_prompt_ids, CHAT_W3_MAX_NEW, 32, dev)
-    fr_full = [p + r for p, r in zip(kd_prompt_ids, fr_tks)]
-    fr_plens = [len(p) for p in kd_prompt_ids]
-    fr_full_sha = v0935.sha256_id_lists(fr_full)
-    assert fr_full_sha == EXPECTED_KD_FRESH_FULL_SEQS_SHA, (fr_full_sha, EXPECTED_KD_FRESH_FULL_SEQS_SHA)
-    kd_fresh_audit["full_seqs_sha256"] = fr_full_sha
-    kd_fresh_audit["n_hit_max_new_48"] = int(sum(1 for x in fr_cuts if x))
-    kd_fresh_audit["reply_len_mean"] = round(float(np.mean([len(r) for r in fr_tks])), 2)
-    del fr_tks, fr_cuts
-
-    t_gen_d = time.time()
-    dolly_tks, _, dolly_cuts = s0_mod.batch_greedy_with_cutoff(model, gtok, dolly_prompt_ids, CHAT_W3_MAX_NEW, 32, dev)
-    dolly_full = [p + r for p, r in zip(dolly_prompt_ids, dolly_tks)]
-    dolly_plens = [len(p) for p in dolly_prompt_ids]
-    dolly_audit["full_seqs_sha256"] = v0935.sha256_id_lists(dolly_full)
-    dolly_audit["n_hit_max_new_48"] = int(sum(1 for x in dolly_cuts if x))
-    dolly_audit["reply_len_min"] = int(min(len(r) for r in dolly_tks))
-    dolly_audit["reply_len_mean"] = round(float(np.mean([len(r) for r in dolly_tks])), 2)
-    dolly_audit["reply_len_max"] = int(max(len(r) for r in dolly_tks))
-    dolly_audit["greedy_gen_sec"] = round(time.time() - t_gen_d, 2)
-    del dolly_tks, dolly_cuts
-    print(
-        f"  [GEN OK] KD fresh full_seqs_sha={fr_full_sha[:12]} (exact match) | "
-        f"Dolly-15k {len(dolly_full)} replies (mean_len={dolly_audit['reply_len_mean']}, "
-        f"hit48={dolly_audit['n_hit_max_new_48']}) in {dolly_audit['greedy_gen_sec']:.1f}s",
-        flush=True,
-    )
-
-    # 1b. Switch to eager attention (matching 93e324f1 & KD!), cache L0..14 prefixes, rebuild R0 parts + verify 93e324f1 parity
-    gp_mod.set_gemma_attn_impl(model, "eager")
-    c15_x = tb_mod.cache_single_token_prefix(lm, xs_ids, START_LAYER, dev, batch_size=64)
-    b15_w = tb_mod.cache_full_seq_prefix(lm, wt_fish, START_LAYER, dev, batch_size=8)
-    b15_c = tb_mod.cache_full_seq_prefix(lm, cf_full, START_LAYER, dev, batch_size=8)
-    b15_f = tb_mod.cache_full_seq_prefix(lm, fr_full, START_LAYER, dev, batch_size=10)
-    pos_fresh, n_pos_f = kd_mod._select_pos_lists_for_blocks(b15_f, "fresh_chat", fr_plens)
-    assert n_pos_f == EXPECTED_KD_FRESH_N_POS, (n_pos_f, EXPECTED_KD_FRESH_N_POS)
-    kd_fresh_audit["n_positions"] = int(n_pos_f)
-    del xs_ids, wt_fish, cf_prompts, cf_full, kd_prompt_ids, fr_full, fr_plens
-
-    r0_rebuilt = kd_mod.accumulate_kfac_and_ekfac_by_part(
-        lm, W_lm, sc_val, START_LAYER, b15_w, b15_c, cf_plens, c15_x, None, None, W3_MC_SAMPLES, int(kd_mod.SEED_R0_KFAC_MC), dev,
-    )
-    rel_a_93 = {f"L{li}": float((r0_rebuilt["A_mix"][li] - A93_f64[li]).norm() / A93_f64[li].norm()) for li in UNION6_LAYERS}
-    rel_g_93 = {f"L{l}H{h}": float((r0_rebuilt["G_mix"][(l, h)] - G93_f64[(l, h)]).norm() / G93_f64[(l, h)].norm()) for l, h in UNION6}
-    max_rel_93 = max(list(rel_a_93.values()) + list(rel_g_93.values()))
-    assert max_rel_93 <= 1e-5, (rel_a_93, rel_g_93)
-    print(f"  [93e324f1 PARITY OK] max_rel_diff={max_rel_93:.3e} | weights={r0_rebuilt['weights']}", flush=True)
-    del c15_x, b15_w, b15_c, cf_plens
-    gc.collect()
-    torch.cuda.empty_cache()
-
-    # 1c. Stream W3 big-chat K-FAC over all 1,024 Dolly-15k sequences (chunked 64 at a time -> low RAM)
-    t_kf_big = time.time()
-    big_chat = accumulate_chat_kfac_streaming(
-        lm, W_lm, sc_val, START_LAYER, dolly_full, dolly_plens, W3_MC_SAMPLES, SEED_W3_KFAC_MC, dev, CHAT_STREAM_CHUNK_N,
-    )
-    dolly_audit["kfac_pos_count"] = int(big_chat["pos_count"])
-    dolly_audit["kfac_draw_count"] = int(big_chat["draw_count"])
-    dolly_audit["kfac_pos_multiplier_vs_r0_1024"] = round(big_chat["pos_count"] / 1024.0, 3)
-    dolly_audit["kfac_accum_sec"] = round(time.time() - t_kf_big, 2)
-    del dolly_prompt_ids, dolly_full, dolly_plens
-    gc.collect()
-    torch.cuda.empty_cache()
-
-    # Combine with 93e324f1's EXACT component weights, then scale-match symmetrically to 93e324f1 on fixed step-0 probe
-    A_w3_raw = {}
-    for li in UNION6_LAYERS:
-        m = (
-            R0_WEIGHTS["wt2"] * r0_rebuilt["A_part"]["wt2"][li]
-            + R0_WEIGHTS["chat"] * big_chat["A_chat"][li]
-            + R0_WEIGHTS["xstruct"] * r0_rebuilt["A_part"]["xstruct"][li]
-        )
-        A_w3_raw[li] = 0.5 * (m + m.t())
-    G_w3_raw = {}
-    for lh in UNION6:
-        m = (
-            R0_WEIGHTS["wt2"] * r0_rebuilt["G_part"]["wt2"][lh]
-            + R0_WEIGHTS["chat"] * big_chat["G_chat"][lh]
-            + R0_WEIGHTS["xstruct"] * r0_rebuilt["G_part"]["xstruct"][lh]
-        )
-        G_w3_raw[lh] = 0.5 * (m + m.t())
-
-    probe_dq = build_fixed_step0_probe_delta(SEED_W3_PROBE)
-    A_w3_f64, G_w3_f64, scale_meta = scale_match_kfac_to_reference(A_w3_raw, G_w3_raw, A93_f64, G93_f64, probe_dq)
-
-    # PSD audit on final scaled W3 K-FAC
-    kfac_psd_w3: dict[str, Any] = {"A": {}, "G": {}}
-    for li in UNION6_LAYERS:
-        kfac_psd_w3["A"][f"L{li}"] = iw_mod.psd_audit_matrix(A_w3_f64[li])
-    for l, h in UNION6:
-        kfac_psd_w3["G"][f"L{l}H{h}"] = iw_mod.psd_audit_matrix(G_w3_f64[(l, h)])
-
-    # Pre-training diagnostic: evaluate W3 K-FAC (full & big-chat part alone) on saved U6B/W/W2 deltas!
-    pretrain_diag: dict[str, Any] = {"w3_full_kfac": {}, "w3_bigchat_part_only": {}, "r0_93e324f1_ref": {}}
-    for bnm in ("U6B@500", "W@500", "W2@500", "W2@1000"):
-        v_w3 = [kd_mod.eval_kfac_quad_union6(ref_deltas[bnm][s], A_w3_f64, G_w3_f64)[0] for s in SEEDS_3]
-        v_bc = [kd_mod.eval_kfac_quad_union6(ref_deltas[bnm][s], big_chat["A_chat"], big_chat["G_chat"])[0] for s in SEEDS_3]
-        v_93 = [kd_mod.eval_kfac_quad_union6(ref_deltas[bnm][s], A93_f64, G93_f64)[0] for s in SEEDS_3]
-        pretrain_diag["w3_full_kfac"][bnm] = {"mean": float(f"{np.mean(v_w3):.8e}"), "mean_unrounded": float(np.mean(v_w3)), "seeds": v_w3}
-        pretrain_diag["w3_bigchat_part_only"][bnm] = {"mean": float(f"{np.mean(v_bc):.8e}"), "mean_unrounded": float(np.mean(v_bc)), "seeds": v_bc}
-        pretrain_diag["r0_93e324f1_ref"][bnm] = {"mean": float(f"{np.mean(v_93):.8e}"), "mean_unrounded": float(np.mean(v_93)), "seeds": v_93}
-    for k in ("w3_full_kfac", "w3_bigchat_part_only", "r0_93e324f1_ref"):
-        pretrain_diag[k]["ratio_W2_1000_over_W_500"] = round(
-            pretrain_diag[k]["W2@1000"]["mean_unrounded"] / pretrain_diag[k]["W@500"]["mean_unrounded"], 6
-        )
-        pretrain_diag[k]["ratio_W2_1000_over_W2_500"] = round(
-            pretrain_diag[k]["W2@1000"]["mean_unrounded"] / pretrain_diag[k]["W2@500"]["mean_unrounded"], 6
-        )
-
-    # Save W3 K-FAC file to out_dir
+    is_complete_frozen = (args.mode == "complete_frozen")
     w3_kfac_p = out_dir / "kfac_w3_bigchat_1024_union6.pt"
-    A_w3_f32 = {li: A_w3_f64[li].to(torch.float32).cpu() for li in UNION6_LAYERS}
-    G_w3_f32 = {lh: G_w3_f64[lh].to(torch.float32).cpu() for lh in UNION6}
-    kfac_meta_str = json.dumps(
-        {"schema": EVAL_SCHEMA_VERSION, "weights": R0_WEIGHTS, "scale_match": scale_meta, "dolly_audit": dolly_audit},
-        allow_nan=False,
-    )
-    iw_mod._assert_no_privacy_leak(kfac_meta_str, "kfac_w3_meta")
-    old_s2.atomic_torch_save(
-        w3_kfac_p,
-        {
-            "A_all": {str(li): A_w3_f32[li] for li in UNION6_LAYERS},
-            "G_all": {f"{l}:{h}": G_w3_f32[(l, h)] for l, h in UNION6},
-            "meta_json": kfac_meta_str,
-        },
-    )
-    w3_kfac_sha = old_s2.sha256_file(w3_kfac_p)
-    print(
-        f"  [W3 K-FAC READY] sha={w3_kfac_sha[:12]} | chat_pos={big_chat['pos_count']} ({dolly_audit['kfac_pos_multiplier_vs_r0_1024']}x R0) | "
-        f"scale_factor={scale_meta['scale_factor']:.6f} | pretrain diag W2@1000/W@500: "
-        f"93e324f1={pretrain_diag['r0_93e324f1_ref']['ratio_W2_1000_over_W_500']:.3f}x, "
-        f"W3_full={pretrain_diag['w3_full_kfac']['ratio_W2_1000_over_W_500']:.3f}x, "
-        f"W3_bigchat_only={pretrain_diag['w3_bigchat_part_only']['ratio_W2_1000_over_W_500']:.3f}x",
-        flush=True,
-    )
-    del r0_rebuilt, big_chat, A_w3_raw, G_w3_raw, A_w3_f64, G_w3_f64, A93_f64, G93_f64, probe_dq
-    gc.collect()
-    torch.cuda.empty_cache()
-
-    # ==== PHASE 2: Train W3 (1,000 steps x 3 seeds) + Full Synthetic Eval (step 500 & 1,000) + Item V Eval ====
-    gp_mod.set_gemma_attn_impl(model, "sdpa")
-    dev_ref_raw = old_s2.build_local_dev_ref_cache(lm, W_lm, softcap, kl_dv_raw, PAD_ID, dev, batch_size=4)
-    dev_ref_tpl = old_s2.build_local_dev_ref_cache(lm, W_lm, softcap, kl_dv_tpl, PAD_ID, dev, batch_size=4)
-    cc_0, ref_chat_cache = g2s1_mod.eval_chat_cost_50(model, lm, W_lm, softcap, gtok, chat50_ids, dev, None)
-    assert cc_0["replies_sha256"] == chat_rec["chat_cost_50"]["replies_sha256"]
-
-    def _sum_st(t1: np.ndarray) -> dict[str, Any]:
-        return w2_mod._summarize_synthetic_top1(t1, records, slice_indices, ans_arr, cmp_arr, mid_arr, d10_set)
-
-    def _sum_free(replies: list[str]) -> tuple[dict[str, Any], str]:
-        return w2_mod._summarize_synthetic_free(replies, records, slice_indices)
-
-    def _full_synth_eval(arm_tag: str, seed: int, step_n: int, dp: Path, dsha: str, tm: dict[str, Any]) -> tuple[dict[str, Any], np.ndarray]:
-        ai = old_s2.apply_gemma_delta_any_hd(lm, orig_snap, dp)
-        iv = old_s2.verify_untargeted_rows_exact_any_hd(lm, orig_snap, list(UNION6))
-        assert iv["untargeted_q_o_and_donor_k_exact_match"] is True
-        t1_p, _ = gp_mod.eval_fp32_readout_batched(lm, W_lm, softcap, pri_ids, PAD_ID, all_cls, batch_size=32)
-        t1_r, _ = gp_mod.eval_fp32_readout_batched(lm, W_lm, softcap, raw_ids, PAD_ID, all_cls, batch_size=32)
-        t1_q, _ = gp_mod.eval_fp32_readout_batched(lm, W_lm, softcap, qn_ids, PAD_ID, all_cls, batch_size=32)
-        sc_p, sc_r, sc_q = _sum_st(t1_p), _sum_st(t1_r), _sum_st(t1_q)
-        rep_f = g1_mod.batch_greedy_generate_gemma(model, gtok, free_ids, max_new_tokens=16, batch_size=64, device=dev)
-        sc_f, fre_sha = _sum_free(rep_f)
-        del rep_f
-        e2_r: dict[str, Any] = {}
-        for ek, ed in aux["e2_cells"].items():
-            at = np.asarray(ed["ans_tids"], dtype=np.int64)
-            ct = np.asarray(ed["comp_tids"], dtype=np.int64)
-            e2_r[ek] = {}
-            for fm, ik in (("primary", "ids_pri"), ("raw", "ids_raw"), ("q_near", "ids_q_near")):
-                t1, _ = gp_mod.eval_fp32_readout_batched(lm, W_lm, softcap, ed[ik], PAD_ID, d10_tids, batch_size=32)
-                e2_r[ek][fm] = {
-                    "acc": round(float((t1 == at).mean()), 5),
-                    "said_comp": round(float((t1 == ct).mean()), 5),
-                    "non_digit": round(float(np.mean([int(x) not in d10_set for x in t1])), 5),
-                }
-        w_raw = float(gp_mod.eval_wt2_nll_gemma(lm, W_lm, softcap, wt2_raw, 64))
-        w_bos = float(gp_mod.eval_wt2_nll_gemma(lm, W_lm, softcap, wt2_bos, 64))
-        dk_r = old_s2.eval_dev_kl_gemma(lm, W_lm, softcap, dev_ref_raw, dev)
-        dk_t = old_s2.eval_dev_kl_gemma(lm, W_lm, softcap, dev_ref_tpl, dev)
-        cc_r_leg, _ = g2s1_mod.eval_chat_cost_50(model, lm, W_lm, softcap, gtok, chat50_ids, dev, ref_chat_cache)
-        g1h_r, _ = v0935.summarize_g1h_for_preds(t1_p, slice_indices, aux["g1h_metas"], gtok, base_cls_map)
-        old_s2.restore_q_weights_any_hd(lm, orig_snap)
-
-        np_p = out_dir / f"preds_{arm_tag}_pri.npy"
-        np.save(out_dir / f"preds_{arm_tag}_pri.tmp.npy", t1_p.astype(np.uint32))
-        os.replace(out_dir / f"preds_{arm_tag}_pri.tmp.npy", np_p)
-        rec = {
-            "schema_version": EVAL_SCHEMA_VERSION, "arm": arm_tag, "group": GROUP_NAME,
-            "seed": seed, "step": step_n, "total_schedule_steps": W3_TOTAL_STEPS,
-            "heads": [f"L{l}H{h}" for l, h in UNION6], "delta_l2": tm["delta_l2"], "delta_sha256": dsha,
-            "train_meta": tm, "apply_info": ai, "invariance": iv,
-            "wt2_bos_nll": round(w_bos, 6), "d_wt2_bos_nll": round(w_bos - u_wt2_bos, 6),
-            "wt2_raw_nll": round(w_raw, 6), "d_wt2_raw_nll": round(w_raw - u_wt2_raw, 6),
-            "dev_kl_raw_bos": round(dk_r, 6), "dev_kl_template": round(dk_t, 6),
-            "chat_cost_50": cc_r_leg, "free_replies_sha256": fre_sha,
-            "e2_tables": e2_r, "g1h_primary": g1h_r,
-            "forms": {"primary": sc_p, "raw": sc_r, "free": sc_f, "q_near": sc_q},
-        }
-        iw_mod._assert_no_privacy_leak(json.dumps(rec, allow_nan=False), f"eval_{arm_tag}")
-        old_s2.atomic_write_json(out_dir / f"eval_{arm_tag}.json", rec)
-        ag = v0935.compute_aggregates(sc_p)
-        print(
-            f"  [EVAL{step_n:4d} {arm_tag}] W8={ag['WEAK_8']:.4f} rawW8={v0935.compute_aggregates(sc_r)['WEAK_8']:.4f} "
-            f"tbl2={0.5*(sc_p[TABLE_2_CELLS[0]]['acc']+sc_p[TABLE_2_CELLS[1]]['acc']):.4f} "
-            f"sV1={sc_p['scope_V1:py_nocmt']['acc']:.4f} acA={sc_p['c2:alias_chain:A']['acc']:.4f} "
-            f"acB={sc_p['c2:alias_chain:B']['acc']:.4f} dWTb={w_bos - u_wt2_bos:+.6f} dWTr={w_raw - u_wt2_raw:+.6f}",
-            flush=True,
-        )
-        return rec, t1_p.astype(np.int64)
+    log_2016e50_p = out_dir / "item_w3_run_2016e50.log"
+    parsed_log_2016e50: dict[str, Any] | None = None
 
     recs_500: list[dict[str, Any]] = []
     recs_1000: list[dict[str, Any]] = []
@@ -1499,39 +1368,422 @@ def mode_run(args: argparse.Namespace) -> None:
     monitor_dqs: dict[int, dict[int, dict[tuple[int, int], Any]]] = {}
     monitor_train_stats: dict[int, dict[int, dict[str, float]]] = {}
 
-    for s in SEEDS_3:
-        an = f"{GROUP_NAME}_s{s}"
-        rng_seed = int(v0935.SEED_TRAIN_BASE_BROAD + s)
-        p5 = out_dir / f"delta_{an}_step500.pt"
-        p10 = out_dir / f"delta_{an}.pt"
-        dp_500[s] = p5
-        dp_1000[s] = p10
+    if is_complete_frozen:
+        # ==== ZERO-RETRAINING COMPLETION: verify ALL 20 frozen 2016e50 artifacts before loading GPU ====
+        print("[COMPLETE_FROZEN] Verifying all 20 frozen 2016e50 artifacts by SHA-256 (0 retraining)...", flush=True)
+        assert w3_kfac_p.is_file() and old_s2.sha256_file(w3_kfac_p) == FROZEN_2016E50_KFAC_SHA
+        assert log_2016e50_p.is_file() and old_s2.sha256_file(log_2016e50_p) == FROZEN_2016E50_LOG_SHA
+        parsed_log_2016e50 = parse_frozen_2016e50_run_log(log_2016e50_p.read_text(encoding="utf-8"))
+        assert FROZEN_2016E50_KFAC_SHA.startswith(parsed_log_2016e50["kfac_sha_prefix"])
+        w3_kfac_sha = FROZEN_2016E50_KFAC_SHA
+        max_rel_93 = float(parsed_log_2016e50["r0_parity_max_rel_diff"])
 
-        print(f"\n=== [TRAIN {an}] VARIED_9600 1,000 steps rng={rng_seed} mu={FROZEN_MU} (W3 Big-Chat 1,024 K-FAC) ===", flush=True)
-        tm5, tm10, mdq_s, mstat_s = train_one_kfac_delta_w3_monitored(
-            an, GROUP_NAME, s, UNION6, EXPECTED_U6B_PARAMS, tr_ids, tr_ans,
-            A_w3_f32, G_w3_f32, FROZEN_MU, W3_TOTAL_STEPS, W3_EARLY_STEP, MONITOR_STEPS,
-            lm, W_lm, sc_val, orig_snap, p5, p10, rng_seed, dev,
-            "wt2_1024_dolly1024_xstruct1120_w3_scalematched", SEED_W3_KFAC_MC,
-        )
-        assert int(tm5["checkpoint_step"]) == 500 and int(tm10["checkpoint_step"]) == 1000
-        itm_mod.assert_q_row_only(p5, UNION6, EXPECTED_U6B_PARAMS)
-        itm_mod.assert_q_row_only(p10, UNION6, EXPECTED_U6B_PARAMS)
+        kf_obj = torch.load(w3_kfac_p, map_location="cpu", weights_only=True)
+        A_w3_f64 = {li: kf_obj["A_all"][str(li)].to(torch.float64) for li in UNION6_LAYERS}
+        G_w3_f64 = {(l, h): kf_obj["G_all"][f"{l}:{h}"].to(torch.float64) for l, h in UNION6}
+        kf_meta = json.loads(kf_obj["meta_json"])
+        scale_meta = dict(kf_meta["scale_match"])
+        dolly_audit_saved = dict(kf_meta["dolly_audit"])
+        assert dolly_audit_saved["prompt_ids_sha256"] == dolly_audit["prompt_ids_sha256"]
+        assert dolly_audit_saved["selected_row_indices_sha256"] == dolly_audit["selected_row_indices_sha256"]
+        dolly_audit = dolly_audit_saved
+        del kf_obj, kf_meta
+
+        # Verify loaded W3 K-FAC matches 93e324f1 on the fixed step-0 probe delta (within float32 save precision)
+        probe_dq = build_fixed_step0_probe_delta(SEED_W3_PROBE)
+        p_ref_chk, _ = kd_mod.eval_kfac_quad_union6(probe_dq, A93_f64, G93_f64)
+        p_w3_chk, _ = kd_mod.eval_kfac_quad_union6(probe_dq, A_w3_f64, G_w3_f64)
+        assert abs(p_w3_chk - p_ref_chk) / max(abs(p_ref_chk), 1e-15) <= 1e-6, (p_ref_chk, p_w3_chk)
+        del probe_dq
+
+        kfac_psd_w3 = {"A": {}, "G": {}}
+        for li in UNION6_LAYERS:
+            kfac_psd_w3["A"][f"L{li}"] = iw_mod.psd_audit_matrix(A_w3_f64[li])
+        for l, h in UNION6:
+            kfac_psd_w3["G"][f"L{l}H{h}"] = iw_mod.psd_audit_matrix(G_w3_f64[(l, h)])
+
+        pretrain_diag = {"w3_full_kfac": {}, "r0_93e324f1_ref": {}}
+        for bnm in ("U6B@500", "W@500", "W2@500", "W2@1000"):
+            v_w3 = [kd_mod.eval_kfac_quad_union6(ref_deltas[bnm][s], A_w3_f64, G_w3_f64)[0] for s in SEEDS_3]
+            v_93 = [kd_mod.eval_kfac_quad_union6(ref_deltas[bnm][s], A93_f64, G93_f64)[0] for s in SEEDS_3]
+            pretrain_diag["w3_full_kfac"][bnm] = {"mean": float(f"{np.mean(v_w3):.8e}"), "mean_unrounded": float(np.mean(v_w3)), "seeds": v_w3}
+            pretrain_diag["r0_93e324f1_ref"][bnm] = {"mean": float(f"{np.mean(v_93):.8e}"), "mean_unrounded": float(np.mean(v_93)), "seeds": v_93}
+        for k in ("w3_full_kfac", "r0_93e324f1_ref"):
+            pretrain_diag[k]["ratio_W2_1000_over_W_500"] = round(
+                pretrain_diag[k]["W2@1000"]["mean_unrounded"] / pretrain_diag[k]["W@500"]["mean_unrounded"], 6
+            )
+            pretrain_diag[k]["ratio_W2_1000_over_W2_500"] = round(
+                pretrain_diag[k]["W2@1000"]["mean_unrounded"] / pretrain_diag[k]["W2@500"]["mean_unrounded"], 6
+            )
+        assert abs(round(pretrain_diag["r0_93e324f1_ref"]["ratio_W2_1000_over_W_500"], 3) - parsed_log_2016e50["pretrain_93_ratio"]) <= 1e-3
+        assert abs(round(pretrain_diag["w3_full_kfac"]["ratio_W2_1000_over_W_500"], 3) - parsed_log_2016e50["pretrain_w3_full_ratio"]) <= 1e-3
+        pretrain_diag["w3_bigchat_part_only"] = {
+            "ratio_W2_1000_over_W_500": parsed_log_2016e50["pretrain_w3_bigchat_only_ratio"],
+            "source": "parsed_from_sha_pinned_2016e50_run_log",
+        }
+
+        w8_ix_chk = np.concatenate([np.asarray(slice_indices[c], dtype=np.int64) for c in v0935.WEAK_8_CELLS])
+        for s in SEEDS_3:
+            an = f"{GROUP_NAME}_s{s}"
+            p5 = out_dir / f"delta_{an}_step500.pt"
+            p10 = out_dir / f"delta_{an}.pt"
+            pr5_p = out_dir / f"preds_{an}_step500_pri.npy"
+            pr10_p = out_dir / f"preds_{an}_pri.npy"
+            ev5_p = out_dir / f"eval_{an}_step500.json"
+            ev10_p = out_dir / f"eval_{an}.json"
+            assert old_s2.sha256_file(p5) == FROZEN_2016E50_DELTA_SHAS_500[s]
+            assert old_s2.sha256_file(p10) == FROZEN_2016E50_DELTA_SHAS_1000[s]
+            assert old_s2.sha256_file(pr5_p) == FROZEN_2016E50_PREDS_SHAS_500[s]
+            assert old_s2.sha256_file(pr10_p) == FROZEN_2016E50_PREDS_SHAS_1000[s]
+            assert old_s2.sha256_file(ev5_p) == FROZEN_2016E50_EVAL_SHAS_500[s]
+            assert old_s2.sha256_file(ev10_p) == FROZEN_2016E50_EVAL_SHAS_1000[s]
+            itm_mod.assert_q_row_only(p5, UNION6, EXPECTED_U6B_PARAMS)
+            itm_mod.assert_q_row_only(p10, UNION6, EXPECTED_U6B_PARAMS)
+
+            dp_500[s], dp_1000[s] = p5, p10
+            sha_500[f"s{s}"] = FROZEN_2016E50_DELTA_SHAS_500[s]
+            sha_1000[f"s{s}"] = FROZEN_2016E50_DELTA_SHAS_1000[s]
+            pr5 = np.load(pr5_p).astype(np.int64)
+            pr10 = np.load(pr10_p).astype(np.int64)
+            assert pr5.shape == ans_arr.shape and pr10.shape == ans_arr.shape
+            r5 = json.loads(ev5_p.read_text(encoding="utf-8"))
+            r10 = json.loads(ev10_p.read_text(encoding="utf-8"))
+            assert r5["delta_sha256"] == FROZEN_2016E50_DELTA_SHAS_500[s]
+            assert r10["delta_sha256"] == FROZEN_2016E50_DELTA_SHAS_1000[s]
+            assert abs(float((pr5[w8_ix_chk] == ans_arr[w8_ix_chk]).mean()) - float(v0935.compute_aggregates(r5["forms"]["primary"])["WEAK_8"])) <= 1e-5
+            assert abs(float((pr10[w8_ix_chk] == ans_arr[w8_ix_chk]).mean()) - float(v0935.compute_aggregates(r10["forms"]["primary"])["WEAK_8"])) <= 1e-5
+
+            dq5, _, _ = d0_mod.load_delta_dq(p5)
+            dq10, _, _ = d0_mod.load_delta_dq(p10)
+            fp5_live, _ = kd_mod.eval_kfac_quad_union6(dq5, A_w3_f64, G_w3_f64)
+            fp10_live, _ = kd_mod.eval_kfac_quad_union6(dq10, A_w3_f64, G_w3_f64)
+            assert abs(fp5_live - float(r5["train_meta"]["final_fisher_pen_all"])) / max(fp5_live, 1e-12) <= 1e-4
+            assert abs(fp10_live - float(r10["train_meta"]["final_fisher_pen_all"])) / max(fp10_live, 1e-12) <= 1e-4
+
+            monitor_dqs[s] = {500: dq5, 1000: dq10}
+            hist_by_step = {int(h["step"]): h for h in r10["train_meta"]["history"]}
+            mstat_s: dict[int, dict[str, float]] = {}
+            for hst in (100, 400, 500, 700, 900, 1000):
+                if hst in hist_by_step:
+                    hb = hist_by_step[hst]
+                    mstat_s[hst] = {
+                        "lr": float(hb["lr"]),
+                        "loss_ce": float(hb["loss_ce"]),
+                        "delta_l2": float(r5["train_meta"]["delta_l2"]) if hst == 500 else (float(r10["train_meta"]["delta_l2"]) if hst == 1000 else float(hb["delta_l2"])),
+                        "w3_kfac_pen_post": float(r5["train_meta"]["final_fisher_pen_all"]) if hst == 500 else (float(r10["train_meta"]["final_fisher_pen_all"]) if hst == 1000 else float(hb["fisher_pen_all"])),
+                    }
+            monitor_train_stats[s] = mstat_s
+            recs_500.append(r5)
+            recs_1000.append(r10)
+            preds_500[s] = pr5
+            preds_1000[s] = pr10
+        del A_w3_f64, G_w3_f64, A93_f64, G93_f64, w8_ix_chk
+        print("  [COMPLETE_FROZEN OK] All 20 frozen 2016e50 SHAs, Q-row-only, K-FAC scale-match, & synth parity verified.", flush=True)
+
+        # Load Gemma-4-E2B-it ONLY for Item V, fp32 chat50 KL+id48, and live fp32 KD fresh monitor (W2 & frozen W3@500/1000)
+        print(f"[PHASE 1 (COMPLETE_FROZEN)] Loading google/gemma-4-E2B-it@{REV_E2B_IT[:12]} (bf16, TF32=False)...", flush=True)
+        model, lm, _layers, _norm, lm_head, softcap = gc_mod.load_base_model(snap_it, "gemma4")
+        for p in model.parameters():
+            p.requires_grad_(False)
+        del p
+        model.eval()
+        gp_mod.set_gemma_attn_impl(model, "sdpa")
         assert torch.backends.cuda.matmul.allow_tf32 is False and torch.backends.cudnn.allow_tf32 is False
-        sha_500[f"s{s}"] = old_s2.sha256_file(p5)
-        sha_1000[f"s{s}"] = old_s2.sha256_file(p10)
-        assert sha_500[f"s{s}"] != sha_1000[f"s{s}"]
-        monitor_dqs[s] = mdq_s
-        monitor_train_stats[s] = mstat_s
+        dev = lm_head.weight.device
+        W_lm = lm_head.weight.detach()
+        W_f32_cpu_saved = W_lm.detach().cpu().to(torch.float32).clone()
+        sc_val = float(softcap)
+        assert abs(sc_val - 30.0) < 1e-6
+        orig_snap = old_s2.snapshot_q_weights_any_hd(lm, UNION6_LAYERS)
 
-        r5, pr5 = _full_synth_eval(f"{an}_step500", s, 500, p5, sha_500[f"s{s}"], tm5)
-        r10, pr10 = _full_synth_eval(an, s, 1000, p10, sha_1000[f"s{s}"], tm10)
-        recs_500.append(r5)
-        preds_500[s] = pr5
-        recs_1000.append(r10)
-        preds_1000[s] = pr10
+        fr_tks, _, fr_cuts = s0_mod.batch_greedy_with_cutoff(model, gtok, kd_prompt_ids, CHAT_W3_MAX_NEW, 32, dev)
+        fr_full = [p + r for p, r in zip(kd_prompt_ids, fr_tks)]
+        fr_plens = [len(p) for p in kd_prompt_ids]
+        fr_full_sha = v0935.sha256_id_lists(fr_full)
+        assert fr_full_sha == EXPECTED_KD_FRESH_FULL_SEQS_SHA, (fr_full_sha, EXPECTED_KD_FRESH_FULL_SEQS_SHA)
+        kd_fresh_audit["full_seqs_sha256"] = fr_full_sha
+        kd_fresh_audit["n_hit_max_new_48"] = int(sum(1 for x in fr_cuts if x))
+        kd_fresh_audit["reply_len_mean"] = round(float(np.mean([len(r) for r in fr_tks])), 2)
+        del fr_tks, fr_cuts
 
-    del dev_ref_raw, dev_ref_tpl, A_w3_f32, G_w3_f32, tr_ids, tr_ans, wt2_bos, wt2_raw, pri_ids, raw_ids, free_ids, qn_ids
+        gp_mod.set_gemma_attn_impl(model, "eager")
+        b15_f = tb_mod.cache_full_seq_prefix(lm, fr_full, START_LAYER, dev, batch_size=10)
+        pos_fresh, n_pos_f = kd_mod._select_pos_lists_for_blocks(b15_f, "fresh_chat", fr_plens)
+        assert n_pos_f == EXPECTED_KD_FRESH_N_POS, (n_pos_f, EXPECTED_KD_FRESH_N_POS)
+        kd_fresh_audit["n_positions"] = int(n_pos_f)
+        del xs_ids, wt_fish, cf_prompts, kd_prompt_ids, fr_full, fr_plens, dolly_prompt_ids
+        del tr_ids, tr_ans, wt2_bos, wt2_raw, pri_ids, raw_ids, free_ids, qn_ids, kl_dv_raw, kl_dv_tpl
+
+        gp_mod.set_gemma_attn_impl(model, "sdpa")
+        cc_0, ref_chat_cache = g2s1_mod.eval_chat_cost_50(model, lm, W_lm, softcap, gtok, chat50_ids, dev, None)
+        assert cc_0["replies_sha256"] == chat_rec["chat_cost_50"]["replies_sha256"]
+        gc.collect()
+        torch.cuda.empty_cache()
+    else:
+        # ==== PHASE 1: Load Gemma-4-E2B-it, generate replies, rebuild W3 big-chat K-FAC & scale-match ====
+        print(f"[PHASE 1] Loading google/gemma-4-E2B-it@{REV_E2B_IT[:12]} (bf16, TF32=False), generating replies & building W3 K-FAC (1,024 Dolly prompts)...", flush=True)
+        model, lm, _layers, _norm, lm_head, softcap = gc_mod.load_base_model(snap_it, "gemma4")
+        for p in model.parameters():
+            p.requires_grad_(False)
+        del p
+        model.eval()
+        gp_mod.set_gemma_attn_impl(model, "sdpa")
+        assert torch.backends.cuda.matmul.allow_tf32 is False and torch.backends.cudnn.allow_tf32 is False
+        dev = lm_head.weight.device
+        W_lm = lm_head.weight.detach()
+        W_f32_cpu_saved = W_lm.detach().cpu().to(torch.float32).clone()
+        sc_val = float(softcap)
+        assert abs(sc_val - 30.0) < 1e-6
+        orig_snap = old_s2.snapshot_q_weights_any_hd(lm, UNION6_LAYERS)
+
+        # 1a. Greedy 48-token replies for R0 chat (64), KD fresh pool (100), and Dolly-15k W3 pool (1,024)
+        cf_tks, _, _ = s0_mod.batch_greedy_with_cutoff(model, gtok, cf_prompts, int(tb_mod.CHAT_FISHER_MAX_NEW), 32, dev)
+        cf_full = [p + r for p, r in zip(cf_prompts, cf_tks)]
+        cf_plens = [len(p) for p in cf_prompts]
+        del cf_tks
+
+        fr_tks, _, fr_cuts = s0_mod.batch_greedy_with_cutoff(model, gtok, kd_prompt_ids, CHAT_W3_MAX_NEW, 32, dev)
+        fr_full = [p + r for p, r in zip(kd_prompt_ids, fr_tks)]
+        fr_plens = [len(p) for p in kd_prompt_ids]
+        fr_full_sha = v0935.sha256_id_lists(fr_full)
+        assert fr_full_sha == EXPECTED_KD_FRESH_FULL_SEQS_SHA, (fr_full_sha, EXPECTED_KD_FRESH_FULL_SEQS_SHA)
+        kd_fresh_audit["full_seqs_sha256"] = fr_full_sha
+        kd_fresh_audit["n_hit_max_new_48"] = int(sum(1 for x in fr_cuts if x))
+        kd_fresh_audit["reply_len_mean"] = round(float(np.mean([len(r) for r in fr_tks])), 2)
+        del fr_tks, fr_cuts
+
+        t_gen_d = time.time()
+        dolly_tks, _, dolly_cuts = s0_mod.batch_greedy_with_cutoff(model, gtok, dolly_prompt_ids, CHAT_W3_MAX_NEW, 32, dev)
+        dolly_full = [p + r for p, r in zip(dolly_prompt_ids, dolly_tks)]
+        dolly_plens = [len(p) for p in dolly_prompt_ids]
+        dolly_audit["full_seqs_sha256"] = v0935.sha256_id_lists(dolly_full)
+        dolly_audit["n_hit_max_new_48"] = int(sum(1 for x in dolly_cuts if x))
+        dolly_audit["reply_len_min"] = int(min(len(r) for r in dolly_tks))
+        dolly_audit["reply_len_mean"] = round(float(np.mean([len(r) for r in dolly_tks])), 2)
+        dolly_audit["reply_len_max"] = int(max(len(r) for r in dolly_tks))
+        dolly_audit["greedy_gen_sec"] = round(time.time() - t_gen_d, 2)
+        del dolly_tks, dolly_cuts
+        print(
+            f"  [GEN OK] KD fresh full_seqs_sha={fr_full_sha[:12]} (exact match) | "
+            f"Dolly-15k {len(dolly_full)} replies (mean_len={dolly_audit['reply_len_mean']}, "
+            f"hit48={dolly_audit['n_hit_max_new_48']}) in {dolly_audit['greedy_gen_sec']:.1f}s",
+            flush=True,
+        )
+
+        # 1b. Switch to eager attention (matching 93e324f1 & KD!), cache L0..14 prefixes, rebuild R0 parts + verify 93e324f1 parity
+        gp_mod.set_gemma_attn_impl(model, "eager")
+        c15_x = tb_mod.cache_single_token_prefix(lm, xs_ids, START_LAYER, dev, batch_size=64)
+        b15_w = tb_mod.cache_full_seq_prefix(lm, wt_fish, START_LAYER, dev, batch_size=8)
+        b15_c = tb_mod.cache_full_seq_prefix(lm, cf_full, START_LAYER, dev, batch_size=8)
+        b15_f = tb_mod.cache_full_seq_prefix(lm, fr_full, START_LAYER, dev, batch_size=10)
+        pos_fresh, n_pos_f = kd_mod._select_pos_lists_for_blocks(b15_f, "fresh_chat", fr_plens)
+        assert n_pos_f == EXPECTED_KD_FRESH_N_POS, (n_pos_f, EXPECTED_KD_FRESH_N_POS)
+        kd_fresh_audit["n_positions"] = int(n_pos_f)
+        del xs_ids, wt_fish, cf_prompts, cf_full, kd_prompt_ids, fr_full, fr_plens
+
+        r0_rebuilt = kd_mod.accumulate_kfac_and_ekfac_by_part(
+            lm, W_lm, sc_val, START_LAYER, b15_w, b15_c, cf_plens, c15_x, None, None, W3_MC_SAMPLES, int(kd_mod.SEED_R0_KFAC_MC), dev,
+        )
+        rel_a_93 = {f"L{li}": float((r0_rebuilt["A_mix"][li] - A93_f64[li]).norm() / A93_f64[li].norm()) for li in UNION6_LAYERS}
+        rel_g_93 = {f"L{l}H{h}": float((r0_rebuilt["G_mix"][(l, h)] - G93_f64[(l, h)]).norm() / G93_f64[(l, h)].norm()) for l, h in UNION6}
+        max_rel_93 = max(list(rel_a_93.values()) + list(rel_g_93.values()))
+        assert max_rel_93 <= 1e-5, (rel_a_93, rel_g_93)
+        print(f"  [93e324f1 PARITY OK] max_rel_diff={max_rel_93:.3e} | weights={r0_rebuilt['weights']}", flush=True)
+        del c15_x, b15_w, b15_c, cf_plens
+        gc.collect()
+        torch.cuda.empty_cache()
+
+        # 1c. Stream W3 big-chat K-FAC over all 1,024 Dolly-15k sequences (chunked 64 at a time -> low RAM)
+        t_kf_big = time.time()
+        big_chat = accumulate_chat_kfac_streaming(
+            lm, W_lm, sc_val, START_LAYER, dolly_full, dolly_plens, W3_MC_SAMPLES, SEED_W3_KFAC_MC, dev, CHAT_STREAM_CHUNK_N,
+        )
+        dolly_audit["kfac_pos_count"] = int(big_chat["pos_count"])
+        dolly_audit["kfac_draw_count"] = int(big_chat["draw_count"])
+        dolly_audit["kfac_pos_multiplier_vs_r0_1024"] = round(big_chat["pos_count"] / 1024.0, 3)
+        dolly_audit["kfac_accum_sec"] = round(time.time() - t_kf_big, 2)
+        del dolly_prompt_ids, dolly_full, dolly_plens
+        gc.collect()
+        torch.cuda.empty_cache()
+
+        # Combine with 93e324f1's EXACT component weights, then scale-match symmetrically to 93e324f1 on fixed step-0 probe
+        A_w3_raw = {}
+        for li in UNION6_LAYERS:
+            m = (
+                R0_WEIGHTS["wt2"] * r0_rebuilt["A_part"]["wt2"][li]
+                + R0_WEIGHTS["chat"] * big_chat["A_chat"][li]
+                + R0_WEIGHTS["xstruct"] * r0_rebuilt["A_part"]["xstruct"][li]
+            )
+            A_w3_raw[li] = 0.5 * (m + m.t())
+        G_w3_raw = {}
+        for lh in UNION6:
+            m = (
+                R0_WEIGHTS["wt2"] * r0_rebuilt["G_part"]["wt2"][lh]
+                + R0_WEIGHTS["chat"] * big_chat["G_chat"][lh]
+                + R0_WEIGHTS["xstruct"] * r0_rebuilt["G_part"]["xstruct"][lh]
+            )
+            G_w3_raw[lh] = 0.5 * (m + m.t())
+
+        probe_dq = build_fixed_step0_probe_delta(SEED_W3_PROBE)
+        A_w3_f64, G_w3_f64, scale_meta = scale_match_kfac_to_reference(A_w3_raw, G_w3_raw, A93_f64, G93_f64, probe_dq)
+
+        # PSD audit on final scaled W3 K-FAC
+        kfac_psd_w3: dict[str, Any] = {"A": {}, "G": {}}
+        for li in UNION6_LAYERS:
+            kfac_psd_w3["A"][f"L{li}"] = iw_mod.psd_audit_matrix(A_w3_f64[li])
+        for l, h in UNION6:
+            kfac_psd_w3["G"][f"L{l}H{h}"] = iw_mod.psd_audit_matrix(G_w3_f64[(l, h)])
+
+        # Pre-training diagnostic: evaluate W3 K-FAC (full & big-chat part alone) on saved U6B/W/W2 deltas!
+        pretrain_diag: dict[str, Any] = {"w3_full_kfac": {}, "w3_bigchat_part_only": {}, "r0_93e324f1_ref": {}}
+        for bnm in ("U6B@500", "W@500", "W2@500", "W2@1000"):
+            v_w3 = [kd_mod.eval_kfac_quad_union6(ref_deltas[bnm][s], A_w3_f64, G_w3_f64)[0] for s in SEEDS_3]
+            v_bc = [kd_mod.eval_kfac_quad_union6(ref_deltas[bnm][s], big_chat["A_chat"], big_chat["G_chat"])[0] for s in SEEDS_3]
+            v_93 = [kd_mod.eval_kfac_quad_union6(ref_deltas[bnm][s], A93_f64, G93_f64)[0] for s in SEEDS_3]
+            pretrain_diag["w3_full_kfac"][bnm] = {"mean": float(f"{np.mean(v_w3):.8e}"), "mean_unrounded": float(np.mean(v_w3)), "seeds": v_w3}
+            pretrain_diag["w3_bigchat_part_only"][bnm] = {"mean": float(f"{np.mean(v_bc):.8e}"), "mean_unrounded": float(np.mean(v_bc)), "seeds": v_bc}
+            pretrain_diag["r0_93e324f1_ref"][bnm] = {"mean": float(f"{np.mean(v_93):.8e}"), "mean_unrounded": float(np.mean(v_93)), "seeds": v_93}
+        for k in ("w3_full_kfac", "w3_bigchat_part_only", "r0_93e324f1_ref"):
+            pretrain_diag[k]["ratio_W2_1000_over_W_500"] = round(
+                pretrain_diag[k]["W2@1000"]["mean_unrounded"] / pretrain_diag[k]["W@500"]["mean_unrounded"], 6
+            )
+            pretrain_diag[k]["ratio_W2_1000_over_W2_500"] = round(
+                pretrain_diag[k]["W2@1000"]["mean_unrounded"] / pretrain_diag[k]["W2@500"]["mean_unrounded"], 6
+            )
+
+        # Save W3 K-FAC file to out_dir
+        A_w3_f32 = {li: A_w3_f64[li].to(torch.float32).cpu() for li in UNION6_LAYERS}
+        G_w3_f32 = {lh: G_w3_f64[lh].to(torch.float32).cpu() for lh in UNION6}
+        kfac_meta_str = json.dumps(
+            {"schema": EVAL_SCHEMA_VERSION, "weights": R0_WEIGHTS, "scale_match": scale_meta, "dolly_audit": dolly_audit},
+            allow_nan=False,
+        )
+        iw_mod._assert_no_privacy_leak(kfac_meta_str, "kfac_w3_meta")
+        old_s2.atomic_torch_save(
+            w3_kfac_p,
+            {
+                "A_all": {str(li): A_w3_f32[li] for li in UNION6_LAYERS},
+                "G_all": {f"{l}:{h}": G_w3_f32[(l, h)] for l, h in UNION6},
+                "meta_json": kfac_meta_str,
+            },
+        )
+        w3_kfac_sha = old_s2.sha256_file(w3_kfac_p)
+        print(
+            f"  [W3 K-FAC READY] sha={w3_kfac_sha[:12]} | chat_pos={big_chat['pos_count']} ({dolly_audit['kfac_pos_multiplier_vs_r0_1024']}x R0) | "
+            f"scale_factor={scale_meta['scale_factor']:.6f} | pretrain diag W2@1000/W@500: "
+            f"93e324f1={pretrain_diag['r0_93e324f1_ref']['ratio_W2_1000_over_W_500']:.3f}x, "
+            f"W3_full={pretrain_diag['w3_full_kfac']['ratio_W2_1000_over_W_500']:.3f}x, "
+            f"W3_bigchat_only={pretrain_diag['w3_bigchat_part_only']['ratio_W2_1000_over_W_500']:.3f}x",
+            flush=True,
+        )
+        del r0_rebuilt, big_chat, A_w3_raw, G_w3_raw, A_w3_f64, G_w3_f64, A93_f64, G93_f64, probe_dq
+        gc.collect()
+        torch.cuda.empty_cache()
+
+        # ==== PHASE 2: Train W3 (1,000 steps x 3 seeds) + Full Synthetic Eval (step 500 & 1,000) + Item V Eval ====
+        gp_mod.set_gemma_attn_impl(model, "sdpa")
+        dev_ref_raw = old_s2.build_local_dev_ref_cache(lm, W_lm, softcap, kl_dv_raw, PAD_ID, dev, batch_size=4)
+        dev_ref_tpl = old_s2.build_local_dev_ref_cache(lm, W_lm, softcap, kl_dv_tpl, PAD_ID, dev, batch_size=4)
+        cc_0, ref_chat_cache = g2s1_mod.eval_chat_cost_50(model, lm, W_lm, softcap, gtok, chat50_ids, dev, None)
+        assert cc_0["replies_sha256"] == chat_rec["chat_cost_50"]["replies_sha256"]
+
+        def _sum_st(t1: np.ndarray) -> dict[str, Any]:
+            return w2_mod._summarize_synthetic_top1(t1, records, slice_indices, ans_arr, cmp_arr, mid_arr, d10_set)
+
+        def _sum_free(replies: list[str]) -> tuple[dict[str, Any], str]:
+            return w2_mod._summarize_synthetic_free(replies, records, slice_indices)
+
+        def _full_synth_eval(arm_tag: str, seed: int, step_n: int, dp: Path, dsha: str, tm: dict[str, Any]) -> tuple[dict[str, Any], np.ndarray]:
+            ai = old_s2.apply_gemma_delta_any_hd(lm, orig_snap, dp)
+            iv = old_s2.verify_untargeted_rows_exact_any_hd(lm, orig_snap, list(UNION6))
+            assert iv["untargeted_q_o_and_donor_k_exact_match"] is True
+            t1_p, _ = gp_mod.eval_fp32_readout_batched(lm, W_lm, softcap, pri_ids, PAD_ID, all_cls, batch_size=32)
+            t1_r, _ = gp_mod.eval_fp32_readout_batched(lm, W_lm, softcap, raw_ids, PAD_ID, all_cls, batch_size=32)
+            t1_q, _ = gp_mod.eval_fp32_readout_batched(lm, W_lm, softcap, qn_ids, PAD_ID, all_cls, batch_size=32)
+            sc_p, sc_r, sc_q = _sum_st(t1_p), _sum_st(t1_r), _sum_st(t1_q)
+            rep_f = g1_mod.batch_greedy_generate_gemma(model, gtok, free_ids, max_new_tokens=16, batch_size=64, device=dev)
+            sc_f, fre_sha = _sum_free(rep_f)
+            del rep_f
+            e2_r: dict[str, Any] = {}
+            for ek, ed in aux["e2_cells"].items():
+                at = np.asarray(ed["ans_tids"], dtype=np.int64)
+                ct = np.asarray(ed["comp_tids"], dtype=np.int64)
+                e2_r[ek] = {}
+                for fm, ik in (("primary", "ids_pri"), ("raw", "ids_raw"), ("q_near", "ids_q_near")):
+                    t1, _ = gp_mod.eval_fp32_readout_batched(lm, W_lm, softcap, ed[ik], PAD_ID, d10_tids, batch_size=32)
+                    e2_r[ek][fm] = {
+                        "acc": round(float((t1 == at).mean()), 5),
+                        "said_comp": round(float((t1 == ct).mean()), 5),
+                        "non_digit": round(float(np.mean([int(x) not in d10_set for x in t1])), 5),
+                    }
+            w_raw = float(gp_mod.eval_wt2_nll_gemma(lm, W_lm, softcap, wt2_raw, 64))
+            w_bos = float(gp_mod.eval_wt2_nll_gemma(lm, W_lm, softcap, wt2_bos, 64))
+            dk_r = old_s2.eval_dev_kl_gemma(lm, W_lm, softcap, dev_ref_raw, dev)
+            dk_t = old_s2.eval_dev_kl_gemma(lm, W_lm, softcap, dev_ref_tpl, dev)
+            cc_r_leg, _ = g2s1_mod.eval_chat_cost_50(model, lm, W_lm, softcap, gtok, chat50_ids, dev, ref_chat_cache)
+            g1h_r, _ = v0935.summarize_g1h_for_preds(t1_p, slice_indices, aux["g1h_metas"], gtok, base_cls_map)
+            old_s2.restore_q_weights_any_hd(lm, orig_snap)
+
+            np_p = out_dir / f"preds_{arm_tag}_pri.npy"
+            np.save(out_dir / f"preds_{arm_tag}_pri.tmp.npy", t1_p.astype(np.uint32))
+            os.replace(out_dir / f"preds_{arm_tag}_pri.tmp.npy", np_p)
+            rec = {
+                "schema_version": EVAL_SCHEMA_VERSION, "arm": arm_tag, "group": GROUP_NAME,
+                "seed": seed, "step": step_n, "total_schedule_steps": W3_TOTAL_STEPS,
+                "heads": [f"L{l}H{h}" for l, h in UNION6], "delta_l2": tm["delta_l2"], "delta_sha256": dsha,
+                "train_meta": tm, "apply_info": ai, "invariance": iv,
+                "wt2_bos_nll": round(w_bos, 6), "d_wt2_bos_nll": round(w_bos - u_wt2_bos, 6),
+                "wt2_raw_nll": round(w_raw, 6), "d_wt2_raw_nll": round(w_raw - u_wt2_raw, 6),
+                "dev_kl_raw_bos": round(dk_r, 6), "dev_kl_template": round(dk_t, 6),
+                "chat_cost_50": cc_r_leg, "free_replies_sha256": fre_sha,
+                "e2_tables": e2_r, "g1h_primary": g1h_r,
+                "forms": {"primary": sc_p, "raw": sc_r, "free": sc_f, "q_near": sc_q},
+            }
+            iw_mod._assert_no_privacy_leak(json.dumps(rec, allow_nan=False), f"eval_{arm_tag}")
+            old_s2.atomic_write_json(out_dir / f"eval_{arm_tag}.json", rec)
+            ag = v0935.compute_aggregates(sc_p)
+            print(
+                f"  [EVAL{step_n:4d} {arm_tag}] W8={ag['WEAK_8']:.4f} rawW8={v0935.compute_aggregates(sc_r)['WEAK_8']:.4f} "
+                f"tbl2={0.5*(sc_p[TABLE_2_CELLS[0]]['acc']+sc_p[TABLE_2_CELLS[1]]['acc']):.4f} "
+                f"sV1={sc_p['scope_V1:py_nocmt']['acc']:.4f} acA={sc_p['c2:alias_chain:A']['acc']:.4f} "
+                f"acB={sc_p['c2:alias_chain:B']['acc']:.4f} dWTb={w_bos - u_wt2_bos:+.6f} dWTr={w_raw - u_wt2_raw:+.6f}",
+                flush=True,
+            )
+            return rec, t1_p.astype(np.int64)
+
+        for s in SEEDS_3:
+            an = f"{GROUP_NAME}_s{s}"
+            rng_seed = int(v0935.SEED_TRAIN_BASE_BROAD + s)
+            p5 = out_dir / f"delta_{an}_step500.pt"
+            p10 = out_dir / f"delta_{an}.pt"
+            dp_500[s] = p5
+            dp_1000[s] = p10
+
+            print(f"\n=== [TRAIN {an}] VARIED_9600 1,000 steps rng={rng_seed} mu={FROZEN_MU} (W3 Big-Chat 1,024 K-FAC) ===", flush=True)
+            tm5, tm10, mdq_s, mstat_s = train_one_kfac_delta_w3_monitored(
+                an, GROUP_NAME, s, UNION6, EXPECTED_U6B_PARAMS, tr_ids, tr_ans,
+                A_w3_f32, G_w3_f32, FROZEN_MU, W3_TOTAL_STEPS, W3_EARLY_STEP, MONITOR_STEPS,
+                lm, W_lm, sc_val, orig_snap, p5, p10, rng_seed, dev,
+                "wt2_1024_dolly1024_xstruct1120_w3_scalematched", SEED_W3_KFAC_MC,
+            )
+            assert int(tm5["checkpoint_step"]) == 500 and int(tm10["checkpoint_step"]) == 1000
+            itm_mod.assert_q_row_only(p5, UNION6, EXPECTED_U6B_PARAMS)
+            itm_mod.assert_q_row_only(p10, UNION6, EXPECTED_U6B_PARAMS)
+            assert torch.backends.cuda.matmul.allow_tf32 is False and torch.backends.cudnn.allow_tf32 is False
+            sha_500[f"s{s}"] = old_s2.sha256_file(p5)
+            sha_1000[f"s{s}"] = old_s2.sha256_file(p10)
+            assert sha_500[f"s{s}"] != sha_1000[f"s{s}"]
+            monitor_dqs[s] = mdq_s
+            monitor_train_stats[s] = mstat_s
+
+            r5, pr5 = _full_synth_eval(f"{an}_step500", s, 500, p5, sha_500[f"s{s}"], tm5)
+            r10, pr10 = _full_synth_eval(an, s, 1000, p10, sha_1000[f"s{s}"], tm10)
+            recs_500.append(r5)
+            preds_500[s] = pr5
+            recs_1000.append(r10)
+            preds_1000[s] = pr10
+
+        del dev_ref_raw, dev_ref_tpl, A_w3_f32, G_w3_f32, tr_ids, tr_ans, wt2_bos, wt2_raw, pri_ids, raw_ids, free_ids, qn_ids
 
     # ==== PHASE 2b: Item V eval (primary & raw) across UNTOUCHED, U6B, W, W2@500, W2@1000, W3@500, W3@1000 ====
     print("\n[PHASE 2b] Evaluating all Item V cells (primary & raw) across UNTOUCHED, U6B, W, W2@500/1000, W3@500/1000...", flush=True)
@@ -1686,9 +1938,23 @@ def mode_run(args: argparse.Namespace) -> None:
         flush=True,
     )
 
-    # Score W3 every 100 steps (steps 100..1000 x 3 seeds)
+    # Score W3 every 100 steps (in complete_frozen: live fp32 on frozen step 500 & 1,000 deltas + parsed SHA-pinned log for intermediate steps)
     monitor_curve: dict[str, Any] = {}
     for st in MONITOR_STEPS:
+        if is_complete_frozen and st not in (W3_EARLY_STEP, W3_TOTAL_STEPS):
+            assert parsed_log_2016e50 is not None
+            ps = dict(parsed_log_2016e50["monitor_steps"][st])
+            ps["argmax_match_mean"] = None
+            ps["argmax_match_seeds"] = None
+            ps["source"] = "parsed_from_sha_pinned_2016e50_run_log"
+            monitor_curve[f"step_{st}"] = ps
+            print(
+                f"  [MON step {st:4d}] (from pinned 2016e50 log) fresh_fp32_KL={ps['mean_kl_unrounded']:.4e} | "
+                f"||dW||={ps['delta_l2_mean']:.3f} | w3_kfac={ps['w3_kfac_pen_mean']:.3e}",
+                flush=True,
+            )
+            continue
+
         st_kls: list[float] = []
         st_args: list[float] = []
         st_l2s: list[float] = []
@@ -1700,6 +1966,11 @@ def mode_run(args: argparse.Namespace) -> None:
             st_l2s.append(float(monitor_train_stats[s][st]["delta_l2"]))
             st_fpens.append(float(monitor_train_stats[s][st]["w3_kfac_pen_post"]))
         m_kl = float(np.mean(st_kls))
+        if is_complete_frozen:
+            assert parsed_log_2016e50 is not None
+            log_kl = float(parsed_log_2016e50["monitor_steps"][st]["mean_kl_unrounded"])
+            rel_log = abs(m_kl - log_kl) / max(m_kl, 1e-15)
+            assert rel_log <= 2e-4, (st, m_kl, log_kl, rel_log)
         monitor_curve[f"step_{st}"] = {
             "step": int(st),
             "mean_kl": float(f"{m_kl:.8e}"),
@@ -1709,6 +1980,7 @@ def mode_run(args: argparse.Namespace) -> None:
             "argmax_match_seeds": st_args,
             "delta_l2_mean": round(float(np.mean(st_l2s)), 6),
             "w3_kfac_pen_mean": float(f"{float(np.mean(st_fpens)):.6e}"),
+            "source": "recomputed_live_fp32_from_frozen_2016e50_deltas" if is_complete_frozen else "live_fp32",
         }
         print(
             f"  [MON step {st:4d}] fresh_fp32_KL={m_kl:.4e} (seeds={[round(x*1e5, 2) for x in st_kls]}e-5) | "
@@ -1723,13 +1995,18 @@ def mode_run(args: argparse.Namespace) -> None:
     resid_mb = round(torch.cuda.memory_allocated(dev) / (1024.0 * 1024.0), 2)
     assert resid_mb < 128.0, f"Residual VRAM {resid_mb} MB >= 128 MB"
 
-    # Assert all 15 upstream saved deltas untouched post-run
+    # Assert all 15 upstream saved deltas (and in complete_frozen, all 6 frozen 2016e50 deltas + K-FAC) untouched post-run
     for s in SEEDS_3:
         assert old_s2.sha256_file(u6b_delta_paths[s]) == iw_mod.EXPECTED_U6B_DELTA_SHAS[s]
         assert old_s2.sha256_file(m2_delta_paths[s]) == iw_mod.EXPECTED_M2_DELTA_SHAS[s]
         assert old_s2.sha256_file(w_delta_paths[s]) == w2_mod.EXPECTED_W_DELTA_SHAS[s]
         assert old_s2.sha256_file(w2_delta_paths_500[s]) == EXPECTED_W2_DELTA_SHAS_500[s]
         assert old_s2.sha256_file(w2_delta_paths_1000[s]) == EXPECTED_W2_DELTA_SHAS_1000[s]
+        if is_complete_frozen:
+            assert old_s2.sha256_file(dp_500[s]) == FROZEN_2016E50_DELTA_SHAS_500[s]
+            assert old_s2.sha256_file(dp_1000[s]) == FROZEN_2016E50_DELTA_SHAS_1000[s]
+    if is_complete_frozen:
+        assert old_s2.sha256_file(w3_kfac_p) == FROZEN_2016E50_KFAC_SHA
 
     # ==== PHASE 4: Summaries, paired bootstraps (vs W2, W, U6B, UNTOUCHED), official labels & referee ====
     unt_aggs = {fm: v0935.compute_aggregates(chat_rec["forms"][fm]) for fm in ("primary", "q_near", "raw", "free")}
@@ -1890,7 +2167,35 @@ def mode_run(args: argparse.Namespace) -> None:
         "experiment": "item_w3_bigchat_kfac_1000steps",
         "group_name": GROUP_NAME,
         "authority_ref": "AUTHOR'S NOTE 2026-12-09 10:02 PT (Item W3)",
-        "model_chat": f"{g1_mod.MODEL_ID_E2B_IT}@{REV_E2B_IT}",
+        "model_chat": f"google/gemma-4-E2B-it@{REV_E2B_IT}",
+        "completion_provenance": {
+            "mode": args.mode,
+            "retraining_performed": (not is_complete_frozen),
+            **(
+                {
+                    "training_commit": FROZEN_2016E50_COMMIT,
+                    "training_script_sha256": FROZEN_2016E50_SCRIPT_SHA,
+                    "training_run_log_sha256": FROZEN_2016E50_LOG_SHA,
+                    "reason": (
+                        "Run 2016e50 completed 100% of W3 K-FAC construction, 3-seed 1,000-step training, "
+                        "full synthetic eval, Item V, fp32 chat50 KL, and 10-step KD fresh monitor, then "
+                        "raised AttributeError on report-assembly line 1893. Zero-retraining complete_frozen "
+                        "pins all 20 frozen 2016e50 artifacts by SHA-256 and recomputes Item V, fp32 chat50 "
+                        "KL+id48, live fp32 KD fresh monitor at steps 500 & 1,000 (plus W2@500/1000 parity), "
+                        "and all Phase 4 paired bootstraps & labels."
+                    ),
+                    "frozen_2016e50_kfac_sha256": FROZEN_2016E50_KFAC_SHA,
+                    "frozen_2016e50_delta_shas_step500": {f"s{s}": FROZEN_2016E50_DELTA_SHAS_500[s] for s in SEEDS_3},
+                    "frozen_2016e50_delta_shas_step1000": {f"s{s}": FROZEN_2016E50_DELTA_SHAS_1000[s] for s in SEEDS_3},
+                    "frozen_2016e50_preds_shas_step500": {f"s{s}": FROZEN_2016E50_PREDS_SHAS_500[s] for s in SEEDS_3},
+                    "frozen_2016e50_preds_shas_step1000": {f"s{s}": FROZEN_2016E50_PREDS_SHAS_1000[s] for s in SEEDS_3},
+                    "frozen_2016e50_eval_shas_step500": {f"s{s}": FROZEN_2016E50_EVAL_SHAS_500[s] for s in SEEDS_3},
+                    "frozen_2016e50_eval_shas_step1000": {f"s{s}": FROZEN_2016E50_EVAL_SHAS_1000[s] for s in SEEDS_3},
+                }
+                if is_complete_frozen
+                else {}
+            ),
+        },
         "open_book_disclaimer": (
             "Exploratory open-book chat-model result on google/gemma-4-E2B-it. Zero paper/ edits. "
             "Penalty values are reliable only on their own pool; held-out chat50 KL and KD fresh-pool KL are reported."
@@ -1949,7 +2254,8 @@ def mode_run(args: argparse.Namespace) -> None:
             "w3_ratio_1000_over_500": round(float(monitor_curve["step_1000"]["mean_kl_unrounded"]) / float(monitor_curve["step_500"]["mean_kl_unrounded"]), 6),
             "w3_ratio_1000_over_500_unrounded": float(monitor_curve["step_1000"]["mean_kl_unrounded"]) / float(monitor_curve["step_500"]["mean_kl_unrounded"]),
             "w3_train_stats_by_seed": {
-                f"s{s}": {f"step_{st}": monitor_train_stats[s][st] for st in MONITOR_STEPS} for s in SEEDS_3
+                f"s{s}": {f"step_{st}": monitor_train_stats[s][st] for st in sorted(monitor_train_stats[s].keys())}
+                for s in SEEDS_3
             },
         },
         "seeds": {
@@ -2019,7 +2325,7 @@ def mode_run(args: argparse.Namespace) -> None:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description="Item W3: UNION6 VARIED_9600 1,000 steps with 1,024-prompt Dolly-15k chat K-FAC (3 seeds).")
-    ap.add_argument("--mode", choices=("self_test", "run"), required=True)
+    ap.add_argument("--mode", choices=("self_test", "run", "complete_frozen"), required=True)
     ap.add_argument("--report-path", default=None)
     args = ap.parse_args()
     if args.mode == "self_test":
