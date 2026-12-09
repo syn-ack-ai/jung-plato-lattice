@@ -9844,3 +9844,215 @@ results stay exploratory.
   - `S3`: `0.9938 / 0.5604` | `ALL_7`: `0.6899 / 0.6899` (`+0.1238 / +0.1077` vs untouched; `+0.0652 / +0.0571` vs `P1`; `-0.0464 / -0.0563` vs `W`; `+0.0548 / +0.0741` vs `U6B`).
 - **Saved Deltas (`step 500` Q-row only, `2,359,296` params):** `s101 = 168d0a6e...`, `s102 = eeefe82f...`, `s103 = 429f5b56...`; `delta_l2 = 3.13667`, `fisher_pen_all = 4.7527e-05`; cosines: `SPEC4 vs P1 = 0.7375`, shared-2 `(L24H7, L24H3)` vs `W = 0.8549`, vs `U6B = 0.6480`.
 - **Blind Referee Scorecard (`06:11 PT`):** **`0/1`** (`Y-P1 (low confidence): Y_BEST_OF_BOTH.` -> **MISS**).
+
+
+---
+
+## AUTHOR'S NOTE 2026-12-09 06:55 PT + 07:04 PT — Power Fix, Cleanup & Item KD Pre-Registration (`W2` Drift-Leak Curvature Attribution Ladder)
+
+### 1. Verbatim Author's Notes
+
+#### 1a. `AUTHOR'S NOTE 2026-12-09 06:55 PT`
+```text
+AUTHOR'S NOTE 2026-12-09 06:55 PT
+FOR: PAPER AGENT (antigravity, dreamer). Not for tinyarch.
+Replaces the 06:33 and 06:54 PT notes. Adds Item KD to the 06:11 PT
+queue. Do not interrupt Item Y if running.
+QUEUE: Y -> KD -> BR -> PAUSE.
+
+ITEM KD: where does the W2 drift leak come from? (forward-only, no
+training; pre-register and commit before running)
+- Motivation: from W@500 to W2@1000 the stored K-FAC penalty stayed
+  flat (4.43e-5 -> 4.42e-5, 0.998x) while delta_l2 grew 4.55 -> 6.18
+  and fp32 chat50 KL rose 3.88e-5 -> 7.76e-5 (2.001x).
+- Deltas scored (saved, 3 seeds each): UNION6_BROAD@500, W@500,
+  W2@500, W2@1000.
+- Scale: state the stored penalty's convention, then put every rung
+  on the KL scale 0.5 * Delta^T F Delta, so rung / true-KL ~ 1.0 when
+  exact. R2-R4 in fp32, on the post-softcap logits.
+- Ladder (each rung removes one approximation; same 6 heads; no rung
+  reads chat50 items):
+    R0 stored K-FAC 93e324f1 on its exact mixture (X_struct 14 cells
+       + WT2 + chat, same weights). Also report the X_struct, WT2
+       and chat parts separately.
+    R1 EK-FAC in the step-0 eigenbasis on the same R0 mixture (and
+       parts).
+    R2 exact Fisher quadratic at theta_0 on the same R0 mixture (and
+       parts):
+         R2a = sum of the 6 single-head exact quadratics (only that
+               head's delta applied each time);
+         R2b = joint 6-head exact quadratic.
+       Method: JVP, or if JVP is unsupported, an fp32 centered finite
+       difference of the logits, dz = (z(theta0 + e*Delta) -
+       z(theta0 - e*Delta)) / (2e), kl_quad = 0.5 * E_x[Var_p(dz)];
+       run e = 1e-3 and 5e-4 and require agreement within 1e-3
+       relative (if not, report both and flag the rung).
+    R3 exact joint Fisher quadratic at theta_0 (R2b method, same 0.5
+       scale) on a FRESH chat-style pool (>= 2,048 positions, disjoint
+       from chat50, the penalty pool, X_struct and all eval items;
+       log its sha).
+    R4 true fp32 KL (apply the delta) on that same fresh pool.
+    R5 oracle midpoint, report-only ceiling: K-FAC rebuilt at
+       theta_{W@500} (s101..s103) on the R0 mixture, applied to the
+       full delta from theta_0; report both F(theta_{W@500}) and the
+       path average 0.5 F_0 + 0.5 F(theta_{W@500}).
+  Report-only extras: lookahead and temperature-cushion proxies if
+  cheap; no label rides on them.
+- Readout per rung: ratio P(W2@1000) / P(W@500) against the true
+  chat50 ratio (2.001x); per-build values with seeds; rung / true
+  chat50 KL for every build.
+- Attribution (descriptive, from rung-to-rung gaps): Kronecker error
+  within heads (R0 -> R1 -> R2a); cross-head terms (R2a -> R2b);
+  mixture dilution (R2b full mixture -> R2b chat part); chat-pool
+  mismatch (R2b chat part -> R3); beyond-quadratic (R3 -> R4).
+- Label KD_STEP0_FIX_EXISTS: any step-0 rung (R1, R2a or R2b) reaches
+  a W2@1000 / W@500 ratio >= 1.50x.
+- Blind referee predictions (log verbatim):
+    KD-P1 (low confidence): KD_STEP0_FIX_EXISTS, via R2 (exact Fisher,
+      same mixture).
+    KD-P2 (low confidence): R1 (EK-FAC) alone stays below 1.50x.
+
+ITEM W3 (DRAFT ONLY; do not pre-register or run until an Author's
+Note after KD): if KD_STEP0_FIX_EXISTS, retrain W2's recipe (1,000
+steps, s101..s103) with the winning step-0 curvature, scale-matched
+so its penalty on a fixed step-0 probe delta equals 93e324f1's (log
+the factor). If only R2b catches the leak, W3 needs an online Fisher-
+vector product or a direct KL term rather than a per-head matrix.
+Pass bar: primary WEAK-8 >= 0.94 AND T1+T2 >= 0.578333 AND 0 missed
+cost bars AND fp32 chat50 KL <= 1.25x UNION6_BROAD.
+
+Store no text. 300 W cap, 2 s watchdog, TF32 off. Zero paper/ edits.
+Results stay exploratory.
+```
+
+#### 1b. `AUTHOR'S NOTE 2026-12-09 07:04 PT`
+```text
+AUTHOR'S NOTE 2026-12-09 07:04 PT
+FOR: PAPER AGENT (antigravity, dreamer). Not for tinyarch.
+Replaces the 07:00 PT note. Resolves the 06:53 PT hard stop.
+QUEUE: power fix -> dreamer cleanup -> KD (06:55 PT note) ->
+BR downloads -> BR -> PAUSE.
+
+RECEIPT (verified read-only, 0 paper/ diffs)
+- Item Y: 403fbced -> 759c1ffb, script e9cf165e (unchanged), report
+  3c53f0a3. Ref 0/1 (Y-P1 miss). The power event changed the GPU cap
+  mid-run, not the arithmetic; parity checks passed: accepted.
+
+WORDING LOCK (Y)
+- "SPEC4 heads trained on W's varied mix gave the lowest chat drift
+  of any varied-surface build (0.62x UNION6_BROAD), kept primary
+  function-return at 0.99 and held-out alias_chain:B at 0.74, with 0
+  missed cost bars, but transferred less to the hard table formats
+  than W (0.49 vs 0.61) and lowered raw function-return from P1's
+  0.74 to 0.56. In the heads x data 2x2, both varied data and
+  UNION6's extra heads add table transfer." Do not attribute Y's
+  lower drift to specific removed heads; SPEC4 is a different head
+  set.
+
+POWER (Author-approved, 2026-12-09)
+1. Confirm unattended-upgrade has finished (no dpkg/apt lock held).
+2. Before each GPU batch: stop and mask apt-daily.timer and
+   apt-daily-upgrade.timer. At each PAUSE: unmask them, and if
+   updates are pending, run them while the GPU is idle. Log each
+   mask / unmask with time. These need root: if sudo would prompt
+   for a password, do NOT work around it; stop, print the exact
+   commands for the Author to run, and wait.
+3. Then clear OVERPOWER_FLAG and restore the 300 W cap. Keep the 2 s
+   watchdog and its 250 W fallback exactly as they are. Log the flag
+   clear (time, reason: apt-daily-upgrade spike at 06:47 PT, max
+   total 502.2 W for 2 s, 0 Xids).
+
+DREAMER CLEANUP (Author-approved, 2026-12-09)
+- Goal: free disk for BR's model and dataset downloads.
+- MAY delete:
+    temp files and transient outputs (/tmp leftovers, stale
+    _transient_* files, partial or failed downloads);
+    pip / HF / torch caches for packages or models not used by any
+    queued item;
+    model weights that NO queued item (KD, BR, and the SPEC4 50/50
+    follow-up) uses AND that can be re-downloaded from an ungated
+    public repo.
+- NEVER delete: anything whose path or sha256 appears in a committed
+  report or the prereg log (saved deltas, step checkpoints, K-FAC
+  files, eval .json / .npy, quarantine folders, watchdog logs and
+  CSVs), the git repo, active venvs, gemma-4-E2B-it, gemma-4-E4B
+  base, Inkling-2-Mini, Qwen3-8B-Base, gated models, or anything
+  you cannot re-download.
+- Before deleting: write a list (path, size, reason, category) to a
+  cleanup log; then delete only the MAY-delete entries; report disk
+  free before and after. If unsure about a file, keep it and list it
+  as "kept, unsure".
+
+ITEM KD: run as written in the 06:55 PT note.
+
+ITEM BR updates (supersede the matching parts of 06:11 and 07:00 PT):
+- Text side, Author-approved download to dreamer (replaces the Mac
+  extraction): download the missing Sec 4.1 consensus families in
+  their original PyTorch / safetensors repos, using the base variant
+  wherever Sec 4.1 used base (Qwen3.5 9B, Llama 3.1 8B, Mistral 7B
+  v0.3), plus Llama-3.2-3B (the encoder's exact text target). Log
+  repo id, revision and size for each. Use only access the Author's
+  HF account already has; NEVER request gated access. For any model
+  that is gated without existing access, fall back to the 07:00 PT
+  Mac extraction for that model only. Do NOT download
+  gemma-4-E4B-it (not approved). Note in the report that dreamer
+  runs bf16 originals while Sec 4.1 ran MLX quantized variants.
+- Dataset, before any fetch: read universal_brain/configs/meg.yaml
+  and the NeuralBench split files read-only; report whether the base
+  checkpoint's pretraining included Gwilliams 2023 MEG-MASC and which
+  subjects are strictly held out.
+    If >= 10 MEG-MASC subjects are strictly held out: fetch up to 15
+      of them (deterministic sorted order; as many as fit above the
+      >= 50 GB free floor; ses-0, all 4 stories); all labels on them.
+    If fewer: fetch 12 subjects (held-out ones first, then sorted
+      order), compute all labels on the 12 with a CONTAMINATION flag
+      on every label, and report the held-out subset separately.
+      Note in the report that contamination favours Llama in
+      BR_SHARED_BEYOND_TARGET and inflates BR_SIGNAL and
+      BR_ENCODER_ADDS.
+- Disk order: models first, then the dataset; the >= 50 GB free floor
+  holds after BOTH. If everything does not fit, drop dataset
+  subjects first (never below 10), then Llama-3.2-3B (use the Llama
+  3.1 8B stand-in), then fall back to the Mac extraction for the
+  largest model.
+- Install universal-brain and its pinned neural* packages only in the
+  isolated venv ~/venvs/ubrain; log versions.
+- Everything else in BR (06:11 PT: fits per fold, targets, null,
+  labels, predictions) is unchanged.
+
+Store no text. 300 W cap, 2 s watchdog, TF32 off. Zero paper/ edits.
+Results stay exploratory.
+```
+
+### 2. Power Maintenance & Host Cleanup Receipts (`2026-12-09 07:04 PT`)
+
+- **Power Fix (`2026-12-09 07:06:22 PST`, logged to remote `power_maintenance_log.txt`):**
+  1. Verified zero `dpkg`/`apt` lock held and zero `unattended-upgrade` processes active.
+  2. Stopped and masked `apt-daily.timer` and `apt-daily-upgrade.timer` before the GPU batch (`[2026-12-09 07:06:22 PST]`; to be unmasked and pending updates run while GPU is idle at PAUSE).
+  3. Logged and cleared `OVERPOWER_FLAG` (reason: `apt-daily-upgrade` spike at `06:47 PT`, max total `502.2 W` for `2 s`, `0` Xids) and restored `300.00 W` GPU power cap while keeping the `2 s` RAPL watchdog and `250 W` fallback unchanged.
+- **Host Cleanup (`2026-12-09 07:10:18 PST`, itemized pre-deletion log written to remote `dreamer_cleanup_20261209.log`):**
+  - Deleted `701` verified MAY-delete entries (`17.483 GB` total): ungated unused models (`google/gemma-4-E2B` `10.28 GB`, `Qwen/Qwen3-1.7B-Base` `3.45 GB`, `Qwen/Qwen3-0.6B` `1.52 GB`), conda `.conda`/`.tar.bz2` archive cache (`1.32 GB`), npm `_cacache` (`0.82 GB`), cargo registry cache (`0.08 GB`), HF `xet` transfer cache (`0.007 GB`), and stale `/tmp` transient logs/drafts.
+  - Preserved all committed artifacts/deltas/K-FAC/watchdogs, active venvs (including isolated `ubrain` venv), `gemma-4-E2B-it`, `gemma-4-E4B` base, `Inkling-2-Mini`, `Qwen3-8B-Base`, `Qwen3-0.6B-Base`, `wikitext`, `hub/blobs` (4 live symlinks), and `16` `KEPT` / `KEPT_UNSURE` items.
+  - Root disk free (`/`): `88 GB` (pre-ubrain) -> `81 GB` (post-ubrain venv install) -> **`98 GB` free** after cleanup (`48 GB` available above the `>= 50 GB` free floor).
+
+### 3. Item KD Pre-Registration (`item_kd_w2_drift_leak_attribution`, Forward-Only, Zero Training)
+
+- **Script:** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/scripts/run_exploratory_gemma4_e2b_it_item_kd_drift_leak_cuda.py`
+  - **SHA-256 (frozen pre-run):** `789c051c8788041336fd61c7cfbc730ff87b3baeeb8f6551b590c6dec166e67a`
+  - **Independent Read-Only Code Review:** `Item KD Code Reviewer` (`5b1a7828`) — **`VERDICT: PASS`** (`0` blocker, `0` moderate, `0` minor on final SHA `789c051c...`)
+  - **Live CPU Self-Test (`--mode self_test`):** `SELF_TEST_OK` (`R0_stored` max rel diff vs 12 committed `fisher_pen_all_seeds` = `3.28e-5`; `R0` ratio `W2@1000 / W@500 = 0.9970x` vs true `chat50 = 2.0014x`; R0 pool hashes exact; `fresh_chat` `n = 100` has `0/8` exact & 12-gram & `0` R0 token-ID overlap; K-FAC, EK-FAC rank-1 + general `N=5`, `_register_jvp_hooks`, JVP/FD/KL, label, and privacy unit tests passed).
+- **Scale Convention & Method:**
+  - Stored K-FAC penalty `final_fisher_pen_all` (`tb_mod.fisher_quad_penalty`) equals $\sum_{h \in \mathrm{UNION6}} \tfrac{1}{2}\operatorname{Tr}(\Delta W_h^\top G_h \Delta W_h A_{\ell(h)})$, which already carries the $0.5$ factor on the KL quadratic scale $\tfrac{1}{2}\Delta^\top F \Delta$. Every rung `R0..R5` is reported on this exact $0.5\,\Delta^\top F \Delta$ / KL scale.
+  - Exact `R2a`, `R2b`, `R3` Fisher quadratics run in IEEE `fp32` (`allow_tf32 = False`, post-softcap `30.0`, `fp64` softmax/variance accumulation) via exact forward-mode AD JVP (`torch.autograd.forward_ad`), cross-checked live against (i) full-sequence `fp32` sliced-Q parity (`<= 1e-5`), (ii) reverse-mode VJP on both multi-position and single-token `X_struct` paths (`<= 1e-5`), and (iii) centered `fp32` finite differences at $\varepsilon \in \{10^{-3}, 5\times 10^{-4}\}$ (`W@500 s101` and `W2@1000 s101`, `1e-3` relative pair flag). `R4` applies the full Q-row delta (`scale = 1.0`, untargeted rows verified exact) and computes exact `fp32/fp64` `KL(p_0 || p_edit)` on the same fresh chat pool.
+- **Saved Deltas & Pinned Inputs (Zero Training, Zero `chat50` GPU Reads):**
+  - 12 Q-row-only UNION6 deltas (`3,932,160` params, `s101..s103`): `U6B@500` (`ed64a240 / 5f18ca2d / 9ff79b16`), `W@500` (`ae74e3f6 / 0ad06602 / 1800d1fb`), `W2@500` (`fd51cf6e / 22d0ca1b / ece01455`), `W2@1000` (`226a97dc / 28200d12 / 39051341`).
+  - Frozen R0 K-FAC `93e324f1...` (`3,168` pos = `WT2 1,024 + chat 1,024 + X_struct 1,120`, `M = 2`, reused seed `20262641`), committed reference reports (`0ad7ba28`, `6b63e9d1`, `dadfd689`), and fresh chat pool `bench/archetypes/fluent/mid/chat_held_prompts.jsonl` (`a69ca201...`, `100` OASST2 prompts, `>= 2,048` reply positions, strictly disjoint from `chat50`, R0 `chat`/`WT2`/`X_struct`, synthetic eval, `Item V`, `BROAD_9600`, and `VARIED_9600`).
+  - Fresh unused KD seeds: `SEED_KD_R1_M8 = 20262900` (`M = 8` EK-FAC variance companion), `SEED_KD_VJP_CHECK = 20262901` (live VJP probe).
+- **Rungs, Attribution, Official Label & Blind Referee Predictions:**
+  - Rungs: `R0` (stored `93e324f1` + per-part `wt2`/`chat`/`xstruct` + weighted sum), `R1` (step-0 eigenbasis EK-FAC on mix + parts + `M=8` check), `R2a` (sum of 6 single-head exact JVPs on mix + parts), `R2b` (joint 6-head exact JVP on mix + parts), `R3` (joint exact JVP on fresh chat pool), `R4` (true `fp32` KL on fresh chat pool), `R5` (report-only oracle midpoint K-FAC at `theta_{W@500}` and `0.5 F_0 + 0.5 F(theta_{W@500})`), plus report-only temperature-cushion (`T = 1.5, 2.0`) and secant-delta (`W2@1000 - W2@500`) proxies.
+  - Official Label (`KD_STEP0_FIX_EXISTS`): `True` iff any step-0 rung (`R1`, `R2a`, or `R2b` on full R0 mixture, unrounded 3-seed mean ratio) achieves `P(W2@1000) / P(W@500) >= 1.50x`.
+  - Blind Referee Predictions (logged verbatim):
+    - `KD-P1 (low confidence): KD_STEP0_FIX_EXISTS, via R2 (exact Fisher, same mixture).`
+    - `KD-P2 (low confidence): R1 (EK-FAC) alone stays below 1.50x.`
+  - Note: **Item W3 is DRAFT ONLY** and will NOT be pre-registered or run without an explicit Author's Note after Item KD.
+- **Hardware & Hygiene:** `300 W` GPU cap, `2 s` RAPL watchdog (`250 W` fallback), `TF32 = False`, zero raw text stored, `0` `paper/` diffs.
