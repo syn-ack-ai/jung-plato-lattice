@@ -9819,3 +9819,28 @@ results stay exploratory.
   - `WEAK-8` is reported without a label.
 - **Blind Referee Prediction (Logged Verbatim Before Run):**
   - `Y-P1 (low confidence): Y_BEST_OF_BOTH.`
+
+
+### 3. Item Y Post-Run Record (`Y_SPEC4_VARIED_W`, Completed & Verified)
+
+- **Pre-reg Commit -> Post-run Commit:** `403fbced5327d3eee7aa077e32d8d2480d1ba933` -> *(this commit)*
+- **Script (unchanged from pre-reg):** `run_exploratory_gemma4_e2b_it_item_y_spec4_varied_w_cuda.py`, SHA-256 `e9cf165e8b721b55ad80d3dc36ce66f055b5bad6bfb4f7b4a99b03df5daac7ca`
+- **Report:** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/v4_reasoning_unlock/exploratory_gemma4_e2b_it_item_y_spec4_varied_w_report.json` (`508,142 B`, SHA-256 `3c53f0a3fb4c7ee8f40a6588a469d96b37ce0f8da72d58708ac220a812e735c9`)
+- **Runtime & Hardware Safety (`OVERPOWER_FLAG` HARD-STOP TRIGGERED):**
+  - Elapsed: `1,181.0 s`, `RC = 0`, `post_unload_vram_mb = 16.25 MB`, `0` Xids, `TINY_CI_HITS = []`, `12/12` saved reference deltas intact post-run, exact `0.0` parity diff on `chat50` fp32 (`U6B s101`, `W s101`, `P1 s101`) and `0.0` Item V zero-control diff, `zero_text_stored = True`, `allow_tf32 = False`, `0` `paper/` diffs.
+  - **Watchdog (`tag = item_y_spec4_varied_w`, `586` rows, lines `53,307 -> 53,893`):** mean `338.95 W`, `gt400 = 3` rows, `max = 502.20 W` (`gpu = 249.11 W, cpu_pkg = 253.09 W` at `06:47:44 PT`; `498.32 W` at `06:47:46 PT`). Root cause confirmed via `systemctl list-timers` / `journalctl` / `/var/log/apt/history.log`: Ubuntu's `apt-daily-upgrade.timer` (`unattended-upgrade` + `dpkg` / `os-prober` / kernel header cleanup) fired at `06:47:02 PT` while Item Y was in Phase 2/3. At `06:47:34 PT` (`gpu = 299.42 W, cpu = 125.15 W, total = 424.57 W`), `pwr_watchdog.py` automatically lowered the GPU cap to `250 W` and wrote `OVERPOWER_FLAG` (preventing a `~553 W` PSU OCP trip). Per standing safety rules, `OVERPOWER_FLAG` and the `250 W` cap are left untouched and **all further GPU jobs are hard-stopped** pending Author review.
+- **Official Label (`Y_BEST_OF_BOTH`, 3-seed means, exact integer rationals):** **`False`** (`3/5` bars met, `2/5` missed)
+  - `T1+T2 >= 0.578333` (`>= 556/960`): **`False`** — `0.488542` (`469/960`; vs untouched `0.2344`, `+0.2542` `[+0.2240, +0.2844]`; vs `P1` `0.3542`, `+0.1344` `[+0.1104, +0.1594]`; vs `U6B` `0.4323`, `+0.0563` `[+0.0292, +0.0833]`; vs `W` `0.6083`, `-0.1198` `[-0.1417, -0.0990]`; raw `T1+T2 = 0.3667` vs `P1 0.1906`, `U6B 0.2344`, `W 0.5948`).
+  - `primary S3 >= 0.95` (`>= 456/480`): **`True`** — `0.99375` (`477/480`; vs `UNT/P1 1.0000`, `W 0.8917`, `U6B 0.7479`).
+  - `raw S3 >= 0.70` (`>= 336/480`): **`False`** — `0.560417` (`269/480`; vs untouched `0.9250` `[-0.3646]`, vs `P1` `0.7354` `[-0.1750, CI -0.2104..-0.1417]`, vs `W` `0.4042` `[+0.1562]`, vs `U6B` `0.4021` `[+0.1583]`).
+  - `fp32 chat50 KL <= 1.25x UNION6_BROAD`: **`True`** — `2.718850e-05` (`0.618877x U6B`, `1.048583x P1`, `0.700858x W`; seeds `2.7042e-05 / 2.8188e-05 / 2.6336e-05`; `id48 = 0.960`, seeds `0.96 / 0.94 / 0.98`).
+  - `0 missed cost bars`: **`True`** — `0` missed (`alias_chain:B = 0.7375`, `-0.0250` vs untouched `0.7625`, `+0.0271` vs `W 0.7104`, `+0.0500` vs `U6B 0.6875`, `-0.0521` vs `P1 0.7896`; `alias_chain:A` [hint comment] `= 0.5500`; `dWT2 w/ BOS = -0.000174` [`-0.0033%` of `5.206671`], `dWT2 w/o BOS = -0.007410` [`-0.0761%` of `9.733856`]; `entity_in_box:B` [`0.9875`, untouched `0.03125` cannot detect damage]).
+- **`WEAK-8` (reported without a label per `06:11 PT` note):**
+  - Primary `0.771094` (`2,961/3,840`, seeds `0.7617 / 0.7656 / 0.7859`; `table_rows_2 = 0.3094`, `scope_V1:py_nocmt = 0.7958`, `scope_V2 = 0.9875 / 0.9396 / 0.9125`), raw `0.980729`, `q_near 0.842188`, `free 0.567708`.
+- **Item V Summary (Primary / Raw, 3-seed means):**
+  - `T1`: `0.6479 / 0.3187` | `T2`: `0.3292 / 0.4146` | `T3`: `0.9042 / 0.9146` | `K1`: `0.9812 / 0.9396`
+  - `S1_nested`: `0.1625 / 0.7167` | `S1_loop`: `0.2917 / 0.9250` (`S1` pooled `0.2271 / 0.8208`)
+  - `S2` net: `0.7458 / 0.8604` (`S2_global = 0.9417 / 0.9500`, `S2_no_global = 0.5500 / 0.7708`)
+  - `S3`: `0.9938 / 0.5604` | `ALL_7`: `0.6899 / 0.6899` (`+0.1238 / +0.1077` vs untouched; `+0.0652 / +0.0571` vs `P1`; `-0.0464 / -0.0563` vs `W`; `+0.0548 / +0.0741` vs `U6B`).
+- **Saved Deltas (`step 500` Q-row only, `2,359,296` params):** `s101 = 168d0a6e...`, `s102 = eeefe82f...`, `s103 = 429f5b56...`; `delta_l2 = 3.13667`, `fisher_pen_all = 4.7527e-05`; cosines: `SPEC4 vs P1 = 0.7375`, shared-2 `(L24H7, L24H3)` vs `W = 0.8549`, vs `U6B = 0.6480`.
+- **Blind Referee Scorecard (`06:11 PT`):** **`0/1`** (`Y-P1 (low confidence): Y_BEST_OF_BOTH.` -> **MISS**).
