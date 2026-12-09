@@ -9588,3 +9588,28 @@ exploratory.
 - **Blind Referee Predictions (verbatim from `AUTHOR'S NOTE 2026-12-08 21:00 PT`):**
   - `X-P1 (low confidence): X_RAW_S3_HEAD, and the head is L27H7.`
   - `X-P2 (low confidence): X_SCOPE_FROM_HEADS.`
+
+### Item X Post-Run Record (2026-12-08 21:41 PT)
+
+- **Status:** `OK` (`exploratory`, forward-only `0` training steps, `0` `paper/` diffs, zero raw text stored, `allow_tf32 = False`, Q-row-only deltas asserted).
+- **Mandatory Framing Disclaimer:** *"Zeroing one head inside a jointly trained 6-head delta is a screening pointer, not a substitute for retraining without that head."*
+- **Pre-Reg Commit & Script:** `9d887c7` (`9d887c702b2f4502450d5fb88109362f5648f29f`), script `run_exploratory_gemma4_e2b_it_item_x_head_ablation_and_p1_cuda.py` (`1,310` lines, `68,893 B`, **`SHA256 = 2503a608abab7a43ba36c77ec6fae99e7ee4747410ea8a889402811ad6083845`**, unchanged).
+- **Immutable Report JSON:** `exploratory_gemma4_e2b_it_item_x_head_ablation_and_p1_report.json` (`3,285,413 B`, **`SHA256 = ebe2aec5bb8b561251f0367b9ee11771dcba76953a2b7d13a429b1766f37315d`**).
+- **Runtime, Parity & Safety:**
+  - `elapsed_sec = 685.9 s`, `post_unload_vram_mb = 8.12 MB`, `TINY_CI_HITS = []`, privacy checks clean, `0` NVRM Xids in kernel journal.
+  - Parity: `apply_dq_dict_exact_max_diff = 0.0`, `zero_control_post_diff = 0.0`, `item_v_exact_parity_vs_d38dfb45_and_6b63e9d1 = True` (all slices × both forms incl. per-seed), `chat50` `ZERO_CONTROL = 0.0 / id48 = 1.0`, full `U6B` / `W` `chat50` parity `6.8e-21 / 0.0`, `15/15` saved deltas verified untouched post-run.
+  - **Watchdog (`300.00 W` cap, 2 s RAPL, `tag = item_x_head_ablation`):** `341` new rows (`RB = 52,186 -> RA = 52,527`), `max = 359.85 W`, `gt400 = 0`, `OVERPOWER_FLAG = ABSENT`; cumulative `52,526` data rows, `max = 381.64 W`, `gt400 = 0`.
+- **Official Labels (`21:00 PT`, 3-seed means, exact integer rationals, standing `> 1e-12` CI rule):**
+  - **`X_RAW_S3_HEAD = False`** (`qualifying_heads = []`): no single head reaches `raw_S3 >= 0.80` (`384/480`) in either build (max is `-L24H7`: `277/480 = 0.5771` in `U6B`, `313/480 = 0.6521` in `W`, and its primary `T1+T2` drop is `66/960 = 0.0688` / `61/960 = 0.0635`, both `>= 0.05`).
+  - **`X_SCOPE_FROM_HEADS = True`** (`P1` confirmed `SPEC4` [`L24H7, L24H3, L20H3, L18H7`, `2,359,296` params] on `BROAD_9600` [`n_pool = 9600`, `K-FAC 93e324f1`, `mu = 2000`, `step = 500`]): `P1` primary `S3 = 480/480 (1.0000 >= 0.95)` AND raw `S3 = 353/480 (0.735417 >= 0.70)`.
+- **Blind Referee Scorecard (`1/2`):**
+  - `X-P1 (low confidence): X_RAW_S3_HEAD, and the head is L27H7.` -> **MISS** (`X_RAW_S3_HEAD = False`; `-L27H7` gives only `+0.0583` raw `S3` in both builds while dropping `scope_V1:py_nocmt` to `0.171 / 0.140`).
+  - `X-P2 (low confidence): X_SCOPE_FROM_HEADS.` -> **HIT** (`P1` `pri_S3 = 1.0000`, `raw_S3 = 0.7354`).
+- **Part 1 Key Screening Numbers (`UNION6_BROAD` / `UNION6_VARIED_W`, 3-seed means):**
+  - Best raw-`S3` head: **`-L24H7`** (unique max, mean raw-`S3` gain `+0.2115` [`+203/960`]: `U6B 0.4021 -> 0.5771 [+0.1750]`, `W 0.4042 -> 0.6521 [+0.2479]`; pri `S3`: `0.7479 -> 0.9646`, `0.8917 -> 0.9917`; pri `T1+T2`: `-0.0688` / `-0.0635`; pri `S1`: `-0.3000` / `-0.2562`; **primary `fp32 chat50 KL`: `U6B 3.3273e-05 [0.757x full, id48 0.953]`, `W 2.7482e-05 [0.708x full, id48 0.940]`**).
+  - Second & third raw-`S3` heads: **`-L29H1`** (`+0.1604` -> `0.5625` / `+0.2188` -> `0.6229`; pri `T1+T2` `-0.0479 / -0.0625`; companion `chat50 0.991x / 1.006x`), **`-L24H3`** (`+0.0917` -> `0.4938` / `+0.1375` -> `0.5417`; pri `T1+T2` `-0.0688 / -0.0865`; companion `chat50 0.880x / 0.803x`).
+  - Remaining heads: **`-L27H7`** (`+0.0583` -> `0.4604` / `+0.0583` -> `0.4625`; pri `sV1` `0.1708 / 0.1396`; companion `chat50 0.932x / 0.941x`), **`-L29H5`** (`+0.0375` -> `0.4396` / `+0.0292` -> `0.4333`; companion `chat50 0.947x / 0.919x`), **`-L15H1`** (`+0.0458` -> `0.4479` / `-0.0125` -> `0.3917`; pri `T1+T2` `+0.0365` in `U6B`, `-0.0042` in `W`; companion `chat50 0.511x / 0.633x`).
+- **Part 2 Full `2x2` (`SPEC4 / UNION6 x c67f00ed / BROAD_9600`; `UNION6_C67` report-only 4th corner):**
+  - Primary `S3`: `M2 (SPEC4 x c67) 1.0000`, `P1 (SPEC4 x BROAD) 1.0000` vs `UNION6_C67 0.7646`, `U6B 0.7479` (`heads` `+0.235 / +0.252`, `data` `0.000 / -0.017`).
+  - Raw `S3`: `M2 0.7229`, `P1 0.7354` (`+0.3333 [+0.2625, +0.4042]` vs `U6B`, `+0.0125` ns vs `M2`) vs `UNION6_C67 0.4000`, `U6B 0.4021` (`heads` `+0.323 / +0.333`, `data` `+0.013 / +0.002`; untouched `0.9250`).
+  - Primary `T1+T2` / `S1` / `S2_net`: `M2 0.3802 / 0.1125 / 0.7625`, `P1 0.3542 / 0.1167 / 0.7500`, `UNION6_C67 0.4448 / 0.2792 / 0.7063`, `U6B 0.4323 / 0.3396 / 0.7063` (all `P1` cells `non_digit = 0.0`).
