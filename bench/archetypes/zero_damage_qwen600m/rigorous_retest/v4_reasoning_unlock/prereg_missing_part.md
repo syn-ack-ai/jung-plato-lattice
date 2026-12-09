@@ -9639,3 +9639,11 @@ exploratory.
   - `W2-P1 (low confidence): W2_IN_TEMPLATE_RECOVERED is FALSE (primary WEAK-8 rises but stays below 0.94).` *(Formal match: `not W2_IN_TEMPLATE_RECOVERED`; parenthetical `w2_weak8 > w_weak8 and w2_weak8 < 0.94` also tracked and reported separately.)*
   - `W2-P2: W2_TRANSFER_HELD.`
   - `W2-P3 (low confidence): W2_CHAT_OK.`
+
+### Item W2 Pre-Run Helper Fix Addendum (`v3`, 2026-12-08 21:47 PT)
+
+- **Pre-model-load halt (`f53e50e`, `v2` `1fce697d...`):** Exited `RC=1` in 15 s on CPU **before loading the GPU model** (`0` training steps, `0` evals, `0` checkpoints written; watchdog `item_w2_1000steps`: `11` rows [`52,527 -> 52,538`], `max = 86.35 W`, `gt400 = 0`, `OVERPOWER_FLAG = ABSENT`) due to `gp_mod.WT2_N_SEQS` (`AttributeError`; actual constant is `gp_mod.WT2_MAX_CHUNKS`).
+- **Pre-run `v3` alignment (ZERO changes to mix, seeds, schedule, training, metrics, labels, or referee predictions):** Matched all four data/summary helpers verbatim to `item_w` (`be5afe2f`): `_build_wt2_chunks` (`WT2_MAX_CHUNKS`), `_load_ext_kfac_maps` (`A_all` / `G_all`), `_summarize_synthetic_top1` (`is_digit` -> `non_digit`, `mid_arr >= 0`), and `_summarize_synthetic_free` (`is_digit`), and executed all four live inside `mode_self_test()`.
+- **Updated script (`v3`):** `run_exploratory_gemma4_e2b_it_item_w2_1000steps_cuda.py` (`1,103` lines, `59,502 B`, **`SHA256 = cd94726388239b50c749561947ff19470722c24fcbc8ea2728e331d1a10769b1`**).
+- **Independent delta review (`45a91f11-1126-4dc0-9fc2-82577e74701e`):** **`VERDICT: PASS`** (`0` blocker, `0` moderate, `1` cosmetic nit).
+- **Live CPU `--mode self_test`:** **`SELF_TEST_OK`** (`w_ids_sha = 3ce2ef4c953e`, `WT2 = 32` chunks, `K-FAC A_all/G_all`, `_sum_st` / `_sum_free`, `LR(500) = 1.7156e-04`, `LR(1000) = 3.0e-05`, `W+U6B+M2` deltas & `.npy`, `93e324f1` PSD OK). Re-launching under `tag = item_w2_1000steps_v3`.

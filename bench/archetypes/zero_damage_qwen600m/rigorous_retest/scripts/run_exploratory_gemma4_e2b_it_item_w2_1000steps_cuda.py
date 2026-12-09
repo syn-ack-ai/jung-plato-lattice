@@ -356,6 +356,99 @@ def _load_and_verify_w_artifacts(
     return {"w_rep": w_rep, "w_delta_paths": w_delta_paths, "w_preds_pri": w_preds_pri}
 
 
+def _build_wt2_chunks(gtok: Any) -> tuple[list[list[int]], list[list[int]]]:
+    dd = gp_mod.default_data_dir()
+    wt2_lines = json.loads((dd / "wikitext2_raw_test.json").read_text(encoding="utf-8"))
+    wt2_all = gtok.encode("\n\n".join(x for x in wt2_lines if str(x).strip()), add_special_tokens=False)
+    wt2_raw = [
+        wt2_all[i : i + gp_mod.WT2_SEQ_LEN]
+        for i in range(0, min(len(wt2_all) - gp_mod.WT2_SEQ_LEN, gp_mod.WT2_MAX_CHUNKS * gp_mod.WT2_SEQ_LEN), gp_mod.WT2_SEQ_LEN)
+    ]
+    wt2_bos = [[int(g1_mod.BOS_ID)] + ch[:-1] for ch in wt2_raw]
+    assert len(wt2_raw) > 0 and len(wt2_bos) == len(wt2_raw)
+    return wt2_raw, wt2_bos
+
+
+def _load_ext_kfac_maps(ext_kp: Path) -> tuple[dict[int, Any], dict[tuple[int, int], Any]]:
+    import torch
+
+    ext_ck = torch.load(ext_kp, map_location="cpu", weights_only=True)
+    A_map_cpu = {int(li): ext_ck["A_all"][str(li)].clone() for li in TOUCHED_LAYERS_TRAIN}
+    G_map_cpu = {(l, h): ext_ck["G_all"][f"{l}:{h}"].clone() for l, h in UNION6}
+    for li, a in A_map_cpu.items():
+        assert tuple(a.shape) == (1536, 1536) and torch.isfinite(a).all().item(), (li, a.shape)
+    for (l, h), g in G_map_cpu.items():
+        hd = iw_mod.EXPECTED_HEAD_DIMS[l]
+        assert tuple(g.shape) == (hd, hd) and torch.isfinite(g).all().item(), ((l, h), g.shape)
+    return A_map_cpu, G_map_cpu
+
+
+def _summarize_synthetic_top1(
+    t1_arr: np.ndarray,
+    records: list[dict[str, Any]],
+    slice_indices: dict[str, list[int]],
+    ans_arr: np.ndarray,
+    cmp_arr: np.ndarray,
+    mid_arr: np.ndarray,
+    d10_set: set[int],
+) -> dict[str, Any]:
+    out: dict[str, Any] = {}
+    for sn, idxs in slice_indices.items():
+        ix = np.asarray(idxs, dtype=np.int64)
+        st_ = t1_arr[ix]
+        rec: dict[str, Any] = {
+            "acc": round(float((st_ == ans_arr[ix]).mean()), 5),
+            "said_comp": round(float((st_ == cmp_arr[ix]).mean()), 5),
+            "said_other": round(float(((st_ != ans_arr[ix]) & (st_ != cmp_arr[ix])).mean()), 5),
+        }
+        if records[idxs[0]]["is_digit"]:
+            rec["non_digit"] = round(float(np.mean([int(t) not in d10_set for t in st_])), 5)
+        if mid_arr[ix][0] >= 0:
+            rec["said_mid"] = round(float((st_ == mid_arr[ix]).mean()), 5)
+        out[sn] = rec
+    for dt in ("s2a", "s3a", "lk2_fresh", "lk3_fresh"):
+        ks = [k for k in slice_indices if k.startswith(f"{dt}:")]
+        out[f"{dt}:all_1280"] = {k: round(float(np.mean([out[c][k] for c in ks])), 5) for k in ("acc", "said_comp", "said_other")}
+    return out
+
+
+def _summarize_synthetic_free(
+    replies: list[str],
+    records: list[dict[str, Any]],
+    slice_indices: dict[str, list[int]],
+) -> tuple[dict[str, Any], str]:
+    hr = hashlib.sha256()
+    for rp in replies:
+        hr.update(rp.encode("utf-8", errors="replace") + b"\x00")
+    out: dict[str, Any] = {}
+    for sn, idxs in slice_indices.items():
+        n = len(idxs)
+        is_d = records[idxs[0]]["is_digit"]
+        ca = cc = cm = cn_ = 0
+        for i in idxs:
+            rr = records[i]
+            tg = (
+                g1_mod.score_free_digit(replies[i], rr["ans_str"], rr["comp_str"], rr["mid_str"])
+                if is_d
+                else g1_mod.score_free_word(replies[i], rr["ans_str"], rr["comp_str"], rr["classes_str"])
+            )
+            if tg == "ans": ca += 1
+            elif tg == "comp": cc += 1
+            elif tg == "mid": cm += 1
+            elif tg in ("no_number", "no_match"): cn_ += 1
+        rec: dict[str, Any] = {
+            "acc": round(ca / n, 5), "said_comp": round(cc / n, 5),
+            "said_other": round((n - ca - cc) / n, 5), "no_parse_rate": round(cn_ / n, 5),
+        }
+        if records[idxs[0]]["mid_str"] is not None:
+            rec["said_mid"] = round(cm / n, 5)
+        out[sn] = rec
+    for dt in ("s2a", "s3a", "lk2_fresh", "lk3_fresh"):
+        ks = [k for k in slice_indices if k.startswith(f"{dt}:")]
+        out[f"{dt}:all_1280"] = {k: round(float(np.mean([out[c][k] for c in ks])), 5) for k in ("acc", "said_comp", "said_other", "no_parse_rate")}
+    return out, hr.hexdigest()
+
+
 def mode_self_test() -> None:
     from transformers import AutoTokenizer
 
@@ -373,14 +466,17 @@ def mode_self_test() -> None:
     records, slice_indices, _, _ = g2s1_mod.build_g1_eval_records(gtok)
     eval_raw = [gtok.decode(r["ids_raw"][1:], skip_special_tokens=False) for r in records]
     ans_arr = np.asarray([int(r["ans_tid"]) for r in records], dtype=np.int64)
+    cmp_arr = np.asarray([int(r["comp_tid"]) for r in records], dtype=np.int64)
+    mid_arr = np.asarray([int(r["mid_tid"]) if r["mid_tid"] is not None else -1 for r in records], dtype=np.int64)
 
-    iw_mod.validate_upstream_schemas(ans_arr, slice_indices, check_ext_psd=True)
+    up = iw_mod.validate_upstream_schemas(ans_arr, slice_indices, check_ext_psd=True)
     _load_and_verify_w_artifacts(ans_arr, slice_indices, v_items)
 
     mix = v0935.build_training_mixes(qtok, gtok, eval_raw)
     assert v0935.sha256_id_lists(mix["broad_ids"]) == iw_mod.EXPECTED_BROAD_MIX_SHA
     d10_tids = [int(x) for x in mix["d10_tids"]]
     abv_mod._verify_d10_tids(gtok, d10_tids)
+    d10_set = set(d10_tids)
     xs_ids, xs_tags, _ = tb_mod.build_fresh_xstruct_nontest(gtok, set(eval_raw))
     assert len(set(xs_tags)) == 14 and len(xs_ids) == 1120 and v0935.sha256_id_lists(xs_ids) == iw_mod.EXPECTED_XSTRUCT_FULL_SHA
     xs_raw = [gtok.decode(x[1:], skip_special_tokens=False) for x in xs_ids]
@@ -391,11 +487,21 @@ def mode_self_test() -> None:
     )
     assert w_audit["w_ids_sha256"] == EXPECTED_W_MIX_IDS_SHA
     assert w_audit["w_raw_prompts_sha256"] == EXPECTED_W_RAW_PROMPTS_SHA
+
+    # Exercise WT2 chunks, K-FAC A_all/G_all loader, chat50/KL pools, and BOTH _summarize_synthetic_* helpers on CPU!
+    wt2_raw, wt2_bos = _build_wt2_chunks(gtok)
+    A_chk, G_chk = _load_ext_kfac_maps(up["ext_kp"])
+    assert len(A_chk) == 4 and len(G_chk) == 6
+    sc_st_chk = _summarize_synthetic_top1(up["t1_p0"], records, slice_indices, ans_arr, cmp_arr, mid_arr, d10_set)
+    assert abs(v0935.compute_aggregates(sc_st_chk)["WEAK_8"] - 0.282031) < 1e-4
+    sc_fr_chk, _ = _summarize_synthetic_free(["0"] * len(records), records, slice_indices)
+    assert "s3a:table_rows_not_recent" in sc_fr_chk and "c2:alias_chain:B" in sc_fr_chk
+
     print(
-        f"SELF_TEST_OK: Item W2 (21:00 PT, 1,000 steps) | exact w_ids_sha={EXPECTED_W_MIX_IDS_SHA[:12]} | "
+        f"SELF_TEST_OK: Item W2 v3 (21:00 PT, 1,000 steps) | exact w_ids_sha={EXPECTED_W_MIX_IDS_SHA[:12]} | "
         f"LR(1)={cosine_lr_at_step(1):.1e} LR(30)={cosine_lr_at_step(30):.1e} "
         f"LR(500)={cosine_lr_at_step(500):.4e} LR(1000)={cosine_lr_at_step(1000):.1e} | "
-        f"W+U6B+M2 deltas & .npy, 93e324f1 PSD, label unit tests OK."
+        f"WT2={len(wt2_raw)} chunks, K-FAC A_all/G_all, _sum_st/_sum_free, W+U6B+M2 deltas & .npy, 93e324f1 PSD OK."
     )
 
 
@@ -528,62 +634,14 @@ def mode_run(args: argparse.Namespace) -> None:
     )
     del qtok
 
-    wt2_lines = json.loads((dd / "wikitext2_raw_test.json").read_text(encoding="utf-8"))
-    wt2_all = gtok.encode("\n\n".join(x for x in wt2_lines if str(x).strip()), add_special_tokens=False)
-    wt2_raw = [wt2_all[i : i + gp_mod.WT2_SEQ_LEN] for i in range(0, len(wt2_all) - gp_mod.WT2_SEQ_LEN + 1, gp_mod.WT2_SEQ_LEN)][: gp_mod.WT2_N_SEQS]
-    wt2_bos = [[int(g1_mod.BOS_ID)] + s[:-1] for s in wt2_raw]
-    del wt2_lines, wt2_all
-
-    # Load frozen K-FAC 93e324f1 (exact UNION6_BROAD curvature; NO thinking pool)
-    ext_kf = torch.load(ext_kp, map_location="cpu", weights_only=True)
-    A_map_cpu = {int(li): ext_kf["A"][str(li)].float() for li in TOUCHED_LAYERS_TRAIN}
-    G_map_cpu = {lh: ext_kf["G"][f"{lh[0]}:{lh[1]}"].float() for lh in UNION6}
-    del ext_kf
+    wt2_raw, wt2_bos = _build_wt2_chunks(gtok)
+    A_map_cpu, G_map_cpu = _load_ext_kfac_maps(ext_kp)
 
     def _sum_st(t1: np.ndarray) -> dict[str, Any]:
-        out: dict[str, Any] = {}
-        for sn, idxs in slice_indices.items():
-            ix = np.asarray(idxs, dtype=np.int64); n = int(ix.size)
-            ca = int((t1[ix] == ans_arr[ix]).sum())
-            cc = int((t1[ix] == cmp_arr[ix]).sum())
-            rec: dict[str, Any] = {"acc": round(ca / n, 5), "said_comp": round(cc / n, 5), "said_other": round((n - ca - cc) / n, 5)}
-            if records[idxs[0]]["mid_tid"] is not None:
-                rec["said_mid"] = round(int((t1[ix] == mid_arr[ix]).sum()) / n, 5)
-            out[sn] = rec
-        for dt in ("s2a", "s3a", "lk2_fresh", "lk3_fresh"):
-            ks = [k for k in slice_indices if k.startswith(f"{dt}:")]
-            out[f"{dt}:all_1280"] = {k: round(float(np.mean([out[c][k] for c in ks])), 5) for k in ("acc", "said_comp", "said_other")}
-        return out
+        return _summarize_synthetic_top1(t1, records, slice_indices, ans_arr, cmp_arr, mid_arr, d10_set)
 
     def _sum_free(replies: list[str]) -> tuple[dict[str, Any], str]:
-        hr = hashlib.sha256()
-        for r in replies:
-            hr.update(r.encode("utf-8", errors="replace")); hr.update(b"\x00")
-        out: dict[str, Any] = {}
-        for sn, idxs in slice_indices.items():
-            n = len(idxs); ca = cc = cm = cn_ = 0
-            for i in idxs:
-                rr = records[i]
-                tg = (
-                    g1_mod.score_free_digit(replies[i], rr["ans_str"], rr["comp_str"], rr["mid_str"])
-                    if rr["score_kind"] == "digit"
-                    else g1_mod.score_free_word(replies[i], rr["ans_str"], rr["comp_str"], rr["classes_str"])
-                )
-                if tg == "ans": ca += 1
-                elif tg == "comp": cc += 1
-                elif tg == "mid": cm += 1
-                elif tg in ("no_number", "no_match"): cn_ += 1
-            rec: dict[str, Any] = {
-                "acc": round(ca / n, 5), "said_comp": round(cc / n, 5),
-                "said_other": round((n - ca - cc) / n, 5), "no_parse_rate": round(cn_ / n, 5),
-            }
-            if records[idxs[0]]["mid_str"] is not None:
-                rec["said_mid"] = round(cm / n, 5)
-            out[sn] = rec
-        for dt in ("s2a", "s3a", "lk2_fresh", "lk3_fresh"):
-            ks = [k for k in slice_indices if k.startswith(f"{dt}:")]
-            out[f"{dt}:all_1280"] = {k: round(float(np.mean([out[c][k] for c in ks])), 5) for k in ("acc", "said_comp", "said_other", "no_parse_rate")}
-        return out, hr.hexdigest()
+        return _summarize_synthetic_free(replies, records, slice_indices)
 
     # Load SINGLE GPU model (bf16 sdpa, TF32=False)
     print(f"[MODEL] Loading google/gemma-4-E2B-it@{REV_E2B_IT[:12]} (TF32=False)...", flush=True)
