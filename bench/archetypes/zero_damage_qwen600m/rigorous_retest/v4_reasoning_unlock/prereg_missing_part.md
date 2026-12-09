@@ -10368,3 +10368,39 @@ Results stay exploratory.
   - **`W3_PASS = False`** (`chat50 <= 1.25x U6B` PASS [`0.6392x`], `T1+T2 >= 0.578333` PASS [`0.6135`]; `WEAK-8 >= 0.94` FAIL [`0.92995`], `0 missed cost bars` FAIL [`1`: `alias_chain:B`]).
   - **`W3_LEAK_CLOSED = False`** (`monitor 1000/500 = 1.4443x > 1.25x`, vs `W2`'s `1.8841x`).
   - **Referee Scorecard:** **`0/2`** (`W3-P1` MISS, `W3-P2` MISS).
+
+---
+
+## AUTHOR'S NOTE 2026-12-09 11:58 PT — Item W3S Pre-Registration (`W3S -> PAUSE`; `W3b` stays DRAFT)
+
+### 1. Author Confirmation, Receipt & Wording Lock (Item W3)
+- **Author Confirmation:** The 10:40 PT approval (`argilla/databricks-dolly-15k-curated-en@4dcd1ded`, SHA-256 `ca8647e5...`; old uncurated `databricks-dolly-15k.jsonl` deleted) stands; curated Dolly is the chat source going forward.
+- **Item W3 Receipt (accepted, `0` `paper/` diffs):** `672c5e1 -> 2016e50 -> 9eea4e6 (complete_frozen, zero retraining) -> 24c9998`; report `25d71405` (`790,054 B`). `W3_PASS = False` (`WEAK-8 = 0.929948 < 0.94`; `1` missed bar: `c2:alias_chain:B`); `W3_LEAK_CLOSED = False` (monitor `1.444340 > 1.25`; W2 `1.884065`). Referee `0/2` (`W3-P1` MISS, `W3-P2` MISS).
+- **Wording Lock (W3):** *"Under the same 1,000-step schedule, rebuilding the chat curvature pool 16x larger (1,024 curated Dolly prompts) matched W2's step-500 accuracy (WEAK-8 0.8005 vs 0.8016, CI includes 0) while halving held-out chat drift at step 500 (chat50 fp32 KL 2.3086e-5 vs W2@500 4.5518e-5, ratio 0.5072, lower on all 3 paired seeds; fresh-pool monitor 3.420e-5 vs 6.667e-5). At step 1,000 it traded 0.017 WEAK-8 (CI excludes 0) for 0.36x W2@1000's chat50 drift. The monitor still rose 1.44x from step 500 to 1,000, so the leak shrank but did not close. alias_chain:B missed its stay-out bar at step 1,000 as in W2; the rebuilt chat pool did not change it."* (`W2@500` means W2's own step-500 checkpoint on the 1,000-step schedule, never `W@500`; do not claim pool size alone caused the drift drop before W3S separates size vs source.)
+
+### 2. Item W3S Pre-Registration (`item_w3s_small_curated_dolly64_kfac_1000steps`, Committed Before GPU Execution)
+
+- **Status:** Exploratory open-book chat-model training on `google/gemma-4-E2B-it@4adf15748de9e1a0097b6274cee9c15836c41c37`, `TF32 = False`, zero `paper/` diffs, zero raw text stored, Q-row-only asserted on every saved checkpoint, no downloads.
+- **One-Factor Ablation vs Item W3 (`24c9998` / `25d71405`):**
+  - **Held Identical:** `UNION6` heads (`3,932,160` trainable params), W's varied mix (`w_mix_ids = 3ce2ef4c...`), `1,000` steps, `mu = 2000` summed across heads, `LR = 3e-4`, `warmup = 30`, cosine to `0.1x` over `1,000` steps, non-thinking (empty think block), seeds `s101..s103` paired, `93e324f1` exact component weights (`WT2 = 1024/3168`, `chat = 1024/3168`, `X_struct = 1120/3168`), and the exact same step-0 probe scale-match (`SEED_W3_PROBE = 20262903`; `sqrt(s)` & `post_match_rel_err` logged). Inherits the `9eea4e6/24c9998` report path (`model_chat` fixed; 10-step monitor written straight to JSON).
+  - **ONE Change (Small Curated Dolly Chat Pool, 64 Prompts):**
+    - `64` prompts drawn strictly inside W3's exact `1,024`-prompt curated Dolly pool (`54951f77ecda...`, identical greedy replies verified via `7182fc35...`), stratified `8 x 8` categories (`DOLLY_CATEGORIES_8`), `SEED_W3S_PICK = 20262909`, `prompt_ids_sha256 = b49d59322263...`, `w3_indices_sha256 = 8a79c028f1c2...`, `0` exact / 12-gram / token-ID overlap across all 11 forbid sets. `n_chat_positions` logged beside R0 (`1,024`) and W3 (`16,082`).
+- **Monitor & Evaluation (`step 500` and `step 1,000` saved & scored):**
+  - True IEEE `fp32` KL on KD's frozen `100`-prompt fresh OASST2 pool (`3,169` pos) every `100` steps (`100..1,000`, 3 seeds); W3S `1,000/500` ratio reported beside W3 (`1.444340x`) and W2 (`1.884065x`).
+  - Full `UNION6_BROAD` synthetic eval, Item V cells (primary & raw), IEEE `fp32 chat50 KL + id48`.
+  - Paired vs W3 and W2: 95% prompt-resampled bootstrap CIs (prompts resampled, seeds paired, `10,000` reps, `> 1e-12` CI exclusion rule) on `chat50` KL and `KD fresh` KL.
+- **Zero-Training Companions (in W3S report):**
+  1. In-pool `fp32` KL on the `64` W3S prompts vs KD fresh-pool KL at steps `500` and `1,000` for BOTH W3S and W3 (primary: first-32 reply positions matching KD `fresh_chat`; companion: K-FAC-16 guarded positions), reporting in-pool/fresh ratios, gaps, and prompt-resampled CIs.
+  2. Descriptive per-pool step-0 penalty decomposition on frozen deltas (informs Draft `W3b`, cannot decide it): each build's deltas under own unmixed factors (`X_struct` only, `WT2` only, `chat` only) + exact `2 x 2` chat cross-scoring table (`{W3, W3S} x {chat_1024, chat_64}`) per step (`chat_1024` verified `<= 1e-5` vs saved `ed05fb96`).
+- **Seeds (`Disjoint Seed Registry`):** `SEED_W3S_PICK = 20262909`, `SEED_W3S_KFAC_MC = 20262910`, `SEED_W3S_BOOT_SYNTH = 20262911`, `SEED_W3S_BOOT_V_POOL = 20262912`, `SEED_W3S_BOOT_V_CLUST = 20262913`, `SEED_W3S_BOOT_KL = 20262914`, `SEED_W3S_UNIT = 20262915` (reused: `SEED_W_GEN = 20262880`, `SEED_R0_KFAC_MC = 20262641`, `SEED_W3_DOLLY_PICK = 20262902`, `SEED_W3_PROBE = 20262903`, `SEED_W3_KFAC_MC = 20262904`).
+- **Official Labels (`11:58 PT`, 3-Seed Means, `chat50 fp32 KL` at step 1,000):**
+  - `SIZE_DRIVES`: `W3S >= 2.0x W3` (`5.6164e-5`) AND all 3 W3S seeds `> W3`'s highest seed (`2.98626e-5`).
+  - `SOURCE_DRIVES`: `W3S <= 1.25x W3` (`3.5102e-5`).
+  - Otherwise `MIXED`. Step-500 and KD fresh ratios reported alongside.
+- **Blind Referee Prediction (verbatim from `AUTHOR'S NOTE 2026-12-09 11:58 PT`):**
+  - `W3S-P1 (moderate confidence): SIZE_DRIVES.`
+- **Frozen Script, Independent Review & Self-Test Receipt:**
+  - Script: `bench/archetypes/zero_damage_qwen600m/rigorous_retest/scripts/run_exploratory_gemma4_e2b_it_item_w3s_small_dolly64_kfac_cuda.py`
+  - SHA-256: `8a1b8df78a58e5479ad2cfa7ab248aba2ebbdd8ad5f3fefd40b72c64d7e64092` (`SELF_TEST_OK`, `GPU POWER CAP GUARD OK: 300.00 W`, `AST ATTR AUDIT: 279/279 OK`).
+  - Independent read-only code review: `Item W3S Code Reviewer` (`7132c402`) — v1 (`FAIL/REVISE`: 1 blocker [`accumulate_chat_kfac_streaming` `>= 512` assert] + 2 moderates [Companion 1 first-32 label, in-script 300 W guard] + 2 minors) -> v2 (all 5 resolved, 0 undefined names, 143/143 unique attrs verified) -> **`VERDICT: PASS`**.
+- **Hardware & Safety Guardrails:** `300.00 W` cap (refuse GPU work if `power.limit > 300 W`), `2 s` GPU+CPU RAPL watchdog (`400 W` / `250 W` fallback), `apt-daily.timer` & `apt-daily-upgrade.timer` masked during run and unmasked at PAUSE, `TF32 = False`, `zero_text_stored = True`, `0` `paper/` diffs.
