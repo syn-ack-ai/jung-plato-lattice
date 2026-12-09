@@ -9388,3 +9388,45 @@ Zero paper/ edits. Chat-model results stay exploratory.
   1. **Untouched primary absent-digit audit (`preds_chat_alone_pri.npy`, `ff3518c4...`):** `table_rows_2` pooled `n = 320`: `gold = 0`, `mid = 0`, `comp = 4` (`1.25%`), `other_row_digit_in_prompt = 27` (`8.44%`), **`digit_not_in_prompt = 289/320 (90.3125%)`** (`not_recent = 148/160`, `recent = 141/160`), `non_digit = 0`; `kv_log_2` pooled `n = 320`: `gold = 207`, `mid = 39`, `comp = 12`, `other = 37`, `digit_not_in_prompt = 25/320 (7.8125%)`.
   2. **Untouched `q_near` last-row copy audit:** `table_rows_not_recent` (`acc = 14/160 = 0.0875`): `gold = 14`, `mid = 2`, `comp = 136` (`85.0%`), `other_row_digit_in_prompt = 6` (`3.75%`), `eq_last_table_row_digit = 6/160 (3.75%)` (`d10 = 7/160 = 4.375%`), `digit_not_in_prompt = 0`, `non_digit = 2`; `table_rows_recent` (`acc = 140/160 = 0.8750`): `eq_last_table_row_digit = 140/160` (`d10 = 144/160`, `last_table_row_eq_gold = 160/160`), `comp = 15`, `non_digit = 5`. Blind last-row copying does NOT explain `q_near`.
   3. **Report-only Item V (`no_label = True`, `non_digit = 0.0` on all cells):** primary `ALL_7 = 0.6369` (`+0.0018` vs `U6B 0.6351`, ns), `TKV_4 = 0.6589` (`-0.0042`, ns), `S3_scope_return = 0.7958` (`+0.0479 [+0.0271, +0.0688]` ex0 vs `U6B 0.7479`), `S1_scope_shapes = 0.3167` (`-0.0229 [-0.0417, -0.0063]` ex0 vs `U6B 0.3396`); raw `ALL_7 = 0.6128` (`-0.0030` vs `U6B 0.6158`, ns), `S3_scope_return = 0.4292` (`+0.0271 [+0.0146, +0.0417]` ex0 vs `0.4021`), `S1_scope_shapes = 0.7958` (`-0.0312 [-0.0479, -0.0167]` ex0 vs `0.8271`).
+
+## Item W Pre-Registration: Varied-Surface Retrain of UNION6_BROAD (2026-12-08 20:19 PT)
+
+- **Authority:** `AUTHOR'S NOTE 2026-12-08 17:11 PT` (controlling revision superseding `17:02 PT` and `17:06 PT`; all three notes committed verbatim in `035e150`). Exploratory open-book chat-model track (`0` `paper/` diffs, zero raw prompt/reply/token text stored, `allow_tf32 = False`, Q-row-only assert).
+- **Script:** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/scripts/run_exploratory_gemma4_e2b_it_item_w_varied_surface_cuda.py` (`2,394` lines, `130,180 B`, **`SHA256 = be5afe2f65d907640f45243335b63d3a9c44e762ad5bbc65294621dc0f271ca8`**).
+- **Target Immutable Report:** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/v4_reasoning_unlock/exploratory_gemma4_e2b_it_item_w_varied_surface_report.json`.
+- **Independent Code Review (`72f61b55-1051-455e-b859-5e414bc42afd`):** **`VERDICT: PASS`** (`0` blocker, `0` moderate, `1` trivial nit; `allow_discard_underscore_call = False` on all `1,000` new Item W scope items, `True` strictly on the `500` kept original `BROAD_9600` Python scope items rejecting `assert _ ==`).
+- **Live CPU Self-Test (`--mode self_test --export-blind-dir /tmp`):** **`SELF_TEST_OK`**
+  - `w_ids_sha256` prefix: `3ce2ef4c953e` (full 64-hex recorded inside report JSON).
+  - **`BROAD_9600` scope pre-check (`17:11 PT`):** `1,000/1,000` (`100.0%`) Python scope items end in `return <inner var>` (discarded via `_ = fn()`); `2,000/2,000` (`100.0%`) scope items (`1,000` Python + `1,000` prose) have the outer value as gold.
+  - Mix: `9,600` total (`3,000` replaced item-for-item preserving prompt form + `6,600` unchanged: `cinc 2,000`, `added_set 1,600`, kept original `lk2 1,000` / `lk3 1,000` / `scope 1,000`; `alias_chain` `0` items).
+  - Table / key-value replacements (`1,000 lk2` + `1,000 lk3`): `8` new formats (`W_tsv`, `W_jsonl`, `W_updated_log`, `W_html_rows`, `W_units_twocol`, `W_sentence_ledger`, `W_yaml_items`, `W_bracket_kv`) × `4` distinct explicit latest-value question cue phrasings (`500` each across `2,000` items; decoupled from row count; `0` unlabelled blank rows).
+  - Scope replacements (`1,000` items = `500` minimal pairs across `if_else`, `sibling_fn`, `try_except`, `try_finally`, `125` pairs/shape): exact `50/50` inner/outer per shape (`250` `global` + `125` `list_mut` + `125` `dict_mut`), exact `50%` unqueried trailing `return <var>` balance (`250/500` pairs = `63/62/63/62`, `inner == outer` per shape, `|T-F| <= 1` per `(shape, mech)` cell), `0` forbidden AST constructs, `1,000/1,000` `exec()` verified.
+  - Hold-out & pool guards: `0` pool overlap (case-insensitive) vs `87` existing + `74` Item V names; `0` exact raw/primary prompt, canonical template, or exact/canonical question-cue overlap vs every Item V cell (`T1–T3`, `K1`, `S1–S3`), `10,880` synthetic eval items, and `1,120` `X_struct` items; `6/6` saved `U6B`+`M2` delta SHAs, `4/4` `.npy` SHAs, and `93e324f1` PSD verified; privacy clean.
+- **Physically Isolated Blind Gold Verification (`da8a9808-86d2-4d56-bad7-9b5789423d30`, seed `20262884`, `n = 300`):**
+  - Gold file physically absent from reviewer host during solve. Input `_transient_w_blind_300.json` `SHA256 = ce6fe997646898b8e171e2cffa394266664cdd130ee3167e67329243b9b1f6de`; gold `_transient_w_gold_300.json` `SHA256 = d43578dd6366eabc1c25b51bbd5fe114cd2500abfd9a0de6879c7ceebca0a9ce`.
+  - Result: **`300/300` exact matches (`0` mismatches)** — `lk2: 50/50`, `lk3: 50/50`, `scope: 200/200`; **`PRED_SHA256 = GOLD_CANON_SHA256 = 453fb64015d54022cbc1b5620b700b233ca58e85a4218ec8dcd0bb43e4c0c6d0`**.
+  - Independent structural audit: `200/200` AST-interpreter vs sandboxed-`exec()` agreement; `0/200` forbidden AST; `0/200` return-value queries; `100/200` trailing unqueried `return` (`26/24/26/24`); `100/200` inner (`25/25` per shape); `100/100` explicit cue lines (`28/24/24/24`), `0` blank trailing rows; exact-2-assign `50/50`, exact-3-assign `50/50`.
+  - Pre-logged structural note from blind audit: in the sample (`50`/shape), `if_else` constant `>` guards all evaluate `True`, `try_except` handlers do not raise, `try_finally` runs normally, `lk2/lk3` use digits `1..9`, and `scope` uses `0..9` (matching original `BROAD_9600`).
+  - Transient blind/gold JSON files unlinked on both hosts immediately after scoring (zero text stored in repo).
+- **One-Factor Ablation Recipe & Curvature:**
+  - Model: `google/gemma-4-E2B-it@4adf15748de9e1a0097b6274cee9c15836c41c37`.
+  - Heads: `UNION6` (`L24H7, L24H3, L15H1, L29H1, L27H7, L29H5`; `3,932,160` Q-row params; Q-row-only assert).
+  - Curvature: **exact reuse** of `UNION6_BROAD` frozen K-FAC `shead_kfac_ext_L15_18_20_21_24_27_29.pt` (`SHA256` prefix `93e324f1...`, all `14` `X_struct` cells + fluency; **NO thinking pool**).
+  - Optimization: `mu = 2000` summed, `500` steps (`early_step = 100`), `LR = 3e-4`, `warmup = 30`, cosine to `0.1x`, non-thinking (empty think block), seeds `s101..s103` (`rng = SEED_TRAIN_BASE_BROAD + s`).
+  - Power & safety: `300.00 W` cap, 2 s GPU+CPU RAPL watchdog (`tag = item_w_varied_surface`), `allow_tf32 = False`, `OMP_NUM_THREADS=4`.
+- **Unused Disjoint Seeds (no unlogged offsets):**
+  - `w_mix_gen = 20262880`, `w_boot_synth_shared_stream = 20262881`, `w_boot_v_pooled = 20262882`, `w_boot_v_clustered = 20262883`, `w_blind_gold_sample_300 = 20262884`, `n_boot = 10,000`.
+- **Evaluation & Labels (`17:11 PT`, 3-seed means, PRIMARY full-vocab `fp32` top-1, standing CI zero-exclusion threshold `> 1e-12`):**
+  - Full `UNION6_BROAD` synthetic eval (`WEAK-8` cells, held-out `alias_chain:A/B`, cost bars, `dWT2` with & without BOS, `fp32 chat50 KL + id48` via `89851fa`) + all frozen Item V cells (`284648cd...`, primary AND raw forms; digit-restricted `d10` companion), paired vs `UNION6_BROAD`, vs `M2_SPEC4` (report only), and vs `UNTOUCHED`, including `S2` net change alongside both halves and `S1_nested` / `S1_loop` CIs (report only, no label).
+  - **Primary CI specification for `W_TRANSFER_UP`:** **item-clustered bootstrap CI (`n = 320`, `SEED_W_BOOT_V_CLUST = 20262883`) is primary** (`W_TRANSFER_UP`), with pooled-`3n` (`n = 960`, `SEED_W_BOOT_V_POOL = 20262882`) reported beside it as `W_TRANSFER_UP_pooled_ci_companion` plus `transfer_up_clust_vs_pool_agree`.
+  - `W_TRANSFER_UP`: `T1 + T2` pooled (`320` items) `>= UNION6_BROAD + 0.10`, paired item-clustered CI `lo > 1e-12`, AND `T3` and `K1` each `>= UNION6_BROAD - 0.03` (primary).
+  - `W_SHORTCUT_GONE` (zero-shot mechanism): `S3` function-return `>= 0.95` (primary) AND `>= 0.875` (raw).
+  - `W_CONTRAST_LEARNED` (trained mechanism, new surface): `S2_global >= 0.95` AND `S2_no_global >= 0.70` (primary); report raw.
+  - `W_IN_TEMPLATE_KEPT`: primary `WEAK-8 >= 0.94` AND `0` missed cost bars.
+  - `W_CHAT_OK`: `fp32 chat50 KL` (first-32 full vocab) `<= 1.25x` `UNION6_BROAD` unrounded (`4.39320212e-5`), ratio computed unrounded (also log agreement vs rounded `4.39e-5`); report `id48`.
+- **Blind Referee Predictions (verbatim from `AUTHOR'S NOTE 2026-12-08 17:11 PT`):**
+  - `W-P1 (low confidence): W_TRANSFER_UP.`
+  - `W-P2: W_SHORTCUT_GONE.`
+  - `W-P3 (low confidence): W_IN_TEMPLATE_KEPT.`
+  - `W-P4 (low confidence): W_CONTRAST_LEARNED.`
+  - `W-P5: W_CHAT_OK.`
