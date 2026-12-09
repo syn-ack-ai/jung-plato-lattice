@@ -9468,3 +9468,123 @@ Zero paper/ edits. Chat-model results stay exploratory.
 - **Item V Summary (`non_digit = 0.0000` on every cell in both forms; full-vocab top-1 == `d10` companion everywhere; `M2` report only):**
   - Primary: `T1 = 0.7167` (`+0.2104` vs `U6B`), `T2 = 0.5000` (`+0.1417`), `T3 = 0.9250` (`+0.1229`), `K1 = 0.9875` (`+0.0021`), `T1+T2 = 0.6083` (`+0.1760` vs `U6B`, `+0.3740` vs `UNT`), `TKV_4 = 0.7823` (`+0.1193`), `S1 = 0.4083` (`+0.0688`; zero-shot no-label `S1_nested = 0.4875 [+0.0708 ex0]`, `S1_loop = 0.3292 [+0.0667 ex0]`), `S2 net = 0.7250` (`+0.0188 [-0.0208, +0.0583]` vs `UNT`; `global = 0.9375`, `no_global = 0.5125`), `S3 = 0.8917` (`+0.1438` vs `U6B`, `-0.1083` vs `UNT`), `ALL_7 = 0.7363` (`+0.1012` vs `U6B`, `+0.1702` vs `UNT`, `+0.1030` vs `M2`).
   - Raw: `T1 = 0.5396` (`+0.3000` vs `U6B`), `T2 = 0.6500` (`+0.4208`), `T3 = 0.9167` (`+0.0646`), `K1 = 0.9604` (`+0.0333`), `T1+T2 = 0.5948` (`+0.3604` vs `U6B`, `+0.5167` vs `UNT`), `TKV_4 = 0.7667` (`+0.2047`), `S1 = 0.8729` (`+0.0458`; zero-shot no-label `S1_nested = 0.8000 [+0.0500, clust ns / pool ex0]`, `S1_loop = 0.9458 [+0.0417, clust ns / pool ex0]`), `S2 net = 0.8792` (`+0.1229 [+0.0604, +0.1854]` ex0 vs `UNT`; `global = 0.8792`, `no_global = 0.8792`), `S3 = 0.4042` (`+0.0021` ns vs `U6B`, `-0.5208` vs `UNT`), `ALL_7 = 0.7461` (`+0.1304` vs `U6B`, `+0.1640` vs `UNT`, `+0.1098` vs `M2`).
+
+## AUTHOR'S NOTE 2026-12-08 21:00 PT (Verbatim Log)
+
+```text
+AUTHOR'S NOTE 2026-12-08 21:00 PT
+FOR: PAPER AGENT (antigravity, dreamer). Not for tinyarch.
+GPU: run Item X (forward-only), then Item W2, then PAUSE idle for
+Author direction before resuming Test D D1 / Phase G3b.
+
+RECEIPTS (verified read-only, 0 paper/ diffs)
+- Item U: 035e150 -> 81307d9 -> 06d68ce -> f20369b, final script
+  d24d2900, report a1f34405. The 06d68ce completion re-evaluated the
+  frozen 81307d9 deltas with zero retraining: accepted. Ref 2/3
+  (U-P1 miss, U-P2 hit, U-P3 hit).
+- Item W: 1780f73 -> d1dc82d, script be5afe2f (unchanged), report
+  6b63e9d1. Ref 2/5 (W-P1 hit, W-P2 miss, W-P3 miss, W-P4 miss,
+  W-P5 hit).
+
+WORDING LOCKS
+- U: "Adding a thinking-trace curvature pool (GSM8K train, 15% of the
+  mixture) to the K-FAC penalty reduced HumanEval thought-token drift
+  to 0.739x UNION6_BROAD (CI 0.703-0.776; the pre-set 0.70x bar was
+  not met) and chat drift to 0.848x, with WEAK-8 kept (0.956) and
+  HumanEval accuracy unchanged (0.772 vs 0.758, ns). Truncations were
+  +3.3 pp vs untouched, similar to UNION6_BROAD."
+- W: "Replacing half of the lookup and scope training items with
+  varied, explicitly-asked formats and fresh names (same heads, same
+  K-FAC penalty) raised out-of-template accuracy on the two harder
+  table formats to 0.61 (UNION6_BROAD 0.43; raw form 0.59 vs 0.23)
+  and across all seven V cells to 0.74 (+0.10), with lower chat
+  drift (0.88x) and a small held-out alias_chain:B gain (+0.023).
+  In-template accuracy inside the chat wrapper fell to 0.77 (table
+  rows 0.41, scope_V1 0.51) while the raw form stayed at 0.99. The
+  function-return outer-value bias eased on the primary form
+  (0.75 -> 0.89) but not on the raw form (0.40; untouched 0.93)."
+  Do not say "not head-limited"; say "data was the main limit on
+  table transfer at this budget". Note: W's inner-answer share was
+  25% of all scope items (50% of the replacements).
+- Headline lock update (replaces the table sentence of 17:11): "The
+  in-template table prompt does not state which value is wanted; the
+  untouched model answers a digit absent from the table on 90.3% of
+  items (committed in a1f34405). With the question placed beside the
+  table it scores 0.875 on the recent-row cell and 0.09 on the
+  not-recent cell, where it gives the asked name's earliest value 85%
+  of the time and the last row's value 3.75%: it looks the name up
+  and picks the wrong occurrence."
+- Cross-item fact (citable): raw-form function-return accuracy after
+  every edit so far: UNION6_BROAD 0.40, W 0.40, U 0.43, M2_SPEC4 0.72
+  (untouched 0.93).
+
+ITEM X: per-head removal + heads x data split (forward-only, no
+training; pre-register and commit before running)
+- Framing: zeroing one head inside a jointly trained 6-head delta is
+  a screening pointer, not a substitute for retraining without that
+  head. Say so in the report.
+- Part 1: for the saved step-500 deltas of W and UNION6_BROAD (3 seeds
+  each), zero ONE head's Q-row delta at a time (6 heads x 2 builds x
+  3 seeds). Score, primary and raw: all Item V cells, WEAK-8
+  table_rows_2 and scope_V1:py_nocmt. Report fp32 chat50 KL for the
+  head whose removal gives the largest mean raw-S3 gain across W and
+  UNION6_BROAD (skip only if that max gain <= 0).
+- Part 2: score all Item V cells (primary and raw) on the saved P1
+  deltas. First confirm and log P1's head set and training mix; if
+  P1 is SPEC4 on BROAD_9600, this completes the 2x2 (SPEC4 / UNION6 x
+  c67f00ed / BROAD_9600) with M2_SPEC4 and UNION6_BROAD. If P1 is not
+  that build, report the cells and say so.
+- Labels (3-seed means; > 1e-12 CI rule):
+    X_RAW_S3_HEAD: removing the same single head restores raw S3
+      >= 0.80 in BOTH builds while each build's primary T1+T2 drops
+      by < 0.05 relative to its own full 6-head baseline.
+    X_SCOPE_FROM_HEADS (only if P1 = SPEC4 on BROAD_9600): P1 primary
+      S3 >= 0.95 AND raw S3 >= 0.70.
+- Blind referee predictions (log verbatim):
+    X-P1 (low confidence): X_RAW_S3_HEAD, and the head is L27H7.
+    X-P2 (low confidence): X_SCOPE_FROM_HEADS.
+
+ITEM W2: Item W at 1,000 steps (training, 3 seeds; pre-register and
+commit before running)
+- Identical to Item W (mix w_mix_ids 3ce2ef4c, heads, mu 2000 summed,
+  LR 3e-4, warmup 30, cosine to 0.1x over the full run, reused K-FAC
+  93e324f1, seeds s101..s103) except steps = 1,000. Save and evaluate
+  step 500 and step 1,000.
+- Eval: full UNION6_BROAD eval + all Item V cells, primary and raw,
+  paired vs W and UNION6_BROAD.
+- Labels (step 1,000, 3-seed means, primary scorer):
+    W2_IN_TEMPLATE_RECOVERED: WEAK-8 >= 0.94 and 0 missed cost bars.
+    W2_TRANSFER_HELD: T1+T2 pooled >= W's unrounded T1+T2 - 0.03
+      (0.578333).
+    W2_CHAT_OK: fp32 chat50 KL <= 1.25x UNION6_BROAD's 4.3932e-5,
+      ratio computed unrounded.
+- Blind referee predictions (log verbatim):
+    W2-P1 (low confidence): W2_IN_TEMPLATE_RECOVERED is FALSE
+      (primary WEAK-8 rises but stays below 0.94).
+    W2-P2: W2_TRANSFER_HELD.
+    W2-P3 (low confidence): W2_CHAT_OK.
+
+Commit prereg + script before each run; store no text. 300 W cap,
+2 s watchdog, TF32 off. Zero paper/ edits. Chat-model results stay
+exploratory.
+```
+
+## Item X Pre-Registration: Per-Head Removal Screening + Heads x Data Split (2026-12-08 21:26 PT)
+
+- **Authority:** `AUTHOR'S NOTE 2026-12-08 21:00 PT` Item X (forward-only, `0` training steps, `0` `paper/` diffs, zero raw prompt/reply/token text stored, `allow_tf32 = False`, Q-row-only deltas asserted).
+- **Mandatory Framing Disclaimer:** *"Zeroing one head inside a jointly trained 6-head delta is a screening pointer, not a substitute for retraining without that head."*
+- **Script:** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/scripts/run_exploratory_gemma4_e2b_it_item_x_head_ablation_and_p1_cuda.py` (`1,310` lines, `68,893 B`, **`SHA256 = 2503a608abab7a43ba36c77ec6fae99e7ee4747410ea8a889402811ad6083845`**).
+- **Target Immutable Report:** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/v4_reasoning_unlock/exploratory_gemma4_e2b_it_item_x_head_ablation_and_p1_report.json`.
+- **Independent Code Review (`731be542-4e7c-4936-9a5e-9daf285321fc`):** **`VERDICT: PASS`** (`0` blocker, `0` moderate, `2` cosmetic nits).
+- **Live CPU Self-Test (`--mode self_test`):** **`SELF_TEST_OK`** — `15/15` saved Q-row deltas & `6/6` upstream reports SHA-verified, all nested JSON schemas & `d0_mod.load_delta_dq` 3-tuple `(int, int)` contracts verified, `P1` confirmed `SPEC4` (`L24H7, L24H3, L20H3, L18H7`; `2,359,296` params) on `BROAD_9600` (`n_pool = 9600`, `K-FAC 93e324f1`, `mu = 2000`, `step = 500`), Item V `1,120` prompts `284648cd...`, classifier boundary unit tests OK, privacy clean.
+- **Protocol & Design:**
+  - Model: `google/gemma-4-E2B-it@4adf15748de9e1a0097b6274cee9c15836c41c37`, `fp32` softcap=30.0 readout, `allow_tf32 = False`, `300.00 W` cap, 2 s RAPL watchdog (`tag = item_x_head_ablation`).
+  - Part 1: Saved step-500 Q-row deltas of `UNION6_BROAD` (`ed64a240/5f18ca2d/9ff79b16`) and `UNION6_VARIED_W` (`ae74e3f6/0ad06602/1800d1fb`), `3` seeds each; zero one head at a time (`6 x 2 x 3 = 36` configs), asserting bit-for-bit restoration of the dropped head and all untargeted weights. Score primary & raw (full-vocab top-1 primary + `d10` companion): all Item V cells (`1,120`) + `WEAK-8 table_rows_2` (`320`) + `scope_V1:py_nocmt` (`160`). Run `fp32 chat50 KL + id48` (`89851fa`) as the final GPU phase for the head maximizing exact mean raw-S3 gain across `W` and `UNION6_BROAD` (plus any ties; skipped iff max gain `<= 0`), with the other 5 heads recorded as fast companion.
+  - Part 2: Score all Item V cells (primary & raw) + `table_rows_2`/`scope_V1:py_nocmt` companion on `P1_SPEC4_BROAD` (`68ff6402/44ebd1a6/2cfa215d`, primary Part 2 arm governing `X_SCOPE_FROM_HEADS`), `M2_SPEC4` (`1555dab6/939a70b0/1dbaa94f`, exact parity vs `d38dfb45`), and report-only 4th corner `UNION6 (c67f00ed)` (`e2176af4/4ecbdbe6/045a2270`, completing the full `2x2` `SPEC4 / UNION6 x c67f00ed / BROAD_9600`).
+- **Unused Disjoint Seeds:** `x_boot_v_pooled = 20262885`, `x_boot_v_clustered = 20262886`, `x_boot_synth_seedseq_spawn2 = 20262887`, `n_boot = 10,000`.
+- **Labels (3-seed means, primary full-vocab top-1, exact integer rationals, standing `> 1e-12` CI rule):**
+  - `X_RAW_S3_HEAD`: same single head restores raw `S3 >= 0.80` (`>= 384/480`) in BOTH builds while each build's primary `T1 + T2` drops by strictly `< 0.05` (`< 48/960`) vs its own full 6-head baseline.
+  - `X_SCOPE_FROM_HEADS` (only if `P1 = SPEC4` on `BROAD_9600`): `P1` primary `S3 >= 0.95` (`>= 456/480`) AND raw `S3 >= 0.70` (`>= 336/480`).
+- **Blind Referee Predictions (verbatim from `AUTHOR'S NOTE 2026-12-08 21:00 PT`):**
+  - `X-P1 (low confidence): X_RAW_S3_HEAD, and the head is L27H7.`
+  - `X-P2 (low confidence): X_SCOPE_FROM_HEADS.`
