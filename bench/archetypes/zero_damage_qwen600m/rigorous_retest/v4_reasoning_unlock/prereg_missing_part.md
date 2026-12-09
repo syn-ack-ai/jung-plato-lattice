@@ -8723,3 +8723,81 @@ QUEUE: P3 (running) -> audit Part B + V -> U.
 
 Zero paper/ edits. Chat-model results stay exploratory.
 ```
+
+
+---
+
+## Verbatim Author's Note — 2026-12-08 16:24 PT *(Audit Part A Receipt & WEAK-8 / Held-Out Wording Locks; received 16:38 PT after Item P3 commit `962cf07`)*
+
+```text
+AUTHOR'S NOTE 2026-12-08 16:24 PT
+FOR: PAPER AGENT (antigravity, dreamer). Not for tinyarch.
+Do not interrupt Item P3.
+
+AUDIT PART A RECEIPT: accepted (500/500 blind gold, 0 mismatches;
+0 exact-prompt overlap; 100% template and pool reuse on 7/8 WEAK-8
+cells; example text kept out of git).
+
+WORDING LOCKS (WEAK-8 headline and held-out evidence)
+- "Single-pass accuracy on new items of the trained task templates
+  rose from 0.28 to 0.96 (UNION6_BROAD). In the primary form, the
+  untouched model's top token was a digit on 100% of WEAK-8 items, so
+  its errors there were wrong values, not wrong format." Extend to
+  other forms only after audit Part B reports them.
+- Never describe WEAK-8 as out-of-distribution or as general table /
+  scope reading. Transfer claims cite only held-out families
+  (alias_chain, instruction_override, latest_status; pronoun_reference
+  is held out from training but sits in the X_struct curvature cells,
+  so call it "curvature-guarded only") or Item V.
+- alias_chain:B is the cleanest held-out cell (no hint line, 0.000
+  8-gram overlap with training). Always report it beside WEAK-8:
+  UNION6_BROAD 0.688 vs untouched 0.763 (below untouched); P1
+  SPEC4_BROAD 0.790 (above). alias_chain:A carries a hint comment;
+  say so when citing it.
+- fab and eib are trained in BROAD_9600 (added 1,600) but held out
+  in c67f00ed. Do not cite UNION6_BROAD's or P1's fab:B as transfer;
+  only M2 / P2 / P3 fab:B is held out.
+- entity_in_box:B (untouched 0.031) cannot detect damage; say so
+  wherever its cost bar is reported.
+
+QUEUE unchanged: P3 (running) -> audit Part B + V -> U.
+
+Zero paper/ edits. Chat-model results stay exploratory.
+```
+
+---
+
+## Data Audit Part B + Item V Pre-Registration (2026-12-08 16:43 PT — Locked BEFORE GPU Run)
+
+- **Authority:** `AUTHOR'S NOTE 2026-12-08 15:53 PT` (Audit Part B `#5–#6`), `AUTHOR'S NOTE 2026-12-08 15:59 PT` (Item V out-of-template WEAK-8), `AUTHOR'S NOTE 2026-12-08 16:08 PT` (primary full-vocab top-1 scorer correction), `AUTHOR'S NOTE 2026-12-08 15:42 PT` (standing CI `> 1e-12` zero-exclusion rule).
+- **Script:** `run_exploratory_gemma4_e2b_it_audit_b_and_item_v_cuda.py` (`1,666` lines, `82,975 B`, **`SHA256 = 4dd5e51a03f3c01996b75fc075841556520af87827f6f52f6ad5814d01be87f5`**).
+- **Independent read-only subagent code review (`947c025d`):**
+  - v1 (`1ebb9a6f...`): caught 1 `[BLOCKER]` (`z_post_diff == 0.0` batch-size `16` vs length-sorted `32` mismatch) + `M1`–`M9` + nits.
+  - v2 (`4dd5e51a...`): **`VERDICT: PASS`** (`0` `[BLOCKER]`, `1` `[MODERATE]` `M-new1` [non-positive companion `d10` `RER_in` assert — impossible here because untouched WEAK-8 primary `non_digit == 0.0` gives `unt_in_tkv_d10 = 0.3234 << edit_in_tkv_d10`], `2` `[NIT]`). Key v2 upgrades: exact length-sorted `batch_size = 32` zero-control & post-restore check + empty-list `verify_untargeted_rows_exact_any_hd`; `z_d10` sliced directly from chunked `zd` (`d10_mass <= 1.0`); uniform `rng.choice` swap in 10-row `T2` items (removing row-0 digit-`0` bias); non-numeric `T3` row labels (`rec_a..rec_g`, zero duplicate digits anywhere in `T3`); pre-GPU upstream schema validation (`eval_chat_alone.json` `59d0d7d5...`); live 640-prompt `IN_TEMPLATE_TKV_4` eval per edited seed so companion `d10` `RER_in` is apples-to-apples pure `d10`.
+- **Independent blind gold checks (`50` items/cell = `350` items, `SEED_V_GOLD_SAMPLE = 20262879`, transient `/tmp` files unlinked after check):**
+  - v2 exact frozen dataset (`834329ce`, `PRED_SHA256 = 24ee0f1a07a06968297d3ed18f4327b5a091173c2a35999fcd8b3d34fda22f9f`): **`350/350` (`0` mismatches)** on `ans_str`, `comp_str`, `mid_str`, and `subtag`; `150/150` AST == restricted `exec()`; `0` `ENTITY_POOL`/`VARS_POOL` leakage (even partial substring). *(Prior v1 dataset also passed `350/350` via `07baad5b`.)*
+- **Live `--mode self_test`:** **`SELF_TEST_OK`** — `1,120` unique items (`prompts_sha256 = 284648cd0cf00e9d887dcf075795ae327cd7814565fcfe35e3441baf9ae50cd4`, `answers_sha256 = dafd021e30f81ffa0c92776f35538a7bb99b787e6cb6a6ee7cca16b81a9f8600`), `0` pool overlap (case-insensitive vs `87` existing tokens), `0` raw & primary-rendered exact prompt overlap and `0` flat canonical template overlap (incl. `KEYS_POOL`/`SVCS_POOL`/`OBJECTS_8`/`COLORS_6`/`STATUS_8`/`V_T3_ROWS` + auto-discovered `def <fn>(`) vs `BROAD_9600` (`9,600`), `c67f00ed` (`8,000`), and `eval` (`10,880`), all `480` Python `S1–S3` `exec()` verified, `6/6` saved Q-row-only delta SHAs verified, `d10_tids` single-token `0..9` verified, `encode_raw` round-trip & 10-digit boundary checks verified.
+- **Model & Arms (forward-only, `0` training, `0` downloads, `TF32 = False`, `fp32` readout `softcap = 30.0`):**
+  - `google/gemma-4-E2B-it@4adf15748de9e1a0097b6274cee9c15836c41c37`
+  - `UNTOUCHED`; `UNION6_BROAD` `s101..s103` (`b458bca`, `3,932,160` Q-row weights, SHAs `ed64a240...`, `5f18ca2d...`, `9ff79b16...`); `M2_SPEC4` `s101..s103` (`8754f5a`, `2,359,296` Q-row weights, SHAs `1555dab6...`, `939a70b0...`, `1dbaa94f...`). Saved delta SHAs verified read-only pre- and post-run.
+- **Part B (`#5–#6`):** All 8 `WEAK-8` cells (`n = 160` each) on `primary`, `raw`, `q_near`, `free` cross-checked against frozen `eval_chat_alone.json` (`59d0d7d5...`); exact `fp32` softmax mass on 10 digit tokens (`0..9`), gold/comp/mid probs, top-1 unrestricted next-token histogram (`token_id + short category` only — zero raw text in git/logs/reports); first 2 failing integer `global_idx` records logged for `table_rows_not_recent`, `table_rows_recent`, and `scope_V1:py_nocmt` (to be shown to Author in chat ONLY outside git/logs/reports).
+- **Item V Cells (`7 x 160 = 1,120`, `SEED_V_GEN = 20262876`):**
+  - `T1` (`V:T1_table_near`): `step | reading | agent` (`R1..R7`, value before name, 6–7 rows, 3× queried, 50/50 rec/nr).
+  - `T2` (`V:T2_table_markdown`): markdown pipe table w/ separator (`| Entry | Subject | Metric |`, 8–10 rows `[54/53/53]`, dedicated `V_NAMES_T2`, 10-row distractors draw `0..9` w/ gold strictly in `1..9`, uniform swap).
+  - `T3` (`V:T3_table_csv`): CSV `record,item,amount` (`rec_a..rec_g`, zero duplicate digits anywhere in prompt, `"The latest value for <name> is "`).
+  - `K1` (`V:K1_kv_set_log`): `"Events:"` + `"set <name> to <d>"` lines.
+  - `S1` (`V:S1_scope_shapes`): 80 nested fn + 80 loop inside fn (crossed 50/50 before/after, gold = outer).
+  - `S2` (`V:S2_scope_contrast`): 80 `global <var>` (gold = inner) + 80 no-global (gold = outer), void `<fn>()` call, Python no comment (reported separately & pooled).
+  - `S3` (`V:S3_scope_return`): `"assert <fn>() == "` (gold = inner, Python no comment).
+- **Primary Scorer & Companion (`16:08 PT` correction):**
+  - **PRIMARY (all official labels & referee scorecard):** full-vocabulary `fp32` top-1 after exact `WEAK-8` prefill (`primary` `"Answer: "`, `raw` raw prompt), logging `non_digit_rate` beside accuracy; frozen full-vocab top-1 `IN_TEMPLATE_TKV_4` means for `RER_in`.
+  - **COMPANION:** 10-digit-restricted `d10` top-1 with live apples-to-apples pure-`d10` `IN_TEMPLATE_TKV_4` `RER_in` + agreement flag.
+- **Disjoint Unused Seeds (`n_boot = 10,000`, exact integer sums, CI `> 1e-12` standing rule):**
+  - `SEED_V_GEN = 20262876`, `SEED_V_BOOT = 20262877` (item-paired, seeds pooled `3*n`), `SEED_V_BOOT_CLUST = 20262878` (companion item-clustered), `SEED_V_GOLD_SAMPLE = 20262879`.
+- **Labels (primary form, full-vocab top-1):**
+  - Tables/KV (`T1–T3 + K1` pooled, `n = 640`): `CEILING_BOUND` if `unt >= 0.85` → `"not decidable"`; else `TRANSFERS` if `RER_V >= 0.5 * RER_in` and paired diff CI lower bound `> 1e-12`; `TEMPLATE_BOUND` if `RER_V <= 0.2 * RER_in`; else `PARTIAL`.
+  - Scope (`S2` halves, `n = 80` each): `ALWAYS_OUTER` if `S2_no_global >= 0.90` and `S2_global <= 0.20`; `SCOPE_RULE` if both `>= 0.70`; else `MIXED`.
+- **Blind referee predictions (verbatim from `15:59 PT`, scored on primary full-vocab top-1):**
+  - `V-P1 (low confidence): UNION6_BROAD reads PARTIAL on tables. Scores N/A if CEILING_BOUND.`
+  - `V-P2 (low confidence): UNION6_BROAD reads ALWAYS_OUTER on scope.`
+- **Report target:** `exploratory_gemma4_e2b_it_audit_b_and_item_v_report.json`. `zero_text_stored = True`, `300.00 W` cap, 2 s watchdog, `TF32 = False`, `0` `paper/` diffs.
