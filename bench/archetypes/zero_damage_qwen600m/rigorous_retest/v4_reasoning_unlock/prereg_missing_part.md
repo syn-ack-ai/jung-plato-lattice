@@ -8835,3 +8835,480 @@ Zero paper/ edits. Chat-model results stay exploratory.
     - `S1_scope_shapes`: `0.0000 -> 0.3396 (+0.3396; nested 0.4167, loop 0.2625) | 0.1125 (+0.1125; nested 0.0667, loop 0.1583)`
     - `S2_scope_contrast`: `0.7063 -> 0.7063 (+0.0000; no_global 0.4250->0.5083, global 0.9875->0.9042) | 0.7625 (+0.0563; no_global 0.5750, global 0.9500)`
     - `S3_scope_return`: `1.0000 -> 0.7479 (-0.2521, said_comp=0.2521) | 1.0000 (+0.0000, 0 flips)` *(raw: `0.9250 -> 0.4021 [-0.5229] | 0.7229 [-0.2021]`)*
+
+
+---
+
+## Verbatim Author's Note — 2026-12-08 17:02 PT (Superseded by 17:06 PT -> 17:11 PT)
+
+```text
+AUTHOR'S NOTE 2026-12-08 17:02 PT
+FOR: PAPER AGENT (antigravity, dreamer). Not for tinyarch.
+Do not interrupt Item U preparation or any running job.
+
+RECEIPTS (verified read-only, 0 paper/ diffs)
+- P3: f0701ba -> 962cf07, script b7bbe914, report 90df3143. Ref 0/2.
+- Audit Part B + V: fba5eed -> c8d55a1, script 4dd5e51a, report
+  d38dfb45. Ref 1/2.
+
+WORDING LOCKS
+- P3: "Neither a post-L19 (L22H3) nor a pre-L19 (L15H2) well-ranked
+  head substituted for L18H7 (two swaps; tables 0.17 / 0.27 vs 0.74).
+  Step-0 head scores did not predict substitutability." The L20H3
+  cosine pattern is "consistent with" a different joint solution,
+  not shown.
+- Replaces the 16:24 PT headline lock: "Single-pass accuracy on new
+  items of the trained task templates rose from 0.28 to 0.96
+  (UNION6_BROAD). Tables and scope_V1 fail for the untouched model in
+  every prompt form (wrong values, digit top-1). On the three
+  scope_V2 cells the untouched model is mostly right without the
+  chat wrapper (raw 0.81-0.99) and wrong inside it (primary
+  0.02-0.55), so part of the gain repairs a chat-form failure."
+- V: "Out of template the repair transfers only partly: two harder
+  table formats gain ~+0.20 (to 0.36-0.51, vs 0.91 on in-template
+  tables; 0.95 tables + key-value); CSV and set-log formats were
+  already easy (0.81 / 0.98). UNION6_BROAD's scope change reaches new
+  shapes (+0.34) but carries an 'answer the outer value' bias: -0.08
+  on global-declared items and -0.25 on function-return questions,
+  while no-global items reach only 0.51. M2_SPEC4 transfers less and
+  keeps function-return questions at 1.00." Labels: PARTIAL (tables),
+  MIXED (scope) for both builds.
+
+QUEUE: U -> W.
+
+ITEM W: varied-surface retrain of UNION6_BROAD (training, 3 seeds)
+Goal: does training on varied templates and fresh names raise
+out-of-template transfer and remove the outer-value scope bias?
+
+Mix: BROAD_9600 with 50% of its lk2 / lk3 / scope items replaced,
+item for item (total stays 9,600; 1,000 of each family replaced).
+Each new item keeps the prompt form of the item it replaces.
+- Tables / key-value: at least 6 new formats (e.g. tab-separated,
+  JSON-lines, "<name> was updated to <d>" log, HTML-like rows,
+  two-column with units, sentence ledger). lk2 replacements keep the
+  2-assignment structure, lk3 replacements the 3-assignment
+  structure; same recent / not-recent balance.
+- Scope: at least 3 new shapes (e.g. if/else blocks, sibling
+  functions, try/except, with-blocks). Of the 1,000 replacement scope
+  items, 50% have the INNER value as the answer, balanced 50/50 inner
+  vs outer within each new shape. The 1,000 kept original scope
+  items are unchanged. Inner answers use only these mechanisms:
+    (i) a `global` declaration inside the function;
+    (ii) in-place container mutation inside the function (a list or
+         dict element written inside, read outside).
+  Minimal pairs: every inner item has an outer twin in the same
+  shape, identical except that the mechanism is removed (the
+  `global` line deleted, or `box[0] = d` replaced by a local
+  rebinding `box = [d]`). Both twins contain an inner write of a
+  value different from the outer value, so only the mechanism
+  decides the answer. Answers are single-token digits from the same
+  value range as the original scope items.
+- Forbidden in W's training items (keeps V's S1 and S3 zero-shot):
+  any item whose answer comes from a function's return value,
+  including a call result stored in a variable (res = fn());
+  `nonlocal`; nested function definitions; loop-body assignment
+  shapes.
+- Fresh pools: entity, variable and function names disjoint
+  (case-insensitive) from all existing pools (ENTITY_POOL, VARS_POOL,
+  function names; 87-name union) and from every V pool.
+
+Hold-out guard (assert and log before training):
+- Rerun V's template_and_prompt_disjointness_audit with W's mix as
+  the training set: 0 exact-prompt and 0 canonical-template overlap
+  on every V cell (T1-T3, K1, S1-S3).
+- Mechanism scan of W's items: 0 return-value answers, 0 `nonlocal`,
+  0 nested defs, 0 loop-body shapes.
+- Balance check: inner share per new shape = 0.50 exactly; every
+  inner item has its outer twin; inner value != outer value in all
+  replacement scope items.
+- 0 pool overlap with V and existing pools; alias_chain untouched.
+
+Recipe: identical to UNION6_BROAD (heads, mu 2000 summed, 500 steps,
+LR 3e-4, warmup 30, cosine to 0.1x). Curvature: reuse UNION6_BROAD's
+exact K-FAC factors (14 X_struct cells + fluency, hash match logged).
+No thinking pool, whatever Item U shows: W is a one-factor ablation
+against UNION6_BROAD. Seeds s101..s103.
+
+Eval: full UNION6_BROAD eval (WEAK-8, held-out alias_chain A/B, cost
+bars, fp32 chat50 KL + id48, 89851fa protocol) and all Item V cells
+on the same V items (primary scorer full-vocab top-1; digit-
+restricted companion), paired vs UNION6_BROAD and untouched.
+
+Labels (3-seed means, primary scorer; a CI "excludes 0" only past
+1e-12 or by exact rational arithmetic):
+  W_TRANSFER_UP: T1 + T2 pooled (320 items) >= UNION6_BROAD + 0.10,
+    paired CI excluding 0, AND T3 and K1 each >= UNION6_BROAD - 0.03.
+  W_SHORTCUT_GONE (zero-shot mechanism): S3 function-return >= 0.95.
+  W_CONTRAST_LEARNED (trained mechanism, new surface): S2_global
+    >= 0.95 AND S2_no_global >= 0.70.
+  W_IN_TEMPLATE_KEPT: WEAK-8 >= 0.94 and 0 missed cost bars.
+  W_CHAT_OK: fp32 chat50 KL (first-32 full vocab) <= 1.25x
+    UNION6_BROAD's 4.39e-5, ratio computed unrounded; report id48.
+  Report S1_nested and S1_loop (zero-shot shapes) with paired CIs,
+  no label.
+
+Commit prereg + script before running; new seeds, log them. Store
+no text. 300 W cap, 2 s watchdog, TF32 off.
+
+Blind referee predictions (log verbatim):
+  W-P1 (low confidence): W_TRANSFER_UP.
+  W-P2: W_SHORTCUT_GONE.
+  W-P3 (low confidence): W_IN_TEMPLATE_KEPT.
+  W-P4 (low confidence): W_CONTRAST_LEARNED.
+  W-P5: W_CHAT_OK.
+
+Zero paper/ edits. Chat-model results stay exploratory.
+```
+
+## Verbatim Author's Note — 2026-12-08 17:06 PT (Superseded by 17:11 PT)
+
+```text
+AUTHOR'S NOTE 2026-12-08 17:06 PT
+FOR: PAPER AGENT (antigravity, dreamer). Not for tinyarch.
+Proceed with Item U as queued (review -> self_test -> prereg commit
+-> run). Do not interrupt any running job. Draft Item W's prereg and
+script during U's run; commit before W runs.
+
+RECEIPTS (verified read-only, 0 paper/ diffs)
+- P3: f0701ba -> 962cf07, script b7bbe914, report 90df3143. Ref 0/2.
+- Audit Part B + V: fba5eed -> c8d55a1, script 4dd5e51a, report
+  d38dfb45. Ref 1/2. Your summary's numbers match the committed JSON.
+- The "90.3% outputs a digit absent from the table" figure is not in
+  the committed report JSON. Add the field in a later report or do
+  not cite it. (What the JSON shows: on primary, 97.5-100% of table
+  answers are none of the values written for the asked name.)
+
+OPTIONAL FOR ITEM U (referee's suggestion; skip if it would restart
+the code review): score all Item V cells, primary and raw forms, as
+report-only, no label.
+
+WORDING LOCKS
+- P3: "Neither a post-L19 (L22H3) nor a pre-L19 (L15H2) well-ranked
+  head substituted for L18H7 (two swaps; tables 0.17 / 0.27 vs 0.74).
+  Step-0 head scores did not predict substitutability." The L20H3
+  cosine pattern is "consistent with" a different joint solution,
+  not shown.
+- Replaces the 16:24 PT headline lock: "Single-pass accuracy on new
+  items of the trained task templates rose from 0.28 to 0.96
+  (UNION6_BROAD). For the untouched model, tables and scope_V1 fail
+  in the primary, raw and free forms; moving the question next to
+  the table rescues the recent-row table cell (0.875) but not the
+  not-recent cell (0.09) or scope_V1 (0.00), where the model names
+  the inner shadowed value (99.4%). On the three scope_V2 cells the
+  untouched model is mostly right without the chat wrapper (raw
+  0.81-0.99) and wrong inside it (primary 0.02-0.55), so part of the
+  gain repairs a chat-form failure."
+- V: "Out of template the repair transfers only partly: two harder
+  table formats gain ~+0.20 (to 0.36-0.51, vs 0.91 on in-template
+  tables; 0.95 tables + key-value); CSV and set-log formats were
+  already easy (0.81 / 0.98). UNION6_BROAD's scope change reaches new
+  shapes (+0.34) but carries an 'answer the outer value' bias: on the
+  global / no-global contrast its net change is 0.00 (+0.08 no-global,
+  -0.08 global), and function-return questions drop 0.25 (raw form:
+  0.93 -> 0.40). M2_SPEC4 transfers less on tables and new shapes,
+  gains a net +0.056 on the contrast (+0.150 no-global, -0.038
+  global; CI [+0.029, +0.083]), and keeps function-return questions
+  at 1.00 on the primary form with a smaller raw-form cost
+  (0.93 -> 0.72)." Labels: PARTIAL (tables), MIXED (scope) for both
+  builds. The two builds' 7-cell means are close (0.635 / 0.633);
+  no paired test between builds, so do not call it a tie in the
+  paper.
+
+QUEUE: U -> W.
+
+ITEM W: varied-surface retrain of UNION6_BROAD (training, 3 seeds)
+Goal: does training on varied templates and fresh names raise
+out-of-template transfer and remove the outer-value scope bias?
+
+Mix: BROAD_9600 with 50% of its lk2 / lk3 / scope items replaced,
+item for item (total stays 9,600; 1,000 of each family replaced).
+Each new item keeps the prompt form of the item it replaces.
+- Tables / key-value: at least 6 new formats (e.g. tab-separated,
+  JSON-lines, "<name> was updated to <d>" log, HTML-like rows,
+  two-column with units, sentence ledger). lk2 replacements keep the
+  2-assignment structure, lk3 replacements the 3-assignment
+  structure; same recent / not-recent balance.
+- Scope: at least 3 new shapes (e.g. if/else blocks, sibling
+  functions, try/except, with-blocks). Of the 1,000 replacement scope
+  items, 50% have the INNER value as the answer, balanced 50/50 inner
+  vs outer within each new shape. The 1,000 kept original scope
+  items are unchanged. Inner answers use only these mechanisms:
+    (i) a `global` declaration inside the function;
+    (ii) in-place container mutation inside the function (a list or
+         dict element written inside, read outside).
+  Minimal pairs: every inner item has an outer twin in the same
+  shape, identical except that the mechanism is removed (the
+  `global` line deleted, or `box[0] = d` replaced by a local
+  rebinding `box = [d]`). Both twins contain an inner write of a
+  value different from the outer value, so only the mechanism
+  decides the answer. Answers are single-token digits from the same
+  value range as the original scope items.
+- Forbidden in W's training items (keeps V's S1 and S3 zero-shot):
+  any item whose answer comes from a function's return value,
+  including a call result stored in a variable (res = fn());
+  `nonlocal`; nested function definitions; loop-body assignment
+  shapes.
+- Fresh pools: entity, variable and function names disjoint
+  (case-insensitive) from all existing pools (ENTITY_POOL, VARS_POOL,
+  function names; 87-name union) and from every V pool.
+
+Hold-out guard (assert and log before training):
+- Rerun V's template_and_prompt_disjointness_audit with W's mix as
+  the training set: 0 exact-prompt and 0 canonical-template overlap
+  on every V cell (T1-T3, K1, S1-S3).
+- Mechanism scan of W's items: 0 return-value answers, 0 `nonlocal`,
+  0 nested defs, 0 loop-body shapes.
+- Balance check: inner share per new shape = 0.50 exactly; every
+  inner item has its outer twin; inner value != outer value in all
+  replacement scope items.
+- 0 pool overlap with V and existing pools; alias_chain untouched.
+
+Recipe: identical to UNION6_BROAD (heads, mu 2000 summed, 500 steps,
+LR 3e-4, warmup 30, cosine to 0.1x). Curvature: reuse UNION6_BROAD's
+exact K-FAC factors (14 X_struct cells + fluency, hash match logged).
+No thinking pool, whatever Item U shows: W is a one-factor ablation
+against UNION6_BROAD. Seeds s101..s103.
+
+Eval: full UNION6_BROAD eval (WEAK-8, held-out alias_chain A/B, cost
+bars, fp32 chat50 KL + id48, 89851fa protocol) and all Item V cells
+on the same V items, primary AND raw forms (primary scorer full-vocab
+top-1; digit-restricted companion), paired vs UNION6_BROAD, vs
+M2_SPEC4 (report only) and vs untouched. Report the S2 net change
+(no-global + global pooled) alongside its two halves.
+
+Labels (3-seed means, primary scorer; a CI "excludes 0" only past
+1e-12 or by exact rational arithmetic):
+  W_TRANSFER_UP: T1 + T2 pooled (320 items) >= UNION6_BROAD + 0.10,
+    paired CI excluding 0, AND T3 and K1 each >= UNION6_BROAD - 0.03.
+  W_SHORTCUT_GONE (zero-shot mechanism): S3 function-return >= 0.95
+    on the primary form AND >= 0.875 on the raw form.
+  W_CONTRAST_LEARNED (trained mechanism, new surface): S2_global
+    >= 0.95 AND S2_no_global >= 0.70 (primary); report raw.
+  W_IN_TEMPLATE_KEPT: WEAK-8 >= 0.94 and 0 missed cost bars.
+  W_CHAT_OK: fp32 chat50 KL (first-32 full vocab) <= 1.25x
+    UNION6_BROAD's 4.39e-5, ratio computed unrounded; report id48.
+  Report S1_nested and S1_loop (zero-shot shapes) with paired CIs,
+  no label.
+
+Commit prereg + script before running; new seeds, log them. Store
+no text. 300 W cap, 2 s watchdog, TF32 off.
+
+Blind referee predictions (log verbatim):
+  W-P1 (low confidence): W_TRANSFER_UP.
+  W-P2: W_SHORTCUT_GONE.
+  W-P3 (low confidence): W_IN_TEMPLATE_KEPT.
+  W-P4 (low confidence): W_CONTRAST_LEARNED.
+  W-P5: W_CHAT_OK.
+
+Zero paper/ edits. Chat-model results stay exploratory.
+```
+
+## Verbatim Author's Note — 2026-12-08 17:11 PT (**CONTROLLING**)
+
+> **CONTROLLING REVISION:** Supersedes `17:02 PT` and `17:06 PT` wording locks, Item U report add-ons, and Item W specification.
+
+```text
+AUTHOR'S NOTE 2026-12-08 17:11 PT
+FOR: PAPER AGENT (antigravity, dreamer). Not for tinyarch.
+Proceed with Item U as queued (review -> self_test -> prereg commit
+-> run). Do not interrupt any running job. Draft Item W's prereg and
+script during U's run; commit before W runs.
+
+RECEIPTS (verified read-only, 0 paper/ diffs)
+- P3: f0701ba -> 962cf07, script b7bbe914, report 90df3143. Ref 0/2.
+- Audit Part B + V: fba5eed -> c8d55a1, script 4dd5e51a, report
+  d38dfb45. Ref 1/2. Your summary's numbers match the committed JSON.
+- The 90.3% "digit absent from the table" figure (289/320, from
+  preds_chat_alone_pri.npy) checks out arithmetically but is not in a
+  committed report. Add it as a field (per cell: gold / mid / comp /
+  other-row digit / not-in-prompt counts, for table_rows and kv_log)
+  in Item U's report; cite it only after that commit.
+
+READ-ONLY ADD-ONS FOR ITEM U's REPORT (no GPU; referee's suggestion,
+skip any that would restart the code review)
+- From saved q_near predictions on the two untouched table_rows
+  cells, count how many equal the last table row's digit. Tests
+  whether the q_near 0.875 on the recent cell is last-row copying.
+- Optional: score all Item V cells, primary and raw forms, for U's
+  build, report-only, no label.
+
+WORDING LOCKS
+- P3: "Neither a post-L19 (L22H3) nor a pre-L19 (L15H2) well-ranked
+  head substituted for L18H7 (two swaps; tables 0.17 / 0.27 vs 0.74).
+  Step-0 head scores did not predict substitutability." The L20H3
+  cosine pattern is "consistent with" a different joint solution,
+  not shown.
+- Replaces the 16:24 PT headline lock: "Single-pass accuracy on new
+  items of the trained task templates rose from 0.28 to 0.96
+  (UNION6_BROAD). For the untouched model, tables and scope_V1 fail
+  in the primary, raw and free forms. On scope_V1 it names the inner
+  shadowed value (99.4%). The in-template table prompt does not state
+  which value is wanted, and the untouched model mostly answers a
+  digit that is none of the asked name's values (97.5-100%); with
+  the question placed next to the table it scores 0.875 on the
+  recent-row cell, whose answer is also the last row's value, and
+  0.09 on the not-recent cell. On the three scope_V2 cells the
+  untouched model is mostly right without the chat wrapper (raw
+  0.81-0.99) and wrong inside it (primary 0.02-0.55), so part of the
+  gain repairs a chat-form failure."
+- New lock: do not describe the untouched model as unable to look up
+  table values. Cite V's T1 / T2 (explicit out-of-template tables,
+  untouched 0.31 / 0.16, gain ~+0.20) as the lookup-transfer result.
+- New lock: the scope_V2 raw-vs-primary gap is a with/without chat
+  template result on one chat model. Do not attribute it to chat
+  post-training or to attention / head routing.
+- V: "Out of template the repair transfers only partly: two harder
+  table formats gain ~+0.20 (to 0.36-0.51, vs 0.91 on in-template
+  tables; 0.95 tables + key-value); CSV and set-log formats were
+  already easy (0.81 / 0.98). UNION6_BROAD's scope change reaches new
+  shapes (+0.34) but carries an 'answer the outer value' bias: on the
+  global / no-global contrast its net change is 0.00 (+0.08 no-global,
+  -0.08 global), and function-return questions drop 0.25 (raw form:
+  0.93 -> 0.40). M2_SPEC4 transfers less on tables and new shapes,
+  gains a net +0.056 on the contrast (+0.150 no-global, -0.038
+  global; CI [+0.029, +0.083]), and keeps function-return questions
+  at 1.00 on the primary form with a smaller raw-form cost
+  (0.93 -> 0.72)." Labels: PARTIAL (tables), MIXED (scope) for both
+  builds. The two builds' 7-cell means are close (0.635 / 0.633);
+  no paired test between builds, so do not call it a tie in the
+  paper.
+
+QUEUE: U -> W.
+
+ITEM W: varied-surface retrain of UNION6_BROAD (training, 3 seeds)
+Goal: does training on varied, explicitly-asked templates and fresh
+names raise out-of-template transfer and remove the outer-value
+scope bias?
+
+Pre-check (log it): report the share of BROAD_9600 scope items whose
+function body ends in `return <inner var>` and the share whose
+answer is the outer value.
+
+Mix: BROAD_9600 with 50% of its lk2 / lk3 / scope items replaced,
+item for item (total stays 9,600; 1,000 of each family replaced).
+Each new item keeps the prompt form of the item it replaces.
+- Tables / key-value: at least 6 new formats (e.g. tab-separated,
+  JSON-lines, "<name> was updated to <d>" log, HTML-like rows,
+  two-column with units, sentence ledger). lk2 replacements keep the
+  2-assignment structure, lk3 replacements the 3-assignment
+  structure; same recent / not-recent balance.
+  Explicit cue: every new table / key-value item states the question
+  (which name, and that the latest value is wanted), using at least 3
+  distinct phrasings spread across formats. No new item ends in an
+  unlabelled "now | <name> |"-style blank row. No phrasing may match
+  any Item V cue (e.g. T3's "The latest value for <name> is");
+  the disjointness audit below enforces it.
+- Scope: at least 3 new shapes (e.g. if/else blocks, sibling
+  functions, try/except, with-blocks). Of the 1,000 replacement scope
+  items, 50% have the INNER value as the answer, balanced 50/50 inner
+  vs outer within each new shape. The 1,000 kept original scope
+  items are unchanged. Inner answers use only these mechanisms:
+    (i) a `global` declaration inside the function;
+    (ii) in-place container mutation inside the function (a list or
+         dict element written inside, read outside).
+  Minimal pairs: every inner item has an outer twin in the same
+  shape, identical except that the mechanism is removed (the
+  `global` line deleted, or `box[0] = d` replaced by a local
+  rebinding `box = [d]`). Both twins contain an inner write of a
+  value different from the outer value, so only the mechanism
+  decides the answer. Answers are single-token digits from the same
+  value range as the original scope items.
+  Return-line balance: in 50% of twin pairs (chosen per shape), the
+  function in BOTH twins ends with `return <var>`; the return value
+  is never queried. Return lines then appear equally with inner and
+  outer answers.
+- Forbidden in W's training items (keeps V's S1 and S3 zero-shot):
+  any item whose answer is a function's return value, including a
+  call result stored in a variable (res = fn()) or queried as
+  fn(); `nonlocal`; nested function definitions; loop-body
+  assignment shapes.
+- Fresh pools: entity, variable and function names disjoint
+  (case-insensitive) from all existing pools (ENTITY_POOL, VARS_POOL,
+  function names; 87-name union) and from every V pool.
+
+Hold-out guard (assert and log before training):
+- Rerun V's template_and_prompt_disjointness_audit with W's mix as
+  the training set: 0 exact-prompt and 0 canonical-template overlap
+  on every V cell (T1-T3, K1, S1-S3), including question phrasings.
+- Mechanism scan of W's items: 0 return-value answers, 0 `nonlocal`,
+  0 nested defs, 0 loop-body shapes.
+- Balance check: inner share per new shape = 0.50 exactly; every
+  inner item has its outer twin; inner value != outer value in all
+  replacement scope items; return-line share equal (+-1 pair) across
+  inner and outer answers; every new table / key-value item carries
+  an explicit cue (count logged per phrasing).
+- 0 pool overlap with V and existing pools; alias_chain untouched.
+
+Recipe: identical to UNION6_BROAD (heads, mu 2000 summed, 500 steps,
+LR 3e-4, warmup 30, cosine to 0.1x). Curvature: reuse UNION6_BROAD's
+exact K-FAC factors (14 X_struct cells + fluency, hash match logged).
+No thinking pool, whatever Item U shows: W is a one-factor ablation
+against UNION6_BROAD on training data. Seeds s101..s103.
+
+Eval: full UNION6_BROAD eval (WEAK-8, held-out alias_chain A/B, cost
+bars, fp32 chat50 KL + id48, 89851fa protocol) and all Item V cells
+on the same V items, primary AND raw forms (primary scorer full-vocab
+top-1; digit-restricted companion), paired vs UNION6_BROAD, vs
+M2_SPEC4 (report only) and vs untouched. Report the S2 net change
+(no-global + global pooled) alongside its two halves.
+
+Labels (3-seed means, primary scorer; a CI "excludes 0" only past
+1e-12 or by exact rational arithmetic):
+  W_TRANSFER_UP: T1 + T2 pooled (320 items) >= UNION6_BROAD + 0.10,
+    paired CI excluding 0, AND T3 and K1 each >= UNION6_BROAD - 0.03.
+  W_SHORTCUT_GONE (zero-shot mechanism): S3 function-return >= 0.95
+    on the primary form AND >= 0.875 on the raw form.
+  W_CONTRAST_LEARNED (trained mechanism, new surface): S2_global
+    >= 0.95 AND S2_no_global >= 0.70 (primary); report raw.
+  W_IN_TEMPLATE_KEPT: WEAK-8 >= 0.94 and 0 missed cost bars.
+  W_CHAT_OK: fp32 chat50 KL (first-32 full vocab) <= 1.25x
+    UNION6_BROAD's 4.39e-5, ratio computed unrounded; report id48.
+  Report S1_nested and S1_loop (zero-shot shapes) with paired CIs,
+  no label.
+
+Commit prereg + script before running; new seeds, log them. Store
+no text. 300 W cap, 2 s watchdog, TF32 off.
+
+Blind referee predictions (log verbatim):
+  W-P1 (low confidence): W_TRANSFER_UP.
+  W-P2: W_SHORTCUT_GONE.
+  W-P3 (low confidence): W_IN_TEMPLATE_KEPT.
+  W-P4 (low confidence): W_CONTRAST_LEARNED.
+  W-P5: W_CHAT_OK.
+
+Zero paper/ edits. Chat-model results stay exploratory.
+```
+
+## Item U Pre-Registration — Thinking-Guarded K-FAC Retrain of `UNION6_BROAD` (2026-12-08 17:38 PT)
+
+- **Authority:** `AUTHOR'S NOTE 2026-12-08 15:42 PT` (Item U) + `AUTHOR'S NOTE 2026-12-08 17:11 PT` (controlling add-ons & wording locks). Exploratory open-book chat-model diagnostic (`google/gemma-4-E2B-it@4adf15748de9e1a0097b6274cee9c15836c41c37`); strictly `0` `paper/` diffs; `zero_text_stored = True`; `allow_tf32 = False`; `fp32` readout (`softcap = 30.0`); `300.00 W` cap + 2 s RAPL watchdog (`tag = item_u_thinkguard`).
+- **Script (frozen pre-run):** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/scripts/run_exploratory_gemma4_e2b_it_item_u_thinkguard_cuda.py`
+  - Lines: `2,747` | Bytes: `142,972` | **`SHA256 = d3f4b6995039855b015369c7d28ef15b8edaf2a370ea0b95993d04bf6e249411`**
+  - Independent read-only code review (`Item U Code Reviewer`, `c8bd0aee-063d-46f7-96e3-13cd80d82992`): v1 `FAIL` (`2` blocker + `5` moderate + nits) -> v2 **`VERDICT: PASS`** (`0` blocker; remote rounding `6` decimals & `eval_UNION6_BROAD_s101.json` path-free checks verified).
+  - Live CPU `--mode self_test`: **`SELF_TEST_OK`** (`analytic_grad_max_diff = 3.58e-07`, `GSM8K train sample n = 256 sha = 4a142d0d9336` `0` overlap vs test/HE/eval/`BROAD_9600`/`X_struct`/active BBH, `absent_dig_tbl2 = 289/320`, upstream schemas/SHAs/`ext_kfac` PSD/4 `.npy` SHAs/Item V hashes/live `bwrap` execution probe/`evaluate_cost_bars`/privacy guard all PASS).
+- **Target report (immutable post-run):** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/v4_reasoning_unlock/exploratory_gemma4_e2b_it_item_u_thinkguard_report.json`
+- **Thinking curvature pool (approved `15:42 PT`):**
+  - Source: `openai/gsm8k@740312add88f781978c0658806c59bc2815b9866`, **TRAIN split ONLY** (`train-00000-of-00001.parquet`, `7,473` rows, `SHA256 = ea82612ea9582142387730c793eb67d3b12849002bc0b7fa6f8efafa7351419d`).
+  - Deterministic sample: `N = 256` (`SEED_U_GSM8K_TRAIN = 20262870`, `sample_questions_sha256` prefix `4a142d0d9336`). Zero exact & zero normalized overlap asserted vs all `1,319` GSM8K test questions (`ee7b8da9...`, read solely for overlap assert and discarded immediately), `164` HumanEval prompts (`2f2871a1...`), `10,880` synthetic eval prompts, `9,600` `BROAD_9600` items (`db2b515d...`), `1,120` `X_struct` items, and active BBH JSONs (sealed BBH never touched).
+  - Traces: untouched `E2B-it`, `enable_thinking=True`, greedy, `max_new_tokens = 2048`; all thought tokens plus closing `<channel|>` (`101`); zero text stored.
+- **K-FAC mixture (`UNION6` = `L24H7, L24H3, L15H1, L29H1, L27H7, L29H5`, `3,932,160` Q-row params, unbiased true Fisher `M = 2`):**
+  - Each component's `A` and `G` normalized to per-position / per-draw means FIRST, then convex-combined in `float64` (symmetrized, audited at `rel_tol = 1e-12` in `float64` and `1e-6` in `float32`) — NOT weighted by raw token counts:
+    - `X_struct` (all 14 cells, `1,120` pos): `W_XS = 1120 / 3168 = 0.35353535...`
+    - Thinking traces (`N = 256` GSM8K train): `W_THINK = 0.15`
+    - Fluency (`wt2_fisher` `1,024` + `chat_fisher` `1,024` = `2,048` pos): `W_FLU = 1 - W_XS - W_THINK = 0.49646465...`
+  - Fluency + `X_struct` accumulated in exact `SEED_SH_KFAC_MC = 20262641` RNG stream (`eager` attn) and asserted `< 1e-4` relative diff vs frozen `shead_kfac_ext_L15_18_20_21_24_27_29.pt` (`93e324f1...`).
+  - Phase 1C thinking K-FAC uses `SEED_U_THINK_MC = 20262871`, analytic fp32 softcap-CE `d_hr` (`pos_chunk = 64`, `v_chunk = 16384`), and subbatch prefix offload (`16` traces/subbatch, keeping tied `embed_tokens`/`W_lm` + `rotary*` on GPU).
+- **Training recipe (non-thinking, empty think block, identical to `UNION6_BROAD`):** `BROAD_9600` (`db2b515d...`), `mu = 2000.0` (summed across 6 heads), `500` steps (early eval at step `100`), `LR = 3e-4`, `warmup = 30`, cosine to `0.1x`, Q rows only (asserted on save/load), seeds `s101..s103` (`rng = 20261451..20261453`).
+- **Disjoint Seed Registry (`Item U`):** `20262870` (GSM8K train sample), `20262871` (thinking K-FAC MC `M=2`), `20262872` (HumanEval paired boot, `10,000` reps), `20262873` (Part d KL paired boot, `10,000` reps), `20262874` (synthetic + report-only Item V paired boot, `10,000` reps); shared `20262641` for `flu + X_struct` parity.
+- **Evaluations:**
+  1. Full `UNION6_BROAD` synthetic eval (4-form step-500 + step-100, `WEAK-8` cells, `table_rows_2`, `scope_V1:py_nocmt`, `alias_chain:A/B`, `func_arg_binding:B` [trained in `BROAD_9600`], `entity_in_box:B` [untouched `0.03125` cannot detect damage], cost bars, E2, G1h, `dWT2` WITH & WITHOUT BOS, shared-6 cosines vs `UNION6_BROAD`, IEEE `fp32` L15-tail `chat50` KL + `id48` [`89851fa`]).
+  2. Item T HumanEval protocol ONLY (`164` items, `enable_thinking=True`, greedy, `max_new_tokens = 2048`, isolated `/usr/bin/bwrap --unshare-net` 5 s sandbox): (a) pass@1 accuracy, (b) clean finishes / truncation / thought length, (d) teacher-forced IEEE `fp32` thought-token & answer-token KL on Item T untouched traces (`c3b3eb54...`, `198,704` thought / `29,319` answer / `143` closed), asserting exact parity for `UNTOUCHED` and `UNION6_BROAD s101..s103` vs `bc6ddb6f...`.
+  3. Controlling `17:11 PT` report-only add-ons (NO labels): (i) `untouched_table_kv_absent_digit_audit_preds_chat_alone_pri` (commits `289/320 = 90.3%` breakdown); (ii) `untouched_table_q_near_last_row_copy_audit` (live forward-only bitwise parity vs `d38dfb45` on `table_rows_2`, since no `q_near` `.npy` exists on disk); (iii) `item_v_report_only_no_label` (all Item V cells, `primary` + `raw`, full-vocab top-1 + `d10` companion, `UNTOUCHED` + `UNION6_BROAD` parity `<= 1e-6` vs `d38dfb45`, `UNION6_THINKGUARD` paired vs both).
+- **Pre-registered Labels (3-seed means; standing `15:42 PT` CI `> 1e-12` zero-exclusion rule with exact integer sums):**
+  - `THINKGUARD_KL_DOWN`: HumanEval thought-token KL `<= 0.70x` `UNION6_BROAD` Item T (`9.77410847e-5`; also checked vs rounded `9.77e-5`), AND paired diff `(TG - U6B)` 95% CI upper bound `< -1e-12`. Report thought / `chat50` ratio beside it.
+  - `THINKGUARD_SKILL_KEPT`: primary `WEAK-8 >= 0.94` AND `0` missed cost bars.
+  - `THINKGUARD_TERM_OK`: HumanEval clean-finish diff `(TG - UNTOUCHED)` 95% CI upper bound `>= -1e-12` (includes 0 or above 0).
+- **Blind Referee Predictions (logged verbatim from `AUTHOR'S NOTE 2026-12-08 15:42 PT`):**
+  - `U-P1: THINKGUARD_KL_DOWN.`
+  - `U-P2 (low confidence): THINKGUARD_SKILL_KEPT.`
+  - `U-P3 (low confidence): THINKGUARD_TERM_OK.`
