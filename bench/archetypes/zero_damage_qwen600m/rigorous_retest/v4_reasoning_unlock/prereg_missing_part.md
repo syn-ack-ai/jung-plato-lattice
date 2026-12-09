@@ -9613,3 +9613,29 @@ exploratory.
   - Primary `S3`: `M2 (SPEC4 x c67) 1.0000`, `P1 (SPEC4 x BROAD) 1.0000` vs `UNION6_C67 0.7646`, `U6B 0.7479` (`heads` `+0.235 / +0.252`, `data` `0.000 / -0.017`).
   - Raw `S3`: `M2 0.7229`, `P1 0.7354` (`+0.3333 [+0.2625, +0.4042]` vs `U6B`, `+0.0125` ns vs `M2`) vs `UNION6_C67 0.4000`, `U6B 0.4021` (`heads` `+0.323 / +0.333`, `data` `+0.013 / +0.002`; untouched `0.9250`).
   - Primary `T1+T2` / `S1` / `S2_net`: `M2 0.3802 / 0.1125 / 0.7625`, `P1 0.3542 / 0.1167 / 0.7500`, `UNION6_C67 0.4448 / 0.2792 / 0.7063`, `U6B 0.4323 / 0.3396 / 0.7063` (all `P1` cells `non_digit = 0.0`).
+
+## Item W2 Pre-Registration: Item W at 1,000 Steps (2026-12-08 21:43 PT)
+
+- **Authority:** `AUTHOR'S NOTE 2026-12-08 21:00 PT` Item W2 (verbatim note logged in `9d887c7`). Exploratory open-book chat-model track (`0` `paper/` diffs, zero raw prompt/reply/token text stored, `allow_tf32 = False`, Q-row-only assert).
+- **Script:** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/scripts/run_exploratory_gemma4_e2b_it_item_w2_1000steps_cuda.py` (`1,045` lines, `57,275 B`, **`SHA256 = 1fce697d3f273d6b38232f3e442d142fa92ad3393f2fd57b0e026ed833a2b986`**). Imports immutable Item W script `be5afe2f65d9...` directly for exact mix reconstruction.
+- **Target Immutable Report:** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/v4_reasoning_unlock/exploratory_gemma4_e2b_it_item_w2_1000steps_report.json`.
+- **Independent Code Review (`45a91f11-1126-4dc0-9fc2-82577e74701e`):** **`VERDICT: PASS`** (`0` blocker, `0` moderate, `0` nit).
+- **Live CPU Self-Test (`--mode self_test`):** **`SELF_TEST_OK`** — exact `w_mix_ids_sha256 = 3ce2ef4c953ee21701f923ed1a115db209fd62c06d384c2c4b065cc13b62ecf3`, `w_raw_prompts_sha256 = 125c5a8e0649...`, `LR(1) = 1.0e-05`, `LR(30) = 3.0e-04`, `LR(500) = 1.7156e-04`, `LR(1000) = 3.0e-05`, `fu_mod.train_one_kfac_delta_general` 20-param signature verified, `W + U6B + M2` saved deltas & `.npy` arrays verified (`W` `WEAK-8` exact `2,973/3,840`), `93e324f1` K-FAC PSD verified, all `w_rep` nested Item V schemas & exact rational label unit tests OK.
+- **One-Factor Ablation Recipe vs Item W (`d1dc82d`):**
+  - Model: `google/gemma-4-E2B-it@4adf15748de9e1a0097b6274cee9c15836c41c37`.
+  - Mix: exact `VARIED_9600_ITEM_W` (`9,600` items, `w_mix_ids_sha256 = 3ce2ef4c...`, `SEED_W_GEN = 20262880`; `300/300` blind-gold verified in `1780f73`; W's inner-answer share is `25%` of all scope items / `50%` of the `1,000` replacements; `alias_chain` `0` items).
+  - Heads: `UNION6` (`L24H7, L24H3, L15H1, L29H1, L27H7, L29H5`; `3,932,160` Q-row params).
+  - Curvature: exact reuse of `UNION6_BROAD` frozen K-FAC `93e324f1...` (all `14` `X_struct` cells + fluency; **NO thinking pool**).
+  - Optimization: `mu = 2000` summed, **`steps = 1,000` (`early_step = 500`)**, `LR = 3e-4`, `warmup = 30`, cosine to `0.1x` over the **full 1,000-step run** (`LR(500) = 1.7156e-4` vs `3.0e-5` at Item W's final step 500), non-thinking empty think block, seeds `s101..s103` (`rng = SEED_TRAIN_BASE_BROAD + s = 20261451..53`). Clean epoch rollover inside `fu_mod` past `9,600` items.
+  - Power & safety: `300.00 W` cap, 2 s GPU+CPU RAPL watchdog (`tag = item_w2_1000steps`), `allow_tf32 = False`, `OMP_NUM_THREADS=4`.
+- **Unused Disjoint Seeds:** `w_mix_gen_reused = 20262880`, `w2_boot_synth_seedseq_spawn2 = 20262888`, `w2_boot_v_pooled = 20262889`, `w2_boot_v_clustered = 20262890`, `n_boot = 10,000`.
+- **Evaluation (saved & evaluated at BOTH `step 500` AND `step 1,000`):**
+  - Full `UNION6_BROAD` synthetic eval (all 4 forms, `WEAK-8` cells, `alias_chain:A/B` + 7-class, cost bars, `e2_tables`, `g1h_primary`, paired `dWT2` w/ & w/o BOS) + all frozen Item V cells (`284648cd...`, primary & raw, full-vocab top-1 + `d10` companion) + IEEE `fp32 chat50 KL + id48` (`89851fa`) on all 3 seeds, paired vs `Item W` (`step-500`), vs `UNION6_BROAD` (`step-500`), and vs `UNTOUCHED`.
+- **Labels (`step 1,000`, 3-seed means, primary full-vocab `fp32` top-1, exact integer rationals, standing `> 1e-12` CI rule):**
+  - `W2_IN_TEMPLATE_RECOVERED`: primary `WEAK-8 >= 0.94` (`50 * hits >= 47 * 3840`, i.e. `>= 3,610/3,840`) AND `0` missed cost bars.
+  - `W2_TRANSFER_HELD`: primary `T1 + T2` pooled `>= W`'s unrounded `T1 + T2 - 0.03` (`584/960 - 0.03 = 0.57833333...`, `>= 556/960`; agreement vs rounded `0.578333` logged).
+  - `W2_CHAT_OK`: `fp32 chat50 KL` (first-32 full vocab) `<= 1.25x UNION6_BROAD`'s `4.39320212e-5`, ratio computed unrounded (agreement vs `4.3932e-5` logged).
+- **Blind Referee Predictions (verbatim from `AUTHOR'S NOTE 2026-12-08 21:00 PT`):**
+  - `W2-P1 (low confidence): W2_IN_TEMPLATE_RECOVERED is FALSE (primary WEAK-8 rises but stays below 0.94).` *(Formal match: `not W2_IN_TEMPLATE_RECOVERED`; parenthetical `w2_weak8 > w_weak8 and w2_weak8 < 0.94` also tracked and reported separately.)*
+  - `W2-P2: W2_TRANSFER_HELD.`
+  - `W2-P3 (low confidence): W2_CHAT_OK.`
