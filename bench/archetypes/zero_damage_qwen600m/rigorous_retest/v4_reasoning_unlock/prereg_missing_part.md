@@ -10404,3 +10404,28 @@ Results stay exploratory.
   - SHA-256: `8a1b8df78a58e5479ad2cfa7ab248aba2ebbdd8ad5f3fefd40b72c64d7e64092` (`SELF_TEST_OK`, `GPU POWER CAP GUARD OK: 300.00 W`, `AST ATTR AUDIT: 279/279 OK`).
   - Independent read-only code review: `Item W3S Code Reviewer` (`7132c402`) — v1 (`FAIL/REVISE`: 1 blocker [`accumulate_chat_kfac_streaming` `>= 512` assert] + 2 moderates [Companion 1 first-32 label, in-script 300 W guard] + 2 minors) -> v2 (all 5 resolved, 0 undefined names, 143/143 unique attrs verified) -> **`VERDICT: PASS`**.
 - **Hardware & Safety Guardrails:** `300.00 W` cap (refuse GPU work if `power.limit > 300 W`), `2 s` GPU+CPU RAPL watchdog (`400 W` / `250 W` fallback), `apt-daily.timer` & `apt-daily-upgrade.timer` masked during run and unmasked at PAUSE, `TF32 = False`, `zero_text_stored = True`, `0` `paper/` diffs.
+
+### 3. Item W3S Post-Run Record (`item_w3s_small_curated_dolly64_kfac_1000steps`, 2026-12-09 12:52 PT)
+
+- **Commits & Receipts:**
+  - Pre-reg: `c0f8de6` (script SHA-256 `8a1b8df78a58e5479ad2cfa7ab248aba2ebbdd8ad5f3fefd40b72c64d7e64092`, unchanged; single-pass `RC = 0`, `1,820.4 s`).
+  - Report: `bench/archetypes/zero_damage_qwen600m/rigorous_retest/v4_reasoning_unlock/exploratory_gemma4_e2b_it_item_w3s_small_dolly64_kfac_report.json` (`966,085 B`, SHA-256 `4eaebf197658140e4d6cacac0d2a0069bf8931320ed8b83920c20e0fac364952`).
+  - Hardware & Safety: `300.00 W` cap, driver `620.70.10`, `TF32 = False`, `apt` timers masked during run (`901` watchdog rows, mean `340.06 W`, max `364.21 W`, `gt400 = 0`, `OVERPOWER_FLAG = ABSENT`, `0` Xids, `post_vram = 16.25 MB`, `59 GB` free). All 21 upstream deltas + saved W3 K-FAC (`ed05fb96`) verified untouched post-run; `chat50` live parity `0.00e+00` (W2 & W3); KD monitor parity `5.86e-16` (W2) & `4.09e-16` (W3); W3 `chat_1024` rebuild parity `3.323e-8`.
+- **Small Curated Dolly-64 K-FAC (`kfac_w3s_smallchat_64_union6.pt`, SHA `8f835dcd...`):**
+  - `64` prompts (`8 x 8` strict subset of W3's `1,024`, `prompt_ids_sha256 = b49d59322263...`, `w3_indices_sha256 = 8a79c028f1c2...`), `n_chat_positions = 1,006` (vs R0 `1,024` [`0.9824x`] and W3 `16,082` [`W3 / W3S = 15.986x`]).
+  - `scale_factor = 0.974934`, `sqrt(s) = 0.987387`, `post_match_rel_err = 2.853e-16`, all PSD.
+- **Official Label (`11:58 PT`) & Blind Referee (`0/1`):**
+  - **`LABEL = MIXED`** (exact and note-literal agree): step-1,000 `chat50 fp32 KL = 4.1170e-5` (seeds `[4.1536, 4.1070, 4.0903]e-5`) = **`1.4661x` W3** (`2.8082e-5`, prompt-boot ratio CI `[1.2669, 1.6535]`, diff CI `[+6.66e-6, +2.18e-5]`, all 3 seeds > W3 max seed `2.9863e-5`, but `< 2.0x` and `> 1.25x`) and **`0.5303x` W2** (`7.7639e-5`, CI `[0.4003, 0.6898]`).
+  - Step-500 `chat50`: `3.2605e-5` (`1.4123x` W3, CI `[1.2099, 1.6289]`; `0.7163x` W2, CI `[0.5773, 0.8669]`; `W3S 1000/500 = 1.2627x`).
+  - **KD Fresh Pool (`3,169` pos) Monitor (`100..1,000`, `x 1e-5`):** `3.86, 3.75, 4.12, 4.73, 4.92, 5.65, 6.23, 6.87, 7.27, 7.75`; step-500 `4.9197e-5` (`1.4385x` W3, `0.7380x` W2), step-1,000 `7.7453e-5` (`1.5680x` W3, `0.6166x` W2); **`W3S 1000/500 = 1.5743x`** (vs W3 `1.4443x`, W2 `1.8841x`; all paired prompt CIs exclude `0` past `1e-12`).
+  - **Blind Referee (`11:58 PT`):** **`0/1`** (`W3S-P1` predicted `SIZE_DRIVES`, observed `MIXED` -> MISS).
+- **Synthetic & Item V Summary (3-seed means, primary scorer):**
+  - Step 500: `WEAK-8 = 0.8091` (`3107/3840`, raw `0.9924`), `alias_chain:B = 0.6250` (`1` missed bar), `T1+T2 = 0.6073` (raw `0.6188`), `S3 = 0.8542` (raw `0.3542`).
+  - Step 1,000: `WEAK-8 = 0.9422` (`3618/3840`, `+0.0122` vs W3 CI `[+0.0083, +0.0164]`; raw `0.9945`), `table_rows_2 = 0.8844`, `scope_V1 = 0.8417`, `alias_chain:B = 0.5833` (`1` missed stay-out bar: drop `0.1792`; `c2:entity_in_box:B` unt `0.03125` cannot detect damage), `dWT2_bos = -0.000261`, `T1+T2 = 0.6167` (raw `0.7542`), `V:ALL_7 = 0.7336` (raw `0.7932`), `S3 = 0.7542` (raw `0.3500`), `id48 = 0.9467`.
+- **Zero-Training Companions (Descriptive):**
+  - **Companion 1 (In-pool 64 W3S prompts vs KD fresh):**
+    - First-32 reply positions (`1,888` pos, matching KD `fresh_chat`): W3S `in_pool = 1.774e-5 -> 2.137e-5` (`1.205x`) vs `fresh = 4.920e-5 -> 7.745e-5` (`in/fresh = 0.361x -> 0.276x`, `fresh/in = 2.773x -> 3.624x`); W3 `in_pool = 1.809e-5 -> 1.975e-5` (`1.092x`) vs `fresh = 3.420e-5 -> 4.940e-5` (`in/fresh = 0.529x -> 0.400x`, `fresh/in = 1.890x -> 2.501x`).
+    - Exact K-FAC-16 guarded positions (`1,006` pos): W3S `in_pool = 1.310e-5 -> 1.388e-5` (`1.060x`, `fresh/in = 3.756x -> 5.579x`, lower than W3 on those 64 prompts `W3S/W3 = 0.526x` at step 1,000, CI excludes 0); W3 `in_pool = 1.928e-5 -> 2.638e-5` (`1.368x`, `fresh/in = 1.774x -> 1.872x`).
+  - **Companion 2 (Unmixed step-0 penalties & `2 x 2` chat table, `0.5 * Delta^T F Delta`):**
+    - Own unmixed pool shares at step 500 -> step 1,000: `X_struct` `82.5% -> 49.6%` (W3) / `85.0% -> 55.6%` (W3S) / `86.9% -> 59.4%` (W2); `chat` `5.8% -> 20.7%` (W3) / `2.1% -> 8.2%` (W3S) / `3.0% -> 10.4%` (W2). From step 500 -> 1,000 `X_struct` drops `~5x` (`0.192x` W3, `0.189x` W3S) while `chat_only` rises (`1.140x` W3, `1.110x` W3S).
+    - `2 x 2` chat cross-scoring (`under_chat_1024` / `under_chat_64`): step 500 `W3 = 2.384e-5 / 2.003e-5 (1.190x)`, `W3S = 5.375e-5 / 9.197e-6 (5.844x)`; step 1,000 `W3 = 2.717e-5 / 2.955e-5 (0.919x)`, `W3S = 6.409e-5 / 1.021e-5 (6.279x)`.
