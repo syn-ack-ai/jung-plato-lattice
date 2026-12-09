@@ -9647,3 +9647,39 @@ exploratory.
 - **Updated script (`v3`):** `run_exploratory_gemma4_e2b_it_item_w2_1000steps_cuda.py` (`1,103` lines, `59,502 B`, **`SHA256 = cd94726388239b50c749561947ff19470722c24fcbc8ea2728e331d1a10769b1`**).
 - **Independent delta review (`45a91f11-1126-4dc0-9fc2-82577e74701e`):** **`VERDICT: PASS`** (`0` blocker, `0` moderate, `1` cosmetic nit).
 - **Live CPU `--mode self_test`:** **`SELF_TEST_OK`** (`w_ids_sha = 3ce2ef4c953e`, `WT2 = 32` chunks, `K-FAC A_all/G_all`, `_sum_st` / `_sum_free`, `LR(500) = 1.7156e-04`, `LR(1000) = 3.0e-05`, `W+U6B+M2` deltas & `.npy`, `93e324f1` PSD OK). Re-launching under `tag = item_w2_1000steps_v3`.
+
+### Item W2 Post-Run Record (2026-12-08 22:16 PT)
+
+- **Status:** `OK` (`exploratory`, `0` `paper/` diffs, zero raw text stored, `allow_tf32 = False`, Q-row-only deltas asserted).
+- **Pre-Reg Commit & Script Chain:** `f53e50e` (`v2`, `1fce697d...`, exited `RC=1` pre-model-load on `WT2_N_SEQS` with `0` training steps / `0` saved files; WD `11` rows `max = 86.35 W`) -> `974fa52` (`v3`, `run_exploratory_gemma4_e2b_it_item_w2_1000steps_cuda.py`, `1,103` lines, `59,502 B`, **`SHA256 = cd94726388239b50c749561947ff19470722c24fcbc8ea2728e331d1a10769b1`**, unchanged).
+- **Immutable Report JSON:** `exploratory_gemma4_e2b_it_item_w2_1000steps_report.json` (`651,102 B`, **`SHA256 = dadfd689dc323cfe52b45eae8f12e51dd8a4fb959904e3a2ee6d93bd58426680`**).
+- **Saved Deltas (`UNION6_VARIED_W2`, `3,932,160` Q-row params; mix `3ce2ef4c...`, K-FAC `93e324f1...` reused unchanged, NO thinking pool):**
+  - `step500`: `s101 = fd51cf6e51c8...`, `s102 = 22d0ca1bdc12...`, `s103 = ece014551b48...`.
+  - `step1000`: `s101 = 226a97dcc729...`, `s102 = 28200d1208d6...`, `s103 = 3905134196db...`.
+- **Runtime, Parity & Safety:**
+  - `elapsed_sec = 1,554.8 s`, `post_unload_vram_mb = 16.25 MB`, `TINY_CI_HITS = []`, privacy checks clean, `0` NVRM Xids in kernel journal.
+  - Parity: `item_v_exact_parity_vs_d38dfb45_and_6b63e9d1 = True`, `item_v_zero_control_post_diff = 0.0`, `chat50` `ZERO_CONTROL = 0.0 / id48 = 1.0`, `chat50_u6b_s101_abs_diff = 0.0`, `chat50_w_s101_abs_diff = 0.0`, `9/9` saved ref deltas (`U6B + M2 + W`) untouched post-run.
+  - **Watchdog (`300.00 W` cap, 2 s RAPL, `OVERPOWER_FLAG = ABSENT`):**
+    - `item_w2_1000steps` (`f53e50e` pre-model-load halt): `11` rows (`52,527 -> 52,538`), `max = 86.35 W`, `gt400 = 0`.
+    - `item_w2_1000steps_v3` (`974fa52` full run): `769` rows (`52,538 -> 53,307`), `max = 363.49 W`, `gt400 = 0`.
+    - Cumulative: `53,306` data rows (`53,307` lines), `max = 381.64 W`, `gt400 = 0`.
+- **Official Labels (`step 1,000`, `21:00 PT`, 3-seed means, primary full-vocab `fp32` top-1, standing `> 1e-12` CI rule):**
+  - **`W2_IN_TEMPLATE_RECOVERED = False`**: primary `WEAK-8 = 3,635/3,840 (0.946615)` **`>= 0.94` (`weak8_ge_0p94 = True`)**, **BUT `n_missed_cost_bars = 1` (`zero_missed_cost_bars = False`)** — `c2:alias_chain:B` fell to `0.60208` (raw drop `0.16042` from untouched `0.7625`, exceeding the `0.10` stay-out drop bar; `entity_in_box:B` untouched `0.03125` cannot detect damage).
+  - **`W2_TRANSFER_HELD = True`** (agrees vs rounded `0.578333`): primary `T1 + T2` pooled = `600/960 (0.625000)` `>= W`'s `0.608333 - 0.03 = 0.578333` (`>= 556/960`).
+  - **`W2_CHAT_OK = False`** (agrees vs `4.3932e-5`): `fp32 chat50 KL = 7.76394730e-05` (`1.767264x` `U6B` unrounded `4.39320212e-05`, bar `<= 1.25x`; `2.0014x W`); `id48 = 0.92667` (`[0.92, 0.92, 0.94]`).
+- **Blind Referee Scorecard (`2/3`):**
+  - `W2-P1 (low confidence): W2_IN_TEMPLATE_RECOVERED is FALSE (primary WEAK-8 rises but stays below 0.94).` -> **HIT** on formal boolean (`W2_IN_TEMPLATE_RECOVERED = False`), **NOTE:** parenthetical `primary WEAK-8 rises but stays below 0.94` is **FALSE** (`WEAK-8` rose to `0.9466 >= 0.94`; the label failed solely on the `alias_chain:B` cost bar).
+  - `W2-P2: W2_TRANSFER_HELD.` -> **HIT** (`0.6250 >= 0.5783`).
+  - `W2-P3 (low confidence): W2_CHAT_OK.` -> **MISS** (`1.7673x > 1.25x`).
+- **Step-500 Mid-Schedule Checkpoint (`LR = 1.7156e-4`, `delta_l2 = 4.9480`, `fpen = 1.0337e-4`, `cos_vs_W = 0.9554`):**
+  - Primary `WEAK-8 = 0.80156` (`table_rows_2 = 0.4688`, `scope_V1:py_nocmt = 0.5854`), raw `0.99167`, `0` missed cost bars (`alias_chain:B = 0.67917`, raw drop `0.08333`).
+  - `dWT2`: `without BOS = +0.00389` (`0.0400%` of `9.733856`) paired with `with BOS = -0.000443` (`-0.0085%` of `5.206671`).
+  - `fp32 chat50 KL = 4.5518e-05` (`1.0361x U6B`, `1.1734x W`), `id48 = 0.92667`.
+  - Item V primary `T1+T2 = 0.6062`, `S2_net = 0.7229` (`g 0.9125, ng 0.5333`), `S3 = 0.8479`, `ALL_7 = 0.7310`; raw `T1+T2 = 0.6292`, `S2_net = 0.8750`, `S3 = 0.2833`, `ALL_7 = 0.7393`.
+- **Step-1,000 Final Checkpoint (`LR = 3.0e-5`, `delta_l2 = 6.1761`, `fpen = 4.4158e-5`, `cos_vs_W = 0.8799`, `cos_vs_U6B = 0.6858`):**
+  - `WEAK-8`: primary **`0.946615`** (`[0.9461, 0.9406, 0.9531]`; `+0.1724` vs `W`, `-0.0148` vs `U6B`), raw `0.99375`, `q_near 0.90104`, free `0.76797`. Primary cells: `table_rows_not_recent 0.92083`, `table_rows_recent 0.88333` (`table_rows_2 = 0.90208`, `+0.4958` vs `W`, `-0.0063 [-0.0156, +0.0021]` ns vs `U6B 0.9083`), `kv_log 0.99375 / 0.99792`, `scope_V1:py_nocmt 0.86458` (`+0.3563` vs `W`, `-0.0521` vs `U6B`), `scope_V2 0.98542 / 0.98542 / 0.94167`.
+  - Held-out `alias_chain:B` (cleanest held-out cell, no hint, `0.000` 8-gram overlap) = **`0.60208`** (`[0.5938, 0.6063, 0.6063]`; raw drop **`0.16042`** vs unt `0.7625` — **missed `0.10` stay-out bar**; `-0.1083` vs `W`, `-0.0854` vs `U6B`; modal wrong `c3` `177/191 = 92.67%`); `alias_chain:A` (hint comment) = `0.72708`; `instruction_override:A/B = 1.0/1.0`; `pronoun_reference:A/B` (curvature-guarded only) = `1.0/0.81042`; `latest_status:A/B = 0.50833/0.85208`; trained `BROAD_9600` `fab:A/B = 1.0/1.0`, `entity_in_box:B = 0.99583` (unt `0.03125`, uninformative).
+  - `dWT2`: `without BOS = -0.002440` (`-0.0251%` of `9.733856`) paired with `with BOS = -0.000093` (`-0.0018%` of `5.206671`).
+  - Item V (`non_digit = 0.0` on all cells, `top1 == d10` everywhere):
+    - Primary: `T1 = 0.7312`, `T2 = 0.5188`, `T3 = 0.9250`, `K1 = 0.9833`, **`T1+T2 = 0.6250`** (`+0.0167` ns vs `W`, `+0.1927` vs `U6B`), `TKV_4 = 0.7896`, `S1 = 0.4292` (`nested 0.5000`, `loop 0.3583`), **`S2_net = 0.7958`** (`+0.0708` vs `W`; `global = 0.9375`, `no_global = 0.6542 [+0.1417 vs W]`), `S3 = 0.7854` (`-0.1062` vs `W`, `+0.0375` vs `U6B`), `ALL_7 = 0.7384`.
+    - Raw: `T1 = 0.6729` (`+0.1333` vs `W`), **`T2 = 0.8375`** (`+0.1875` vs `W`, `+0.6083` vs `U6B`), `T3 = 0.9313`, `K1 = 0.9563`, **`T1+T2 = 0.7552`** (`+0.1604` vs `W`, `+0.5208` vs `U6B`), `TKV_4 = 0.8495`, `S1 = 0.8875` (`nested 0.8167`, `loop 0.9583`), **`S2_net = 0.9000`** (`global = 0.9208`, `no_global = 0.8792`), `S3 = 0.3375` (`-0.0667` vs `W`, `-0.0646` vs `U6B`), **`ALL_7 = 0.7890`** (`+0.0429` vs `W`, `+0.1732` vs `U6B`).
