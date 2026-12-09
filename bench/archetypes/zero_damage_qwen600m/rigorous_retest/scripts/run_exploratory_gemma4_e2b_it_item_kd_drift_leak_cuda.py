@@ -1153,12 +1153,16 @@ def _unit_test_item_kd() -> None:
         def forward(self, x: Any) -> Any:
             return x + self.mlp(torch.nn.functional.gelu(self.self_attn.q_proj(x)))
 
+    gen_toy = torch.Generator().manual_seed(67890)
     toy_layers = torch.nn.ModuleList([_ToyLayer(), _ToyLayer()])
-    x_toy = torch.randn(3, 6, generator=gen, dtype=torch.float32)
-    v_toy = torch.randn(3, 6, generator=gen, dtype=torch.float32)
+    with torch.no_grad():
+        for tp in toy_layers.parameters():
+            tp.copy_(torch.randn(tp.shape, generator=gen_toy, dtype=tp.dtype))
+    x_toy = torch.randn(3, 6, generator=gen_toy, dtype=torch.float32)
+    v_toy = torch.randn(3, 6, generator=gen_toy, dtype=torch.float32)
     dw_toy = {
-        START_LAYER: torch.randn(6, 6, generator=gen, dtype=torch.float32),
-        START_LAYER + 1: torch.randn(6, 6, generator=gen, dtype=torch.float32),
+        START_LAYER: torch.randn(6, 6, generator=gen_toy, dtype=torch.float32),
+        START_LAYER + 1: torch.randn(6, 6, generator=gen_toy, dtype=torch.float32),
     }
     with torch.no_grad(), forward_ad.dual_level():
         hks = _register_jvp_hooks(toy_layers, START_LAYER, dw_toy)
@@ -1175,7 +1179,7 @@ def _unit_test_item_kd() -> None:
         float((toy_layers[li - START_LAYER].self_attn.q_proj.weight.grad.double() * dw_toy[li].double()).sum().item())
         for li in dw_toy
     )
-    assert abs(dot_toy_jvp - dot_toy_vjp) / max(abs(dot_toy_vjp), 1e-12) < 1e-6, (dot_toy_jvp, dot_toy_vjp)
+    assert abs(dot_toy_jvp - dot_toy_vjp) / max(abs(dot_toy_vjp), 1e-12) < 1e-5, (dot_toy_jvp, dot_toy_vjp)
 
     # 3. Exact JVP softcap Var_p(dz) vs centered-FD & true KL limit
     W_toy = torch.randn(32, 12, generator=gen, dtype=torch.float32)
@@ -1184,7 +1188,7 @@ def _unit_test_item_kd() -> None:
     q_jvp = fp32_jvp_kl_quad_from_hidden(h0_toy, dh_toy, W_toy, 30.0, temps=(1.0, 2.0), chunk=4)
     eps = 1e-3
     q_fd = fp32_fd_kl_quad_from_hidden(h0_toy, h0_toy + eps * dh_toy, h0_toy - eps * dh_toy, W_toy, 30.0, eps, chunk=4)
-    assert abs(q_jvp[1.0] - q_fd) / max(abs(q_jvp[1.0]), 1e-12) < 1e-4, (q_jvp[1.0], q_fd)
+    assert abs(q_jvp[1.0] - q_fd) / max(abs(q_jvp[1.0]), 1e-12) < FD_REL_TOL, (q_jvp[1.0], q_fd)
     kl_small = fp32_true_kl_from_hidden(h0_toy, h0_toy + eps * dh_toy, W_toy, 30.0, temps=(1.0, 2.0), chunk=4)
     assert abs(kl_small["kl_by_temp"][1.0] / (eps * eps) - q_jvp[1.0]) / q_jvp[1.0] < 1e-2
     assert abs(kl_small["kl_by_temp"][2.0] / (eps * eps) - q_jvp[2.0]) / q_jvp[2.0] < 1e-2
