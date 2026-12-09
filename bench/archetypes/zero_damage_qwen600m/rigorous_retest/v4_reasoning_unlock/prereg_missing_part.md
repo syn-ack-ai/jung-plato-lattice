@@ -10338,3 +10338,8 @@ Results stay exploratory.
   - SHA-256: `ebe5bb245363859d3a26600a24d0082ea168def215eb0d55cd71c1a3badfd111` (`SELF_TEST_OK`)
   - Independent read-only code review: `Item W3 Code Reviewer` (`3fdb0efa`) — v1 (`REVISE`, 1 blocker [replaced Dolly file] + 1 moderate [`wt2_eval`/`wt_hold` forbid] + 5 minor) -> v2 (all resolved) -> **`VERDICT: PASS`**.
 - **Hardware & Safety Guardrails:** `300.00 W` GPU power cap, `2 s` GPU+CPU RAPL watchdog (`400 W` threshold / `250 W` fallback), `apt-daily.timer` & `apt-daily-upgrade.timer` masked during run and unmasked at PAUSE, `TF32 = False`, `zero_text_stored = True`, `0` `paper/` diffs.
+
+- **Pre-Eval Key Fix Addendum (Before Any Eval Results Seen, 2026-12-09 11:00 PT):**
+  - First run at `672c5e1` exited with `KeyError: 'table_rows:recent'` on the `_full_synth_eval` print line for seed 101 step 500 (`0` eval scores printed/seen) because `TABLE_2_CELLS` had `("table_rows:recent", "table_rows:not_recent")` instead of `iw_mod.TABLE_2_CELLS` (`('s3a:table_rows_not_recent', 's3a:table_rows_recent')`).
+  - Fixed in 2 hunks (`TABLE_2_CELLS = iw_mod.TABLE_2_CELLS` + `slice_indices` key assertions in `mode_self_test()`), cleared all partial `.pt/.json/.npy` from the aborted attempt so the rerun executes cleanly from scratch, passed `SELF_TEST_OK`, and received confirmatory **`VERDICT: PASS`** from `Item W3 Code Reviewer` (`3fdb0efa`, incl. live downstream key verification).
+  - Updated frozen script SHA-256: `b8b77924149d8e26ea1c8a68dbe8d4b9a96e90f33db8a5a57b1e439b9d0afcc9`.

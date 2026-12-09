@@ -196,7 +196,7 @@ EXPECTED_W2_PREDS_PRI_SHAS_1000: dict[int, str] = {
     103: "af79f1b843159fccdbdd5e723a8e34e35b8ee664b0e93b78b99bee3fb473431b",
 }
 
-TABLE_2_CELLS: tuple[str, str] = ("table_rows:recent", "table_rows:not_recent")
+TABLE_2_CELLS: tuple[str, str] = iw_mod.TABLE_2_CELLS
 N_BOOT = 10_000
 CI_ZERO_TOL = 1e-12
 
@@ -1117,6 +1117,17 @@ def mode_self_test() -> None:
     assert int(gtok.bos_token_id) == BOS_ID and int(gtok.pad_token_id) == PAD_ID
 
     inp = _build_all_cpu_inputs(gtok, qtok)
+    si_keys = set(inp["slice_indices"].keys())
+    for req_k in (
+        *v0935.WEAK_8_CELLS,
+        *TABLE_2_CELLS,
+        "scope_V1:py_nocmt",
+        "c2:alias_chain:A",
+        "c2:alias_chain:B",
+        "c2:func_arg_binding:A",
+        "c2:func_arg_binding:B",
+    ):
+        assert req_k in si_keys, f"Missing required slice_indices key: {req_k}"
     A93, G93 = w2_mod._load_ext_kfac_maps(inp["up_iw"]["ext_kp"])
     assert set(A93.keys()) == set(UNION6_LAYERS) and set(G93.keys()) == set(UNION6)
     da = inp["dolly_audit"]
