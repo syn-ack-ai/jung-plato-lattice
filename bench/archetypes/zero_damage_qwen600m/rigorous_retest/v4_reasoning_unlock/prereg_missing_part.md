@@ -8801,3 +8801,37 @@ Zero paper/ edits. Chat-model results stay exploratory.
   - `V-P1 (low confidence): UNION6_BROAD reads PARTIAL on tables. Scores N/A if CEILING_BOUND.`
   - `V-P2 (low confidence): UNION6_BROAD reads ALWAYS_OUTER on scope.`
 - **Report target:** `exploratory_gemma4_e2b_it_audit_b_and_item_v_report.json`. `zero_text_stored = True`, `300.00 W` cap, 2 s watchdog, `TF32 = False`, `0` `paper/` diffs.
+
+
+---
+
+## Data Audit Part B + Item V Post-Run Record (2026-12-08 16:48 PT)
+
+- **Pre-reg commit:** `fba5eed5d1fd93c8e4ace7572ea647894b57aa4a` (`0` `paper/` diffs).
+- **Script (unchanged):** `run_exploratory_gemma4_e2b_it_audit_b_and_item_v_cuda.py` (`SHA256 = 4dd5e51a03f3c01996b75fc075841556520af87827f6f52f6ad5814d01be87f5`).
+- **Report (immutable):** `exploratory_gemma4_e2b_it_audit_b_and_item_v_report.json` (`260,473 B`, **`SHA256 = d38dfb45f3f38be7e2996d745f972a6ff9bfaf6d073c67de53bc83ab12f186de`**).
+- **Runtime / Safety / Parity:** `status = OK`, `elapsed = 94.56 s`, `training_steps_run = 0`, `allow_tf32 = False`, `zero_text_stored = True`, `q_row_only_deltas_asserted = True`, `untargeted_rows_exact_all_evals = True`, `post_restore_all_q_o_donor_k_exact = True`, `post_run_delta_shas_verified = True`, `post_unload_vram_mb = 8.56 MB`, `power.limit = 300.00 W`.
+  - Zero-control (`batch_size = 32`, exact length-sorted batch 0): `pre_restore_max_abs_d10_prob_diff = 0.0`, `post_restore_max_abs_d10_prob_diff = 0.0`, `batch0_top1_exact_match = True`.
+  - 2 s RAPL watchdog (`tag = audit_b_item_v_v2`): `51` new rows (`RB = 47,653 -> RA = 47,704`), `max = 369.44 W`, `gt400 = 0`; cumulative `47,703` data rows, `max = 381.64 W`, `gt400 = 0`, `OVERPOWER_FLAG = ABSENT`, `0` NVRM Xids.
+  - Tiny-CI scan (`0 < |bound| < 1e-6`): `0` hits; standing `> 1e-12` CI rule enforced with exact integer bootstrap sums.
+  - Zero raw prompt/reply/token text stored in git, logs, or reports (6 failing example items decoded read-only for chat-only display to Author).
+- **Part B Summary (`WEAK-8` untouched, `8 x 160 = 1,280` items; `max_abs_diff_vs_eval_chat_alone = 0.0125` [1–2 bf16 SDPA batching flips on `scope_V2` / `kv_log` `free`; `0.0000` on all 4 `IN_TEMPLATE_TKV_4` cells across `primary`/`raw`/`q_near`]):**
+  - `primary` `non_digit_rate = 0.00000` on **8/8** cells (`1,280/1,280` `answer-like` single-digit top-1); `primary_d10_prob_mass` cell means `0.999923..0.999996` (min item across all `1,280`: `0.999670`, max `1.000000`).
+  - `raw` `d10_prob_mass` cell means `0.999755..0.999991`; `raw top1 == d10` on **8/8** cells. `q_near top1 == d10` on **7/8** cells (`s3a:table_rows_recent`: `0.87500` vs `0.90000`). `free` `no_parse = 0.00000` on **8/8** cells.
+  - Error structure on zero-accuracy primary cells: `scope_V1:py_nocmt` (`0.000`) `said_comp = 0.99375` (`comp_p = 0.97011`, `gold_p = 0.00912`); `scope_V2:py_nocmt` (`0.01875`) `said_comp = 0.98125` (`comp_p = 0.97582`); `s3a:table_rows_not_recent` (`0.000`) `said_comp = 0.00000, said_mid = 0.00000` (`gold_p = 0.00330, comp_p = 0.01231, mid_p = 0.00794`); `s3a:table_rows_recent` (`0.000`) `said_comp = 0.02500, said_mid = 0.00000` (`gold_p = 0.00332, comp_p = 0.02873, mid_p = 0.00478`).
+- **Item V Summary (`7 x 160 = 1,120`, `prompts_sha256 = 284648cd...`, `answers_sha256 = dafd021e...`; `0` pool/prompt/canonical-template overlap; `non_digit_rate = 0.00000` on every cell/form/arm):**
+  - `IN_TEMPLATE_TKV_4` primary exact match (`frozen == live_top1 == live_d10`): `UNTOUCHED = 0.323437`, `UNION6_BROAD = 0.952083`, `M2_SPEC4 = 0.855208`.
+  - **Official Labels (PRIMARY full-vocab `fp32` top-1 per `16:08 PT`; `top1_and_d10_labels_agree = True` and `pooled_vs_clustered_ex0_agree = True` for BOTH arms):**
+    - **`UNION6_BROAD`: `table_label = PARTIAL`, `scope_label = MIXED`** (`CEILING_BOUND = False`, `unt_v_tkv = 0.564063 -> 0.663021 [+0.098958]`, pooled CI `[+0.084896, +0.113542]`, clustered CI `[+0.075521, +0.123438]`; `RER_V = 0.227001`, `RER_in = 0.929175`, **`RER_V / RER_in = 0.244304`**; `S2_no_global = 0.508333` [vs `0.4250` unt, `+0.0833`], `S2_global = 0.904167` [vs `0.9875` unt, `-0.0833`]).
+    - **`M2_SPEC4`: `table_label = PARTIAL`, `scope_label = MIXED`** (`CEILING_BOUND = False`, `unt_v_tkv = 0.564063 -> 0.639583 [+0.075521]`, pooled CI `[+0.061458, +0.090625]`, clustered CI `[+0.052083, +0.100000]`; `RER_V = 0.173238`, `RER_in = 0.785988`, **`RER_V / RER_in = 0.220408`**; `S2_no_global = 0.575000` [`+0.1500`], `S2_global = 0.950000` [`-0.0375`]).
+  - **Blind Referee Scorecard (PRIMARY full-vocab top-1, matches companion `d10`): `1/2`**
+    - `V-P1 (low confidence): UNION6_BROAD reads PARTIAL on tables. Scores N/A if CEILING_BOUND.` -> **HIT** (`PARTIAL`).
+    - `V-P2 (low confidence): UNION6_BROAD reads ALWAYS_OUTER on scope.` -> **MISS** (`MIXED`).
+  - **Per-cell primary full-vocab top-1 (`UNT -> U6B | M2`):**
+    - `T1_table_near`: `0.3063 -> 0.5062 (+0.2000) | 0.5042 (+0.1979)`
+    - `T2_table_markdown`: `0.1625 -> 0.3583 (+0.1958) | 0.2562 (+0.0938)`
+    - `T3_table_csv`: `0.8125 -> 0.8021 (-0.0104) | 0.8104 (-0.0021)`
+    - `K1_kv_set_log`: `0.9750 -> 0.9854 (+0.0104) | 0.9875 (+0.0125)`
+    - `S1_scope_shapes`: `0.0000 -> 0.3396 (+0.3396; nested 0.4167, loop 0.2625) | 0.1125 (+0.1125; nested 0.0667, loop 0.1583)`
+    - `S2_scope_contrast`: `0.7063 -> 0.7063 (+0.0000; no_global 0.4250->0.5083, global 0.9875->0.9042) | 0.7625 (+0.0563; no_global 0.5750, global 0.9500)`
+    - `S3_scope_return`: `1.0000 -> 0.7479 (-0.2521, said_comp=0.2521) | 1.0000 (+0.0000, 0 flips)` *(raw: `0.9250 -> 0.4021 [-0.5229] | 0.7229 [-0.2021]`)*
