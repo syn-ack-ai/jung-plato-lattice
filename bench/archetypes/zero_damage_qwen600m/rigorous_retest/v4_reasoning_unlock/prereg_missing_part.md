@@ -9430,3 +9430,41 @@ Zero paper/ edits. Chat-model results stay exploratory.
   - `W-P3 (low confidence): W_IN_TEMPLATE_KEPT.`
   - `W-P4 (low confidence): W_CONTRAST_LEARNED.`
   - `W-P5: W_CHAT_OK.`
+
+### Item W Post-Run Record (2026-12-08 20:42 PT)
+
+- **Status:** `OK` (`exploratory`, `0` `paper/` diffs, zero raw prompt/reply/token text stored, `allow_tf32 = False`, Q-row-only deltas asserted).
+- **Pre-Reg Commit & Script:** `1780f73` (`1780f7325669e8677a344cf4b80559bb1d6e7a48`), script `run_exploratory_gemma4_e2b_it_item_w_varied_surface_cuda.py` (`2,394` lines, `130,180 B`, **`SHA256 = be5afe2f65d907640f45243335b63d3a9c44e762ad5bbc65294621dc0f271ca8`**, unchanged).
+- **Immutable Report JSON:** `exploratory_gemma4_e2b_it_item_w_varied_surface_report.json` (`416,383 B`, **`SHA256 = 6b63e9d16bae59236e7346b9801d6d9a184a64408bdeba0aaa813e718d48430a`**).
+- **Saved Deltas (`UNION6_VARIED_W`, `3,932,160` Q-row params; K-FAC `93e324f126fcb9cb...` reused unchanged, NO thinking pool):**
+  - `step500`: `s101 = ae74e3f6f823...`, `s102 = 0ad066021c00...`, `s103 = 1800d1fbb018...`.
+  - `step100`: `s101 = f342e08c3d53...`, `s102 = 3873ce457f01...`, `s103 = e8fc573aeccb...`.
+  - Mix IDs SHA-256: `3ce2ef4c953ee21701f923ed1a115db209fd62c06d384c2c4b065cc13b62ecf3`.
+- **Runtime, Parity & Safety:**
+  - `elapsed_sec = 1,153.27 s`, `post_unload_vram_mb = 16.25 MB`, `TINY_CI_HITS = []`, privacy checks clean, `0` NVRM Xids in kernel journal.
+  - `ZERO_CONTROL`: `chat50 KL = 0.0`, `id48 = 1.0`; Item V post-eval zero-control diff = `0.0`; `U6B s101` `chat50 KL` parity diff = `0.0`; `item_v_eval_exact_parity_verified_vs_d38dfb45 = True` (`prompts 284648cd...`, `answers dafd021e...`); `6/6` saved `U6B` (`ed64a240/5f18ca2d/9ff79b16`) + `M2` (`1555dab6/939a70b0/1dbaa94f`) step-500 deltas unchanged.
+  - **Watchdog (`300.00 W` cap, 2 s RAPL, `tag = item_w_varied_surface`):** `571` new rows (`RB = 51,615 -> RA = 52,186`), `max = 357.28 W`, `gt400 = 0`, `OVERPOWER_FLAG = ABSENT`; cumulative `52,185` data rows (`52,186` lines), `max = 381.64 W`, `gt400 = 0`.
+- **Pre-Check & Hold-Out Guard (asserted & logged before training):**
+  - `BROAD_9600` scope pre-check: `1,000/1,000` Python scope (`scope_V1_A 500/500`, `scope_V2_A 500/500`) end in `return <inner var>` (`1,000/2,000 = 0.50` overall incl. `1,000` prose); `2,000/2,000 (1.00)` have outer value as gold; `0` unparsed; observed answer digits `0..9`.
+  - Mix: `9,600` total (`6,600` kept + `3,000` replaced: `1,000` each `lk2/lk3/scope`, exact `4,800` pri / `4,800` raw); `8` new TKV formats × `4` explicit cue phrasings (`500` each, `0` blank rows); `500` scope minimal pairs (`125`/shape, exact `0.50` inner/outer per shape, `250 global + 125 list_mut + 125 dict_mut`, `250` pairs w/ unqueried trailing `return` + `250` w/o [`63/62/63/62`, `inner == outer` per shape]); `0` forbidden AST across all `1,000` W items & `500` kept Python scope items; `1,000/1,000 exec()`; `0` overlap vs `87` existing / `74` Item V pools, vs Item V prompts/canonical templates/cue lines (`T1–T3, K1, S1–S3`), vs `10,880` eval items, vs `1,120` `X_struct` items; `alias_chain` `0` items.
+- **Official Labels (`17:11 PT`, primary full-vocab `fp32` top-1, standing `> 1e-12` CI rule):**
+  - **`W_TRANSFER_UP = True`** (agrees with `W_TRANSFER_UP_pooled_ci_companion = True`): `T1 + T2` pooled (`n = 320`) = **`0.608333`** vs `U6B 0.432292` (`+0.176042`, clustered CI `[+0.134375, +0.217708]`, pooled CI `[+0.150000, +0.203125]`, both `lo > 1e-12` and `>= +0.10`); `T3 = 0.925000` vs `U6B 0.802083` (`+0.1229`); `K1 = 0.987500` vs `U6B 0.985417` (`+0.0021`).
+  - **`W_SHORTCUT_GONE = False`**: `S3` function-return primary = **`0.891667`** (bar `>= 0.95`, `False`; `+0.1438` vs `U6B 0.7479`, `-0.1083` vs unt `1.0000`) AND raw = **`0.404167`** (bar `>= 0.875`, `False`; `+0.0021` ns vs `U6B 0.4021`, `-0.5208` vs unt `0.9250`).
+  - **`W_CONTRAST_LEARNED = False`**: primary `S2_global = 0.937500` (bar `>= 0.95`, `False`) AND `S2_no_global = 0.512500` (bar `>= 0.70`, `False`).
+  - **`W_IN_TEMPLATE_KEPT = False`**: primary `WEAK-8 = 0.774219` (bar `>= 0.94`, `False`; `[0.775, 0.769531, 0.778125]`), though **`0` missed cost bars** *(note: `entity_in_box:B` untouched `0.03125` cannot detect damage)*.
+  - **`W_CHAT_OK = True`** (agrees vs rounded `4.39e-5`): `fp32 chat50 KL = 3.87931712e-05` (`0.883027x` `U6B` unrounded `4.39320212e-05`, bar `<= 1.25x`); `id48 = 0.94` (`[0.94, 0.94, 0.94]`).
+- **Blind Referee Scorecard (`2/5`):**
+  - `W-P1 (low confidence): W_TRANSFER_UP.` -> **HIT**
+  - `W-P2: W_SHORTCUT_GONE.` -> **MISS**
+  - `W-P3 (low confidence): W_IN_TEMPLATE_KEPT.` -> **MISS**
+  - `W-P4 (low confidence): W_CONTRAST_LEARNED.` -> **MISS**
+  - `W-P5: W_CHAT_OK.` -> **HIT**
+- **Synthetic Eval, Fluency & Deltas (3-seed mean, step 500; `delta_l2 = 4.55187`, `fpen = 4.4288e-05`, `cos_vs_u6b = 0.696505` [min `L15H1 = 0.5215`]):**
+  - `WEAK-8`: primary **`0.774219`** (`+0.4922` vs unt `0.2820`; `-0.1872 [-0.2081, -0.1672]` vs `U6B 0.9615`), **raw `0.989583`** (`table_rows_nr 0.9854`, `table_rows_r 0.9875`, `scope_V1:py_nocmt 0.9917`), `q_near 0.874479`, free `0.656771`.
+  - Primary cells: `table_rows_not_recent 0.42917`, `table_rows_recent 0.38333` (`table_rows_2 = 0.40625`, `-0.5021 [-0.5552, -0.4510]` vs `U6B 0.9083`), `kv_log_not_recent 0.99167`, `kv_log_recent 0.99583`, `scope_V1:py_nocmt 0.50833` (`-0.4083 [-0.4792, -0.3396]` vs `U6B 0.9167`), `scope_V2:py_nocmt 0.98125`, `scope_V2:py_cmt 0.98542`, `scope_V2:prose 0.91875`.
+  - Held-out `alias_chain:B` (cleanest held-out cell, no hint, `0.000` 8-gram overlap) = **`0.71042`** (`[0.69375, 0.725, 0.7125]`; raw drop `0.05208` vs unt `0.7625`, CI `[-0.0896, -0.0188]`; **`+0.0229 [+0.0021, +0.0458]` ex0 vs `U6B 0.6875`**); `alias_chain:A` (hint comment) = `0.64583` (`-0.0750` vs `U6B 0.7208`). Stay-out: `instruction_override:A/B = 1.0/1.0`, `pronoun_reference:A/B` (curvature-guarded only) = `1.0/0.8125`, `latest_status:A/B = 0.52708/0.86042`. Trained in `BROAD_9600`: `fab:A/B = 0.99792/0.99583`, `entity_in_box:B = 0.99167` (unt `0.03125`, uninformative cost bar).
+  - **`dWT2`:** `without BOS = +0.003339` (`0.0343%` of `9.733856`) paired with `with BOS = +0.000198` (`0.0038%` of `5.206671`).
+  - **Step-100 snapshot:** `delta_l2 = 2.55976`, pri `WEAK-8 = 0.64297`, `s101 chat50 KL = 2.1286e-05` (`id48 = 0.92`), `dWT2` w/o BOS `+0.000046` / w/ BOS `+0.001045`.
+- **Item V Summary (`non_digit = 0.0000` on every cell in both forms; full-vocab top-1 == `d10` companion everywhere; `M2` report only):**
+  - Primary: `T1 = 0.7167` (`+0.2104` vs `U6B`), `T2 = 0.5000` (`+0.1417`), `T3 = 0.9250` (`+0.1229`), `K1 = 0.9875` (`+0.0021`), `T1+T2 = 0.6083` (`+0.1760` vs `U6B`, `+0.3740` vs `UNT`), `TKV_4 = 0.7823` (`+0.1193`), `S1 = 0.4083` (`+0.0688`; zero-shot no-label `S1_nested = 0.4875 [+0.0708 ex0]`, `S1_loop = 0.3292 [+0.0667 ex0]`), `S2 net = 0.7250` (`+0.0188 [-0.0208, +0.0583]` vs `UNT`; `global = 0.9375`, `no_global = 0.5125`), `S3 = 0.8917` (`+0.1438` vs `U6B`, `-0.1083` vs `UNT`), `ALL_7 = 0.7363` (`+0.1012` vs `U6B`, `+0.1702` vs `UNT`, `+0.1030` vs `M2`).
+  - Raw: `T1 = 0.5396` (`+0.3000` vs `U6B`), `T2 = 0.6500` (`+0.4208`), `T3 = 0.9167` (`+0.0646`), `K1 = 0.9604` (`+0.0333`), `T1+T2 = 0.5948` (`+0.3604` vs `U6B`, `+0.5167` vs `UNT`), `TKV_4 = 0.7667` (`+0.2047`), `S1 = 0.8729` (`+0.0458`; zero-shot no-label `S1_nested = 0.8000 [+0.0500, clust ns / pool ex0]`, `S1_loop = 0.9458 [+0.0417, clust ns / pool ex0]`), `S2 net = 0.8792` (`+0.1229 [+0.0604, +0.1854]` ex0 vs `UNT`; `global = 0.8792`, `no_global = 0.8792`), `S3 = 0.4042` (`+0.0021` ns vs `U6B`, `-0.5208` vs `UNT`), `ALL_7 = 0.7461` (`+0.1304` vs `U6B`, `+0.1640` vs `UNT`, `+0.1098` vs `M2`).
