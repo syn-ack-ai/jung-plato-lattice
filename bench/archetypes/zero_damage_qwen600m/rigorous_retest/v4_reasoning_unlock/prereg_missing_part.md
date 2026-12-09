@@ -8549,3 +8549,104 @@ QUEUE: L (running) -> K2 -> P3 -> audit Part B -> U.
 
 Zero paper/ edits. Chat-model results stay exploratory.
 ```
+
+---
+
+## Verbatim Author's Note — 2026-12-08 15:59 PT *(Item V — out-of-template WEAK-8)*
+
+```text
+AUTHOR'S NOTE 2026-12-08 15:59 PT
+FOR: PAPER AGENT (antigravity, dreamer). Not for tinyarch.
+Do not interrupt Item L, K2 or P3.
+
+QUEUE: L (running) -> K2 -> P3 -> audit Part B + V -> U.
+
+ITEM V: out-of-template WEAK-8 (forward only, 0 training, no
+download)
+Goal: does the repair hold on table / key-value / scope tasks written
+in templates the model never trained on?
+
+Before running: using the Part A inventory, assert that no V prompt
+and no V template appears in BROAD_9600 or c67f00ed, and that V's
+names are disjoint from ENTITY_POOL (24) and VARS_POOL (8). Log the
+check.
+
+Cells (160 items each, new seed, log it; answers single digits 1-9,
+scored as top choice among the 10 digit tokens, exactly as WEAK-8;
+digits distinct within an item):
+- T1-T3 and K1 all keep the WEAK-8 structure: the queried name is
+  assigned exactly 3 times, answer = its latest value, recent /
+  not-recent balanced 50/50 (not-recent: the last line belongs to
+  another name).
+- T1 table, near shift: same task, different header words and column
+  order (value before name), different row labels and query row.
+- T2 table, far shift: markdown table with a separator line, 8-10
+  rows, new name pool.
+- T3 table, CSV + question: header line, comma rows, query as a
+  sentence ("The latest value for <name> is ").
+- K1 key-value, new log format (e.g. "set <name> to 7" lines).
+- S1 scope, new function shapes (nested function or a loop inside the
+  function), answer = outer value.
+- S2 scope contrast: 50% of items add "global <var>" inside the
+  function, so the call changes the outer value (answer = inner
+  digit); 50% without (answer = outer). Python form, no comment.
+- S3 scope, return value: query "assert <fn>() == " (answer = inner
+  digit).
+
+Gold check: a fresh read-only reviewer writes its own solver (for S2
+and S3, by Python rules) and recomputes 50 items per cell; report
+mismatches.
+
+Arms: untouched; UNION6_BROAD s101..s103; M2_SPEC4 s101..s103.
+Forms: primary and raw. Report per cell: accuracy, mass on the 10
+digit tokens, paired diff vs untouched (item bootstrap, seeds pooled;
+pick an unused boot seed and log it). Report S2 global and S2
+no-global separately, each with its own paired diff vs untouched.
+
+Labels (primary form, per arm):
+- Relative error reduction RER = (edit - untouched) /
+  (1 - untouched), computed on V's T1-T3 + K1 pooled (RER_V) and on
+  the in-template WEAK-8 table + key-value cells (RER_in).
+- CEILING_BOUND if untouched T1-T3 + K1 mean >= 0.85; then the
+  table labels read "not decidable".
+- Otherwise: TRANSFERS if RER_V >= 0.5 x RER_in with the paired diff
+  CI excluding 0; TEMPLATE_BOUND if RER_V <= 0.2 x RER_in; else
+  PARTIAL.
+- Scope: ALWAYS_OUTER if S2 no-global >= 0.90 and S2 global <= 0.20;
+  SCOPE_RULE if both S2 halves >= 0.70; else MIXED.
+
+Commit prereg + script before running. Store no text. 300 W cap,
+2 s watchdog, TF32 off.
+
+Blind referee predictions (log verbatim):
+  V-P1 (low confidence): UNION6_BROAD reads PARTIAL on tables.
+    Scores N/A if CEILING_BOUND.
+  V-P2 (low confidence): UNION6_BROAD reads ALWAYS_OUTER on scope.
+
+Zero paper/ edits. Chat-model results stay exploratory.
+```
+
+---
+
+## Item P3 Pre-Registration (2026-12-08 16:00 PT — Locked BEFORE GPU Run)
+
+- **Authority:** `AUTHOR'S NOTE 2026-12-08 13:47 PT` (`QUEUE: L -> K2 -> P3 -> audit Part B + V -> U`).
+- **Script:** `run_exploratory_gemma4_e2b_it_item_p3_ctrl4_pre19_l15h2_cuda.py` (`1,177` lines, `66,382 B`, `SHA256 = b7bbe9140f863668e886fc921f6d41767380d7cf44c3d452c2ffa75856a3e060`).
+- **Independent read-only subagent review:** `4c992cc3` — v2 **`PASS`** (`0` `[BLOCKER]`, `0` `[MODERATE]`, `0` `[NIT]`; added full upstream JSON schema & anchor assertions, removed hostname literal, `_rel` shape & non-zero norm guards, `619/618/524/523 / 960` rational boundary tests, `diff_WEAK_8_free` in `vs_P2`, `"paper"` write guard, removed redundant `model.to("cpu")`). Live `--mode self_test` PASS (`K-FAC max_rel=0.0` across `93e324f1+73f2c45d+bbf05227`, PSD OK, `L15H2 S_freq=#6 S_real=#7`, all upstream schemas & labels verified).
+- **Model & Heads (`2,359,296` Q-row params, exact weight match to `M2_SPEC4` and `P2_CTRL4_POST19`):**
+  - `google/gemma-4-E2B-it@4adf15748de9e1a0097b6274cee9c15836c41c37`
+  - `P3_CTRL4_PRE19_L15H2`: **`L24H7, L24H3, L20H3, L15H2`** (`L18H7` swapped for `L15H2`, same pre-L19 shared-K/V sliding regime, `L13` donor, `head_dim=256`; `2 full × 512 + 2 sliding × 256 × 1536 = 2,359,296`). Q-row-only assert on every step-100 & step-500 delta.
+- **Frozen Recipe & K-FAC (zero K-FAC recomputation needed; exact `0.0` parity asserted across `93e324f1`, `73f2c45d`, `bbf05227`):**
+  - Training mix: `M2_SPEC4`'s `c67f00ed` (`8,000` items, exact `train_ids_sha256` match to `P2`, `0` overlap with `X_struct`), seeds `s101..s103` (`rng = SEED_TRAIN_BASE_NC + s`).
+  - Guard: all **14 `X_struct` cells** (`1,120` items) + fluency (`2,048`) = `3,168` positions, `SEED_SH_KFAC_MC = 20262641`, `M = 2`. `A[15,20,24]` & `G[20:3,24:3,24:7]` from `93e324f1`, `G[15:2]` from `73f2c45d`.
+  - Optimizer: `fu_mod.train_one_kfac_delta_general` (`mu = 2000.0` SUMMED across 4 heads, `500` steps, `early_step = 100`, `LR = 3e-4`, `warmup = 30`, cosine to `0.1x`, `lambda_kl = 0.0`).
+- **Disjoint Bootstrap Seeds:** `20262866` (within-arm), `20262867` (`vs_M2`), `20262868` (`vs_P2`), `20262869` (`vs_M1`).
+- **Chat Cost & WT2:** IEEE `fp32` L15-tail `chat50 KL + id48` (`89851fa` protocol, `TF32=False`, `ZERO_CONTROL == 0.0`, `S_HEAD_TOP3 s101` parity `7.41201968e-5`) + post-hoc zeroed per-head solos & additivity (pointers only). Pair `dWT2` with BOS (`5.206671`) and without BOS (`9.733856`). Compare with `M2_SPEC4` (`0.74479`, `KL = 2.7405e-5`) and `P2_CTRL4_POST19` (`0.17188`, `KL = 4.4387e-5`).
+- **Labels (one-sided `DEPTH_OK`, 3-seed primary `table_rows_2` mean, unrounded):**
+  - `DEPTH_OK` if `tables >= M2 - 0.10`
+  - `IDENTITY_SPECIFIC` if `tables <= M2 - 0.20`
+  - `PARTIAL` otherwise.
+- **Blind referee predictions (verbatim from `13:47 PT`):**
+  - `P3-P1 (low confidence): DEPTH_OK.`
+  - `P3-P2 (low confidence): fp32 chat50 KL <= 1.25x M2_SPEC4.`
+- **Report target:** `exploratory_gemma4_e2b_it_item_p3_ctrl4_pre19_l15h2_report.json`. `zero_text_stored = True`, `300.00 W` cap, 2 s watchdog, `TF32 = False`, `0` `paper/` diffs.
