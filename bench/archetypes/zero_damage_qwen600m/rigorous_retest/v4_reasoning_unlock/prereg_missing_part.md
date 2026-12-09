@@ -10217,3 +10217,124 @@ Results stay exploratory.
 - **Text Geometry & Key Structural Diagnostics (from Committed Report):**
   - Cross-family text geometry on narrative speech reproduces Sec 4.1: `C5` held-out 5-component mean sample cosine `0.688` (`d30`) / `0.627` (`d50`) vs `0.918` / `0.922` for the 5-adjacent-depth Llama stand-in smoothing control; held-out effective rank (PR): `C5 = 41.89` (`d30`) / `37.71` (`d50`), `C4_no_llama = 39.76` / `34.89`, `llama31_8b_standin = 59.90` / `59.59`, `smoothing_control_gpa5 = 55.64` / `55.94`.
   - **Heavy shrinkage + cross-story mean-shift floor diagnostic:** Optimizing a single shared Ridge `alpha` across all `256` unweighted PCA dimensions selected `alpha_med = 3.16e7` (range `3.2e6..1e9`), shrinking predictions toward zero so all held-out `R^2` values sit near each target's cross-story mean-shift floor (`null C5 = -0.024246`, `null C4 = -0.023712`, `null Llama = -0.023048` at `30%`; `-0.026015`, `-0.023283`, `-0.032571` at `50%`). Crucially, `null C4 - null Llama` equals `-0.000664` at `30%` and `+0.009288` at `50%`, accounting for `~99.9%` of raw `enc C4 - enc Llama` (`-0.000664` at `30%`, `+0.009295` at `50%`). Thus the `50%` companion `BR_SHARED_BEYOND_TARGET = True` (`+0.00929`) reflects between-story mean-shift floor differences rather than brain-decoding lift; above each target's own circular null, signal is `~1e-6..6e-5` (significant on `var_weighted_r2` and `top32_pc_r2` at both depths, not on unweighted `dim_mean_r2`, and not higher for the channel-averaged encoder than for raw MEG PCA-768 despite pretraining contamination).
+
+
+---
+
+## AUTHOR'S NOTE 2026-12-09 10:02 PT (Verbatim Log), Post-Reboot Receipt & Item W3 Pre-Registration (`item_w3_bigchat_kfac_1000steps`)
+
+### 1. Verbatim Authority (`AUTHOR'S NOTE 2026-12-09 10:02 PT` & `10:40 PT` Curated Dolly Approval)
+
+```text
+AUTHOR'S NOTE 2026-12-09 10:02 PT
+FOR: PAPER AGENT (antigravity, dreamer). Not for tinyarch.
+Replaces the 09:56 and 10:01 PT notes. The Author reboots dreamer.
+QUEUE: post-reboot checks -> W3 -> PAUSE.
+
+RECEIPT (verified read-only, 0 paper/ diffs)
+- Item BR: 34bb5144 -> 867634095; scripts a3e5a2c3 (Mac MLX text)
+  and 3fa8efa7 (CUDA), unchanged; report 3c054d49. Ref 0/3 (BR-P1,
+  P2, P3 miss). CONTAMINATION = True on every label (0 strictly
+  held-out MEG-MASC subjects).
+- Text lineup, record exactly: gemma-4-E4B base (CUDA bf16),
+  Mistral-7B-Instruct-v0.3 (CUDA bf16), Llama-3.1-8B-Instruct stand-in
+  (Mac, bf16), Qwen3.5-9B (Mac MLX 8-bit), Inkling-2-Mini (Mac 4-bit).
+  Log the two instruct variants as deviations from the base-models
+  rule. Llama-3.2-3B returned 403; no access was requested (correct).
+
+WORDING LOCK (BR)
+- "Item BR was inconclusive. The brain-to-text ridge maps selected
+  very heavy shrinkage (median alpha ~3e7), so held-out R^2 for every
+  target sat at its own cross-story floor; differences between
+  targets, including the 50%-depth consensus-over-Llama companion,
+  are ~99.9% floor differences. A small signal above the circular
+  null appears only on variance-weighted and top-32 components
+  (~2-4e-5). The encoder, averaged over all MEG channels, added
+  nothing over raw-signal PCA. All 12 subjects were in the encoder's
+  pretraining." Do not say the brain lacks the shape, and do not
+  claim consensus beats Llama (no paired test).
+- BR2 stays DRAFT (09:56 PT text): parked behind W3. Its raw-MEG
+  sensor arm does not involve the encoder and is not contaminated.
+
+AFTER THE AUTHOR'S REBOOT (do not reboot dreamer yourself)
+1. Wait until dreamer is back up. Do not start any GPU job yet.
+2. Check nvidia-smi: driver 620.70.10, no NVML mismatch, and
+   power.limit = 300.00 W. If power.limit is above 300 W, do NOT
+   start any GPU job; report and wait for the Author.
+3. Confirm the 2 s watchdog is running (start it if not) and
+   OVERPOWER_FLAG is absent. Log all checks.
+4. Before W3's GPU launch: stop and mask apt-daily.timer and
+   apt-daily-upgrade.timer (unmask at the next PAUSE). If this needs
+   a password prompt, print the commands for the Author and wait.
+
+ITEM W3: penalty with a larger chat pool (training, 3 seeds;
+pre-register, review and commit before running)
+- Recipe: W2's (UNION6, W's mix w_mix_ids 3ce2ef4c, 1,000 steps,
+  mu 2000 summed, LR 3e-4, warmup 30, cosine to 0.1x over the run,
+  seeds s101..s103) with ONE change: the K-FAC chat component
+  rebuilt on a chat pool >= 8x the current chat prompts (>= 512
+  prompts), disjoint from chat50 and from the KD fresh pool, keeping
+  93e324f1's component weights; scale-matched to 93e324f1 on a fixed
+  step-0 probe delta (log the factor).
+- Data: use only chat prompts already on dreamer. If fewer than 512
+  disjoint prompts exist, STOP before fetching anything, report the
+  count and the candidate source, and wait for the Author's yes.
+- Monitor: true fp32 KL on the KD fresh pool every 100 steps
+  (report-only curve).
+- Eval: full UNION6_BROAD eval + all Item V cells (primary and raw),
+  paired vs W2 and W; save step 500 and step 1,000.
+- Labels (3-seed means, primary scorer, > 1e-12 CI rule):
+    W3_PASS: at step 1,000, primary WEAK-8 >= 0.94 AND T1+T2 >=
+      0.578333 AND 0 missed cost bars AND fp32 chat50 KL <= 1.25x
+      UNION6_BROAD (4.3932e-5, ratio unrounded).
+    W3_LEAK_CLOSED: monitor KL at step 1,000 <= 1.25x its value at
+      step 500 (report W2's own ratio for comparison).
+- Blind referee predictions (log verbatim):
+    W3-P1 (low confidence): W3_LEAK_CLOSED.
+    W3-P2 (low confidence): W3_PASS.
+- W3b (per-pool summed K-FAC with chat weight raised) stays DRAFT,
+  only if W3's monitor still climbs.
+
+Store no text. 300 W cap, 2 s watchdog, TF32 off. Zero paper/ edits.
+Results stay exploratory.
+```
+
+- **Item BR Lineup Deviation Log (`10:02 PT`):** Exact lineup used in `8676340`: `gemma-4-E4B` base (`CUDA bf16`), `Mistral-7B-Instruct-v0.3` (`CUDA bf16` — **deviation from base-models rule**), `Llama-3.1-8B-Instruct` stand-in (`Mac bf16` — **deviation from base-models rule**; `Llama-3.2-3B` returned 403 and no access was requested), `Qwen3.5-9B` (`Mac MLX 8-bit`), `Inkling-2-Mini` (`Mac 4-bit`). `BR2` and `W3b` remain **DRAFT ONLY** and are NOT pre-registered or run.
+- **Author Direct Approval (`2026-12-09 10:40 PT`):** Explicitly approved downloading the newer corrected/curated Dolly-15k dataset and deleting the old uncurated `databricks-dolly-15k.jsonl` (`2df90833...`, zero committed report references). Downloaded `argilla/databricks-dolly-15k-curated-en@4dcd1dedbe148307a833c931b21ca456a1fc4281` (`data/train-00000-of-00001-15a05aeec7726f9d.parquet`, `15,556,858 B`, SHA-256 `ca8647e565c9351fba5d71b4676729ead9328c46caef306e4bcd2afb51519ad7`, `15,015` submitted curated rows with `158` updated instructions and `2,714` updated contexts, CC-BY-SA-3.0), deleted the old `databricks-dolly-15k.jsonl`, and pinned a read-only `0444` copy outside git for Item W3.
+
+
+### 2. Post-Reboot Hardware & Power Receipt (`2026-12-09 10:16 PT`)
+
+- Author rebooted the CUDA host; post-reboot checks logged at `[2026-12-09 10:16:28 PST]` to `power_maintenance_log.txt`:
+  - Kernel `7.0.0-48-generic`, NVIDIA driver `620.70.10`, NVML OK (zero mismatch), `0` Xids, `/var/run/reboot-required` absent, `59 GB` free on `/`.
+  - GPU `power.limit` reset from post-reboot default `500.00 W` to **`300.00 W`** per Author's explicit post-reboot instruction; `OVERPOWER_FLAG = ABSENT`.
+  - `apt-daily.timer` and `apt-daily-upgrade.timer` will be stopped and masked immediately prior to W3 GPU launch and unmasked at PAUSE.
+
+
+### 3. Item W3 Pre-Registration (`item_w3_bigchat_kfac_1000steps`, Committed Before GPU Execution)
+
+- **Status:** Exploratory open-book chat-model training on `google/gemma-4-E2B-it@4adf15748de9e1a0097b6274cee9c15836c41c37`, `TF32 = False`, zero `paper/` diffs, zero raw text stored, Q-row-only asserted on every saved checkpoint.
+- **One-Factor Ablation vs Item W2 (`9689cf03` / `dadfd689`):**
+  - **Held Identical:** `UNION6` heads (`L24H7, L24H3, L15H1, L29H1, L27H7, L29H5`; `3,932,160` trainable params), W's varied mix (`w_mix_ids = 3ce2ef4c...`), `1,000` steps, `mu = 2000` summed across heads, `LR = 3e-4`, `warmup = 30`, cosine to `0.1x` over `1,000` steps, non-thinking (empty think block), seeds `s101..s103` (`rng_seed = SEED_TRAIN_BASE_BROAD + s`).
+  - **ONE Change (Larger Diverse Chat Pool for K-FAC):**
+    - Chat pool: **`1,024` prompts** (`16x` of `93e324f1`'s `64` prompts, strictly `>= 8x` / `>= 512`), stratified `128 x 8` categories (`brainstorming`, `classification`, `closed_qa`, `creative_writing`, `general_qa`, `information_extraction`, `open_qa`, `summarization`) from `argilla/databricks-dolly-15k-curated-en@4dcd1ded` (`new-instruction` + `new-context`, `15..600` chars, `12..160` Gemma tokens, single BOS; `SEED_W3_DOLLY_PICK = 20262902`, `prompt_ids_sha256 = 54951f77ecda...`).
+    - Disjointness verified (`SELF_TEST_OK`): `0` exact, `0` 12-gram, and `0` token-ID sequence overlap across all 11 forbid sets (`chat50`, `kd_fresh_100`, `r0_chat_pool` [96], `r0_wt2_pool`, `wt2_holdback`, `wt2_eval`, `xstruct_14cell`, `eval_synthetic`, `item_v`, `broad_9600`, `varied_w_9600`).
+    - Streaming true-Fisher accumulation (`M = 2` draws, `SEED_W3_KFAC_MC = 20262904`, `CHAT_W3_MAX_NEW = 48`, up to `16` reply positions/prompt -> `~16,000+` chat positions) in chunks of `64` sequences.
+    - Exact `93e324f1` component weights preserved (`WT2 = 1024/3168`, `chat = 1024/3168`, `X_struct = 1120/3168`) after live `<= 1e-5` parity rebuild of `93e324f1`.
+    - Symmetric `sqrt(s)` scale-matching to `93e324f1` on a deterministic fixed step-0 probe delta (`SEED_W3_PROBE = 20262903`, per-head Frobenius norm `1/sqrt(6)`, total L2 `= 1.0`, post-match rel err `<= 1e-12`, PSD audited, scale factor logged).
+- **Monitor (Report-Only Every 100 Steps):**
+  - Exact IEEE `fp32` true KL on Item KD's frozen `100`-prompt fresh OASST2 pool (`chat_held_prompts.jsonl` `a69ca201...`, `full_seqs_sha256 = 3f9ae2f8...`, `3,169` positions) at steps `100, 200, ..., 1,000` for all 3 seeds, live-checked `<= 1e-8` against committed KD `R4` on `W2@500` & `W2@1000` (W2's own `step_1000 / step_500` ratio = `1.884065x`).
+- **Evaluation (`step 500` and `step 1,000` saved & scored):**
+  - Full `UNION6_BROAD` synthetic eval (4 forms, cost bars with `entity_in_box:B` caveat, WT2 raw/BOS, `alias_chain` 7-class, `fp32 chat50 KL + id48` under `89851fa` protocol) + all `Item V` cells (primary & raw, full-vocab top-1 primary + d10 companion), paired vs `W2` (matching step), `W`, `UNION6_BROAD`, and `UNTOUCHED` (`10,000` bootstrap reps, `> 1e-12` CI exclusion rule).
+- **Seeds (`Disjoint Seed Registry`):** `SEED_W3_DOLLY_PICK = 20262902`, `SEED_W3_PROBE = 20262903`, `SEED_W3_KFAC_MC = 20262904`, `SEED_W3_BOOT_SYNTH = 20262905`, `SEED_W3_BOOT_V_POOL = 20262906`, `SEED_W3_BOOT_V_CLUST = 20262907`, `SEED_W3_UNIT = 20262908` (reused: `SEED_W_GEN = 20262880`, `SEED_R0_KFAC_MC = 20262641`).
+- **Official Labels (`10:02 PT`, 3-Seed Means, Primary Scorer, Unrounded Ratios):**
+  - `W3_PASS`: at step `1,000`, primary `WEAK-8 >= 0.94` (`>= 3610/3840`) AND `T1+T2 >= 0.578333` AND `0` missed cost bars AND `fp32 chat50 KL <= 1.25x UNION6_BROAD` (`4.39320212e-5`, ratio unrounded; agreement vs `4.3932e-5` logged).
+  - `W3_LEAK_CLOSED`: monitor `fp32` true KL on KD fresh pool at step `1,000 <= 1.25x` its value at step `500` (W2's own `1.884065x` ratio reported alongside).
+- **Blind Referee Predictions (verbatim from `AUTHOR'S NOTE 2026-12-09 10:02 PT`):**
+  - `W3-P1 (low confidence): W3_LEAK_CLOSED.`
+  - `W3-P2 (low confidence): W3_PASS.`
+- **Frozen Script, Independent Review & Self-Test Receipt:**
+  - Script: `bench/archetypes/zero_damage_qwen600m/rigorous_retest/scripts/run_exploratory_gemma4_e2b_it_item_w3_bigchat_kfac_cuda.py`
+  - SHA-256: `ebe5bb245363859d3a26600a24d0082ea168def215eb0d55cd71c1a3badfd111` (`SELF_TEST_OK`)
+  - Independent read-only code review: `Item W3 Code Reviewer` (`3fdb0efa`) — v1 (`REVISE`, 1 blocker [replaced Dolly file] + 1 moderate [`wt2_eval`/`wt_hold` forbid] + 5 minor) -> v2 (all resolved) -> **`VERDICT: PASS`**.
+- **Hardware & Safety Guardrails:** `300.00 W` GPU power cap, `2 s` GPU+CPU RAPL watchdog (`400 W` threshold / `250 W` fallback), `apt-daily.timer` & `apt-daily-upgrade.timer` masked during run and unmasked at PAUSE, `TF32 = False`, `zero_text_stored = True`, `0` `paper/` diffs.
