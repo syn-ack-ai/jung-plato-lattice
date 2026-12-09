@@ -10095,3 +10095,102 @@ Results stay exploratory.
   - Beyond-quadratic (`R3 -> R4`): `-0.063x` (`2.272x -> 2.209x`, `0.972x`; step-0 quadratic matches true `fp32` KL to `96.2%–98.9%`).
   - Oracle midpoint (`R0 -> R5_mid`): `-0.134x` (`0.997x -> 0.863x`).
 - **Draft Item W3 Not Triggered:** Per `06:55 PT`, Item W3 stays DRAFT ONLY and is NOT pre-registered or run.
+
+
+---
+
+## AUTHOR'S NOTE 2026-12-09 08:12 PT (Verbatim Log) & Item BR Pre-Registration (`item_br_universal_brain_jpl_shape`)
+
+### 1. Verbatim Authority (`AUTHOR'S NOTE 2026-12-09 08:12 PT`)
+
+```text
+AUTHOR'S NOTE 2026-12-09 08:12 PT
+FOR: PAPER AGENT (antigravity, dreamer). Not for tinyarch.
+Replaces the 08:04 and 08:11 PT notes. Do not interrupt Item BR or
+its setup. Queue unchanged: BR -> PAUSE.
+
+RECEIPT (verified read-only, 0 paper/ diffs)
+- Item KD: ea6d404f -> f30211df and f384cc45 (pre-run fixes, logged,
+  0 results seen: accepted) -> 140bb860; script 2e0a5b6d, report
+  20bf170a. Ref 1/2 (KD-P1 miss, KD-P2 hit). JVP used for R2-R3; R4
+  applies the delta directly; the finite-difference cross-check
+  disagreed by 2-3.5% (fp32 cancellation) and is report-only.
+
+WORDING LOCK (KD)
+- "Between W@500 and W2@1000, real chat drift doubled (2.00x) while
+  the stored K-FAC penalty stayed flat (1.00x). The Kronecker
+  approximation, cross-head terms and beyond-quadratic effects
+  explain little of this. Longer training reduced drift on the
+  penalised mixture (exact step-0 Fisher 0.80x) and held drift on
+  its 64 penalised chat prompts to 1.22x, while on 100 fresh chat
+  prompts the same step-0 exact Fisher saw 2.27x and true KL 2.21x:
+  the small chat penalty pool was overfit. On those fresh prompts the
+  step-0 quadratic matched true KL to 96-99% out to delta norm 6.18."
+- Caveat to carry into any protection claim: penalty values are
+  reliable only on their own pool; report held-out chat drift for
+  every trained build.
+
+ITEM W3 (DRAFT ONLY; do not pre-register or run until an Author's
+Note): W2's recipe (UNION6, W's mix, 1,000 steps, seeds s101..s103)
+with ONE change: the K-FAC chat component rebuilt on a chat pool
+>= 8x the current chat prompts, disjoint from chat50 and from the KD
+fresh pool, keeping 93e324f1's component weights; scale-matched to
+93e324f1 on a fixed step-0 probe delta (log the factor). Monitor:
+true fp32 KL on the KD fresh pool every 100 steps (report-only).
+Pass bar: primary WEAK-8 >= 0.94 AND T1+T2 >= 0.578333 AND 0 missed
+cost bars AND fp32 chat50 KL <= 1.25x UNION6_BROAD.
+
+ITEM W3b (DRAFT ONLY; only if W3's monitor still rises late): as W3,
+but with the penalty as a SUM of per-pool K-FAC terms (X_struct, WT2,
+chat each with its own A and G) instead of one mixed A x G, and the
+chat term's weight raised to match X_struct's step-0 penalty on the
+probe delta. Same pass bar.
+
+Store no text. 300 W cap, 2 s watchdog, TF32 off. Zero paper/ edits.
+Results stay exploratory.
+```
+
+*(Note: `ITEM W3` and `ITEM W3b` are **DRAFT ONLY** and are NOT pre-registered or executed in this commit.)*
+
+
+### 2. Item BR Pre-Registration (`item_br_universal_brain_jpl_shape`, Committed Before Execution)
+
+- **Governing Notes:** `AUTHOR'S NOTE 2026-12-09 06:11 PT` (logged verbatim above) and `AUTHOR'S NOTE 2026-12-09 07:04 PT` Item BR updates (logged verbatim above).
+- **Status:** Exploratory, forward-only, zero training, zero `paper/` diffs, zero stimulus text stored, zero subject-identifying fields stored.
+- **Step 0 Model Config & Processor Audit (`facebook/universal-brain-base`):**
+  - Repo / revision: `facebook/universal-brain-base@dacd78fe5461a94a094c3fbba84858eff74de3a7` (`521,635,323 B` / `0.522 GB`, license `CC-BY-NC-4.0`, research only).
+  - Architecture: `TitanTransformer` (`depth=12`, `heads=12`, `encoder_dim=768`, `causal=False`).
+  - Modality / sampling / sensor coordinates: MEG tokenizer at `200 Hz`, `[0.1, 75.0] Hz` FIR bandpass, `[50, 60] Hz` notch, `RobustScaler`, `clamp=20.0`, `patch_size=100` (`0.5 s` time patches), `8.0 s` input windows (`16` time patches/window), `MegChannelPositions` (`coord_frame="mni"`, 3D `xyz` + orientation + coil class, `208` valid MEG channels). `PretrainedEncoder._encode` flattens `(B, C, T, 768)` in `(space, time)` row-major order; verified live on CPU to reshape cleanly to `(W, 208, 16, 768)` and average over valid channels (`dim=1`).
+- **Step 0 Pretraining Contamination Audit (`universal_brain/configs/meg.yaml` & NeuralBench, Read-Only Before Dataset Fetch):**
+  - `datasets.base.studies.gwilliams` (`Gwilliams2022Neural` / Gwilliams 2023 MEG-MASC) **WAS included in `universal-brain-base` pretraining** (`95/5` timeline split, only one subject excluded for rotated digitization).
+  - `neuralbench_test_steps("meg", "Gwilliams2022Neural") == {}` -> **`0` strictly held-out subjects** (`< 10`).
+  - **Selected Dataset & `07:04 PT` Branching Rule:** Gwilliams 2023 MEG-MASC (`osf.io/ag3kj` + child `h2tzn`, BIDS 1.6.0, public CC0 / open research license, 27 subjects total, 4 stories). Because strictly held-out subjects `< 10`, we fetched the deterministic sorted first `12` subjects (`ses-0`, all 4 stories: `lw1` `668` words, `cable_spool_fort` `1,503` words, `easy_money` `2,637` words, `the_black_willow` `3,753` words; `8,561` words total across `30` audio-segment chunks; `25,896,421,427 B` / `25.896 GB` on disk outside git). Disk free on CUDA host `/` after ALL model + dataset fetches: **`~59.1 GB`** (`>= 50 GB` floor satisfied).
+  - **Mandatory Contamination Flag & Caveat:** Every official label is computed on the `12` subjects with **`CONTAMINATION = True`**, the strictly held-out subset (`n = 0`) is reported explicitly, and the report records that contamination favours Llama in `BR_SHARED_BEYOND_TARGET` and inflates `BR_SIGNAL` and `BR_ENCODER_ADDS`.
+- **Isolated Venv Package Versions (`ubrain` venv):**
+  - `universal-brain==0.1.1`, `neuralset==0.5.0`, `neuraltrain==0.5.0`, `neuralbench==0.5.0`, `neuralfetch==0.5.0`, `mne==1.13.2`, `nibabel==5.4.2`, `nilearn==0.14.1`, `torch==2.15.0`, `transformers==5.27.0`, `numpy==2.5.5`, `scipy==1.18.1`, `scikit-learn==1.9.1`.
+- **Text-Side Sec 4.1 Five-Family Inventory (`07:04 PT` Disk-Cascade Placement; `gemma-4-E4B-it` NOT approved / NOT downloaded; `meta-llama/Llama-3.2-3B` returned `403 Forbidden`, gated access NEVER requested):**
+  1. `gemma4_e4b`: `google/gemma-4-E4B@11b8250ef59eb3ebc5dae7b21144d7b84f2c06dd` (`16,024,789,992 B` / `16.025 GB`, CUDA `bf16` base; `L=42, D=2560, 30%=L12, 50%=L20`).
+  2. `mistral7b`: `mistralai/Mistral-7B-Instruct-v0.3@c170c708c41dac9275d15a8fff4eca08d52bab71` (`14,499,392,853 B` / `14.499 GB`, CUDA `bf16`; `L=32, D=4096, 30%=L9, 50%=L16`).
+  3. `qwen35_9b`: `lmstudio-community/Qwen3.5-9B-MLX-8bit` (`10,453,450,110 B` / `10.453 GB`, Apple Silicon MLX 8-bit disk-cascade fallback for `19.31 GB` bf16; `L=32, D=4096, 30%=L9, 50%=L16`).
+  4. `llama31_8b_standin`: `meta-llama/Llama-3.1-8B-Instruct@0e9e39f249a16976918f6564b8830bc894c89659` (`16,069,780,550 B` / `16.070 GB`, `bf16` original safetensors via Apple Silicon `mlx_lm` per disk cascade; `L=32, D=4096, 30%=L9, 50%=L16` + 5 adjacent depths `[L7..L11]` & `[L14..L18]` smoothing control; **labeled `"stand-in"` everywhere**).
+  5. `inkling2_mini`: `mlx-community/Inkling-2-Mini-4bit@9c0e2960609ba7cb40daf92c6f7bf8ed56e1dd62` (`17,334,678,817 B` / `17.335 GB`, Apple Silicon MLX 4-bit exact 48 looped visits; `D=2304, 30%=v14, 50%=v24`).
+  - Report notes explicitly that CUDA families run `bf16` originals while Sec 4.1 ran MLX quantized variants (and `qwen35_9b` / `inkling2_mini` run MLX quantized; `llama31_8b_standin` runs `bf16` safetensors).
+- **Protocol, Modeling & Statistical Rules:**
+  - **Text alignment:** Identical `30`-chunk audio-segment context chunking across all 5 families (`8,561 / 8,561` words aligned `100.0%` via `SequenceMatcher(..., autojunk=False)` + per-story `(sid, sq, wi)` SHA-256 parity across all `12` subjects), taking each word's last-token hidden state at `30%` (primary) and `50%` (companion) depth.
+  - **Brain features & baseline:** Twin-grid `8.0 s` windows (`0.00 s` and `0.25 s` phase offsets, floored to exact `200 Hz` sample boundaries and deduplicated) encoded with `universal-brain-base`, averaged across valid MEG channels per `0.5 s` patch; per word, average patches whose midpoint lies in `[t_w + 0.20 s, t_w + 0.60 s]`. Raw baseline: Gram-matrix SVD PCA-768 of preprocessed raw MEG in the exact same `[t_w + 0.20 s, t_w + 0.60 s]` windows (`208 x 80 = 16,640` features/word), fit strictly inside each outer training fold.
+  - **Strict fold isolation (`4`-fold leave-one-story-out CV):** Inside each outer training fold (`3` stories), fit per-family PCA-256, 10-round GPA consensus (`C5` and `C4` excluding Llama) with train-only orthogonal PC-canonicalization (`C_canon = C_std @ V_c` so GPA targets share the exact PC-diagonalized coordinate basis of single-family targets and are invariant to orthogonal rotation / family ordering), unit-RMS standardization, and exact `float64` `768 x 768` `eigh` Ridge with inner leave-one-training-story-out CV over `RIDGE_ALPHAS = logspace(0, 9, 19)` independently per target.
+  - **Metrics & controls:** Primary held-out unweighted `dim_mean_r2`; companions `var_weighted_r2` and `top32_pc_r2`; effective rank (participation ratio) per target; mean pairwise similarity among the `5` averaged components (`C5` vs Llama `5`-depth smoothing control); `20` circular shifts `>= 30 s` within each story for the null.
+  - **Seeds (`Disjoint Seed Registry`):** `SEED_BR_BOOT = 20262894` (`10,000` paired subject bootstrap reps, CI excludes 0 only past `1e-12`), `SEED_BR_UNIT = 20262895`.
+  - **Official Labels (`30%` primary, `50%` companion reported; `CONTAMINATION = True` on every label):**
+    - `BR_SIGNAL`: encoder `C5` `R^2` - 20-shift circular null `R^2 > 0` (`95%` subject paired bootstrap CI excluding 0 past `1e-12`).
+    - `BR_SHARED_BEYOND_TARGET`: encoder `C4` (without Llama) `R^2` - encoder `llama31_8b_standin` `R^2 > 0` (CI excluding 0 past `1e-12`).
+    - `BR_ENCODER_ADDS`: encoder `C5` `R^2` - raw-signal PCA-768 baseline `C5` `R^2 > 0` (CI excluding 0 past `1e-12`).
+  - **Blind Referee Predictions (verbatim from `AUTHOR'S NOTE 2026-12-09 06:11 PT`):**
+    - `BR-P1: BR_SIGNAL.`
+    - `BR-P2 (low confidence): BR_SHARED_BEYOND_TARGET.`
+    - `BR-P3 (low confidence): BR_ENCODER_ADDS.`
+- **Frozen Scripts, Independent Code Review & Self-Test Receipts:**
+  - Companion Mac MLX text extractor: `bench/archetypes/zero_damage_qwen600m/rigorous_retest/scripts/run_exploratory_item_br_text_extract_mac_mlx.py`, SHA-256 `a3e5a2c385795848cd9ae9b6818d34a4f3a907aec031c2ac3f26216de9d736fa` (`SELF_TEST_OK` + 4-token layer-hook smoke test passed across all 3 Mac models).
+  - Main CUDA runner: `bench/archetypes/zero_damage_qwen600m/rigorous_retest/scripts/run_exploratory_item_br_universal_brain_jpl_cuda.py`, SHA-256 `3fa8efa7d0e0031a6e70bfc82e23b62753376411813e70f2668d5d6faa18a0f0` (`SELF_TEST_OK` on CUDA host CPU incl. UBrain token-layout verification and unit tests).
+  - Independent read-only code review: `Item BR Code Reviewer` (`11987dcc`) — `v1` (`VERDICT: REVISE`, 14 findings: 3 blockers + 7 moderate + 4 minor) -> `v2` (all 14 fixed and verified) -> **`VERDICT: PASS`**.
+- **Hardware & Safety Guardrails:** `300 W` GPU power cap, `2 s` GPU+CPU RAPL watchdog, `TF32 = False`, `MNE_CPUS_SAFE = 4`, `UBRAIN_MAX_BATCH_WINDOWS = 8`, `OMP/MKL/OPENBLAS_NUM_THREADS = 4`, one GPU model resident at a time (`< 128 MB` post-unload), `zero_text_stored = True`, `zero_subject_identifying_fields = True`, `0` `paper/` diffs.
