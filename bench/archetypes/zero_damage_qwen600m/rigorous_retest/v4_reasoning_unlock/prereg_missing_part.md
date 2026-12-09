@@ -10064,3 +10064,34 @@ Results stay exploratory.
 - **Pre-Run Unit-Test Determinism Fix (Before Model Load, Zero Results Seen):**
   - `_ToyLayer` in `_unit_test_item_kd` initialized weights from unseeded global PyTorch RNG (`1.76e-6` vs `1e-6` on one random draw before model load). Fixed in `+4` lines exclusively inside `_unit_test_item_kd` (dedicated `gen_toy` seed `67890`, `< 1e-5` `fp32` toy JVP-vs-VJP, `< FD_REL_TOL` on `fp32` centered FD).
   - Updated frozen script SHA-256: `2e0a5b6da90f41a011478b60eea898ad96190021c8f0f5c5420fe50177c105d1` (`SELF_TEST_OK`, confirmatory **`VERDICT: PASS`** from `Item KD Code Reviewer` `5b1a7828`).
+
+
+### 4. Item KD Post-Run Record (`item_kd_w2_drift_leak_attribution`, Completed & Verified)
+
+- **Pre-reg Commits -> Post-run Commit:** `ea6d404` -> `f30211d` (pre-run Gate 1 `fp32` ULP tolerance fix) -> `f384cc4` (pre-run `_ToyLayer` deterministic seed fix) -> *(this commit)*
+- **Script (unchanged from `f384cc4`):** `run_exploratory_gemma4_e2b_it_item_kd_drift_leak_cuda.py`, SHA-256 `2e0a5b6da90f41a011478b60eea898ad96190021c8f0f5c5420fe50177c105d1`
+- **Report:** `bench/archetypes/zero_damage_qwen600m/rigorous_retest/v4_reasoning_unlock/exploratory_gemma4_e2b_it_item_kd_drift_leak_report.json` (`127,926 B`, SHA-256 `20bf170a0f2c4bce21d58b557c62f217dd280f1b8ea492495e5bc49787374422`)
+- **Runtime, Parity & Hardware Safety:**
+  - Elapsed: `372.2 s`, `RC = 0`, `post_unload_vram_mb = 16.25 MB`, `0` Xids, `12/12` saved deltas untouched post-run, `zero_text_stored = True`, `allow_tf32 = False`, `0` `paper/` diffs.
+  - Watchdog (`tag = item_kd_drift_leak_v3`, `187` rows, lines `53,941 -> 54,129`): mean `311.52 W`, max `374.06 W`, **`gt400 = 0`**, **`OVERPOWER_FLAG = ABSENT`**.
+  - Parity & Controls: `R0_stored` max rel diff vs 12 committed `fisher_pen_all_seeds` = `3.282e-5`; rebuilt `R0` max rel diff vs frozen `93e324f1` = `2.688e-8`; sliced-Q vs full-seq `fp32` `max_rel_l2 = 2.325e-6`, `max_abs = 3.967e-4`, `max_kl_err = 1.868e-11`; exact `forward_ad` JVP vs reverse-mode VJP `multi_pos_rel = 9.696e-7`, `xstruct_rel = 1.102e-6`; zero controls `R2 = R3 = R4 = 0.0`. Centered `fp32` FD cross-check (`s101`, `e = 1e-3` vs `5e-4`) showed `2.16%–3.51%` pair drift (`fd_pair_within_1e3 = False`, confirming `Gemma4RMSNorm` `fp32` cancellation in FD while JVP is exact to `~1e-6`).
+  - Fresh chat pool (`R3`/`R4`): `bench/archetypes/fluent/mid/chat_held_prompts.jsonl` (`a69ca201...`, `100` OASST2 prompts, `prompt_ids_sha256 = a131916f...`, `full_seqs_sha256 = 3f9ae2f8...`, `3,169` reply positions `>= 2,048`, `0/8` exact & 12-gram overlap and `0` R0 token-ID overlap).
+- **Official Label & Blind Referee (`06:55 PT`):**
+  - **`KD_STEP0_FIX_EXISTS`:** **`False`** (`passing_step0_rungs = []`; all three step-0 rungs on the full R0 mixture stay below `1.50x`: `R1 = 1.0555x`, `R2a = 0.8444x`, `R2b = 0.8003x`; ratio-of-means and mean-of-seed-ratios agree).
+  - **Blind Referee Scorecard:** **`1/2`** (`KD-P1` **MISS** — predicted `KD_STEP0_FIX_EXISTS` via `R2`; `KD-P2` **HIT** — predicted `R1` stays below `1.50x`).
+- **Ladder Readout (`P(W2@1000) / P(W@500)` vs True `chat50 = 2.0014x`, 3-Seed Means on `0.5 * Delta^T F Delta` Scale):**
+  - `R0_stored_93e324f1`: **`0.9970x`** (`U6B 3.633e-5 [0.83x]`, `W@500 4.429e-5 [1.14x]`, `W2@500 1.034e-4 [2.27x]`, `W2@1000 4.416e-5 [0.57x]`; parts: `wt2 1.0274x`, `chat 1.2359x`, `xstruct 0.9726x`; weighted sum `1.0113x`).
+  - `R1_ekfac_mix` (`M=2` / `M=8`): **`1.0555x`** (`M=8`: `1.0057x`; `U6B 3.598e-5 [0.82x]`, `W@500 4.226e-5 [1.09x]`, `W2@500 1.110e-4 [2.44x]`, `W2@1000 4.461e-5 [0.57x]`; parts: `wt2 1.0588x`, `chat 1.0708x`, `xstruct 1.0337x`).
+  - `R2a_exact_single_head_sum_mix`: **`0.8444x`** (`U6B 1.621e-4 [3.69x]`, `W@500 1.751e-4 [4.51x]`, `W2@500 2.841e-4 [6.24x]`, `W2@1000 1.478e-4 [1.90x]`; parts: `wt2 1.0299x`, `chat 1.2948x`, `xstruct 0.7990x`).
+  - `R2b_exact_joint_mix`: **`0.8003x`** (`U6B 3.617e-4 [8.23x]`, `W@500 3.833e-4 [9.88x]`, `W2@500 4.777e-4 [10.50x]`, `W2@1000 3.068e-4 [3.95x]`; parts: `wt2 0.9856x`, **`chat 1.2161x`** [`1.968e-5 -> 2.393e-5`, `0.31x–0.51x` of `chat50`], `xstruct 0.7796x` [`9.951e-4 -> 7.758e-4`]).
+  - **`R3_exact_joint_fresh_chat` (`3,169` pos):** **`2.2719x`** (`U6B 8.359e-5 [1.90x]`, `W@500 5.748e-5 [1.48x]`, `W2@500 6.743e-5 [1.48x]`, `W2@1000 1.306e-4 [1.68x]`).
+  - **`R4_true_fp32_kl_fresh_chat` (`3,169` pos):** **`2.2092x`** (`U6B 8.219e-5 [1.87x]`, `W@500 5.685e-5 [1.47x]`, `W2@500 6.667e-5 [1.46x]`, `W2@1000 1.256e-4 [1.62x]`; `R4 / R3 = 0.962x..0.989x`).
+  - `R5_oracle_midpoint_kfac_W500` / `path_avg` (report-only ceiling): **`0.8627x`** / **`0.8841x`** (`wt2 1.0238x`, `chat 1.2359x`, `xstruct 0.8264x`).
+- **Descriptive Attribution Chain:**
+  - Within-head Kronecker (`R0 -> R1 -> R2a`): `-0.153x` (`0.997x -> 1.056x -> 0.844x`, not the leak).
+  - Cross-head terms (`R2a -> R2b`): `-0.044x` (`0.844x -> 0.800x`, not the leak).
+  - Mixture dilution (`R2b_mix -> R2b_chat`): **`+0.416x`** (`0.800x -> 1.216x`, `1.519x` mult; `X_struct` dominates `R2b_mix` and drops at step 1,000).
+  - **Chat-pool mismatch / small-pool overfitting (`R2b_chat -> R3`)**: **`+1.056x`** (`1.216x -> 2.272x`, `1.868x` mult — dominant source: step-0 quadratic Fisher already catches the `~2.27x` leak on fresh unseen chat prompts, whereas even exact joint Fisher on the 64 penalized R0 chat prompts only sees `1.22x`).
+  - Beyond-quadratic (`R3 -> R4`): `-0.063x` (`2.272x -> 2.209x`, `0.972x`; step-0 quadratic matches true `fp32` KL to `96.2%–98.9%`).
+  - Oracle midpoint (`R0 -> R5_mid`): `-0.134x` (`0.997x -> 0.863x`).
+- **Draft Item W3 Not Triggered:** Per `06:55 PT`, Item W3 stays DRAFT ONLY and is NOT pre-registered or run.
