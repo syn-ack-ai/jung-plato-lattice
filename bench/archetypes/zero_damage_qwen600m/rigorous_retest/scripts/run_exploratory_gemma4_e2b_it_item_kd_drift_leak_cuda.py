@@ -1498,7 +1498,7 @@ def mode_run(args: argparse.Namespace) -> None:
     assert torch.backends.cuda.matmul.allow_tf32 is False and torch.backends.cudnn.allow_tf32 is False
 
     # Live parity gate 1: verify replay_selected_pos_fp32_tail == full-seq d0_mod.replay_full_seq_fp32_tail
-    def _check_sliced_vs_full(blk: dict[str, Any], plists: list[list[int]], dq_opt: dict[tuple[int, int], Any] | None) -> float:
+    def _check_sliced_vs_full(blk: dict[str, Any], plists: list[list[int]], dq_opt: dict[tuple[int, int], Any] | None) -> tuple[float, float, float]:
         if dq_opt:
             sd0_mod.apply_scaled_delta_fp32_tail(layers_f32, orig_q_f32, START_LAYER, dq_opt, 1.0, dev)
         h_full = d0_mod.replay_full_seq_fp32_tail(layers_f32, norm_f32, lm, blk, START_LAYER, dev).detach().cpu()
@@ -1507,17 +1507,28 @@ def mode_run(args: argparse.Namespace) -> None:
         if dq_opt:
             sd0_mod.apply_scaled_delta_fp32_tail(layers_f32, orig_q_f32, START_LAYER, {}, 0.0, dev)
             assert sd0_mod.verify_fp32_untargeted_exact(layers_f32, orig_q_f32, START_LAYER, ()) is True
-        return float((gathered - h_sel).abs().max().item())
+        diff = (gathered - h_sel).abs()
+        max_abs = float(diff.max().item())
+        rel_l2 = float((diff.double().norm() / gathered.double().norm().clamp_min(1e-12)).item())
+        kl_err = float(fp32_true_kl_from_hidden(gathered, h_sel, W_f32, sc_val, temps=(1.0,))["kl_by_temp"][1.0])
+        return rel_l2, max_abs, kl_err
 
-    sl_diff_w0 = _check_sliced_vs_full(b15_w[0], pos_wt2[0], None)
-    sl_diff_c0 = _check_sliced_vs_full(b15_c[0], pos_chat[0], None)
-    sl_diff_f0 = _check_sliced_vs_full(b15_f[0], pos_fresh[0], None)
-    sl_diff_wd = _check_sliced_vs_full(b15_w[0], pos_wt2[0], deltas["W@500"][101])
-    sl_diff_cd = _check_sliced_vs_full(b15_c[0], pos_chat[0], deltas["W@500"][101])
-    sl_diff_fd = _check_sliced_vs_full(b15_f[0], pos_fresh[0], deltas["W@500"][101])
-    max_sliced_diff = max(sl_diff_w0, sl_diff_c0, sl_diff_f0, sl_diff_wd, sl_diff_cd, sl_diff_fd)
-    assert max_sliced_diff <= 1e-5, (sl_diff_w0, sl_diff_c0, sl_diff_f0, sl_diff_wd, sl_diff_cd, sl_diff_fd)
-    print(f"  [SLICED-Q PARITY OK] max_abs vs full-seq fp32 = {max_sliced_diff:.3e}", flush=True)
+    sl_checks = [
+        _check_sliced_vs_full(b15_w[0], pos_wt2[0], None),
+        _check_sliced_vs_full(b15_c[0], pos_chat[0], None),
+        _check_sliced_vs_full(b15_f[0], pos_fresh[0], None),
+        _check_sliced_vs_full(b15_w[0], pos_wt2[0], deltas["W@500"][101]),
+        _check_sliced_vs_full(b15_c[0], pos_chat[0], deltas["W@500"][101]),
+        _check_sliced_vs_full(b15_f[0], pos_fresh[0], deltas["W@500"][101]),
+    ]
+    max_sliced_rel_l2 = max(x[0] for x in sl_checks)
+    max_sliced_diff = max(x[1] for x in sl_checks)
+    max_sliced_kl_err = max(x[2] for x in sl_checks)
+    assert max_sliced_rel_l2 <= 1e-5 and max_sliced_kl_err <= 1e-10 and max_sliced_diff <= 1e-3, sl_checks
+    print(
+        f"  [SLICED-Q PARITY OK] rel_l2={max_sliced_rel_l2:.3e} | max_abs={max_sliced_diff:.3e} | kl_err={max_sliced_kl_err:.3e}",
+        flush=True,
+    )
 
     # Live parity gate 2: verify exact forward_ad JVP vs reverse-mode VJP (<v, dz>) on both multi-pos & single-token paths
     dw_chk = _build_full_layer_tangent_map(deltas["W@500"][101], dev)
@@ -1894,7 +1905,9 @@ def mode_run(args: argparse.Namespace) -> None:
             "r0_rebuilt_max_rel_diff_vs_93e324f1": float(f"{max_rel_93:.3e}"),
             "r0_rebuilt_rel_diff_A": {k: float(f"{v:.3e}") for k, v in rel_a_93.items()},
             "r0_rebuilt_rel_diff_G": {k: float(f"{v:.3e}") for k, v in rel_g_93.items()},
+            "sliced_q_vs_full_seq_fp32_max_rel_l2": float(f"{max_sliced_rel_l2:.3e}"),
             "sliced_q_vs_full_seq_fp32_max_abs_diff": float(f"{max_sliced_diff:.3e}"),
+            "sliced_q_vs_full_seq_fp32_max_kl_err": float(f"{max_sliced_kl_err:.3e}"),
             "jvp_vs_reverse_vjp_rel_err": float(f"{jvp_vs_vjp_rel:.3e}"),
             "jvp_vs_reverse_vjp_xstruct_rel_err": float(f"{jvp_vs_vjp_xs_rel:.3e}"),
             "zero_controls_r2_r3_r4": {"R2": zc_r2, "R3": zc_r3, "R4": zc_r4},

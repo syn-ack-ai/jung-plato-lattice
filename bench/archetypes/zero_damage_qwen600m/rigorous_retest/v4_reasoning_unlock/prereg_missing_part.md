@@ -10056,3 +10056,8 @@ Results stay exploratory.
     - `KD-P2 (low confidence): R1 (EK-FAC) alone stays below 1.50x.`
   - Note: **Item W3 is DRAFT ONLY** and will NOT be pre-registered or run without an explicit Author's Note after Item KD.
 - **Hardware & Hygiene:** `300 W` GPU cap, `2 s` RAPL watchdog (`250 W` fallback), `TF32 = False`, zero raw text stored, `0` `paper/` diffs.
+
+- **Pre-Run Gate 1 Tolerance Fix (Before Any R2/R3/R4 Evaluation, Zero Report Written):**
+  - During the initial launch of `ea6d404`, Live Parity Gate 1 (`_check_sliced_vs_full`) exited at `assert max_sliced_diff <= 1e-5` (`max_abs = 1.68e-4..3.97e-4`, i.e., `1–3 ULP` of `fp32` on `|h| ~ 80–300+` under cuBLAS GEMM tiling `[B*L, D]` vs `[B*Qmax, D]`; diagnostic verified `rel_l2 = 8.41e-7`, `KL(gathered || h_sel) = 3.37e-13`, `tok_argmax_match = 1.0`; Phase 1b `R0` parity matched `93e324f1` to `2.688e-8`; `WD gt400 = 0`, `OVERPOWER_FLAG = ABSENT`).
+  - Updated Gate 1 only (`+13` lines) to assert `max_sliced_rel_l2 <= 1e-5 and max_sliced_kl_err <= 1e-10 and max_sliced_diff <= 1e-3` and log all three in `parity_and_controls`. Zero algorithm, R0..R5, label, or referee changes.
+  - Updated frozen script SHA-256: `34da1c84a7af0535202d321ca2ea821651d07fe867b88fd4920bf6b8f0a42bcf` (`SELF_TEST_OK`, confirmatory **`VERDICT: PASS`** from `Item KD Code Reviewer` `5b1a7828`).
