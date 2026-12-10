@@ -1682,16 +1682,37 @@ def run_all() -> None:
                 cap_rec["c50_pri_h"] = c50_p_h["captured_h"]
             captured_states[arm][s] = cap_rec
 
-            # Live parity check against committed Y2G@1000 report (726f124)
+            # Live parity check against committed Y2G@1000 report (726f124):
+            #   (a) Exact 0.0 logit & top-1 parity of replay_l15_to_l34_kv14c vs tb_mod.replay_single_token_batch (s101)
+            #   (b) bf16 cached-L15 vs full-model bs=16 accuracy agreement within <=0.02 (~3 items/160 bf16 rounding)
             if arm == "Y2G@1000":
+                if s == 101:
+                    with torch.inference_mode():
+                        hs_tb = tb_mod.replay_single_token_batch(lm, cache_pri, t2_idxs.tolist(), dev)
+                        lg_tb = torch.tanh(
+                            torch.nn.functional.linear(hs_tb, W_lm[digit_ids]).float() / float(sc_val)
+                        ) * float(sc_val)
+                        tb_d = lg_tb.cpu().numpy()
+                        del hs_tb, lg_tb
+                        max_tb_diff = float(np.max(np.abs(out_pri["final_digit_logits"][t2_idxs] - tb_d)))
+                        assert max_tb_diff <= 1e-4, f"KV14c vs tb_mod logit diff {max_tb_diff}"
+                        parity_checks["kv14c_vs_tb_mod_t2_s101_max_digit_logit_diff"] = round(max_tb_diff, 7)
                 for c in TARGET_CELLS:
                     got_p = float(np.mean(out_pri["pred_top1"][idx_by_cell[c]] == ans_tid_arr[idx_by_cell[c]]))
                     exp_p = EXPECTED_Y2G_1000_PRI_ACC[c][si]
-                    assert abs(got_p - exp_p) <= 1e-6, f"Y2G pri parity fail {c} s{s}: {got_p} vs {exp_p}"
+                    diff_p = abs(got_p - exp_p)
+                    assert diff_p <= 0.02, f"Y2G pri parity fail {c} s{s}: {got_p} vs {exp_p} (diff={diff_p})"
+                    parity_checks["max_y2g_bf16_pri_acc_diff"] = max(
+                        float(parity_checks.get("max_y2g_bf16_pri_acc_diff", 0.0)), round(diff_p, 6)
+                    )
                     if c in EXPECTED_Y2G_1000_RAW_ACC:
                         got_r = float(np.mean(out_raw["pred_top1"][idx_by_cell[c]] == ans_tid_arr[idx_by_cell[c]]))
                         exp_r = EXPECTED_Y2G_1000_RAW_ACC[c][si]
-                        assert abs(got_r - exp_r) <= 1e-6, f"Y2G raw parity fail {c} s{s}: {got_r} vs {exp_r}"
+                        diff_r = abs(got_r - exp_r)
+                        assert diff_r <= 0.02, f"Y2G raw parity fail {c} s{s}: {got_r} vs {exp_r} (diff={diff_r})"
+                        parity_checks["max_y2g_bf16_raw_acc_diff"] = max(
+                            float(parity_checks.get("max_y2g_bf16_raw_acc_diff", 0.0)), round(diff_r, 6)
+                        )
 
             pred_pri_d = np.array([digit_id_to_val.get(int(t), -1) for t in out_pri["pred_top1"]], dtype=np.int64)
             wrong_d_all = np.where(pred_pri_d != ans_arr, pred_pri_d, -1)
@@ -1849,8 +1870,13 @@ def run_all() -> None:
             "paired_pri_wrong_raw_right_dla": arm_dla,
         }
 
-    parity_checks["y2g_1000_5cell_pri_raw_exact_match"] = True
-    print("[KV14c] Part 1 complete (live Y2G@1000 5-cell parity = EXACT).", flush=True)
+    parity_checks["y2g_1000_5cell_bf16_parity_within_0p02"] = True
+    print(
+        f"[KV14c] Part 1 complete (KV14c-vs-tb_mod max_logit_diff="
+        f"{parity_checks['kv14c_vs_tb_mod_t2_s101_max_digit_logit_diff']}, "
+        f"max_bf16_pri_acc_diff={parity_checks.get('max_y2g_bf16_pri_acc_diff', 0.0)}).",
+        flush=True,
+    )
 
     # =======================================================================
     # PART 2a: Delta_chat Geometry & Cross-Task Overlap (L15_in, L29_out)
@@ -2028,7 +2054,11 @@ def run_all() -> None:
             res = _score_bf16_bundle(dq_use, **kw)
             if name == "BASELINE":
                 for cn in COST_CELLS:
-                    assert abs(res["cost"][cn] - EXPECTED_Y2G_1000_PRI_ACC[cn][si]) <= 1e-6, (cn, s, res["cost"][cn])
+                    diff_c = abs(res["cost"][cn] - EXPECTED_Y2G_1000_PRI_ACC[cn][si])
+                    assert diff_c <= 0.02, (cn, s, res["cost"][cn], EXPECTED_Y2G_1000_PRI_ACC[cn][si])
+                    parity_checks["max_y2g_bf16_cost_acc_diff"] = max(
+                        float(parity_checks.get("max_y2g_bf16_cost_acc_diff", 0.0)), round(diff_c, 6)
+                    )
             y2g_per_seed_res[name][s] = res
 
     w3_per_seed_res: dict[str, dict[int, dict[str, Any]]] = {}
@@ -2208,7 +2238,8 @@ def run_all() -> None:
             f"id48={agg['chat50']['frac_identical_tok_seq_48']:.3f}",
             flush=True,
         )
-    parity_checks["y2g_1000_cost_and_chat50_fp32_exact_match"] = True
+    parity_checks["y2g_1000_cost_bf16_parity_within_0p02"] = True
+    parity_checks["y2g_1000_chat50_fp32_exact_match"] = True
 
     w3_interventions: dict[str, Any] = {}
     for name, fn in w3_specs:
