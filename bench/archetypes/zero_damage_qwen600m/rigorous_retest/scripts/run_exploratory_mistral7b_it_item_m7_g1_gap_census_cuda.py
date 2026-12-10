@@ -1795,7 +1795,11 @@ def run_all() -> None:
     for c in DIAG_CELLS_8:
         diag_flat.extend(diag_indices[c])
     assert len(diag_flat) == 1280
-    chk_32 = [diag_indices[c][k] for c in DIAG_CELLS_8 for k in range(4)]
+    # Sort chk_32 identically to run_mistral_streaming_autopsy so both use identical length-sorted batches!
+    chk_32 = sorted(
+        [diag_indices[c][k] for c in DIAG_CELLS_8 for k in range(4)],
+        key=lambda ri: len(records[ri]["ids_pri_space"]),
+    )
     aut_chk = run_mistral_streaming_autopsy(
         lm, W_lm, records, chk_32, "ids_pri_space", "span_pri", d10_tids, dev, batch_size=16
     )
@@ -1821,7 +1825,7 @@ def run_all() -> None:
     del d10_t
     stream_vs_hf_max_diff = float(np.max(np.abs(aut_chk["final_d10_logits"] - hf_d10)))
     stream_vs_hf_top1_agree = int(np.sum(aut_chk["final_top1"] == hf_t1))
-    assert stream_vs_hf_max_diff <= 0.15 and stream_vs_hf_top1_agree >= 31, (
+    assert stream_vs_hf_max_diff <= 1e-5 and stream_vs_hf_top1_agree == 32, (
         stream_vs_hf_max_diff,
         stream_vs_hf_top1_agree,
     )
