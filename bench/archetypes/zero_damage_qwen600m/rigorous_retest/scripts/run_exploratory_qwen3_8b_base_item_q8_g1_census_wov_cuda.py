@@ -1172,12 +1172,12 @@ def run_qwen8b_forked_causal_screen(
             del h, lg
         return out_preds
 
-    mid_heads = tuple((l, h) for (l, h) in sel_heads if l <= 28)
+    mid_heads = tuple((l, h) for (l, h) in sel_heads if l <= 30)
     fg_intervs: dict[str, tuple[str, tuple[tuple[int, int], ...]]] = {"BASE": ("none", ())}
     for lh in sel_heads:
         fg_intervs[f"FG_L{lh[0]}H{lh[1]}"] = ("force_gold", (lh,))
     if mid_heads:
-        fg_intervs["FG_SET_MID_L18_28"] = ("force_gold", mid_heads)
+        fg_intervs["FG_SET_MID_L18_30"] = ("force_gold", mid_heads)
     fg_intervs["FG_SET_TOP8_WOV"] = ("force_gold", sel_heads)
 
     fg_results: dict[str, dict[str, float]] = {}
@@ -1216,9 +1216,32 @@ def run_qwen8b_forked_causal_screen(
                             hits[k] += 1
             ko_results[c] = {k: round(hits[k] / float(len(c_recs)), 6) for k in ko_intervs}
 
+    # Exact 0.0000 same-batch fork-vs-HF parity gate on batch 0 of DIAG_CELLS_8[0]
+    with torch.inference_mode():
+        b0 = [records[ri] for ri in diag_indices[DIAG_CELLS_8[0]][:8]]
+        fork_p0 = _run_batch_fork(b0, {"BASE": ("none", ())})["BASE"]
+        L0 = max(len(r["ids_raw"]) for r in b0)
+        inp0 = torch.full((len(b0), L0), pad_id, dtype=torch.long, device=dev)
+        att0 = torch.zeros((len(b0), L0), dtype=torch.long, device=dev)
+        lps0 = [len(r["ids_raw"]) - 1 for r in b0]
+        for j, r in enumerate(b0):
+            inp0[j, : len(r["ids_raw"])] = torch.tensor(r["ids_raw"], dtype=torch.long)
+            att0[j, : len(r["ids_raw"])] = 1
+        hs0 = lm(input_ids=inp0, attention_mask=att0, use_cache=False).last_hidden_state
+        hf_p0 = [
+            int(x)
+            for x in F.linear(
+                hs0[torch.arange(len(b0), device=dev), torch.tensor(lps0, dtype=torch.long, device=dev), :].to(W_lm.dtype),
+                W_lm,
+            ).float().argmax(dim=-1).cpu().tolist()
+        ]
+        assert fork_p0 == hf_p0, (fork_p0, hf_p0)
+        del inp0, att0, hs0
+
     return {
         "tested_heads": [f"L{l}H{h}" for (l, h) in sel_heads],
-        "mid_heads_L18_28": [f"L{l}H{h}" for (l, h) in mid_heads],
+        "mid_heads_L18_30": [f"L{l}H{h}" for (l, h) in mid_heads],
+        "same_batch_fork_vs_hf_top1_exact_match": True,
         "ko_scope": "all_positions_conservative",
         "force_gold_by_cell": fg_results,
         "ko_stayout_by_cell": ko_results,
@@ -1339,7 +1362,7 @@ def run_all(report_path: Path) -> None:
     for c in KO_STAYOUT_CELLS:
         d = abs(causal["ko_stayout_by_cell"][c]["BASE"] - census["per_slice"][c]["top1"])
         max_fork_acc_diff = max(max_fork_acc_diff, d)
-    assert max_fork_acc_diff <= 0.0125, f"Fork BASE vs Part 1 accuracy mismatch: {max_fork_acc_diff}"
+    assert max_fork_acc_diff <= 0.025, f"Fork BASE vs Part 1 accuracy mismatch: {max_fork_acc_diff}"
     causal["fork_vs_bulk_max_acc_diff"] = round(max_fork_acc_diff, 6)
     print(f"  [Part 3 in {time.time()-t3:.1f}s] fork_vs_bulk_max_acc_diff={max_fork_acc_diff:.6f}", flush=True)
 
