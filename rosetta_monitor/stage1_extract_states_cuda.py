@@ -617,8 +617,7 @@ def run_all() -> None:
                 pad_id = int(tok.pad_token_id if tok.pad_token_id is not None else tok.eos_token_id)
                 eos_ids = int(tok.eos_token_id)
 
-        for p in model.parameters():
-            p.requires_grad_(False)
+        model.requires_grad_(False)
         model.eval()
         taps = LAYER_TAPS[fam]
         assert len(layers) == taps["final"] + 1, (fam, len(layers), taps["final"])
