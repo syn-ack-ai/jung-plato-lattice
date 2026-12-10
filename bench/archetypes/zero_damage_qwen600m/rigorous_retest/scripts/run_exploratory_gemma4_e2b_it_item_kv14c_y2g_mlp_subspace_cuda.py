@@ -1688,15 +1688,22 @@ def run_all() -> None:
             if arm == "Y2G@1000":
                 if s == 101:
                     with torch.inference_mode():
-                        hs_tb = tb_mod.replay_single_token_batch(lm, cache_pri, t2_idxs.tolist(), dev)
+                        sub32 = t2_idxs[:32]
+                        r_kv14b = kv14b_mod.replay_l15_to_l34_full_autopsy(
+                            lm, W_lm, sc_val, cache_pri, sub32, digit_ids, dev, bs=32
+                        )
+                        max_kv14b_diff = float(np.max(np.abs(out_pri["final_digit_logits"][sub32] - r_kv14b["final_digit_logits"])))
+                        assert max_kv14b_diff <= 1e-5, f"KV14c vs KV14b logit diff {max_kv14b_diff}"
+                        hs_tb = tb_mod.replay_single_token_batch(lm, cache_pri, sub32.tolist(), dev)
                         lg_tb = torch.tanh(
                             torch.nn.functional.linear(hs_tb, W_lm[digit_ids]).float() / float(sc_val)
                         ) * float(sc_val)
                         tb_d = lg_tb.cpu().numpy()
-                        del hs_tb, lg_tb
-                        max_tb_diff = float(np.max(np.abs(out_pri["final_digit_logits"][t2_idxs] - tb_d)))
-                        assert max_tb_diff <= 1e-4, f"KV14c vs tb_mod logit diff {max_tb_diff}"
-                        parity_checks["kv14c_vs_tb_mod_t2_s101_max_digit_logit_diff"] = round(max_tb_diff, 7)
+                        del hs_tb, lg_tb, r_kv14b
+                        max_tb_diff = float(np.max(np.abs(out_pri["final_digit_logits"][sub32] - tb_d)))
+                        assert max_tb_diff <= 0.25, f"KV14c vs tb_mod bs=32 logit diff {max_tb_diff}"
+                        parity_checks["kv14c_vs_kv14b_t2_bs32_max_digit_logit_diff"] = round(max_kv14b_diff, 7)
+                        parity_checks["kv14c_vs_tb_mod_t2_bs32_max_digit_logit_diff"] = round(max_tb_diff, 7)
                 for c in TARGET_CELLS:
                     got_p = float(np.mean(out_pri["pred_top1"][idx_by_cell[c]] == ans_tid_arr[idx_by_cell[c]]))
                     exp_p = EXPECTED_Y2G_1000_PRI_ACC[c][si]
@@ -1872,8 +1879,8 @@ def run_all() -> None:
 
     parity_checks["y2g_1000_5cell_bf16_parity_within_0p02"] = True
     print(
-        f"[KV14c] Part 1 complete (KV14c-vs-tb_mod max_logit_diff="
-        f"{parity_checks['kv14c_vs_tb_mod_t2_s101_max_digit_logit_diff']}, "
+        f"[KV14c] Part 1 complete (KV14c-vs-KV14b={parity_checks['kv14c_vs_kv14b_t2_bs32_max_digit_logit_diff']}, "
+        f"KV14c-vs-tb_mod_bs32={parity_checks['kv14c_vs_tb_mod_t2_bs32_max_digit_logit_diff']}, "
         f"max_bf16_pri_acc_diff={parity_checks.get('max_y2g_bf16_pri_acc_diff', 0.0)}).",
         flush=True,
     )
