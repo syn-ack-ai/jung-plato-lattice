@@ -1546,8 +1546,10 @@ def run_all() -> None:
     cache_c50_raw = tb_mod.cache_single_token_prefix(lm, chat50_bundle["raw"], START_LAYER, dev, batch_size=25)
     cache_c50_pri = tb_mod.cache_single_token_prefix(lm, chat50_bundle["pri"], START_LAYER, dev, batch_size=25)
 
-    print("[KV14c][Phase A: bf16] Caching untouched bf16 chat50 reference replies (W_0)...", flush=True)
+    print("[KV14c][Phase A: bf16] Caching untouched bf16 chat50 reference replies (W_0, sdpa matching 89851fa/Y2-G)...", flush=True)
+    gp_mod.set_gemma_attn_impl(model, "sdpa")
     _, ref_bf16_cache = g2s1_mod.eval_chat_cost_50(model, lm, W_lm, sc_val, gtok, chat50_bundle["wrap"], dev, None)
+    gp_mod.set_gemma_attn_impl(model, "eager")
 
     all_tgt_idxs = np.arange(N_tgt, dtype=np.int64)
     all_cost_idxs = np.arange(N_cost, dtype=np.int64)
