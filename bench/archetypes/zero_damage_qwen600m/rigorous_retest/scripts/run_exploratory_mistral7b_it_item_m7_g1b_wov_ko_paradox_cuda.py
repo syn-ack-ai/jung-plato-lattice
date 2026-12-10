@@ -1178,12 +1178,12 @@ def run_all() -> None:
             interventions_diag[f"KO_{head_name(l, h)}"] = [(l, h, "ko")]
 
     causal_diag_raw = run_forked_causal_interventions(
-        lm, W_lm, records, diag_flat, "ids_pri_space", "span_pri", interventions_diag, d10_tids, dev, batch_size=32
+        lm, W_lm, records, diag_flat, "ids_pri_space", "span_pri", interventions_diag, d10_tids, dev, batch_size=16
     )
-    # Parity check: forked BASELINE vs Pass A final_top1 (note bs=32 vs bs=16 can differ on rare tie; check agreement!)
+    # Exact parity check: matched batch_size=16 forked BASELINE must equal Pass A bit-for-bit (1280/1280)!
     base_agree_diag = int(np.sum(causal_diag_raw["pred_top1"]["BASELINE"] == pass_pri["final_top1"]))
-    assert base_agree_diag >= 1272, f"Forked BASELINE vs Pass A disagree: {base_agree_diag}/1280"
-    print(f"  [Pass B1 OK in {time.time()-t2:.1f}s] BASELINE vs Pass A agree={base_agree_diag}/1280", flush=True)
+    assert base_agree_diag == 1280, f"Forked BASELINE vs Pass A disagree: {base_agree_diag}/1280"
+    print(f"  [Pass B1 OK in {time.time()-t2:.1f}s] BASELINE vs Pass A exact={base_agree_diag}/1280", flush=True)
 
     # Pass B2: FORCE_GOLD_END on V:T1 & V:T2 (320 items — testing row-end vs value-token copy!)
     t3 = time.time()
