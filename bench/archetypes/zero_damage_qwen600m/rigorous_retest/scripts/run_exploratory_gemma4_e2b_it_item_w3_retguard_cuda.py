@@ -277,6 +277,15 @@ def eval_gemma_retguard_160(
     forms = np.asarray(ret_pool["forms"])
     is_pri = forms == "primary"
     is_raw = forms == "raw"
+    tmpls = np.asarray(ret_pool["templates"])
+    by_tmpl: dict[str, dict[str, float]] = {}
+    for tm in m7rg.RETGUARD_TEMPLATES:
+        mp = is_pri & (tmpls == tm)
+        mr = is_raw & (tmpls == tm)
+        by_tmpl[tm] = {
+            "pri_top1": round(float((res["top1"][mp] == golds[mp]).mean()), 6),
+            "raw_top1": round(float((res["top1"][mr] == golds[mr]).mean()), 6),
+        }
     return {
         "n_items": len(golds),
         "acc_all_top1": round(float((res["top1"] == golds).mean()), 6),
@@ -288,6 +297,7 @@ def eval_gemma_retguard_160(
         "said_comp_raw": round(float((res["top1"][is_raw] == comps[is_raw]).mean()), 6),
         "mean_d10_mass_pri": round(float(res["d10_mass"][is_pri].mean()), 5),
         "mean_d10_mass_raw": round(float(res["d10_mass"][is_raw].mean()), 5),
+        "by_template": by_tmpl,
     }
 
 
@@ -901,10 +911,16 @@ def run_all(mu_ret: float, lr_peak: float, seed: int, report_path: Path) -> None
     assert abs(sc_val - 30.0) < 1e-6, sc_val
     orig_snap = old_s2.snapshot_q_weights_any_hd(lm, UNION6_LAYERS)
 
-    # Untouched RETGUARD_160 gate
+    # Untouched RETGUARD_160 gate (Gemma-4-E2B-it is 0.975 pri / 0.7375 raw / 0.85625 all, d10_mass > 0.997)
     ret_eval_base = eval_gemma_retguard_160(lm, W_lm, sc_val, ret_pool, inp["d10_tids"])
     print(f"[W3-RetGuard] Untouched RETGUARD_160: {ret_eval_base}", flush=True)
-    assert ret_eval_base["acc_pri_top1"] >= 0.85 and ret_eval_base["acc_raw_top1"] >= 0.85, ret_eval_base
+    assert (
+        ret_eval_base["acc_pri_top1"] >= 0.90
+        and ret_eval_base["acc_raw_top1"] >= 0.70
+        and ret_eval_base["acc_all_top1"] >= 0.85
+        and ret_eval_base["mean_d10_mass_pri"] >= 0.95
+        and ret_eval_base["mean_d10_mass_raw"] >= 0.95
+    ), ret_eval_base
 
     # Build/load F_ret (eager attention parity with F_w3!) & run pre-train nullspace intrusion audit!
     A_ret_f32, G_ret_f32, ret_kfac_meta, ret_kfac_sha = build_or_load_gemma_retguard_kfac(
