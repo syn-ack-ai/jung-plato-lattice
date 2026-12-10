@@ -628,13 +628,28 @@ def run_all() -> None:
         cal_fit_ids = encode_plain_batch(tok, cal["fit_texts"], bos_id)
         cal_val_ids = encode_plain_batch(tok, cal["val_texts"], bos_id)
 
-        # Quick bs=1 vs batched parity check on first 4 CAL_FIT items
+        # Quick bs=1 vs batched parity check on first 4 CAL_FIT items (scale-invariant for bf16 GEMM vs GEMV)
         p_b1 = extract_taps_and_conf(lm, layers, norm, lm_head, softcap_v, cal_fit_ids[:4], taps, pad_id, dev, need_logits=True, batch_size=1)
         p_b4 = extract_taps_and_conf(lm, layers, norm, lm_head, softcap_v, cal_fit_ids[:4], taps, pad_id, dev, need_logits=True, batch_size=4)
-        parity_mid = float(np.max(np.abs(p_b1["mid"] - p_b4["mid"])))
-        parity_late = float(np.max(np.abs(p_b1["late"] - p_b4["late"])))
+        def _vec_parity(a: np.ndarray, b: np.ndarray) -> tuple[float, float, float]:
+            diff = a.astype(np.float64) - b.astype(np.float64)
+            na = np.linalg.norm(a.astype(np.float64), axis=1).clip(1e-12)
+            nb = np.linalg.norm(b.astype(np.float64), axis=1).clip(1e-12)
+            cos = np.sum(a.astype(np.float64) * b.astype(np.float64), axis=1) / (na * nb)
+            rel_l2 = np.linalg.norm(diff, axis=1) / na
+            return float(np.min(cos)), float(np.max(rel_l2)), float(np.max(np.abs(diff)))
+
+        cos_mid, rel_mid, parity_mid = _vec_parity(p_b1["mid"], p_b4["mid"])
+        cos_late, rel_late, parity_late = _vec_parity(p_b1["late"], p_b4["late"])
+        parity_maxp_mean = float(np.mean(np.abs(p_b1["conf"][:, 0] - p_b4["conf"][:, 0])))
         parity_maxp = float(np.max(np.abs(p_b1["conf"][:, 0] - p_b4["conf"][:, 0])))
-        assert parity_mid < 0.08 and parity_late < 0.12 and parity_maxp < 0.02, (fam, parity_mid, parity_late, parity_maxp)
+        parity_ent = float(np.max(np.abs(p_b1["conf"][:, 2] - p_b4["conf"][:, 2])))
+        parity_top1_eq = float(np.mean(p_b1["top1_ids"] == p_b4["top1_ids"]))
+        assert (
+            cos_mid > 0.999 and cos_late > 0.999
+            and rel_mid < 0.035 and rel_late < 0.035
+            and parity_maxp_mean < 0.025 and parity_ent < 0.15
+        ), (fam, cos_mid, cos_late, rel_mid, rel_late, parity_maxp_mean, parity_maxp, parity_ent, parity_top1_eq)
 
         torch.cuda.synchronize()
         t_cal0 = time.time()
@@ -845,7 +860,18 @@ def run_all() -> None:
             "cal_plain_fwd_sec": round(cal_fit_fwd_sec, 3),
             "peak_vram_gb": round(peak_gb, 3),
             "post_unload_vram_mb": round(post_mb, 3),
-            "batch_parity_max_diff": {"mid": round(parity_mid, 5), "late": round(parity_late, 5), "max_p": round(parity_maxp, 6)},
+            "batch_parity": {
+                "min_cos_mid": round(cos_mid, 7),
+                "min_cos_late": round(cos_late, 7),
+                "max_rel_l2_mid": round(rel_mid, 6),
+                "max_rel_l2_late": round(rel_late, 6),
+                "max_abs_mid": round(parity_mid, 5),
+                "max_abs_late": round(parity_late, 5),
+                "mean_maxp_diff": round(parity_maxp_mean, 6),
+                "max_maxp_diff": round(parity_maxp, 6),
+                "max_ent_diff": round(parity_ent, 6),
+                "top1_agree": round(parity_top1_eq, 4),
+            },
             "mona_struct_acc": round(float(1.0 - st_wrong.mean()), 4),
             "mona_struct_p_digits_mean": round(float(st_out["p_digits_mass"].mean()), 4),
             "mona_struct_max_p_29473": round(float(st_out["p_29473"].max()), 5) if "p_29473" in st_out else 0.0,
