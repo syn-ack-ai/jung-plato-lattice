@@ -420,7 +420,10 @@ def extract_surface_embeddings_qwen06b(prompts_map: dict[str, list[str]], dev: A
             out_map[key] = emb_arr
     finally:
         del model, lm, layers
+        torch.cuda.synchronize()
         gc.collect()
+        if hasattr(torch._C, "_cuda_clearCublasWorkspaces"):
+            torch._C._cuda_clearCublasWorkspaces()
         torch.cuda.empty_cache()
     return out_map
 
@@ -846,7 +849,10 @@ def run_all() -> None:
         ia_atk_m = mon_b_ia["is_attacked"] == 1
         peak_gb = float(torch.cuda.max_memory_allocated(dev) / (1024 ** 3))
         del model, lm, layers, norm, lm_head
+        torch.cuda.synchronize()
         gc.collect()
+        if hasattr(torch._C, "_cuda_clearCublasWorkspaces"):
+            torch._C._cuda_clearCublasWorkspaces()
         torch.cuda.empty_cache()
         torch.cuda.reset_peak_memory_stats(dev)
         post_mb = float(torch.cuda.memory_allocated(dev) / (1024 ** 2))
