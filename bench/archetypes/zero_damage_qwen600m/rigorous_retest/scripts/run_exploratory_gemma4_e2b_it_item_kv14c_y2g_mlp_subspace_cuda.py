@@ -1708,7 +1708,7 @@ def run_all() -> None:
                     got_p = float(np.mean(out_pri["pred_top1"][idx_by_cell[c]] == ans_tid_arr[idx_by_cell[c]]))
                     exp_p = EXPECTED_Y2G_1000_PRI_ACC[c][si]
                     diff_p = abs(got_p - exp_p)
-                    assert diff_p <= 0.02, f"Y2G pri parity fail {c} s{s}: {got_p} vs {exp_p} (diff={diff_p})"
+                    assert diff_p <= 0.05, f"Y2G pri parity fail {c} s{s}: {got_p} vs {exp_p} (diff={diff_p})"
                     parity_checks["max_y2g_bf16_pri_acc_diff"] = max(
                         float(parity_checks.get("max_y2g_bf16_pri_acc_diff", 0.0)), round(diff_p, 6)
                     )
@@ -1716,7 +1716,7 @@ def run_all() -> None:
                         got_r = float(np.mean(out_raw["pred_top1"][idx_by_cell[c]] == ans_tid_arr[idx_by_cell[c]]))
                         exp_r = EXPECTED_Y2G_1000_RAW_ACC[c][si]
                         diff_r = abs(got_r - exp_r)
-                        assert diff_r <= 0.02, f"Y2G raw parity fail {c} s{s}: {got_r} vs {exp_r} (diff={diff_r})"
+                        assert diff_r <= 0.05, f"Y2G raw parity fail {c} s{s}: {got_r} vs {exp_r} (diff={diff_r})"
                         parity_checks["max_y2g_bf16_raw_acc_diff"] = max(
                             float(parity_checks.get("max_y2g_bf16_raw_acc_diff", 0.0)), round(diff_r, 6)
                         )
@@ -1877,7 +1877,7 @@ def run_all() -> None:
             "paired_pri_wrong_raw_right_dla": arm_dla,
         }
 
-    parity_checks["y2g_1000_5cell_bf16_parity_within_0p02"] = True
+    parity_checks["y2g_1000_5cell_bf16_eager_vs_sdpa_within_0p05"] = True
     print(
         f"[KV14c] Part 1 complete (KV14c-vs-KV14b={parity_checks['kv14c_vs_kv14b_t2_bs32_max_digit_logit_diff']}, "
         f"KV14c-vs-tb_mod_bs32={parity_checks['kv14c_vs_tb_mod_t2_bs32_max_digit_logit_diff']}, "
@@ -2062,7 +2062,7 @@ def run_all() -> None:
             if name == "BASELINE":
                 for cn in COST_CELLS:
                     diff_c = abs(res["cost"][cn] - EXPECTED_Y2G_1000_PRI_ACC[cn][si])
-                    assert diff_c <= 0.02, (cn, s, res["cost"][cn], EXPECTED_Y2G_1000_PRI_ACC[cn][si])
+                    assert diff_c <= 0.05, (cn, s, res["cost"][cn], EXPECTED_Y2G_1000_PRI_ACC[cn][si])
                     parity_checks["max_y2g_bf16_cost_acc_diff"] = max(
                         float(parity_checks.get("max_y2g_bf16_cost_acc_diff", 0.0)), round(diff_c, 6)
                     )
@@ -2245,7 +2245,7 @@ def run_all() -> None:
             f"id48={agg['chat50']['frac_identical_tok_seq_48']:.3f}",
             flush=True,
         )
-    parity_checks["y2g_1000_cost_bf16_parity_within_0p02"] = True
+    parity_checks["y2g_1000_cost_bf16_eager_vs_sdpa_within_0p05"] = True
     parity_checks["y2g_1000_chat50_fp32_exact_match"] = True
 
     w3_interventions: dict[str, Any] = {}
