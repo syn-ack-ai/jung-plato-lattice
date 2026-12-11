@@ -469,10 +469,19 @@ def train_phase1b_variant(
     warmup_steps: int = DEFAULT_WARMUP_REPLAY,
     rank: int = 16,
     tau: float = 0.05,
+    tau_neg: float = 0.05,
+    neg_weight: float = 0.50,
+    nevir_batch_n: int = 4,
     seed: int = SEED_PILOT,
     device: str | torch.device = "cuda",
 ) -> dict[str, Any]:
     """Train a Phase 1b Always-On Lens 1 r=16 adapter with Dual-KFAC + Live Anchor Replay."""
+    if tau <= 0.0 or tau_neg <= 0.0:
+        raise ValueError(f"tau and tau_neg must be > 0, got tau={tau}, tau_neg={tau_neg}")
+    if not (0.0 < neg_weight < 1.0):
+        raise ValueError(f"neg_weight must be in (0, 1), got {neg_weight}")
+    if not (1 <= nevir_batch_n <= 8):
+        raise ValueError(f"nevir_batch_n must be in 1..8, got {nevir_batch_n}")
     t0 = time.time()
     torch.manual_seed(seed)
     rng = np.random.default_rng(seed)
@@ -580,25 +589,28 @@ def train_phase1b_variant(
                 all_batch = neg_qa + neg_qb + neg_da + neg_db + ord_a + ord_p + ord_s + ord_sp
                 inp = tokenizer(all_batch, padding=True, truncation=True, max_length=256, return_tensors="pt").to(device)
                 e7, e2 = forward_pool_dualdim(model, inp["input_ids"], inp["attention_mask"])
-                l_neg7 = symmetric_2x2_quad_loss(e7[0:bn], e7[bn:2*bn], e7[2*bn:3*bn], e7[3*bn:4*bn], tau=tau)
+                l_neg7 = symmetric_2x2_quad_loss(e7[0:bn], e7[bn:2*bn], e7[2*bn:3*bn], e7[3*bn:4*bn], tau=tau_neg)
                 l_ord7 = symmetric_order_4tuple_loss(e7[4*bn:5*bn], e7[5*bn:6*bn], e7[6*bn:7*bn], e7[7*bn:8*bn], tau=tau)
-                l_neg2 = symmetric_2x2_quad_loss(e2[0:bn], e2[bn:2*bn], e2[2*bn:3*bn], e2[3*bn:4*bn], tau=tau)
+                l_neg2 = symmetric_2x2_quad_loss(e2[0:bn], e2[bn:2*bn], e2[2*bn:3*bn], e2[3*bn:4*bn], tau=tau_neg)
                 l_ord2 = symmetric_order_4tuple_loss(e2[4*bn:5*bn], e2[5*bn:6*bn], e2[6*bn:7*bn], e2[7*bn:8*bn], tau=tau)
-                loss_task = 0.25 * (l_neg7 + l_ord7 + l_neg2 + l_ord2)
+                loss_task = 0.5 * (neg_weight * (l_neg7 + l_neg2) + (1.0 - neg_weight) * (l_ord7 + l_ord2))
             else:
                 # Audited Natural-Train + Track 1 Mix:
-                #   1) 4 clean NevIR_train quads (50/50 Ret & STS) + 4 Track 1 neg quads (50/50 Ret & STS) = 8 neg quads (32 texts)
+                #   1) nevir_batch_n clean NevIR_train quads + (8 - nevir_batch_n) Track 1 neg quads = 8 neg quads (32 texts, 50/50 Ret & STS)
                 #   2) 8 clean PAWS_train pos + 8 clean PAWS_train hard-swap neg pairs (32 texts, pairwise AUROC loss!)
                 #   3) 4 Track 1 synthetic order 4-tuples (16 texts, within-4-tuple swap contrast)
                 assert s_nv is not None and s_pwp is not None and s_pwn is not None
                 assert nv_clean is not None and pw_pos_clean is not None and pw_neg_clean is not None
-                b_nv = [nv_clean[int(i)] for i in _take(s_nv, 4)]
-                b_sn = [neg_rows[int(i)] for i in _take(s_neg, 4)]
-                b_neg_all = b_nv + b_sn  # 8 quads
+                n_real_nv = int(nevir_batch_n)
+                n_syn_nv = 8 - n_real_nv
+                b_nv = [nv_clean[int(i)] for i in _take(s_nv, n_real_nv)]
+                b_sn = [neg_rows[int(i)] for i in _take(s_neg, n_syn_nv)] if n_syn_nv > 0 else []
+                # Exact 25/25/50 Search/Fact/STS balance on BOTH sub-streams for any nevir_batch_n in 1..8
+                neg_items = [((step_i * n_real_nv + j) % 4, r) for j, r in enumerate(b_nv)] + [
+                    ((step_i * n_syn_nv + j) % 4, r) for j, r in enumerate(b_sn)
+                ]
                 neg_qa, neg_qb, neg_da, neg_db = [], [], [], []
-                for j, r in enumerate(b_neg_all):
-                    # Exact 50% Retrieval/Fact, 50% STS!
-                    mod4 = (step_i * 8 + j) % 4
+                for mod4, r in neg_items:
                     if mod4 == 0:
                         qp, dp = PROMPT_SEARCH_QUERY, PROMPT_DOCUMENT_NONE
                     elif mod4 == 1:
@@ -629,8 +641,8 @@ def train_phase1b_variant(
                     padding=True, truncation=True, max_length=384, return_tensors="pt",
                 ).to(device)
                 en7, en2 = forward_pool_dualdim(model, inp_n["input_ids"], inp_n["attention_mask"])
-                l_neg7 = symmetric_2x2_quad_loss(en7[0:8], en7[8:16], en7[16:24], en7[24:32], tau=tau)
-                l_neg2 = symmetric_2x2_quad_loss(en2[0:8], en2[8:16], en2[16:24], en2[24:32], tau=tau)
+                l_neg7 = symmetric_2x2_quad_loss(en7[0:8], en7[8:16], en7[16:24], en7[24:32], tau=tau_neg)
+                l_neg2 = symmetric_2x2_quad_loss(en2[0:8], en2[8:16], en2[16:24], en2[24:32], tau=tau_neg)
 
                 # Pass 2: 48 order texts (32 PAWS + 16 Track 1 order, short max_length=128!)
                 inp_o = tokenizer(
@@ -643,10 +655,10 @@ def train_phase1b_variant(
                 l_so7 = symmetric_order_4tuple_loss(eo7[32:36], eo7[36:40], eo7[40:44], eo7[44:48], tau=tau)
                 l_so2 = symmetric_order_4tuple_loss(eo2[32:36], eo2[36:40], eo2[40:44], eo2[44:48], tau=tau)
 
-                # Balanced 50% negation + 50% order (70% PAWS real + 30% Track 1 synthetic order)
+                # Configurable negation vs order weighting (default 50/50)
                 l_ord7 = 0.7 * l_pw7 + 0.3 * l_so7
                 l_ord2 = 0.7 * l_pw2 + 0.3 * l_so2
-                loss_task = 0.25 * (l_neg7 + l_ord7 + l_neg2 + l_ord2)
+                loss_task = 0.5 * (neg_weight * (l_neg7 + l_neg2) + (1.0 - neg_weight) * (l_ord7 + l_ord2))
 
             dmap = adapter.delta_map()
             pen_kfac = kfac_pen.compute(dmap)
@@ -742,6 +754,10 @@ def train_phase1b_variant(
         "lambda_anc": float(lambda_anc),
         "mu_kfac": float(mu_kfac),
         "lr": float(lr),
+        "tau": float(tau),
+        "tau_neg": float(tau_neg),
+        "neg_weight": float(neg_weight),
+        "nevir_batch_n": int(nevir_batch_n),
         "warmup_steps": int(warmup_steps),
         "steps": int(steps),
         "seed": int(seed),
@@ -900,6 +916,7 @@ def run_self_test(
         neg_rows=neg_rows[:32], ord_rows=ord_rows[:32], bg_sents=bg_sents[:64],
         nv_clean=nv_clean[:32], pw_pos_clean=pw_pos_clean[:32], pw_neg_clean=pw_neg_clean[:32],
         kfac_pen=kfac_pen14, anchor_bank=mini_bank, mu_kfac=100.0, lambda_anc=30.0,
+        tau_neg=0.015, neg_weight=0.65, nevir_batch_n=6,
         steps=2, warmup_steps=1, seed=SEED_PILOT, device=device,
     )
     prot_diff_nat14 = assert_protected_weights_untouched(model, prot_snaps)
@@ -1063,6 +1080,7 @@ def run_phase1b_command(args: argparse.Namespace) -> dict[str, Any]:
         kfac_pen=kfac_pen, anchor_bank=anchor_bank,
         mu_kfac=args.mu_kfac, lambda_anc=args.lambda_anc, lambda_frob=args.lambda_frob,
         stsb_replay_boost=stsb_replay_boost, steps=args.steps, lr=args.lr, warmup_steps=DEFAULT_WARMUP_REPLAY,
+        tau_neg=args.tau_neg, neg_weight=args.neg_weight, nevir_batch_n=args.nevir_batch_n,
         rank=16, seed=SEED_PILOT, device=args.device,
     )
     prot_diff_train = assert_protected_weights_untouched(model, prot_snaps)
@@ -1114,10 +1132,17 @@ def run_phase1b_command(args: argparse.Namespace) -> dict[str, Any]:
         and run_res["max_rel_head_frob"] <= 0.45
     )
 
+    extra_tag = ""
+    if abs(args.tau_neg - 0.05) > 1e-9:
+        extra_tag += f"_tn{_fmt_float_tag(args.tau_neg)}"
+    if abs(args.neg_weight - 0.50) > 1e-9:
+        extra_tag += f"_nw{_fmt_float_tag(args.neg_weight)}"
+    if args.nevir_batch_n != 4:
+        extra_tag += f"_nv{args.nevir_batch_n}"
     tag = (
         f"phase1b_{args.variant}_mu{_fmt_float_tag(args.mu_kfac)}"
         f"_anc{_fmt_float_tag(args.lambda_anc)}_frob{_fmt_float_tag(args.lambda_frob)}"
-        f"_lr{_fmt_float_tag(args.lr)}_st{args.steps}"
+        f"_lr{_fmt_float_tag(args.lr)}_st{args.steps}{extra_tag}"
     )
     ad_path = args.adapter_dir / f"eg2_{tag}_r16_s{SEED_PILOT}.pt"
     _backup_if_exists(ad_path)
@@ -1169,6 +1194,9 @@ def run_phase1b_command(args: argparse.Namespace) -> dict[str, Any]:
             "mu_kfac": args.mu_kfac,
             "lambda_anc": args.lambda_anc,
             "lambda_frob": args.lambda_frob,
+            "tau_neg": args.tau_neg,
+            "neg_weight": args.neg_weight,
+            "nevir_batch_n": args.nevir_batch_n,
             "stsb_replay_boost": stsb_replay_boost,
             "steps": args.steps,
             "lr": args.lr,
@@ -1212,6 +1240,9 @@ def main() -> None:
     parser.add_argument("--lambda_frob", type=float, default=DEFAULT_LAMBDA_FROB_REPLAY)
     parser.add_argument("--steps", type=int, default=500)
     parser.add_argument("--lr", type=float, default=DEFAULT_LR_REPLAY)
+    parser.add_argument("--tau_neg", type=float, default=0.05)
+    parser.add_argument("--neg_weight", type=float, default=0.50)
+    parser.add_argument("--nevir_batch_n", type=int, default=4)
     parser.add_argument("--model_dir", type=Path, default=EG2_DEFAULT_LOCAL_DIR)
     parser.add_argument("--parquet_dir", type=Path, default=EG2_DEFAULT_PARQUET_DIR)
     parser.add_argument("--dolly_parquet", type=Path, default=DEFAULT_DOLLY_PARQUET)
