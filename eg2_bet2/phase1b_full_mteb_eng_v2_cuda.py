@@ -834,6 +834,338 @@ def _evaluate_single_task_4cell(
     }
 
 
+def _load_mind_small_collapsed_index(
+    mirror_dir: Path,
+    task: Any,
+    *,
+    max_base_impressions: int | None = None,
+) -> dict[str, Any]:
+    """Load pinned MindSmallReranking test split directly at base-impression granularity (~70,938 impressions).
+
+    Upstream mteb/MindSmallReranking duplicates identical candidate lists & qrels across ~33 subqueries per
+    impression (97,006,943 qrel rows -> ~78 GB Python dict OOM), then max_over_subqueries immediately collapses
+    by base_id ('_'.join(qid.split('_')[:-1])) using qrels[query_ids[-1]] and max_{subquery} cos(q, d).
+    This loader proves 0 invariance mismatches across all 97M rows via lazy Polars before collapsing to < 2.5 GB RAM.
+    """
+    import polars as pl
+
+    _verify_mind_small_mirror(mirror_dir)
+    if task.metadata.name != MIND_SMALL_TASK_NAME:
+        raise AssertionError(f"Expected {MIND_SMALL_TASK_NAME}, got {task.metadata.name}")
+    if task.ignore_identical_ids or task.skip_first_result:
+        raise AssertionError("Unexpected ignore_identical_ids/skip_first_result on MindSmallReranking")
+
+    corpus_df = pl.read_parquet(str(mirror_dir / "corpus/test-*.parquet"))
+    queries_df = pl.read_parquet(str(mirror_dir / "queries/test-*.parquet"))
+    top_ranked_df = pl.read_parquet(str(mirror_dir / "top_ranked/test-*.parquet"))
+
+    if corpus_df.height != 5277 or queries_df.height != 2362514 or top_ranked_df.height != 2362514:
+        raise AssertionError(
+            f"Unexpected MindSmallReranking parquet heights: corpus={corpus_df.height}, "
+            f"queries={queries_df.height}, top_ranked={top_ranked_df.height}"
+        )
+    if int((corpus_df["title"].fill_null("").str.strip_chars() != "").sum()) != 0:
+        raise AssertionError("Expected empty corpus titles in MindSmallReranking!")
+
+    q_with_base = queries_df.select(
+        pl.col("_id").cast(pl.String).alias("qid"),
+        pl.col("text").cast(pl.String).alias("text"),
+    ).with_columns(
+        pl.col("qid").str.replace(r"_[^_]+$", "").alias("base_id")
+    )
+    # Guard regex == '_'.join(qid.split('_')[:-1]) on 100% of query IDs
+    if int((~q_with_base["qid"].str.contains(r"_[^_]+$")).sum()) != 0:
+        raise AssertionError("Found MindSmallReranking query ID without '_<suffix>' pattern!")
+    for s_qid, s_bid in zip(q_with_base["qid"][:100].to_list(), q_with_base["base_id"][:100].to_list()):
+        if "_".join(s_qid.split("_")[:-1]) != s_bid:
+            raise AssertionError(f"base_id split mismatch on {s_qid}: {s_bid}")
+
+    if max_base_impressions is not None:
+        keep_bases = q_with_base["base_id"].unique(maintain_order=True).head(int(max_base_impressions))
+        keep_df = pl.DataFrame({"base_id": keep_bases})
+        q_with_base = q_with_base.join(keep_df, on="base_id", how="inner")
+        top_ranked_df = top_ranked_df.join(q_with_base.select(pl.col("qid").alias("query-id")), on="query-id", how="inner")
+    else:
+        keep_df = None
+
+    # Verify 100% query coverage and exact top_ranked invariance per base_id
+    tr_b = top_ranked_df.select(
+        pl.col("query-id").cast(pl.String).alias("qid"),
+        pl.col("corpus-ids").cast(pl.List(pl.String)).alias("corpus_ids"),
+    ).with_columns(
+        pl.col("qid").str.replace(r"_[^_]+$", "").alias("base_id")
+    )
+    if tr_b.height != q_with_base.height:
+        raise AssertionError(f"top_ranked height {tr_b.height} != queries height {q_with_base.height}")
+    max_tr_len = int(tr_b["corpus_ids"].list.len().max())
+    if max_tr_len > int(task._top_k):
+        raise AssertionError(f"MindSmallReranking max top_ranked len {max_tr_len} > top_k {task._top_k}")
+    tr_inv = tr_b.with_columns(pl.col("corpus_ids").list.join("\x1f").alias("cstr")).group_by("base_id").agg(
+        pl.col("cstr").n_unique().alias("nu")
+    )
+    if int((tr_inv["nu"] > 1).sum()) != 0:
+        raise AssertionError("MindSmallReranking top_ranked varies across subqueries of the same base_id!")
+
+    # Collapse top_ranked to 1 representative list per base_id & free multi-GB raw frames BEFORE scanning 97M qrels
+    tr_rep = tr_b.group_by("base_id", maintain_order=False).agg(pl.col("corpus_ids").first().alias("corpus_ids"))
+    n_total_input_rows = int(q_with_base.height + corpus_df.height)
+    del top_ranked_df, tr_b, tr_inv, queries_df
+    gc.collect()
+
+    # Stream qrels lazily: verify exact base_id invariance across all rows (NULL-safe), then load 1 rep subquery/base_id
+    sub_cnts_df = q_with_base.group_by("base_id").agg(
+        pl.len().alias("n_sub"),
+        pl.col("qid").last().alias("rep_qid"),
+    )
+    qr_lazy = pl.scan_parquet(str(mirror_dir / "data/test-*.parquet")).select(
+        pl.col("query-id").cast(pl.String).alias("qid"),
+        pl.col("corpus-id").cast(pl.String).alias("doc_id"),
+        pl.col("score").cast(pl.Int32).alias("score"),
+    ).with_columns(
+        pl.col("qid").str.replace(r"_[^_]+$", "").alias("base_id")
+    )
+    if keep_df is not None:
+        qr_lazy = qr_lazy.join(keep_df.lazy(), on="base_id", how="inner")
+    qr_mismatch = (
+        qr_lazy.group_by(["base_id", "doc_id", "score"])
+        .len()
+        .rename({"len": "cnt"})
+        .join(sub_cnts_df.select(["base_id", "n_sub"]).lazy(), on="base_id", how="left")
+        .filter((pl.col("cnt") != pl.col("n_sub")) | pl.col("n_sub").is_null())
+        .select(pl.len())
+        .collect()
+        .item()
+    )
+    if int(qr_mismatch) != 0:
+        raise AssertionError(f"MindSmallReranking qrels invariance violated ({qr_mismatch} mismatched rows)!")
+
+    rep_qrels_df = (
+        qr_lazy.join(sub_cnts_df.select([pl.col("rep_qid").alias("qid")]).lazy(), on="qid", how="inner")
+        .select(["base_id", "doc_id", "score"])
+        .collect()
+    )
+    new_qrels: dict[str, dict[str, int]] = {}
+    for (bid,), grp in rep_qrels_df.group_by("base_id", maintain_order=False):
+        dmap = dict(zip(grp["doc_id"].to_list(), grp["score"].to_list(), strict=True))
+        if len(dmap) > 0:
+            new_qrels[str(bid)] = dmap
+
+    # Build corpus mapping
+    corpus_ids = corpus_df["_id"].cast(pl.String).to_list()
+    corpus_texts = corpus_df["text"].cast(pl.String).to_list()
+    doc_id_to_idx = {did: i for i, did in enumerate(corpus_ids)}
+
+    # Build deduplicated unique query text table & per-base_id unique query indices
+    q_texts_all = q_with_base["text"].to_list()
+    q_bases_all = q_with_base["base_id"].to_list()
+    uniq_q_texts, q_inv = _dedup_strings(q_texts_all)
+    base_to_qset: dict[str, set[int]] = defaultdict(set)
+    for bid, uq in zip(q_bases_all, q_inv.tolist()):
+        if bid in new_qrels:
+            base_to_qset[bid].add(int(uq))
+
+    # Build per-base_id candidate doc indices from 1 representative row per base_id (fail-closed!)
+    base_ids: list[str] = []
+    cand_doc_ids: dict[str, list[str]] = {}
+    cand_doc_idx: dict[str, np.ndarray] = {}
+    sub_q_uniq_idx: dict[str, np.ndarray] = {}
+    for bid, cids in zip(tr_rep["base_id"].to_list(), tr_rep["corpus_ids"].to_list()):
+        if bid not in new_qrels:
+            continue
+        if bid not in base_to_qset:
+            raise AssertionError(f"MindSmallReranking base_id {bid} missing queries!")
+        seen_d: set[str] = set()
+        d_ids_clean: list[str] = []
+        d_idx_clean: list[int] = []
+        for did in cids:
+            if did not in doc_id_to_idx:
+                raise AssertionError(f"MindSmallReranking candidate doc_id {did} absent from corpus!")
+            if did not in seen_d:
+                seen_d.add(did)
+                d_ids_clean.append(did)
+                d_idx_clean.append(doc_id_to_idx[did])
+        if not d_ids_clean:
+            raise AssertionError(f"MindSmallReranking base_id {bid} has empty top_ranked candidate list!")
+        base_ids.append(bid)
+        cand_doc_ids[bid] = d_ids_clean
+        cand_doc_idx[bid] = np.asarray(d_idx_clean, dtype=np.int32)
+        sub_q_uniq_idx[bid] = np.asarray(sorted(base_to_qset[bid]), dtype=np.int32)
+
+    if len(base_ids) != len(new_qrels):
+        raise AssertionError(f"MindSmallReranking base_ids ({len(base_ids)}) != new_qrels ({len(new_qrels)})")
+    if max_base_impressions is None and len(base_ids) != 70938:
+        raise AssertionError(f"Expected 70938 MindSmallReranking base impressions, got {len(base_ids)}")
+
+    instruction = EMBEDDING_GEMMA_2_TASK_INSTRUCTIONS.get(task.metadata.name) or _task_type_instruction(task.metadata)
+    fmt_queries = [f"task: {instruction} | query: {txt}" for txt in uniq_q_texts]
+    # MTEB _corpus_to_dict applies .strip() on corpus text (not queries)
+    fmt_docs = [f"task: {instruction} | query: {txt.strip()}" for txt in corpus_texts]
+    return {
+        "base_ids": base_ids,
+        "new_qrels": {bid: new_qrels[bid] for bid in base_ids},
+        "cand_doc_ids": cand_doc_ids,
+        "cand_doc_idx": cand_doc_idx,
+        "sub_q_uniq_idx": sub_q_uniq_idx,
+        "fmt_queries": fmt_queries,
+        "fmt_docs": fmt_docs,
+        "n_total_input_rows": n_total_input_rows,
+    }
+
+
+def _score_mind_small_from_embeddings(
+    task: Any,
+    q_proj: np.ndarray,
+    d_proj: np.ndarray,
+    ms_index: dict[str, Any],
+    *,
+    device: str | torch.device = "cuda",
+) -> tuple[Any, float]:
+    """Compute exact official MindSmallReranking max_over_subqueries scores from unique query & corpus embeddings."""
+    import torch.nn.functional as F
+    from mteb._evaluators.retrieval_metrics import calculate_retrieval_scores, make_score_dict
+    from mteb.results import TaskResult
+
+    ts = time.time()
+    with torch.no_grad():
+        q_t = F.normalize(torch.from_numpy(np.ascontiguousarray(q_proj, dtype=np.float32)).to(device), p=2, dim=-1)
+        d_t = F.normalize(torch.from_numpy(np.ascontiguousarray(d_proj, dtype=np.float32)).to(device), p=2, dim=-1)
+        sim_mat = torch.matmul(q_t, d_t.T).cpu().numpy()
+        del q_t, d_t
+    if torch.cuda.is_available():
+        torch.cuda.empty_cache()
+
+    base_ids = ms_index["base_ids"]
+    sub_q_uniq_idx = ms_index["sub_q_uniq_idx"]
+    cand_doc_idx = ms_index["cand_doc_idx"]
+    cand_doc_ids = ms_index["cand_doc_ids"]
+    new_qrels = ms_index["new_qrels"]
+
+    new_results: dict[str, dict[str, float]] = {}
+    for bid in base_ids:
+        q_idx = sub_q_uniq_idx[bid]
+        d_idx = cand_doc_idx[bid]
+        # Exact max over all subqueries of this impression for each top_ranked candidate doc
+        sub_scores = sim_mat[q_idx][:, d_idx].max(axis=0)
+        new_results[bid] = dict(zip(cand_doc_ids[bid], sub_scores.tolist(), strict=True))
+    del sim_mat
+
+    (
+        _,
+        ndcg,
+        _map,
+        recall,
+        precision,
+        naucs,
+        mrr,
+        naucs_mrr,
+        hit_rate,
+        classification,
+    ) = calculate_retrieval_scores(new_results, new_qrels, task.k_values)
+    base_sd = make_score_dict(
+        ndcg=ndcg,
+        _map=_map,
+        recall=recall,
+        precision=precision,
+        naucs=naucs,
+        mrr=mrr,
+        naucs_mrr=naucs_mrr,
+        hit_rate=hit_rate,
+        task_scores={},
+        classification=classification,
+    )
+    prefixed_sd = {"max_over_subqueries_" + k: v for k, v in base_sd.items()}
+    prefixed_sd["main_score"] = prefixed_sd[task.metadata.main_score]
+    tr = TaskResult.from_task_results(
+        task=task,
+        scores={"test": {"default": prefixed_sd}},
+        evaluation_time=round(time.time() - ts, 4),
+    )
+    official_score = float(tr.get_score())
+    if not np.isfinite(official_score):
+        raise RuntimeError(f"Non-finite MindSmallReranking score: {official_score}")
+    return tr, official_score
+
+
+def _evaluate_mind_small_exact_4cell(
+    model: Any,
+    tokenizer: Any,
+    task: Any,
+    ms_index: dict[str, Any],
+    axes: dict[str, np.ndarray],
+    device: str | torch.device,
+    *,
+    model_tag: str,
+    max_length: int = 4096,
+    official_results_dir: Path | None = None,
+) -> dict[str, Any]:
+    """Encode unique MindSmallReranking queries + docs ONCE in 768-d fp32 & score all 4 cells in < 3 GB RAM."""
+    t0 = time.time()
+    tname = task.metadata.name
+    ttype = task.metadata.type
+
+    # Deduplicate jointly across queries + docs so shared headlines encode only ONCE
+    all_fmt = ms_index["fmt_queries"] + ms_index["fmt_docs"]
+    n_q = len(ms_index["fmt_queries"])
+    uniq_all, inv_all = _dedup_strings(all_fmt)
+    ts_enc = time.time()
+    e768_all = encode_texts_fp32(
+        model,
+        tokenizer,
+        uniq_all,
+        device=device,
+        max_length=max_length,
+        max_tokens_per_batch=16384,
+        max_batch_size=128,
+        embed_dim=EG2_OUT_DIM,
+        return_stats=False,
+    )
+    encode_sec = round(time.time() - ts_enc, 2)
+    q_inv = inv_all[:n_q]
+    d_inv = inv_all[n_q:]
+
+    scores_out: dict[str, dict[str, float]] = {}
+    try:
+        for smode in EVAL_SPECTRAL_MODES:
+            scores_out[smode] = {}
+            for dkey, dim in EVAL_DIMS:
+                proj_all = project_embeddings(
+                    e768_all,
+                    axes,
+                    domain="doc",
+                    dim=dim,
+                    spectral_mode=smode,
+                )
+                q_proj = proj_all[q_inv]
+                d_proj = proj_all[d_inv]
+                tr, official_score = _score_mind_small_from_embeddings(
+                    task, q_proj, d_proj, ms_index, device=device
+                )
+                scores_out[smode][dkey] = official_score
+                if official_results_dir is not None:
+                    cell_dir = official_results_dir / f"{model_tag}__{smode}__{dkey}"
+                    cell_dir.mkdir(parents=True, exist_ok=True)
+                    tr.to_disk(cell_dir / f"{tname}.json")
+                del proj_all, q_proj, d_proj
+                gc.collect()
+    finally:
+        del e768_all
+        gc.collect()
+
+    return {
+        "task_name": tname,
+        "category": ttype,
+        "scores": scores_out,
+        "splits": {"test": ["default"]},
+        "encode_sec": encode_sec,
+        "total_sec": round(time.time() - t0, 2),
+        "input_rows_first_pass": int(ms_index["n_total_input_rows"]),
+        "unique_rows_encoded": len(uniq_all),
+        "cache_misses_first_pass": 1,
+        "cache_hits_replay": 3,
+        "exact_base_impression_streaming": True,
+    }
+
+
 def _task_record_is_complete(rec: Any) -> bool:
     if not isinstance(rec, dict):
         return False
@@ -1042,6 +1374,64 @@ def run_self_test(
         reloaded = json.loads(prog_p.read_text(encoding="utf-8"))
         assert set(reloaded["per_task"].keys()) == {"BIOSSES", "SummEvalSummarization.v2"}
 
+    # 5. End-to-end exact parity proof: unmodified mteb.evaluate() vs _evaluate_mind_small_exact_4cell on 30 impressions!
+    import polars as pl
+    from datasets import Dataset
+    from mteb.abstasks.retrieval_dataset_loaders import RetrievalSplitData
+    from mteb.tasks.reranking.eng.mind_small_reranking import MindSmallReranking
+
+    ms_task_ref = MindSmallReranking()
+    ms_sub_idx = _load_mind_small_collapsed_index(mind_small_mirror_dir, ms_task_ref, max_base_impressions=30)
+    keep_base_set = set(ms_sub_idx["base_ids"])
+    c_df = pl.read_parquet(str(mind_small_mirror_dir / "corpus/test-*.parquet"))
+    q_df = pl.read_parquet(str(mind_small_mirror_dir / "queries/test-*.parquet")).with_columns(
+        pl.col("_id").cast(pl.String).str.replace(r"_[^_]+$", "").alias("base_id")
+    ).filter(pl.col("base_id").is_in(list(keep_base_set)))
+    tr_df = pl.read_parquet(str(mind_small_mirror_dir / "top_ranked/test-*.parquet")).join(
+        q_df.select(pl.col("_id").cast(pl.String).alias("query-id")), on="query-id", how="inner"
+    )
+    q_ids_sub = q_df["_id"].cast(pl.String).to_list()
+    q_bases_sub = q_df["base_id"].to_list()
+    # Expand exact base qrels back to every subquery to feed unmodified mteb.evaluate()
+    sub_qrels_raw = {qid: dict(ms_sub_idx["new_qrels"][bid]) for qid, bid in zip(q_ids_sub, q_bases_sub)}
+    sub_tr_raw = dict(zip(tr_df["query-id"].cast(pl.String).to_list(), tr_df["corpus-ids"].to_list(), strict=True))
+    ms_task_ref.dataset = {
+        "default": {
+            "test": RetrievalSplitData(
+                corpus=Dataset.from_dict({
+                    "id": c_df["_id"].cast(pl.String).to_list(),
+                    "text": c_df["text"].cast(pl.String).to_list(),
+                    "title": c_df["title"].fill_null("").cast(pl.String).to_list(),
+                }),
+                queries=Dataset.from_dict({
+                    "id": q_ids_sub,
+                    "text": q_df["text"].cast(pl.String).to_list(),
+                }),
+                relevant_docs=sub_qrels_raw,
+                top_ranked=sub_tr_raw,
+            )
+        }
+    }
+    ms_task_ref.data_loaded = True
+    ms_official_rec = _evaluate_single_task_4cell(
+        model, tokenizer, ms_task_ref, axes, device, model_tag="base", max_length=max_length, official_results_dir=None
+    )
+    ms_task_ref.unload_data()
+    ms_stream_rec = _evaluate_mind_small_exact_4cell(
+        model, tokenizer, ms_task_ref, ms_sub_idx, axes, device, model_tag="base", max_length=max_length, official_results_dir=None
+    )
+    ms_max_parity_diff = 0.0
+    for smode in EVAL_SPECTRAL_MODES:
+        for dkey, _ in EVAL_DIMS:
+            diff_v = abs(ms_official_rec["scores"][smode][dkey] - ms_stream_rec["scores"][smode][dkey])
+            ms_max_parity_diff = max(ms_max_parity_diff, diff_v)
+            if diff_v >= 1e-6:
+                raise AssertionError(
+                    f"MindSmallReranking exact streaming parity FAILED on {smode}/{dkey}: "
+                    f"official={ms_official_rec['scores'][smode][dkey]} vs stream={ms_stream_rec['scores'][smode][dkey]} (diff={diff_v})"
+                )
+    del ms_sub_idx, c_df, q_df, tr_df, sub_qrels_raw, sub_tr_raw, ms_task_ref
+
     payload = {
         "mode": "self_test",
         "gpu_info": gpu_info,
@@ -1049,6 +1439,7 @@ def run_self_test(
         "oos_axes_sha256": axes_sha,
         "mind_small_mirror_manifest_sha256": mind_mirror_info["manifest_sha256"],
         "mind_small_offline_corpus_ok": True,
+        "mind_small_30imp_4cell_max_parity_diff": ms_max_parity_diff,
         "max_length": max_length,
         "protected_and_emb_proj_max_diff": 0.0,
         "dedup_exact_zero_diff": True,
@@ -1132,40 +1523,78 @@ def run_full_mteb_eng_v2(
             print(f"[{idx:2d}/41 SKIP-DONE] {ttype:18s} {tname}", flush=True)
             continue
 
-        # Preload task ONCE for both Base and Lens 1b-Nat (avoids 8x redundant disk/Polars reloads!)
-        _load_task_data_safe(task, mind_small_mirror_dir, allow_download=False)
-        try:
-            b_rec = _evaluate_single_task_4cell(
-                model,
-                tokenizer,
-                task,
-                axes,
-                device,
-                model_tag="base",
-                max_length=max_length,
-                official_results_dir=official_results_dir,
-            )
-            saved = apply_deltas_temporarily(model, dense_map)
+        if tname == MIND_SMALL_TASK_NAME:
+            # Exact base-impression streaming evaluator (< 3 GB RAM, proven < 1e-6 vs official mteb.evaluate in self_test)
+            ms_index = _load_mind_small_collapsed_index(mind_small_mirror_dir, task)
             try:
-                pdiff = assert_protected_weights_untouched(model, prot_snaps)
-                max_prot_diff = max(max_prot_diff, pdiff)
-                l_rec = _evaluate_single_task_4cell(
+                b_rec = _evaluate_mind_small_exact_4cell(
+                    model,
+                    tokenizer,
+                    task,
+                    ms_index,
+                    axes,
+                    device,
+                    model_tag="base",
+                    max_length=max_length,
+                    official_results_dir=official_results_dir,
+                )
+                saved = apply_deltas_temporarily(model, dense_map)
+                try:
+                    pdiff = assert_protected_weights_untouched(model, prot_snaps)
+                    max_prot_diff = max(max_prot_diff, pdiff)
+                    l_rec = _evaluate_mind_small_exact_4cell(
+                        model,
+                        tokenizer,
+                        task,
+                        ms_index,
+                        axes,
+                        device,
+                        model_tag="lens1b",
+                        max_length=max_length,
+                        official_results_dir=official_results_dir,
+                    )
+                finally:
+                    revert_deltas(model, saved)
+                    del saved
+            finally:
+                del ms_index
+                gc.collect()
+                torch.cuda.empty_cache()
+        else:
+            # Preload task ONCE for both Base and Lens 1b-Nat (avoids 8x redundant disk/Polars reloads!)
+            _load_task_data_safe(task, mind_small_mirror_dir, allow_download=False)
+            try:
+                b_rec = _evaluate_single_task_4cell(
                     model,
                     tokenizer,
                     task,
                     axes,
                     device,
-                    model_tag="lens1b",
+                    model_tag="base",
                     max_length=max_length,
                     official_results_dir=official_results_dir,
                 )
+                saved = apply_deltas_temporarily(model, dense_map)
+                try:
+                    pdiff = assert_protected_weights_untouched(model, prot_snaps)
+                    max_prot_diff = max(max_prot_diff, pdiff)
+                    l_rec = _evaluate_single_task_4cell(
+                        model,
+                        tokenizer,
+                        task,
+                        axes,
+                        device,
+                        model_tag="lens1b",
+                        max_length=max_length,
+                        official_results_dir=official_results_dir,
+                    )
+                finally:
+                    revert_deltas(model, saved)
+                    del saved
             finally:
-                revert_deltas(model, saved)
-                del saved
-        finally:
-            task.unload_data()
-            gc.collect()
-            torch.cuda.empty_cache()
+                task.unload_data()
+                gc.collect()
+                torch.cuda.empty_cache()
 
         per_task[tname] = {"base": b_rec, "lens1b": l_rec}
         save_json_atomic(
