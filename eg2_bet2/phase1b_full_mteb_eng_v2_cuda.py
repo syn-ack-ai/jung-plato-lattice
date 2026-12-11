@@ -1003,6 +1003,7 @@ def run_self_test(
     e_dup_b1 = ad_b1.encode(dup_loader, task_metadata=biosses_task.metadata, hf_split="test", hf_subset="default")  # type: ignore[arg-type]
     assert ad_b1.cache_hits == 1 and ad_b1.cache_misses == 0
     assert float(np.max(np.abs(e_dup_b1[0] - e_dup_b1[2]))) == 0.0
+    del ad_raw, ad_b1
     cache_dup.clear()
 
     # 4. Run full 2-task end-to-end Base vs Lens 1b preload -> evaluate -> unload -> resume round-trip
@@ -1058,6 +1059,7 @@ def run_self_test(
     }
     payload["leak_check"] = assert_no_raw_text_or_path_leaks(payload)
     del dense_map, prot_snaps, model, tokenizer
+    gc.collect()
     post_mb = clear_cuda_cache_and_assert_vram(32.0)
     payload["post_vram_mb"] = post_mb
     payload["self_test_passed"] = True
@@ -1194,6 +1196,7 @@ def run_full_mteb_eng_v2(
 
     agg = aggregate_mteb_eng_v2(per_task, expected_tasks)
     del dense_map, prot_snaps, model, tokenizer
+    gc.collect()
     post_mb = clear_cuda_cache_and_assert_vram(32.0)
 
     rep = {
