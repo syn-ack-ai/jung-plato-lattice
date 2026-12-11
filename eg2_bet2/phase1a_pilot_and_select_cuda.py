@@ -977,6 +977,8 @@ def train_single_lens1_run(
     # Dedicated RNG for live anchor replay so Track 1 minibatches are bit-identical across lambda_anc!
     anc_rng = np.random.default_rng(seed + 7919)
 
+    if lambda_anc < 0.0:
+        raise ValueError(f"lambda_anc must be >= 0.0, got {lambda_anc}")
     if lambda_anc > 0.0:
         if anchor_bank is None or len(anchor_bank) == 0:
             raise ValueError("lambda_anc > 0 requires a non-empty anchor_bank!")
@@ -1163,10 +1165,25 @@ def train_single_lens1_run(
         adapter.detach()
 
     full_map, svd_map, head_stats = adapter.export_full_and_svd_r16(rank=rank)
+    lm = model.language_model
+    rel_frobs_r16: list[float] = []
+    for hname in target_heads:
+        li, hi = parse_head(hname)
+        sa = lm.layers[li].self_attn
+        dh = int(sa.head_dim)
+        base_f = float(
+            torch.linalg.norm(sa.q_proj.weight[hi * dh : (hi + 1) * dh].detach().to(torch.float64)).item()
+        )
+        rel_f = float(head_stats[hname]["frob_r16"]) / max(base_f, 1e-12)
+        head_stats[hname]["base_frob"] = base_f
+        head_stats[hname]["rel_frob_r16"] = rel_f
+        rel_frobs_r16.append(rel_f)
     head_frobs_r16 = [float(v["frob_r16"]) for v in head_stats.values()]
     head_frobs_full = [float(v["frob_full"]) for v in head_stats.values()]
     max_head_frob = float(max(head_frobs_r16))
     mean_head_frob = float(np.mean(head_frobs_r16))
+    max_rel_head_frob = float(max(rel_frobs_r16))
+    mean_rel_head_frob = float(np.mean(rel_frobs_r16))
     total_frob = float(math.sqrt(sum(x * x for x in head_frobs_r16)))
     max_head_frob_full = float(max(head_frobs_full))
     max_svd_recon_err = float(max(float(v["svd_recon_max_err"]) for v in head_stats.values()))
@@ -1204,6 +1221,8 @@ def train_single_lens1_run(
         "final_loss_anc": last_loss_anc,
         "max_head_frob": max_head_frob,
         "mean_head_frob": mean_head_frob,
+        "max_rel_head_frob": max_rel_head_frob,
+        "mean_rel_head_frob": mean_rel_head_frob,
         "total_frob": total_frob,
         "max_head_frob_full": max_head_frob_full,
         "max_svd_recon_err": max_svd_recon_err,
@@ -1508,6 +1527,7 @@ def run_self_test(
             "mini_train_step0_loss_anc": mini_run["step0_loss_anc"],
             "mini_train_final_loss_anc": mini_run["final_loss_anc"],
             "mini_train_l23h2_frob_r16": l23h2_st["frob_r16"],
+            "mini_train_max_rel_head_frob": mini_run["max_rel_head_frob"],
             "mini_train_min_head_frob_B": min_b_norm,
             "mini_train_min_head_frob_A_shift": min_a_shift,
             "mini_train_max_svd_recon_err": mini_run["max_svd_recon_err"],
@@ -1566,6 +1586,7 @@ def _evaluate_gate_metrics(
     actual_over_pen_256 = dr2_r16 / max(pen_r16, 1e-12)
     actual_over_pen_avg = 0.5 * (dr7_r16 + dr2_r16) / max(pen_r16, 1e-12)
     max_hf = float(run_res["max_head_frob"])
+    max_rel_hf = float(run_res["max_rel_head_frob"])
 
     if param_mode == "direct_r16_replay":
         passes_gate = bool(
@@ -1577,7 +1598,7 @@ def _evaluate_gate_metrics(
             and mr2_r16 <= 0.005
             and sf_drop_768 >= -0.010
             and sf_drop_256 >= -0.010
-            and max_hf <= 2.0
+            and max_rel_hf <= 0.45
             and abs(r16_drop_768) <= 1e-3
             and abs(r16_drop_256) <= 1e-3
         )
@@ -1623,6 +1644,8 @@ def _evaluate_gate_metrics(
         "scifact_train_dev_delta_256": float(sf_drop_256),
         "max_head_frob": max_hf,
         "mean_head_frob": float(run_res["mean_head_frob"]),
+        "max_rel_head_frob": max_rel_hf,
+        "mean_rel_head_frob": float(run_res["mean_rel_head_frob"]),
         "total_frob": float(run_res["total_frob"]),
         "max_svd_recon_err": float(run_res["max_svd_recon_err"]),
         "actual_over_pen_768": float(actual_over_pen_768),
@@ -1645,9 +1668,17 @@ def run_stage1_pilot_and_select(
     *,
     param_mode: str = "direct_r16_replay",
     reuse_4pool_kfac: bool = False,
+    lock_mu: float | None = None,
+    lock_lam_anc: float | None = None,
     steps: int = 400,
     rank: int = 16,
 ) -> dict[str, Any]:
+    if (lock_mu is None) != (lock_lam_anc is None):
+        raise ValueError("Provide BOTH --lock_mu and --lock_lam_anc together (or neither)!")
+    if lock_mu is not None and param_mode != "direct_r16_replay":
+        raise ValueError("--lock_mu / --lock_lam_anc only apply to --param_mode direct_r16_replay!")
+    if lock_mu is not None and (float(lock_mu) < 0.0 or float(lock_lam_anc) < 0.0):
+        raise ValueError("--lock_mu and --lock_lam_anc must be non-negative!")
     t0 = time.time()
     assert_rosters_disjoint()
     gpu_info = check_gpu_power_cap(300.0)
@@ -1737,11 +1768,14 @@ def run_stage1_pilot_and_select(
         run_lr = DEFAULT_LR_REPLAY
         run_warmup = DEFAULT_WARMUP_REPLAY
         run_init_row_norm: float | None = 1.0
-        sweep_grid = [
-            (DEFAULT_LAMBDA_FROB_REPLAY, mu, lam_anc)
-            for mu in MU_GRID_DIRECT_R16_REPLAY
-            for lam_anc in LAMBDA_ANC_GRID_DIRECT_R16_REPLAY
-        ]
+        if lock_mu is not None and lock_lam_anc is not None:
+            sweep_grid = [(DEFAULT_LAMBDA_FROB_REPLAY, float(lock_mu), float(lock_lam_anc))]
+        else:
+            sweep_grid = [
+                (DEFAULT_LAMBDA_FROB_REPLAY, mu, lam_anc)
+                for mu in MU_GRID_DIRECT_R16_REPLAY
+                for lam_anc in LAMBDA_ANC_GRID_DIRECT_R16_REPLAY
+            ]
         for lam_frob, mu, lam_anc in sweep_grid:
             print(
                 f"[Phase1a-Stage1:{param_mode}] Pilot LENS1_CORE_10 mu={mu:.1f} lam_anc={lam_anc:.1f} "
@@ -1786,7 +1820,8 @@ def run_stage1_pilot_and_select(
                 f"r16_256={ev_r16['mrl256']['t1_dev_macro']:.4f} (drop={gm['r16_tail_drop_768']:+.4f}) | "
                 f"dr7={ev_r16['d768']['anchor_drift_macro_4pool']:.5f} dr2={ev_r16['mrl256']['anchor_drift_macro_4pool']:.5f} | "
                 f"mr7={gm['mouse_replay_drift_768']:.5f} mr2={gm['mouse_replay_drift_256']:.5f} | "
-                f"maxF={gm['max_head_frob']:.3f} a/p={gm['actual_over_pen_768']:.2f}x/{gm['actual_over_pen_256']:.2f}x | "
+                f"maxF={gm['max_head_frob']:.3f} (rel={gm['max_rel_head_frob']:.3f}) "
+                f"a/p={gm['actual_over_pen_768']:.2f}x/{gm['actual_over_pen_256']:.2f}x | "
                 f"sf7={gm['scifact_train_dev_delta_768']:+.3f} | gate={gm['passes_pilot_gate']}",
                 flush=True,
             )
@@ -1954,13 +1989,24 @@ def run_stage1_pilot_and_select(
             f"  [12-head mu={locked_mu:5.1f} anc={locked_lam_anc:5.1f}] r16_768={ev12_r16['d768']['t1_dev_macro']:.4f} "
             f"r16_256={ev12_r16['mrl256']['t1_dev_macro']:.4f} | dr7={dr12_7:.5f} dr2={dr12_2:.5f} | "
             f"mr7={gm12['mouse_replay_drift_768']:.5f} mr2={gm12['mouse_replay_drift_256']:.5f} | "
-            f"maxF={gm12['max_head_frob']:.3f} a/p={gm12['actual_over_pen_768']:.2f}x/{gm12['actual_over_pen_256']:.2f}x | "
+            f"maxF={gm12['max_head_frob']:.3f} (rel={gm12['max_rel_head_frob']:.3f}) "
+            f"a/p={gm12['actual_over_pen_768']:.2f}x/{gm12['actual_over_pen_256']:.2f}x | "
             f"gate12={passes_12}",
             flush=True,
         )
 
-        # Require 12-head to pass ALL bars AND give meaningful lift (> +0.005) without > 1.15x drift inflation
-        if param_mode in ("direct_r16", "direct_r16_replay"):
+        # Default to sparser 10-head core unless 12-head passes ALL bars, gives > +0.005 macro lift,
+        # AND does NOT push 4-pool or cal_mouse_replay_2048 holdout drift worse than 10-head on either dim!
+        if param_mode == "direct_r16_replay":
+            pick_12 = bool(
+                passes_12
+                and (score12 > score10 + 0.005)
+                and (dr12_7 <= dr10_7)
+                and (dr12_2 <= dr10_2)
+                and (gm12["mouse_replay_drift_768"] <= gm10["mouse_replay_drift_768"])
+                and (gm12["mouse_replay_drift_256"] <= gm10["mouse_replay_drift_256"])
+            )
+        elif param_mode == "direct_r16":
             pick_12 = bool(
                 passes_12
                 and (score12 > score10 + 0.005)
@@ -2032,6 +2078,7 @@ def run_stage1_pilot_and_select(
             "winner_mouse_replay_drift_768": win_gm["mouse_replay_drift_768"],
             "winner_mouse_replay_drift_256": win_gm["mouse_replay_drift_256"],
             "winner_max_head_frob": win_gm["max_head_frob"],
+            "winner_max_rel_head_frob": win_gm["max_rel_head_frob"],
             "winner_total_frob": win_gm["total_frob"],
             "winner_actual_over_pen_768": win_gm["actual_over_pen_768"],
             "winner_actual_over_pen_256": win_gm["actual_over_pen_256"],
@@ -2106,6 +2153,8 @@ def main() -> None:
     parser.add_argument("--mode", choices=("self_test", "run"), required=True)
     parser.add_argument("--param_mode", choices=("direct_r16_replay", "direct_r16", "full"), default="direct_r16_replay")
     parser.add_argument("--reuse_4pool_kfac", action="store_true")
+    parser.add_argument("--lock_mu", type=float, default=None)
+    parser.add_argument("--lock_lam_anc", type=float, default=None)
     parser.add_argument("--rank", type=int, default=16)
     parser.add_argument("--model_dir", type=Path, default=EG2_DEFAULT_LOCAL_DIR)
     parser.add_argument("--parquet_dir", type=Path, default=EG2_DEFAULT_PARQUET_DIR)
@@ -2151,6 +2200,8 @@ def main() -> None:
         args.device,
         param_mode=args.param_mode,
         reuse_4pool_kfac=args.reuse_4pool_kfac,
+        lock_mu=args.lock_mu,
+        lock_lam_anc=args.lock_lam_anc,
         steps=args.steps,
         rank=args.rank,
     )
