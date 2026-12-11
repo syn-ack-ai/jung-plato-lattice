@@ -1,0 +1,1081 @@
+{
+  "status": "OK",
+  "experiment": "GEMMA4_E2B_IT_G2_STEP0_LOOP",
+  "authority_ref": "AUTHOR'S NOTE (2026-12-07 ~09:35 PT & ~10:10 PT Sec 3) (paper agent), Phase G2 Step 0",
+  "model_chat": "google/gemma-4-E2B-it@4adf15748de9e1a0097b6274cee9c15836c41c37",
+  "prompt_form": "two-stage chat template (enable_thinking=False); baseline = primary form",
+  "prompt_specs": {
+    "loop_stage1_prefix": "Restate the given lines below in plain sentences in your own words, keeping every name and value in order. Do not give the final answer yet.\n\n",
+    "ctrl_stage1_prefix": "Repeat only the final question or query line from below, word for word, without restating the other lines or answering.\n\n",
+    "stage1_max_new_tokens": 96,
+    "stage1_decoding": "greedy (do_sample=False, enable_thinking=False, no prefill)",
+    "stage2_stem": "append '\\nAnswer: ' (or 'Answer: ' if reply ends with '\\n') inside assistant turn after stage-1 text (EOS stripped)",
+    "baseline": "exact G1 primary prompt form (spec 69c3c95d...)"
+  },
+  "prompt_specs_sha256": "e1da4293e15399dd7172d7433cad06b944745178479c4f8f881290fb644abd60",
+  "hashes": {
+    "baseline_ids_sha256": "f27271b76981b084470e6348256360cc8cf5f78fca52dab62a0187930b79563f",
+    "loop_stage1_ids_sha256": "0c2d535cc2152aa8311e8545f79e7ab0beb10f563093572deb43c37a7ab1adb2",
+    "ctrl_stage1_ids_sha256": "1a50f4b63b4f03d8a11abb64954f3b593afdfa775cff4402113a0bbdfcf9e043",
+    "loop_stage1_replies_sha256": "0b46c8a953164d240743f9cc31470e4e4d030a003bcc636f829c050828ff6698",
+    "ctrl_stage1_replies_sha256": "987e7c7d1bd2dc64efe586b8bba8253cb2c0383b8a6ca556f63f1f88dd917755"
+  },
+  "startup_bf16_parity_max_abs_diff": 0.0,
+  "fp32_readout_note": "Single-token accuracy uses the fp32 read-out with Gemma final_logit_softcapping=30.0 (on 0.6B, fp32 matches fp64 on 400 of 400 items; bf16 matches on 379, bs=32).",
+  "open_book_disclaimer": "OPEN-BOOK SCORES ONLY: exploratory Gemma-4-E2B-it run, stays out of paper/. Never report open-book look-up scores as coding results.",
+  "referee_prediction": "LOOP_HELPS, mostly through key-value and scope. Tables stay under 0.20.",
+  "zero_text_stored": true,
+  "script_sha256": "1b87d07edf3e1df45bf83582ab9ef1aea54ff5555623eb492bf011c630eb6023",
+  "total_cutoffs_loop": 856,
+  "total_cutoffs_control_gen": 0,
+  "total_items": 1600,
+  "aggregate_scores": {
+    "WEAK_8": {
+      "baseline": 0.28203,
+      "loop": 0.08359,
+      "control_gen": 0.64297,
+      "control_verbatim": 0.64453
+    },
+    "WEAK_6": {
+      "baseline": 0.37604,
+      "loop": 0.04271,
+      "control_gen": 0.69688,
+      "control_verbatim": 0.69896
+    },
+    "MOVED_4": {
+      "baseline": 0.55937,
+      "loop": 0.05781,
+      "control_gen": 0.91719,
+      "control_verbatim": 0.92031
+    },
+    "STUCK_4": {
+      "baseline": 0.00469,
+      "loop": 0.10938,
+      "control_gen": 0.36875,
+      "control_verbatim": 0.36875
+    }
+  },
+  "verdict_primary_weak8_vs_ctrl_gen": {
+    "label": "NO_LOOP_GAIN",
+    "baseline": 0.28203,
+    "loop": 0.08359,
+    "control": 0.64297,
+    "delta_vs_baseline": -0.19844,
+    "delta_vs_control": -0.55938,
+    "ge_015_vs_baseline": false,
+    "ge_015_vs_control": false
+  },
+  "verdict_companion_weak8_vs_ctrl_verbatim": {
+    "label": "NO_LOOP_GAIN",
+    "baseline": 0.28203,
+    "loop": 0.08359,
+    "control": 0.64453,
+    "delta_vs_baseline": -0.19844,
+    "delta_vs_control": -0.56094,
+    "ge_015_vs_baseline": false,
+    "ge_015_vs_control": false
+  },
+  "verdict_companion_weak6_vs_ctrl_gen": {
+    "label": "NO_LOOP_GAIN",
+    "baseline": 0.37604,
+    "loop": 0.04271,
+    "control": 0.69688,
+    "delta_vs_baseline": -0.33333,
+    "delta_vs_control": -0.65417,
+    "ge_015_vs_baseline": false,
+    "ge_015_vs_control": false
+  },
+  "referee_prediction_checks": {
+    "label_is_LOOP_HELPS": false,
+    "table_nr_loop_lt_020": false,
+    "table_rc_loop_lt_020": false,
+    "both_tables_lt_020": false
+  },
+  "stage1_content_audits": {
+    "loop": {
+      "s3a:kv_log_not_recent": {
+        "n": 160,
+        "n_cutoff_at_96": 71,
+        "frac_cutoff": 0.44375,
+        "mean_tok_len": 88.96,
+        "max_tok_len": 96,
+        "newest_appears": {
+          "count": 160,
+          "rate": 1.0
+        },
+        "first_appears": {
+          "count": 160,
+          "rate": 1.0
+        },
+        "mid_appears": {
+          "count": 160,
+          "rate": 1.0
+        },
+        "all_3_appear": {
+          "count": 160,
+          "rate": 1.0
+        },
+        "newest_after_both_older": {
+          "count": 122,
+          "rate": 0.7625
+        },
+        "strict_first_mid_newest": {
+          "count": 144,
+          "rate": 0.9
+        },
+        "newest_after_present_older": {
+          "count": 122,
+          "rate": 0.7625
+        },
+        "loop_acc_if_newest_after_both_older": 0.01639,
+        "loop_acc_if_not": 0.0
+      },
+      "s3a:kv_log_recent": {
+        "n": 160,
+        "n_cutoff_at_96": 74,
+        "frac_cutoff": 0.4625,
+        "mean_tok_len": 91.1,
+        "max_tok_len": 96,
+        "newest_appears": {
+          "count": 160,
+          "rate": 1.0
+        },
+        "first_appears": {
+          "count": 160,
+          "rate": 1.0
+        },
+        "mid_appears": {
+          "count": 160,
+          "rate": 1.0
+        },
+        "all_3_appear": {
+          "count": 160,
+          "rate": 1.0
+        },
+        "newest_after_both_older": {
+          "count": 140,
+          "rate": 0.875
+        },
+        "strict_first_mid_newest": {
+          "count": 141,
+          "rate": 0.88125
+        },
+        "newest_after_present_older": {
+          "count": 140,
+          "rate": 0.875
+        },
+        "loop_acc_if_newest_after_both_older": 0.12143,
+        "loop_acc_if_not": 0.05
+      },
+      "s3a:table_rows_not_recent": {
+        "n": 160,
+        "n_cutoff_at_96": 114,
+        "frac_cutoff": 0.7125,
+        "mean_tok_len": 94.11,
+        "max_tok_len": 96,
+        "asked_latest_val_appears": {
+          "count": 157,
+          "rate": 0.98125
+        },
+        "has_standalone_digit_not_in_prompt": {
+          "count": 0,
+          "rate": 0.0
+        },
+        "has_standalone_1to9_not_in_prompt": {
+          "count": 0,
+          "rate": 0.0
+        },
+        "has_any_digit_char_not_in_prompt": {
+          "count": 0,
+          "rate": 0.0
+        }
+      },
+      "s3a:table_rows_recent": {
+        "n": 160,
+        "n_cutoff_at_96": 145,
+        "frac_cutoff": 0.90625,
+        "mean_tok_len": 95.33,
+        "max_tok_len": 96,
+        "asked_latest_val_appears": {
+          "count": 77,
+          "rate": 0.48125
+        },
+        "has_standalone_digit_not_in_prompt": {
+          "count": 0,
+          "rate": 0.0
+        },
+        "has_standalone_1to9_not_in_prompt": {
+          "count": 0,
+          "rate": 0.0
+        },
+        "has_any_digit_char_not_in_prompt": {
+          "count": 0,
+          "rate": 0.0
+        }
+      },
+      "scope_V1:py_nocmt": {
+        "n": 160,
+        "n_cutoff_at_96": 58,
+        "frac_cutoff": 0.3625,
+        "mean_tok_len": 83.69,
+        "max_tok_len": 96,
+        "outer_appears": {
+          "count": 160,
+          "rate": 1.0
+        },
+        "inner_appears": {
+          "count": 160,
+          "rate": 1.0
+        },
+        "both_candidates_appear": {
+          "count": 160,
+          "rate": 1.0
+        }
+      },
+      "scope_V2:prose": {
+        "n": 160,
+        "n_cutoff_at_96": 157,
+        "frac_cutoff": 0.98125,
+        "mean_tok_len": 95.61,
+        "max_tok_len": 96,
+        "outer_appears": {
+          "count": 160,
+          "rate": 1.0
+        },
+        "inner_appears": {
+          "count": 160,
+          "rate": 1.0
+        },
+        "both_candidates_appear": {
+          "count": 160,
+          "rate": 1.0
+        }
+      },
+      "scope_V2:py_cmt": {
+        "n": 160,
+        "n_cutoff_at_96": 154,
+        "frac_cutoff": 0.9625,
+        "mean_tok_len": 95.96,
+        "max_tok_len": 96,
+        "outer_appears": {
+          "count": 160,
+          "rate": 1.0
+        },
+        "inner_appears": {
+          "count": 160,
+          "rate": 1.0
+        },
+        "both_candidates_appear": {
+          "count": 160,
+          "rate": 1.0
+        }
+      },
+      "scope_V2:py_nocmt": {
+        "n": 160,
+        "n_cutoff_at_96": 78,
+        "frac_cutoff": 0.4875,
+        "mean_tok_len": 88.59,
+        "max_tok_len": 96,
+        "outer_appears": {
+          "count": 160,
+          "rate": 1.0
+        },
+        "inner_appears": {
+          "count": 160,
+          "rate": 1.0
+        },
+        "both_candidates_appear": {
+          "count": 160,
+          "rate": 1.0
+        }
+      },
+      "s3a:python_assign_not_recent": {
+        "n": 160,
+        "n_cutoff_at_96": 4,
+        "frac_cutoff": 0.025,
+        "mean_tok_len": 73.41,
+        "max_tok_len": 96
+      },
+      "c2:lookup_3assign:A3": {
+        "n": 160,
+        "n_cutoff_at_96": 1,
+        "frac_cutoff": 0.00625,
+        "mean_tok_len": 75.24,
+        "max_tok_len": 96
+      }
+    },
+    "control_gen": {
+      "s3a:kv_log_not_recent": {
+        "n": 160,
+        "n_cutoff_at_96": 0,
+        "frac_cutoff": 0.0,
+        "mean_tok_len": 3.0,
+        "max_tok_len": 3,
+        "newest_appears": {
+          "count": 0,
+          "rate": 0.0
+        },
+        "first_appears": {
+          "count": 0,
+          "rate": 0.0
+        },
+        "mid_appears": {
+          "count": 0,
+          "rate": 0.0
+        },
+        "all_3_appear": {
+          "count": 0,
+          "rate": 0.0
+        },
+        "newest_after_both_older": {
+          "count": 0,
+          "rate": 0.0
+        },
+        "strict_first_mid_newest": {
+          "count": 0,
+          "rate": 0.0
+        },
+        "newest_after_present_older": {
+          "count": 0,
+          "rate": 0.0
+        }
+      },
+      "s3a:kv_log_recent": {
+        "n": 160,
+        "n_cutoff_at_96": 0,
+        "frac_cutoff": 0.0,
+        "mean_tok_len": 3.0,
+        "max_tok_len": 3,
+        "newest_appears": {
+          "count": 0,
+          "rate": 0.0
+        },
+        "first_appears": {
+          "count": 0,
+          "rate": 0.0
+        },
+        "mid_appears": {
+          "count": 0,
+          "rate": 0.0
+        },
+        "all_3_appear": {
+          "count": 0,
+          "rate": 0.0
+        },
+        "newest_after_both_older": {
+          "count": 0,
+          "rate": 0.0
+        },
+        "strict_first_mid_newest": {
+          "count": 0,
+          "rate": 0.0
+        },
+        "newest_after_present_older": {
+          "count": 0,
+          "rate": 0.0
+        }
+      },
+      "s3a:table_rows_not_recent": {
+        "n": 160,
+        "n_cutoff_at_96": 0,
+        "frac_cutoff": 0.0,
+        "mean_tok_len": 4.0,
+        "max_tok_len": 4,
+        "asked_latest_val_appears": {
+          "count": 0,
+          "rate": 0.0
+        },
+        "has_standalone_digit_not_in_prompt": {
+          "count": 0,
+          "rate": 0.0
+        },
+        "has_standalone_1to9_not_in_prompt": {
+          "count": 0,
+          "rate": 0.0
+        },
+        "has_any_digit_char_not_in_prompt": {
+          "count": 0,
+          "rate": 0.0
+        }
+      },
+      "s3a:table_rows_recent": {
+        "n": 160,
+        "n_cutoff_at_96": 0,
+        "frac_cutoff": 0.0,
+        "mean_tok_len": 3.99,
+        "max_tok_len": 4,
+        "asked_latest_val_appears": {
+          "count": 0,
+          "rate": 0.0
+        },
+        "has_standalone_digit_not_in_prompt": {
+          "count": 0,
+          "rate": 0.0
+        },
+        "has_standalone_1to9_not_in_prompt": {
+          "count": 0,
+          "rate": 0.0
+        },
+        "has_any_digit_char_not_in_prompt": {
+          "count": 0,
+          "rate": 0.0
+        }
+      },
+      "scope_V1:py_nocmt": {
+        "n": 160,
+        "n_cutoff_at_96": 0,
+        "frac_cutoff": 0.0,
+        "mean_tok_len": 3.0,
+        "max_tok_len": 3,
+        "outer_appears": {
+          "count": 0,
+          "rate": 0.0
+        },
+        "inner_appears": {
+          "count": 0,
+          "rate": 0.0
+        },
+        "both_candidates_appear": {
+          "count": 0,
+          "rate": 0.0
+        }
+      },
+      "scope_V2:prose": {
+        "n": 160,
+        "n_cutoff_at_96": 0,
+        "frac_cutoff": 0.0,
+        "mean_tok_len": 6.0,
+        "max_tok_len": 6,
+        "outer_appears": {
+          "count": 0,
+          "rate": 0.0
+        },
+        "inner_appears": {
+          "count": 0,
+          "rate": 0.0
+        },
+        "both_candidates_appear": {
+          "count": 0,
+          "rate": 0.0
+        }
+      },
+      "scope_V2:py_cmt": {
+        "n": 160,
+        "n_cutoff_at_96": 0,
+        "frac_cutoff": 0.0,
+        "mean_tok_len": 3.0,
+        "max_tok_len": 3,
+        "outer_appears": {
+          "count": 0,
+          "rate": 0.0
+        },
+        "inner_appears": {
+          "count": 0,
+          "rate": 0.0
+        },
+        "both_candidates_appear": {
+          "count": 0,
+          "rate": 0.0
+        }
+      },
+      "scope_V2:py_nocmt": {
+        "n": 160,
+        "n_cutoff_at_96": 0,
+        "frac_cutoff": 0.0,
+        "mean_tok_len": 3.0,
+        "max_tok_len": 3,
+        "outer_appears": {
+          "count": 0,
+          "rate": 0.0
+        },
+        "inner_appears": {
+          "count": 0,
+          "rate": 0.0
+        },
+        "both_candidates_appear": {
+          "count": 0,
+          "rate": 0.0
+        }
+      },
+      "s3a:python_assign_not_recent": {
+        "n": 160,
+        "n_cutoff_at_96": 0,
+        "frac_cutoff": 0.0,
+        "mean_tok_len": 3.0,
+        "max_tok_len": 3
+      },
+      "c2:lookup_3assign:A3": {
+        "n": 160,
+        "n_cutoff_at_96": 0,
+        "frac_cutoff": 0.0,
+        "mean_tok_len": 3.0,
+        "max_tok_len": 3
+      }
+    }
+  },
+  "per_cell": {
+    "s3a:kv_log_not_recent": {
+      "n": 160,
+      "is_weak8": true,
+      "is_weak6": true,
+      "baseline": {
+        "acc": 0.53125,
+        "n_correct": 85,
+        "said_comp": 0.05625,
+        "non_digit": 0.0,
+        "g1h_wrong_counts": {
+          "c1_last_line_other_name": 10,
+          "c2_earlier_line_other_name": 13,
+          "c3_older_val_asked_name": 33,
+          "c4_prompt_digit_non_value": 0,
+          "c5_digit_not_in_prompt": 19,
+          "c6_non_digit_token": 0
+        }
+      },
+      "loop": {
+        "acc": 0.0125,
+        "n_correct": 2,
+        "said_comp": 0.04375,
+        "non_digit": 0.8875,
+        "g1h_wrong_counts": {
+          "c1_last_line_other_name": 4,
+          "c2_earlier_line_other_name": 4,
+          "c3_older_val_asked_name": 8,
+          "c4_prompt_digit_non_value": 0,
+          "c5_digit_not_in_prompt": 0,
+          "c6_non_digit_token": 142
+        }
+      },
+      "control_gen": {
+        "acc": 0.85,
+        "n_correct": 136,
+        "said_comp": 0.00625,
+        "non_digit": 0.0,
+        "g1h_wrong_counts": {
+          "c1_last_line_other_name": 14,
+          "c2_earlier_line_other_name": 6,
+          "c3_older_val_asked_name": 4,
+          "c4_prompt_digit_non_value": 0,
+          "c5_digit_not_in_prompt": 0,
+          "c6_non_digit_token": 0
+        }
+      },
+      "control_verbatim": {
+        "acc": 0.85,
+        "n_correct": 136,
+        "said_comp": 0.00625,
+        "non_digit": 0.0,
+        "g1h_wrong_counts": {
+          "c1_last_line_other_name": 14,
+          "c2_earlier_line_other_name": 6,
+          "c3_older_val_asked_name": 4,
+          "c4_prompt_digit_non_value": 0,
+          "c5_digit_not_in_prompt": 0,
+          "c6_non_digit_token": 0
+        }
+      },
+      "delta_loop_vs_base": -0.51875,
+      "delta_loop_vs_ctrl_gen": -0.8375,
+      "paired_base_to_loop": {
+        "both_right": 1,
+        "fixed": 1,
+        "broken": 84,
+        "both_wrong": 74
+      }
+    },
+    "s3a:kv_log_recent": {
+      "n": 160,
+      "is_weak8": true,
+      "is_weak6": true,
+      "baseline": {
+        "acc": 0.7625,
+        "n_correct": 122,
+        "said_comp": 0.01875,
+        "non_digit": 0.0,
+        "g1h_wrong_counts": {
+          "c1_last_line_other_name": 0,
+          "c2_earlier_line_other_name": 14,
+          "c3_older_val_asked_name": 18,
+          "c4_prompt_digit_non_value": 0,
+          "c5_digit_not_in_prompt": 6,
+          "c6_non_digit_token": 0
+        }
+      },
+      "loop": {
+        "acc": 0.1125,
+        "n_correct": 18,
+        "said_comp": 0.00625,
+        "non_digit": 0.875,
+        "g1h_wrong_counts": {
+          "c1_last_line_other_name": 0,
+          "c2_earlier_line_other_name": 0,
+          "c3_older_val_asked_name": 2,
+          "c4_prompt_digit_non_value": 0,
+          "c5_digit_not_in_prompt": 0,
+          "c6_non_digit_token": 140
+        }
+      },
+      "control_gen": {
+        "acc": 1.0,
+        "n_correct": 160,
+        "said_comp": 0.0,
+        "non_digit": 0.0,
+        "g1h_wrong_counts": {
+          "c1_last_line_other_name": 0,
+          "c2_earlier_line_other_name": 0,
+          "c3_older_val_asked_name": 0,
+          "c4_prompt_digit_non_value": 0,
+          "c5_digit_not_in_prompt": 0,
+          "c6_non_digit_token": 0
+        }
+      },
+      "control_verbatim": {
+        "acc": 1.0,
+        "n_correct": 160,
+        "said_comp": 0.0,
+        "non_digit": 0.0,
+        "g1h_wrong_counts": {
+          "c1_last_line_other_name": 0,
+          "c2_earlier_line_other_name": 0,
+          "c3_older_val_asked_name": 0,
+          "c4_prompt_digit_non_value": 0,
+          "c5_digit_not_in_prompt": 0,
+          "c6_non_digit_token": 0
+        }
+      },
+      "delta_loop_vs_base": -0.65,
+      "delta_loop_vs_ctrl_gen": -0.8875,
+      "paired_base_to_loop": {
+        "both_right": 15,
+        "fixed": 3,
+        "broken": 107,
+        "both_wrong": 35
+      }
+    },
+    "s3a:table_rows_not_recent": {
+      "n": 160,
+      "is_weak8": true,
+      "is_weak6": false,
+      "baseline": {
+        "acc": 0.0,
+        "n_correct": 0,
+        "said_comp": 0.0,
+        "non_digit": 0.0,
+        "g1h_wrong_counts": {
+          "c1_last_line_other_name": 2,
+          "c2_earlier_line_other_name": 10,
+          "c3_older_val_asked_name": 0,
+          "c4_prompt_digit_non_value": 0,
+          "c5_digit_not_in_prompt": 148,
+          "c6_non_digit_token": 0
+        }
+      },
+      "loop": {
+        "acc": 0.20625,
+        "n_correct": 33,
+        "said_comp": 0.00625,
+        "non_digit": 0.4875,
+        "g1h_wrong_counts": {
+          "c1_last_line_other_name": 27,
+          "c2_earlier_line_other_name": 21,
+          "c3_older_val_asked_name": 1,
+          "c4_prompt_digit_non_value": 0,
+          "c5_digit_not_in_prompt": 0,
+          "c6_non_digit_token": 78
+        }
+      },
+      "control_gen": {
+        "acc": 0.0875,
+        "n_correct": 14,
+        "said_comp": 0.85,
+        "non_digit": 0.0125,
+        "g1h_wrong_counts": {
+          "c1_last_line_other_name": 6,
+          "c2_earlier_line_other_name": 0,
+          "c3_older_val_asked_name": 138,
+          "c4_prompt_digit_non_value": 0,
+          "c5_digit_not_in_prompt": 0,
+          "c6_non_digit_token": 2
+        }
+      },
+      "control_verbatim": {
+        "acc": 0.0875,
+        "n_correct": 14,
+        "said_comp": 0.85,
+        "non_digit": 0.0125,
+        "g1h_wrong_counts": {
+          "c1_last_line_other_name": 6,
+          "c2_earlier_line_other_name": 0,
+          "c3_older_val_asked_name": 138,
+          "c4_prompt_digit_non_value": 0,
+          "c5_digit_not_in_prompt": 0,
+          "c6_non_digit_token": 2
+        }
+      },
+      "delta_loop_vs_base": 0.20625,
+      "delta_loop_vs_ctrl_gen": 0.11875,
+      "paired_base_to_loop": {
+        "both_right": 0,
+        "fixed": 33,
+        "broken": 0,
+        "both_wrong": 127
+      }
+    },
+    "s3a:table_rows_recent": {
+      "n": 160,
+      "is_weak8": true,
+      "is_weak6": false,
+      "baseline": {
+        "acc": 0.0,
+        "n_correct": 0,
+        "said_comp": 0.025,
+        "non_digit": 0.0,
+        "g1h_wrong_counts": {
+          "c1_last_line_other_name": 0,
+          "c2_earlier_line_other_name": 15,
+          "c3_older_val_asked_name": 4,
+          "c4_prompt_digit_non_value": 0,
+          "c5_digit_not_in_prompt": 141,
+          "c6_non_digit_token": 0
+        }
+      },
+      "loop": {
+        "acc": 0.20625,
+        "n_correct": 33,
+        "said_comp": 0.0,
+        "non_digit": 0.475,
+        "g1h_wrong_counts": {
+          "c1_last_line_other_name": 0,
+          "c2_earlier_line_other_name": 51,
+          "c3_older_val_asked_name": 0,
+          "c4_prompt_digit_non_value": 0,
+          "c5_digit_not_in_prompt": 0,
+          "c6_non_digit_token": 76
+        }
+      },
+      "control_gen": {
+        "acc": 0.875,
+        "n_correct": 140,
+        "said_comp": 0.09375,
+        "non_digit": 0.03125,
+        "g1h_wrong_counts": {
+          "c1_last_line_other_name": 0,
+          "c2_earlier_line_other_name": 0,
+          "c3_older_val_asked_name": 15,
+          "c4_prompt_digit_non_value": 0,
+          "c5_digit_not_in_prompt": 0,
+          "c6_non_digit_token": 5
+        }
+      },
+      "control_verbatim": {
+        "acc": 0.875,
+        "n_correct": 140,
+        "said_comp": 0.09375,
+        "non_digit": 0.03125,
+        "g1h_wrong_counts": {
+          "c1_last_line_other_name": 0,
+          "c2_earlier_line_other_name": 0,
+          "c3_older_val_asked_name": 15,
+          "c4_prompt_digit_non_value": 0,
+          "c5_digit_not_in_prompt": 0,
+          "c6_non_digit_token": 5
+        }
+      },
+      "delta_loop_vs_base": 0.20625,
+      "delta_loop_vs_ctrl_gen": -0.66875,
+      "paired_base_to_loop": {
+        "both_right": 0,
+        "fixed": 33,
+        "broken": 0,
+        "both_wrong": 127
+      }
+    },
+    "scope_V1:py_nocmt": {
+      "n": 160,
+      "is_weak8": true,
+      "is_weak6": true,
+      "baseline": {
+        "acc": 0.0,
+        "n_correct": 0,
+        "said_comp": 0.99375,
+        "non_digit": 0.0
+      },
+      "loop": {
+        "acc": 0.0125,
+        "n_correct": 2,
+        "said_comp": 0.3,
+        "non_digit": 0.66875
+      },
+      "control_gen": {
+        "acc": 0.0,
+        "n_correct": 0,
+        "said_comp": 1.0,
+        "non_digit": 0.0
+      },
+      "control_verbatim": {
+        "acc": 0.0,
+        "n_correct": 0,
+        "said_comp": 1.0,
+        "non_digit": 0.0
+      },
+      "delta_loop_vs_base": 0.0125,
+      "delta_loop_vs_ctrl_gen": 0.0125,
+      "paired_base_to_loop": {
+        "both_right": 0,
+        "fixed": 2,
+        "broken": 0,
+        "both_wrong": 158
+      }
+    },
+    "scope_V2:prose": {
+      "n": 160,
+      "is_weak8": true,
+      "is_weak6": true,
+      "baseline": {
+        "acc": 0.55,
+        "n_correct": 88,
+        "said_comp": 0.1625,
+        "non_digit": 0.0
+      },
+      "loop": {
+        "acc": 0.10625,
+        "n_correct": 17,
+        "said_comp": 0.00625,
+        "non_digit": 0.65
+      },
+      "control_gen": {
+        "acc": 0.9875,
+        "n_correct": 158,
+        "said_comp": 0.0,
+        "non_digit": 0.0
+      },
+      "control_verbatim": {
+        "acc": 1.0,
+        "n_correct": 160,
+        "said_comp": 0.0,
+        "non_digit": 0.0
+      },
+      "delta_loop_vs_base": -0.44375,
+      "delta_loop_vs_ctrl_gen": -0.88125,
+      "paired_base_to_loop": {
+        "both_right": 7,
+        "fixed": 10,
+        "broken": 81,
+        "both_wrong": 62
+      }
+    },
+    "scope_V2:py_cmt": {
+      "n": 160,
+      "is_weak8": true,
+      "is_weak6": true,
+      "baseline": {
+        "acc": 0.39375,
+        "n_correct": 63,
+        "said_comp": 0.60625,
+        "non_digit": 0.0
+      },
+      "loop": {
+        "acc": 0.0,
+        "n_correct": 0,
+        "said_comp": 0.01875,
+        "non_digit": 0.21875
+      },
+      "control_gen": {
+        "acc": 0.83125,
+        "n_correct": 133,
+        "said_comp": 0.16875,
+        "non_digit": 0.0
+      },
+      "control_verbatim": {
+        "acc": 0.83125,
+        "n_correct": 133,
+        "said_comp": 0.16875,
+        "non_digit": 0.0
+      },
+      "delta_loop_vs_base": -0.39375,
+      "delta_loop_vs_ctrl_gen": -0.83125,
+      "paired_base_to_loop": {
+        "both_right": 0,
+        "fixed": 0,
+        "broken": 63,
+        "both_wrong": 97
+      }
+    },
+    "scope_V2:py_nocmt": {
+      "n": 160,
+      "is_weak8": true,
+      "is_weak6": true,
+      "baseline": {
+        "acc": 0.01875,
+        "n_correct": 3,
+        "said_comp": 0.98125,
+        "non_digit": 0.0
+      },
+      "loop": {
+        "acc": 0.0125,
+        "n_correct": 2,
+        "said_comp": 0.0,
+        "non_digit": 0.56875
+      },
+      "control_gen": {
+        "acc": 0.5125,
+        "n_correct": 82,
+        "said_comp": 0.4875,
+        "non_digit": 0.0
+      },
+      "control_verbatim": {
+        "acc": 0.5125,
+        "n_correct": 82,
+        "said_comp": 0.4875,
+        "non_digit": 0.0
+      },
+      "delta_loop_vs_base": -0.00625,
+      "delta_loop_vs_ctrl_gen": -0.5,
+      "paired_base_to_loop": {
+        "both_right": 0,
+        "fixed": 2,
+        "broken": 3,
+        "both_wrong": 155
+      }
+    },
+    "s3a:python_assign_not_recent": {
+      "n": 160,
+      "is_weak8": false,
+      "is_weak6": false,
+      "baseline": {
+        "acc": 0.81875,
+        "n_correct": 131,
+        "said_comp": 0.0,
+        "non_digit": 0.0,
+        "g1h_wrong_counts": {
+          "c1_last_line_other_name": 27,
+          "c2_earlier_line_other_name": 2,
+          "c3_older_val_asked_name": 0,
+          "c4_prompt_digit_non_value": 0,
+          "c5_digit_not_in_prompt": 0,
+          "c6_non_digit_token": 0
+        }
+      },
+      "loop": {
+        "acc": 0.00625,
+        "n_correct": 1,
+        "said_comp": 0.0,
+        "non_digit": 0.99375,
+        "g1h_wrong_counts": {
+          "c1_last_line_other_name": 0,
+          "c2_earlier_line_other_name": 0,
+          "c3_older_val_asked_name": 0,
+          "c4_prompt_digit_non_value": 0,
+          "c5_digit_not_in_prompt": 0,
+          "c6_non_digit_token": 159
+        }
+      },
+      "control_gen": {
+        "acc": 0.98125,
+        "n_correct": 157,
+        "said_comp": 0.0,
+        "non_digit": 0.0,
+        "g1h_wrong_counts": {
+          "c1_last_line_other_name": 0,
+          "c2_earlier_line_other_name": 0,
+          "c3_older_val_asked_name": 3,
+          "c4_prompt_digit_non_value": 0,
+          "c5_digit_not_in_prompt": 0,
+          "c6_non_digit_token": 0
+        }
+      },
+      "control_verbatim": {
+        "acc": 0.98125,
+        "n_correct": 157,
+        "said_comp": 0.0,
+        "non_digit": 0.0,
+        "g1h_wrong_counts": {
+          "c1_last_line_other_name": 0,
+          "c2_earlier_line_other_name": 0,
+          "c3_older_val_asked_name": 3,
+          "c4_prompt_digit_non_value": 0,
+          "c5_digit_not_in_prompt": 0,
+          "c6_non_digit_token": 0
+        }
+      },
+      "delta_loop_vs_base": -0.8125,
+      "delta_loop_vs_ctrl_gen": -0.975,
+      "paired_base_to_loop": {
+        "both_right": 1,
+        "fixed": 0,
+        "broken": 130,
+        "both_wrong": 29
+      }
+    },
+    "c2:lookup_3assign:A3": {
+      "n": 160,
+      "is_weak8": false,
+      "is_weak6": false,
+      "baseline": {
+        "acc": 0.3375,
+        "n_correct": 54,
+        "said_comp": 0.0,
+        "non_digit": 0.0,
+        "g1h_wrong_counts": {
+          "c1_last_line_other_name": 106,
+          "c2_earlier_line_other_name": 0,
+          "c3_older_val_asked_name": 0,
+          "c4_prompt_digit_non_value": 0,
+          "c5_digit_not_in_prompt": 0,
+          "c6_non_digit_token": 0
+        }
+      },
+      "loop": {
+        "acc": 0.0,
+        "n_correct": 0,
+        "said_comp": 0.0,
+        "non_digit": 0.99375,
+        "g1h_wrong_counts": {
+          "c1_last_line_other_name": 1,
+          "c2_earlier_line_other_name": 0,
+          "c3_older_val_asked_name": 0,
+          "c4_prompt_digit_non_value": 0,
+          "c5_digit_not_in_prompt": 0,
+          "c6_non_digit_token": 159
+        }
+      },
+      "control_gen": {
+        "acc": 0.98125,
+        "n_correct": 157,
+        "said_comp": 0.0,
+        "non_digit": 0.0,
+        "g1h_wrong_counts": {
+          "c1_last_line_other_name": 0,
+          "c2_earlier_line_other_name": 0,
+          "c3_older_val_asked_name": 3,
+          "c4_prompt_digit_non_value": 0,
+          "c5_digit_not_in_prompt": 0,
+          "c6_non_digit_token": 0
+        }
+      },
+      "control_verbatim": {
+        "acc": 0.98125,
+        "n_correct": 157,
+        "said_comp": 0.0,
+        "non_digit": 0.0,
+        "g1h_wrong_counts": {
+          "c1_last_line_other_name": 0,
+          "c2_earlier_line_other_name": 0,
+          "c3_older_val_asked_name": 3,
+          "c4_prompt_digit_non_value": 0,
+          "c5_digit_not_in_prompt": 0,
+          "c6_non_digit_token": 0
+        }
+      },
+      "delta_loop_vs_base": -0.3375,
+      "delta_loop_vs_ctrl_gen": -0.98125,
+      "paired_base_to_loop": {
+        "both_right": 0,
+        "fixed": 0,
+        "broken": 54,
+        "both_wrong": 106
+      }
+    }
+  },
+  "elapsed_sec": 83.67
+}

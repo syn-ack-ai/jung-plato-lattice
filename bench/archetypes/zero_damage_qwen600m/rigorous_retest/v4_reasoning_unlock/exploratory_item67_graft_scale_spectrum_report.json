@@ -1,0 +1,2205 @@
+{
+  "status": "COMPLETE",
+  "exploratory_only": true,
+  "item": "Item 67a (Per-dimension training-split variance spectrum of every committed graft side state; zero graft training)",
+  "definitions": {
+    "top1_var_share": "max_j Var(s_j) / sum_j Var(s_j)",
+    "top10_var_share": "sum(top-10 Var(s_j)) / sum_j Var(s_j)",
+    "eff_rank_shannon": "exp(-sum_j p_j log p_j), p_j = Var(s_j) / sum_m Var(s_m) (Roy & Vetterli 2007)",
+    "eff_rank_part_ratio": "(sum_j Var(s_j))^2 / sum_j Var(s_j)^2",
+    "upstream_per_dim_standardised_any_arm": false,
+    "summary_note": "ZERO committed graft arms were standardised per dimension upstream; all used one global scalar RMS."
+  },
+  "results_by_dataset": {
+    "world_myth_eval_380": {
+      "d22_L6": {
+        "single_teacher": "gemma4_31b",
+        "arms": {
+          "Control_A_256": {
+            "upstream_per_dim_standardised": false,
+            "provenance": "Raw student top-256 PCA coordinates (mean-centred, unwhitened, retaining full eigenvalue decay) divided by ONE global scalar RMS on train.",
+            "n_points": 18317,
+            "k_dim": 256,
+            "top1_var_share": 0.18981,
+            "top10_var_share": 0.5674,
+            "eff_rank_shannon": 53.8,
+            "eff_rank_part_ratio": 17.24,
+            "eff_rank_shannon_frac_of_k": 0.21016,
+            "max_to_median_std": 14.303,
+            "min_std": 0.32049,
+            "max_std": 6.97081
+          },
+          "Control_A_512": {
+            "upstream_per_dim_standardised": false,
+            "provenance": "Raw student top-512 PCA coordinates (mean-centred, unwhitened) divided by ONE global scalar RMS on train.",
+            "n_points": 18317,
+            "k_dim": 512,
+            "top1_var_share": 0.17882,
+            "top10_var_share": 0.53455,
+            "eff_rank_shannon": 73.27,
+            "eff_rank_part_ratio": 19.42,
+            "eff_rank_shannon_frac_of_k": 0.14311,
+            "max_to_median_std": 21.792,
+            "min_std": 0.2615,
+            "max_std": 9.5686
+          },
+          "Control_A_1024": {
+            "upstream_per_dim_standardised": false,
+            "provenance": "Raw student full 1,024-d PCA coordinates (mean-centred, unwhitened) divided by ONE global scalar RMS on train.",
+            "n_points": 18317,
+            "k_dim": 1024,
+            "top1_var_share": 0.17323,
+            "top10_var_share": 0.51784,
+            "eff_rank_shannon": 89.13,
+            "eff_rank_part_ratio": 20.69,
+            "eff_rank_shannon_frac_of_k": 0.08704,
+            "max_to_median_std": 36.595,
+            "min_std": 0.13174,
+            "max_std": 13.31884
+          },
+          "G0_oracle_256": {
+            "upstream_per_dim_standardised": false,
+            "provenance": "5-teacher GPA consensus of unwhitened teacher top-256 PCA states (each teacher PCA-projected with one global scalar RMS; GPA averaged without per-dim whitening) divided by ONE global scalar RMS on train.",
+            "n_points": 18317,
+            "k_dim": 256,
+            "top1_var_share": 0.09661,
+            "top10_var_share": 0.3882,
+            "eff_rank_shannon": 112.93,
+            "eff_rank_part_ratio": 45.17,
+            "eff_rank_shannon_frac_of_k": 0.44115,
+            "max_to_median_std": 7.561,
+            "min_std": 0.53457,
+            "max_std": 4.97308
+          },
+          "G0_oracle_512": {
+            "upstream_per_dim_standardised": false,
+            "provenance": "5-teacher GPA consensus of unwhitened teacher top-512 PCA states divided by ONE global scalar RMS on train.",
+            "n_points": 18317,
+            "k_dim": 512,
+            "top1_var_share": 0.08884,
+            "top10_var_share": 0.35154,
+            "eff_rank_shannon": 178.16,
+            "eff_rank_part_ratio": 54.94,
+            "eff_rank_shannon_frac_of_k": 0.34796,
+            "max_to_median_std": 10.708,
+            "min_std": 0.47896,
+            "max_std": 6.7443
+          },
+          "G0_oracle_1024": {
+            "upstream_per_dim_standardised": false,
+            "provenance": "5-teacher GPA consensus of unwhitened teacher top-1,024 PCA states divided by ONE global scalar RMS on train.",
+            "n_points": 18317,
+            "k_dim": 1024,
+            "top1_var_share": 0.08317,
+            "top10_var_share": 0.32465,
+            "eff_rank_shannon": 271.57,
+            "eff_rank_part_ratio": 64.21,
+            "eff_rank_shannon_frac_of_k": 0.2652,
+            "max_to_median_std": 15.931,
+            "min_std": 0.45235,
+            "max_std": 9.22845
+          },
+          "G0_single_256": {
+            "upstream_per_dim_standardised": false,
+            "provenance": "Single train-selected teacher's unwhitened top-256 PCA coordinates divided by ONE global scalar RMS on train.",
+            "single_teacher": "gemma4_31b",
+            "n_points": 18317,
+            "k_dim": 256,
+            "top1_var_share": 0.28139,
+            "top10_var_share": 0.66659,
+            "eff_rank_shannon": 33.27,
+            "eff_rank_part_ratio": 9.8,
+            "eff_rank_shannon_frac_of_k": 0.12997,
+            "max_to_median_std": 20.861,
+            "min_std": 0.25653,
+            "max_std": 8.4874
+          },
+          "G0_single_512": {
+            "upstream_per_dim_standardised": false,
+            "provenance": "Single train-selected teacher's unwhitened top-512 PCA coordinates divided by ONE global scalar RMS on train.",
+            "single_teacher": "gemma4_31b",
+            "n_points": 18317,
+            "k_dim": 512,
+            "top1_var_share": 0.27076,
+            "top10_var_share": 0.6414,
+            "eff_rank_shannon": 42.14,
+            "eff_rank_part_ratio": 10.58,
+            "eff_rank_shannon_frac_of_k": 0.08231,
+            "max_to_median_std": 33.119,
+            "min_std": 0.21479,
+            "max_std": 11.77405
+          },
+          "G0_single_1024": {
+            "upstream_per_dim_standardised": false,
+            "provenance": "Single train-selected teacher's unwhitened top-1,024 PCA coordinates divided by ONE global scalar RMS on train.",
+            "single_teacher": "gemma4_31b",
+            "n_points": 18317,
+            "k_dim": 1024,
+            "top1_var_share": 0.26378,
+            "top10_var_share": 0.62486,
+            "eff_rank_shannon": 50.6,
+            "eff_rank_part_ratio": 11.15,
+            "eff_rank_shannon_frac_of_k": 0.04941,
+            "max_to_median_std": 54.822,
+            "min_std": 0.17163,
+            "max_std": 16.43503
+          },
+          "Control_B_256": {
+            "upstream_per_dim_standardised": false,
+            "provenance": "Passage-shuffled G0_oracle_256 (exact same marginal per-dimension variance spectrum as G0_oracle_256; one global scalar RMS).",
+            "n_points": 18317,
+            "k_dim": 256,
+            "top1_var_share": 0.09661,
+            "top10_var_share": 0.3882,
+            "eff_rank_shannon": 112.93,
+            "eff_rank_part_ratio": 45.17,
+            "eff_rank_shannon_frac_of_k": 0.44115,
+            "max_to_median_std": 7.561,
+            "min_std": 0.53457,
+            "max_std": 4.97308
+          },
+          "Control_B_512": {
+            "upstream_per_dim_standardised": false,
+            "provenance": "Passage-shuffled G0_oracle_512 (exact same marginal per-dimension variance spectrum as G0_oracle_512; one global scalar RMS).",
+            "n_points": 18317,
+            "k_dim": 512,
+            "top1_var_share": 0.08884,
+            "top10_var_share": 0.35154,
+            "eff_rank_shannon": 178.16,
+            "eff_rank_part_ratio": 54.94,
+            "eff_rank_shannon_frac_of_k": 0.34796,
+            "max_to_median_std": 10.708,
+            "min_std": 0.47896,
+            "max_std": 6.7443
+          },
+          "Control_B_1024": {
+            "upstream_per_dim_standardised": false,
+            "provenance": "Passage-shuffled G0_oracle_1024 (exact same marginal per-dimension variance spectrum as G0_oracle_1024; one global scalar RMS).",
+            "n_points": 18317,
+            "k_dim": 1024,
+            "top1_var_share": 0.08317,
+            "top10_var_share": 0.32465,
+            "eff_rank_shannon": 271.57,
+            "eff_rank_part_ratio": 64.21,
+            "eff_rank_shannon_frac_of_k": 0.2652,
+            "max_to_median_std": 15.931,
+            "min_std": 0.45235,
+            "max_std": 9.22845
+          },
+          "Control_A_mlp_self": {
+            "upstream_per_dim_standardised": false,
+            "provenance": "400-step MLP trained to predict unwhitened Control_A_256 (R^2 0.97-0.99), divided by ONE global scalar RMS; inherits Control_A_256's steep PCA variance decay.",
+            "n_points": 18317,
+            "k_dim": 256,
+            "n_seeds": 5,
+            "top1_var_share": 0.1941,
+            "top1_var_share_range": [
+              0.19307,
+              0.19469
+            ],
+            "top10_var_share": 0.57902,
+            "top10_var_share_range": [
+              0.57821,
+              0.58146
+            ],
+            "eff_rank_shannon": 50.33,
+            "eff_rank_shannon_range": [
+              49.89,
+              50.5
+            ],
+            "eff_rank_part_ratio": 16.53,
+            "eff_rank_part_ratio_range": [
+              16.39,
+              16.64
+            ],
+            "eff_rank_shannon_frac_of_k": 0.1966,
+            "eff_rank_shannon_frac_of_k_range": [
+              0.19488,
+              0.19726
+            ],
+            "max_to_median_std": 14.8802,
+            "max_to_median_std_range": [
+              14.806,
+              14.924
+            ],
+            "min_std": 0.24841,
+            "min_std_range": [
+              0.24241,
+              0.25247
+            ],
+            "max_std": 7.0437,
+            "max_std_range": [
+              7.02559,
+              7.0536
+            ]
+          },
+          "G1_learned": {
+            "upstream_per_dim_standardised": false,
+            "provenance": "400-step MLP trained to predict unwhitened G0_oracle_256 (R^2 0.50-0.62), divided by ONE global scalar RMS; inherits G0_oracle_256's PCA variance decay (slightly flattened by lower R^2).",
+            "n_points": 18317,
+            "k_dim": 256,
+            "n_seeds": 5,
+            "top1_var_share": 0.13621,
+            "top1_var_share_range": [
+              0.13419,
+              0.13863
+            ],
+            "top10_var_share": 0.52784,
+            "top10_var_share_range": [
+              0.5263,
+              0.5296
+            ],
+            "eff_rank_shannon": 62.35,
+            "eff_rank_shannon_range": [
+              62.09,
+              62.6
+            ],
+            "eff_rank_part_ratio": 25.07,
+            "eff_rank_part_ratio_range": [
+              24.77,
+              25.33
+            ],
+            "eff_rank_shannon_frac_of_k": 0.24357,
+            "eff_rank_shannon_frac_of_k_range": [
+              0.24254,
+              0.24453
+            ],
+            "max_to_median_std": 12.6672,
+            "max_to_median_std_range": [
+              12.481,
+              12.83
+            ],
+            "min_std": 0.28568,
+            "min_std_range": [
+              0.27756,
+              0.28915
+            ],
+            "max_std": 5.88974,
+            "max_std_range": [
+              5.84737,
+              5.94389
+            ]
+          },
+          "Control_A_rand_linear_256": {
+            "upstream_per_dim_standardised": false,
+            "provenance": "Frozen random LayerNorm(1024)->Linear(1024,512)->Identity->Linear(512,256) divided by ONE global scalar RMS; NOT explicitly per-dim standardised, but random linear mixing spreads variance roughly evenly across all 256 output coordinates.",
+            "n_points": 18317,
+            "k_dim": 256,
+            "n_seeds": 5,
+            "top1_var_share": 0.00986,
+            "top1_var_share_range": [
+              0.00921,
+              0.01097
+            ],
+            "top10_var_share": 0.07995,
+            "top10_var_share_range": [
+              0.07599,
+              0.09001
+            ],
+            "eff_rank_shannon": 243.79,
+            "eff_rank_shannon_range": [
+              240.91,
+              245.07
+            ],
+            "eff_rank_part_ratio": 230.88,
+            "eff_rank_part_ratio_range": [
+              224.23,
+              233.3
+            ],
+            "eff_rank_shannon_frac_of_k": 0.95231,
+            "eff_rank_shannon_frac_of_k_range": [
+              0.94105,
+              0.95732
+            ],
+            "max_to_median_std": 1.6562,
+            "max_to_median_std_range": [
+              1.583,
+              1.771
+            ],
+            "min_std": 0.35468,
+            "min_std_range": [
+              0.34685,
+              0.36085
+            ],
+            "max_std": 0.79259,
+            "max_std_range": [
+              0.75184,
+              0.85885
+            ]
+          },
+          "Control_A_mlp_random": {
+            "upstream_per_dim_standardised": false,
+            "provenance": "Frozen random LayerNorm(1024)->Linear(1024,512)->GELU->Linear(512,256) divided by ONE global scalar RMS; NOT explicitly per-dim standardised, but random isotropic projection yields nearly flat variance across all 256 output coordinates.",
+            "n_points": 18317,
+            "k_dim": 256,
+            "n_seeds": 5,
+            "top1_var_share": 0.01003,
+            "top1_var_share_range": [
+              0.00881,
+              0.01173
+            ],
+            "top10_var_share": 0.07852,
+            "top10_var_share_range": [
+              0.07069,
+              0.08542
+            ],
+            "eff_rank_shannon": 244.67,
+            "eff_rank_shannon_range": [
+              242.57,
+              247.29
+            ],
+            "eff_rank_part_ratio": 232.6,
+            "eff_rank_part_ratio_range": [
+              227.72,
+              238.33
+            ],
+            "eff_rank_shannon_frac_of_k": 0.95575,
+            "eff_rank_shannon_frac_of_k_range": [
+              0.94754,
+              0.96598
+            ],
+            "max_to_median_std": 1.6586,
+            "max_to_median_std_range": [
+              1.553,
+              1.834
+            ],
+            "min_std": 0.37152,
+            "min_std_range": [
+              0.35265,
+              0.40211
+            ],
+            "max_std": 0.81174,
+            "max_std_range": [
+              0.72085,
+              0.86598
+            ]
+          }
+        }
+      },
+      "d30_L8": {
+        "single_teacher": "gemma4_31b",
+        "arms": {
+          "Control_A_256": {
+            "upstream_per_dim_standardised": false,
+            "provenance": "Raw student top-256 PCA coordinates (mean-centred, unwhitened, retaining full eigenvalue decay) divided by ONE global scalar RMS on train.",
+            "n_points": 18317,
+            "k_dim": 256,
+            "top1_var_share": 0.14248,
+            "top10_var_share": 0.49342,
+            "eff_rank_shannon": 73.76,
+            "eff_rank_part_ratio": 25.67,
+            "eff_rank_shannon_frac_of_k": 0.28812,
+            "max_to_median_std": 10.826,
+            "min_std": 0.37835,
+            "max_std": 6.03936
+          },
+          "Control_A_512": {
+            "upstream_per_dim_standardised": false,
+            "provenance": "Raw student top-512 PCA coordinates (mean-centred, unwhitened) divided by ONE global scalar RMS on train.",
+            "n_points": 18317,
+            "k_dim": 512,
+            "top1_var_share": 0.13078,
+            "top10_var_share": 0.45292,
+            "eff_rank_shannon": 108.18,
+            "eff_rank_part_ratio": 30.44,
+            "eff_rank_shannon_frac_of_k": 0.21129,
+            "max_to_median_std": 15.981,
+            "min_std": 0.31937,
+            "max_std": 8.18287
+          },
+          "Control_A_1024": {
+            "upstream_per_dim_standardised": false,
+            "provenance": "Raw student full 1,024-d PCA coordinates (mean-centred, unwhitened) divided by ONE global scalar RMS on train.",
+            "n_points": 18317,
+            "k_dim": 1024,
+            "top1_var_share": 0.12451,
+            "top10_var_share": 0.4312,
+            "eff_rank_shannon": 140.54,
+            "eff_rank_part_ratio": 33.57,
+            "eff_rank_shannon_frac_of_k": 0.13725,
+            "max_to_median_std": 25.653,
+            "min_std": 0.1686,
+            "max_std": 11.29142
+          },
+          "G0_oracle_256": {
+            "upstream_per_dim_standardised": false,
+            "provenance": "5-teacher GPA consensus of unwhitened teacher top-256 PCA states (each teacher PCA-projected with one global scalar RMS; GPA averaged without per-dim whitening) divided by ONE global scalar RMS on train.",
+            "n_points": 18317,
+            "k_dim": 256,
+            "top1_var_share": 0.06878,
+            "top10_var_share": 0.36122,
+            "eff_rank_shannon": 114.1,
+            "eff_rank_part_ratio": 52.51,
+            "eff_rank_shannon_frac_of_k": 0.4457,
+            "max_to_median_std": 6.611,
+            "min_std": 0.46328,
+            "max_std": 4.19615
+          },
+          "G0_oracle_512": {
+            "upstream_per_dim_standardised": false,
+            "provenance": "5-teacher GPA consensus of unwhitened teacher top-512 PCA states divided by ONE global scalar RMS on train.",
+            "n_points": 18317,
+            "k_dim": 512,
+            "top1_var_share": 0.06137,
+            "top10_var_share": 0.31977,
+            "eff_rank_shannon": 182.34,
+            "eff_rank_part_ratio": 66.88,
+            "eff_rank_shannon_frac_of_k": 0.35613,
+            "max_to_median_std": 9.352,
+            "min_std": 0.4484,
+            "max_std": 5.60532
+          },
+          "G0_oracle_1024": {
+            "upstream_per_dim_standardised": false,
+            "provenance": "5-teacher GPA consensus of unwhitened teacher top-1,024 PCA states divided by ONE global scalar RMS on train.",
+            "n_points": 18317,
+            "k_dim": 1024,
+            "top1_var_share": 0.05572,
+            "top10_var_share": 0.28824,
+            "eff_rank_shannon": 286.13,
+            "eff_rank_part_ratio": 82.3,
+            "eff_rank_shannon_frac_of_k": 0.27942,
+            "max_to_median_std": 13.355,
+            "min_std": 0.44125,
+            "max_std": 7.55374
+          },
+          "G0_single_256": {
+            "upstream_per_dim_standardised": false,
+            "provenance": "Single train-selected teacher's unwhitened top-256 PCA coordinates divided by ONE global scalar RMS on train.",
+            "single_teacher": "gemma4_31b",
+            "n_points": 18317,
+            "k_dim": 256,
+            "top1_var_share": 0.17639,
+            "top10_var_share": 0.50396,
+            "eff_rank_shannon": 68.07,
+            "eff_rank_part_ratio": 20.21,
+            "eff_rank_shannon_frac_of_k": 0.26588,
+            "max_to_median_std": 12.132,
+            "min_std": 0.39038,
+            "max_std": 6.71986
+          },
+          "G0_single_512": {
+            "upstream_per_dim_standardised": false,
+            "provenance": "Single train-selected teacher's unwhitened top-512 PCA coordinates divided by ONE global scalar RMS on train.",
+            "single_teacher": "gemma4_31b",
+            "n_points": 18317,
+            "k_dim": 512,
+            "top1_var_share": 0.15997,
+            "top10_var_share": 0.45705,
+            "eff_rank_shannon": 104.72,
+            "eff_rank_part_ratio": 24.56,
+            "eff_rank_shannon_frac_of_k": 0.20453,
+            "max_to_median_std": 17.228,
+            "min_std": 0.36082,
+            "max_std": 9.05018
+          },
+          "G0_single_1024": {
+            "upstream_per_dim_standardised": false,
+            "provenance": "Single train-selected teacher's unwhitened top-1,024 PCA coordinates divided by ONE global scalar RMS on train.",
+            "single_teacher": "gemma4_31b",
+            "n_points": 18317,
+            "k_dim": 1024,
+            "top1_var_share": 0.14737,
+            "top10_var_share": 0.42106,
+            "eff_rank_shannon": 155.98,
+            "eff_rank_part_ratio": 28.92,
+            "eff_rank_shannon_frac_of_k": 0.15233,
+            "max_to_median_std": 25.097,
+            "min_std": 0.32471,
+            "max_std": 12.28456
+          },
+          "Control_B_256": {
+            "upstream_per_dim_standardised": false,
+            "provenance": "Passage-shuffled G0_oracle_256 (exact same marginal per-dimension variance spectrum as G0_oracle_256; one global scalar RMS).",
+            "n_points": 18317,
+            "k_dim": 256,
+            "top1_var_share": 0.06878,
+            "top10_var_share": 0.36122,
+            "eff_rank_shannon": 114.1,
+            "eff_rank_part_ratio": 52.51,
+            "eff_rank_shannon_frac_of_k": 0.4457,
+            "max_to_median_std": 6.611,
+            "min_std": 0.46328,
+            "max_std": 4.19615
+          },
+          "Control_B_512": {
+            "upstream_per_dim_standardised": false,
+            "provenance": "Passage-shuffled G0_oracle_512 (exact same marginal per-dimension variance spectrum as G0_oracle_512; one global scalar RMS).",
+            "n_points": 18317,
+            "k_dim": 512,
+            "top1_var_share": 0.06137,
+            "top10_var_share": 0.31977,
+            "eff_rank_shannon": 182.34,
+            "eff_rank_part_ratio": 66.88,
+            "eff_rank_shannon_frac_of_k": 0.35613,
+            "max_to_median_std": 9.352,
+            "min_std": 0.4484,
+            "max_std": 5.60532
+          },
+          "Control_B_1024": {
+            "upstream_per_dim_standardised": false,
+            "provenance": "Passage-shuffled G0_oracle_1024 (exact same marginal per-dimension variance spectrum as G0_oracle_1024; one global scalar RMS).",
+            "n_points": 18317,
+            "k_dim": 1024,
+            "top1_var_share": 0.05572,
+            "top10_var_share": 0.28824,
+            "eff_rank_shannon": 286.13,
+            "eff_rank_part_ratio": 82.3,
+            "eff_rank_shannon_frac_of_k": 0.27942,
+            "max_to_median_std": 13.355,
+            "min_std": 0.44125,
+            "max_std": 7.55374
+          },
+          "Control_A_mlp_self": {
+            "upstream_per_dim_standardised": false,
+            "provenance": "400-step MLP trained to predict unwhitened Control_A_256 (R^2 0.97-0.99), divided by ONE global scalar RMS; inherits Control_A_256's steep PCA variance decay.",
+            "n_points": 18317,
+            "k_dim": 256,
+            "n_seeds": 5,
+            "top1_var_share": 0.14532,
+            "top1_var_share_range": [
+              0.14507,
+              0.14559
+            ],
+            "top10_var_share": 0.50266,
+            "top10_var_share_range": [
+              0.5016,
+              0.50334
+            ],
+            "eff_rank_shannon": 70.48,
+            "eff_rank_shannon_range": [
+              70.32,
+              70.72
+            ],
+            "eff_rank_part_ratio": 24.75,
+            "eff_rank_part_ratio_range": [
+              24.69,
+              24.79
+            ],
+            "eff_rank_shannon_frac_of_k": 0.2753,
+            "eff_rank_shannon_frac_of_k_range": [
+              0.27471,
+              0.27627
+            ],
+            "max_to_median_std": 11.087,
+            "max_to_median_std_range": [
+              11.074,
+              11.106
+            ],
+            "min_std": 0.33066,
+            "min_std_range": [
+              0.32403,
+              0.33651
+            ],
+            "max_std": 6.09207,
+            "max_std_range": [
+              6.08827,
+              6.09838
+            ]
+          },
+          "G1_learned": {
+            "upstream_per_dim_standardised": false,
+            "provenance": "400-step MLP trained to predict unwhitened G0_oracle_256 (R^2 0.50-0.62), divided by ONE global scalar RMS; inherits G0_oracle_256's PCA variance decay (slightly flattened by lower R^2).",
+            "n_points": 18317,
+            "k_dim": 256,
+            "n_seeds": 5,
+            "top1_var_share": 0.09283,
+            "top1_var_share_range": [
+              0.09108,
+              0.09452
+            ],
+            "top10_var_share": 0.49412,
+            "top10_var_share_range": [
+              0.49286,
+              0.49536
+            ],
+            "eff_rank_shannon": 64.9,
+            "eff_rank_shannon_range": [
+              64.8,
+              65.08
+            ],
+            "eff_rank_part_ratio": 29.98,
+            "eff_rank_part_ratio_range": [
+              29.86,
+              30.17
+            ],
+            "eff_rank_shannon_frac_of_k": 0.2535,
+            "eff_rank_shannon_frac_of_k_range": [
+              0.25313,
+              0.2542
+            ],
+            "max_to_median_std": 10.8312,
+            "max_to_median_std_range": [
+              10.714,
+              10.97
+            ],
+            "min_std": 0.25814,
+            "min_std_range": [
+              0.25504,
+              0.26009
+            ],
+            "max_std": 4.86215,
+            "max_std_range": [
+              4.81495,
+              4.90691
+            ]
+          },
+          "Control_A_rand_linear_256": {
+            "upstream_per_dim_standardised": false,
+            "provenance": "Frozen random LayerNorm(1024)->Linear(1024,512)->Identity->Linear(512,256) divided by ONE global scalar RMS; NOT explicitly per-dim standardised, but random linear mixing spreads variance roughly evenly across all 256 output coordinates.",
+            "n_points": 18317,
+            "k_dim": 256,
+            "n_seeds": 5,
+            "top1_var_share": 0.00783,
+            "top1_var_share_range": [
+              0.00664,
+              0.00848
+            ],
+            "top10_var_share": 0.06663,
+            "top10_var_share_range": [
+              0.06277,
+              0.07057
+            ],
+            "eff_rank_shannon": 248.99,
+            "eff_rank_shannon_range": [
+              248.49,
+              249.5
+            ],
+            "eff_rank_part_ratio": 241.72,
+            "eff_rank_part_ratio_range": [
+              240.49,
+              242.67
+            ],
+            "eff_rank_shannon_frac_of_k": 0.97261,
+            "eff_rank_shannon_frac_of_k_range": [
+              0.97065,
+              0.9746
+            ],
+            "max_to_median_std": 1.4514,
+            "max_to_median_std_range": [
+              1.336,
+              1.522
+            ],
+            "min_std": 0.40537,
+            "min_std_range": [
+              0.37629,
+              0.41664
+            ],
+            "max_std": 0.76204,
+            "max_std_range": [
+              0.7057,
+              0.8029
+            ]
+          },
+          "Control_A_mlp_random": {
+            "upstream_per_dim_standardised": false,
+            "provenance": "Frozen random LayerNorm(1024)->Linear(1024,512)->GELU->Linear(512,256) divided by ONE global scalar RMS; NOT explicitly per-dim standardised, but random isotropic projection yields nearly flat variance across all 256 output coordinates.",
+            "n_points": 18317,
+            "k_dim": 256,
+            "n_seeds": 5,
+            "top1_var_share": 0.00851,
+            "top1_var_share_range": [
+              0.00786,
+              0.00917
+            ],
+            "top10_var_share": 0.06667,
+            "top10_var_share_range": [
+              0.06278,
+              0.07021
+            ],
+            "eff_rank_shannon": 249.3,
+            "eff_rank_shannon_range": [
+              248.49,
+              250.22
+            ],
+            "eff_rank_part_ratio": 242.23,
+            "eff_rank_part_ratio_range": [
+              240.4,
+              244.27
+            ],
+            "eff_rank_shannon_frac_of_k": 0.9738,
+            "eff_rank_shannon_frac_of_k_range": [
+              0.97065,
+              0.97741
+            ],
+            "max_to_median_std": 1.5042,
+            "max_to_median_std_range": [
+              1.446,
+              1.568
+            ],
+            "min_std": 0.40241,
+            "min_std_range": [
+              0.36619,
+              0.42749
+            ],
+            "max_std": 0.79791,
+            "max_std_range": [
+              0.72906,
+              0.85255
+            ]
+          }
+        }
+      },
+      "d50_L14": {
+        "single_teacher": "llama31_8b",
+        "arms": {
+          "Control_A_256": {
+            "upstream_per_dim_standardised": false,
+            "provenance": "Raw student top-256 PCA coordinates (mean-centred, unwhitened, retaining full eigenvalue decay) divided by ONE global scalar RMS on train.",
+            "n_points": 18317,
+            "k_dim": 256,
+            "top1_var_share": 0.12041,
+            "top10_var_share": 0.43245,
+            "eff_rank_shannon": 89.9,
+            "eff_rank_part_ratio": 33.65,
+            "eff_rank_shannon_frac_of_k": 0.35117,
+            "max_to_median_std": 9.358,
+            "min_std": 0.40574,
+            "max_std": 5.55197
+          },
+          "Control_A_512": {
+            "upstream_per_dim_standardised": false,
+            "provenance": "Raw student top-512 PCA coordinates (mean-centred, unwhitened) divided by ONE global scalar RMS on train.",
+            "n_points": 18317,
+            "k_dim": 512,
+            "top1_var_share": 0.10915,
+            "top10_var_share": 0.39203,
+            "eff_rank_shannon": 134.78,
+            "eff_rank_part_ratio": 40.88,
+            "eff_rank_shannon_frac_of_k": 0.26324,
+            "max_to_median_std": 13.701,
+            "min_std": 0.34059,
+            "max_std": 7.47574
+          },
+          "Control_A_1024": {
+            "upstream_per_dim_standardised": false,
+            "provenance": "Raw student full 1,024-d PCA coordinates (mean-centred, unwhitened) divided by ONE global scalar RMS on train.",
+            "n_points": 18317,
+            "k_dim": 1024,
+            "top1_var_share": 0.10355,
+            "top10_var_share": 0.37189,
+            "eff_rank_shannon": 175.33,
+            "eff_rank_part_ratio": 45.42,
+            "eff_rank_shannon_frac_of_k": 0.17122,
+            "max_to_median_std": 21.965,
+            "min_std": 0.07053,
+            "max_std": 10.29725
+          },
+          "G0_oracle_256": {
+            "upstream_per_dim_standardised": false,
+            "provenance": "5-teacher GPA consensus of unwhitened teacher top-256 PCA states (each teacher PCA-projected with one global scalar RMS; GPA averaged without per-dim whitening) divided by ONE global scalar RMS on train.",
+            "n_points": 18317,
+            "k_dim": 256,
+            "top1_var_share": 0.07685,
+            "top10_var_share": 0.35991,
+            "eff_rank_shannon": 118.06,
+            "eff_rank_part_ratio": 53.18,
+            "eff_rank_shannon_frac_of_k": 0.46117,
+            "max_to_median_std": 6.849,
+            "min_std": 0.47211,
+            "max_std": 4.43539
+          },
+          "G0_oracle_512": {
+            "upstream_per_dim_standardised": false,
+            "provenance": "5-teacher GPA consensus of unwhitened teacher top-512 PCA states divided by ONE global scalar RMS on train.",
+            "n_points": 18317,
+            "k_dim": 512,
+            "top1_var_share": 0.06747,
+            "top10_var_share": 0.31629,
+            "eff_rank_shannon": 191.17,
+            "eff_rank_part_ratio": 68.8,
+            "eff_rank_shannon_frac_of_k": 0.37338,
+            "max_to_median_std": 9.541,
+            "min_std": 0.47362,
+            "max_std": 5.87749
+          },
+          "G0_oracle_1024": {
+            "upstream_per_dim_standardised": false,
+            "provenance": "5-teacher GPA consensus of unwhitened teacher top-1,024 PCA states divided by ONE global scalar RMS on train.",
+            "n_points": 18317,
+            "k_dim": 1024,
+            "top1_var_share": 0.06006,
+            "top10_var_share": 0.28186,
+            "eff_rank_shannon": 307.75,
+            "eff_rank_part_ratio": 86.71,
+            "eff_rank_shannon_frac_of_k": 0.30054,
+            "max_to_median_std": 13.339,
+            "min_std": 0.45951,
+            "max_std": 7.84231
+          },
+          "G0_single_256": {
+            "upstream_per_dim_standardised": false,
+            "provenance": "Single train-selected teacher's unwhitened top-256 PCA coordinates divided by ONE global scalar RMS on train.",
+            "single_teacher": "llama31_8b",
+            "n_points": 18317,
+            "k_dim": 256,
+            "top1_var_share": 0.07369,
+            "top10_var_share": 0.36524,
+            "eff_rank_shannon": 112.27,
+            "eff_rank_part_ratio": 51.62,
+            "eff_rank_shannon_frac_of_k": 0.43854,
+            "max_to_median_std": 6.847,
+            "min_std": 0.44703,
+            "max_std": 4.34331
+          },
+          "G0_single_512": {
+            "upstream_per_dim_standardised": false,
+            "provenance": "Single train-selected teacher's unwhitened top-512 PCA coordinates divided by ONE global scalar RMS on train.",
+            "single_teacher": "llama31_8b",
+            "n_points": 18317,
+            "k_dim": 512,
+            "top1_var_share": 0.06477,
+            "top10_var_share": 0.32101,
+            "eff_rank_shannon": 178.98,
+            "eff_rank_part_ratio": 66.56,
+            "eff_rank_shannon_frac_of_k": 0.34956,
+            "max_to_median_std": 9.722,
+            "min_std": 0.41696,
+            "max_std": 5.75849
+          },
+          "G0_single_1024": {
+            "upstream_per_dim_standardised": false,
+            "provenance": "Single train-selected teacher's unwhitened top-1,024 PCA coordinates divided by ONE global scalar RMS on train.",
+            "single_teacher": "llama31_8b",
+            "n_points": 18317,
+            "k_dim": 1024,
+            "top1_var_share": 0.05795,
+            "top10_var_share": 0.28725,
+            "eff_rank_shannon": 279.1,
+            "eff_rank_part_ratio": 82.97,
+            "eff_rank_shannon_frac_of_k": 0.27256,
+            "max_to_median_std": 13.822,
+            "min_std": 0.38083,
+            "max_std": 7.70361
+          },
+          "Control_B_256": {
+            "upstream_per_dim_standardised": false,
+            "provenance": "Passage-shuffled G0_oracle_256 (exact same marginal per-dimension variance spectrum as G0_oracle_256; one global scalar RMS).",
+            "n_points": 18317,
+            "k_dim": 256,
+            "top1_var_share": 0.07685,
+            "top10_var_share": 0.35991,
+            "eff_rank_shannon": 118.06,
+            "eff_rank_part_ratio": 53.18,
+            "eff_rank_shannon_frac_of_k": 0.46117,
+            "max_to_median_std": 6.849,
+            "min_std": 0.47211,
+            "max_std": 4.43539
+          },
+          "Control_B_512": {
+            "upstream_per_dim_standardised": false,
+            "provenance": "Passage-shuffled G0_oracle_512 (exact same marginal per-dimension variance spectrum as G0_oracle_512; one global scalar RMS).",
+            "n_points": 18317,
+            "k_dim": 512,
+            "top1_var_share": 0.06747,
+            "top10_var_share": 0.31629,
+            "eff_rank_shannon": 191.17,
+            "eff_rank_part_ratio": 68.8,
+            "eff_rank_shannon_frac_of_k": 0.37338,
+            "max_to_median_std": 9.541,
+            "min_std": 0.47362,
+            "max_std": 5.87749
+          },
+          "Control_B_1024": {
+            "upstream_per_dim_standardised": false,
+            "provenance": "Passage-shuffled G0_oracle_1024 (exact same marginal per-dimension variance spectrum as G0_oracle_1024; one global scalar RMS).",
+            "n_points": 18317,
+            "k_dim": 1024,
+            "top1_var_share": 0.06006,
+            "top10_var_share": 0.28186,
+            "eff_rank_shannon": 307.75,
+            "eff_rank_part_ratio": 86.71,
+            "eff_rank_shannon_frac_of_k": 0.30054,
+            "max_to_median_std": 13.339,
+            "min_std": 0.45951,
+            "max_std": 7.84231
+          },
+          "Control_A_mlp_self": {
+            "upstream_per_dim_standardised": false,
+            "provenance": "400-step MLP trained to predict unwhitened Control_A_256 (R^2 0.97-0.99), divided by ONE global scalar RMS; inherits Control_A_256's steep PCA variance decay.",
+            "n_points": 18317,
+            "k_dim": 256,
+            "n_seeds": 5,
+            "top1_var_share": 0.12222,
+            "top1_var_share_range": [
+              0.12201,
+              0.12244
+            ],
+            "top10_var_share": 0.43891,
+            "top10_var_share_range": [
+              0.43845,
+              0.43982
+            ],
+            "eff_rank_shannon": 87.03,
+            "eff_rank_shannon_range": [
+              86.72,
+              87.2
+            ],
+            "eff_rank_part_ratio": 32.73,
+            "eff_rank_part_ratio_range": [
+              32.61,
+              32.8
+            ],
+            "eff_rank_shannon_frac_of_k": 0.33995,
+            "eff_rank_shannon_frac_of_k_range": [
+              0.33874,
+              0.34063
+            ],
+            "max_to_median_std": 9.516,
+            "max_to_median_std_range": [
+              9.489,
+              9.539
+            ],
+            "min_std": 0.36005,
+            "min_std_range": [
+              0.35183,
+              0.3663
+            ],
+            "max_std": 5.58832,
+            "max_std_range": [
+              5.58274,
+              5.5943
+            ]
+          },
+          "G1_learned": {
+            "upstream_per_dim_standardised": false,
+            "provenance": "400-step MLP trained to predict unwhitened G0_oracle_256 (R^2 0.50-0.62), divided by ONE global scalar RMS; inherits G0_oracle_256's PCA variance decay (slightly flattened by lower R^2).",
+            "n_points": 18317,
+            "k_dim": 256,
+            "n_seeds": 5,
+            "top1_var_share": 0.09998,
+            "top1_var_share_range": [
+              0.09743,
+              0.10248
+            ],
+            "top10_var_share": 0.47267,
+            "top10_var_share_range": [
+              0.47169,
+              0.47361
+            ],
+            "eff_rank_shannon": 75.89,
+            "eff_rank_shannon_range": [
+              75.7,
+              76.0
+            ],
+            "eff_rank_part_ratio": 32.77,
+            "eff_rank_part_ratio_range": [
+              32.44,
+              33.04
+            ],
+            "eff_rank_shannon_frac_of_k": 0.29643,
+            "eff_rank_shannon_frac_of_k_range": [
+              0.29571,
+              0.29688
+            ],
+            "max_to_median_std": 9.8918,
+            "max_to_median_std_range": [
+              9.756,
+              9.993
+            ],
+            "min_std": 0.28796,
+            "min_std_range": [
+              0.28387,
+              0.29578
+            ],
+            "max_std": 5.04692,
+            "max_std_range": [
+              4.98296,
+              5.1085
+            ]
+          },
+          "Control_A_rand_linear_256": {
+            "upstream_per_dim_standardised": false,
+            "provenance": "Frozen random LayerNorm(1024)->Linear(1024,512)->Identity->Linear(512,256) divided by ONE global scalar RMS; NOT explicitly per-dim standardised, but random linear mixing spreads variance roughly evenly across all 256 output coordinates.",
+            "n_points": 18317,
+            "k_dim": 256,
+            "n_seeds": 5,
+            "top1_var_share": 0.00812,
+            "top1_var_share_range": [
+              0.0066,
+              0.00889
+            ],
+            "top10_var_share": 0.06418,
+            "top10_var_share_range": [
+              0.06287,
+              0.06674
+            ],
+            "eff_rank_shannon": 250.32,
+            "eff_rank_shannon_range": [
+              249.77,
+              251.04
+            ],
+            "eff_rank_part_ratio": 244.32,
+            "eff_rank_part_ratio_range": [
+              243.04,
+              245.92
+            ],
+            "eff_rank_shannon_frac_of_k": 0.97782,
+            "eff_rank_shannon_frac_of_k_range": [
+              0.97567,
+              0.98061
+            ],
+            "max_to_median_std": 1.4664,
+            "max_to_median_std_range": [
+              1.315,
+              1.534
+            ],
+            "min_std": 0.39952,
+            "min_std_range": [
+              0.38438,
+              0.41984
+            ],
+            "max_std": 0.74517,
+            "max_std_range": [
+              0.67939,
+              0.78997
+            ]
+          },
+          "Control_A_mlp_random": {
+            "upstream_per_dim_standardised": false,
+            "provenance": "Frozen random LayerNorm(1024)->Linear(1024,512)->GELU->Linear(512,256) divided by ONE global scalar RMS; NOT explicitly per-dim standardised, but random isotropic projection yields nearly flat variance across all 256 output coordinates.",
+            "n_points": 18317,
+            "k_dim": 256,
+            "n_seeds": 5,
+            "top1_var_share": 0.0075,
+            "top1_var_share_range": [
+              0.00635,
+              0.00883
+            ],
+            "top10_var_share": 0.06171,
+            "top10_var_share_range": [
+              0.05723,
+              0.06711
+            ],
+            "eff_rank_shannon": 250.78,
+            "eff_rank_shannon_range": [
+              249.82,
+              251.96
+            ],
+            "eff_rank_part_ratio": 245.34,
+            "eff_rank_part_ratio_range": [
+              242.99,
+              247.97
+            ],
+            "eff_rank_shannon_frac_of_k": 0.97961,
+            "eff_rank_shannon_frac_of_k_range": [
+              0.97586,
+              0.98424
+            ],
+            "max_to_median_std": 1.4072,
+            "max_to_median_std_range": [
+              1.282,
+              1.536
+            ],
+            "min_std": 0.40724,
+            "min_std_range": [
+              0.38413,
+              0.42333
+            ],
+            "max_std": 0.72171,
+            "max_std_range": [
+              0.65695,
+              0.82232
+            ]
+          }
+        }
+      }
+    },
+    "formal_logic_eval_295": {
+      "d22_L6": {
+        "single_teacher": "gemma4_31b",
+        "arms": {
+          "Control_A_256": {
+            "upstream_per_dim_standardised": false,
+            "provenance": "Raw student top-256 PCA coordinates (mean-centred, unwhitened, retaining full eigenvalue decay) divided by ONE global scalar RMS on train.",
+            "n_points": 5638,
+            "k_dim": 256,
+            "top1_var_share": 0.1791,
+            "top10_var_share": 0.54852,
+            "eff_rank_shannon": 54.76,
+            "eff_rank_part_ratio": 16.86,
+            "eff_rank_shannon_frac_of_k": 0.2139,
+            "max_to_median_std": 13.742,
+            "min_std": 0.3166,
+            "max_std": 6.77125
+          },
+          "Control_A_512": {
+            "upstream_per_dim_standardised": false,
+            "provenance": "Raw student top-512 PCA coordinates (mean-centred, unwhitened) divided by ONE global scalar RMS on train.",
+            "n_points": 5638,
+            "k_dim": 512,
+            "top1_var_share": 0.16928,
+            "top10_var_share": 0.51843,
+            "eff_rank_shannon": 73.49,
+            "eff_rank_part_ratio": 18.87,
+            "eff_rank_shannon_frac_of_k": 0.14354,
+            "max_to_median_std": 21.421,
+            "min_std": 0.24725,
+            "max_std": 9.30963
+          },
+          "Control_A_1024": {
+            "upstream_per_dim_standardised": false,
+            "provenance": "Raw student full 1,024-d PCA coordinates (mean-centred, unwhitened) divided by ONE global scalar RMS on train.",
+            "n_points": 5638,
+            "k_dim": 1024,
+            "top1_var_share": 0.16495,
+            "top10_var_share": 0.50517,
+            "eff_rank_shannon": 86.63,
+            "eff_rank_part_ratio": 19.87,
+            "eff_rank_shannon_frac_of_k": 0.0846,
+            "max_to_median_std": 37.693,
+            "min_std": 0.10599,
+            "max_std": 12.99636
+          },
+          "G0_oracle_256": {
+            "upstream_per_dim_standardised": false,
+            "provenance": "5-teacher GPA consensus of unwhitened teacher top-256 PCA states (each teacher PCA-projected with one global scalar RMS; GPA averaged without per-dim whitening) divided by ONE global scalar RMS on train.",
+            "n_points": 5638,
+            "k_dim": 256,
+            "top1_var_share": 0.1118,
+            "top10_var_share": 0.37946,
+            "eff_rank_shannon": 114.5,
+            "eff_rank_part_ratio": 39.28,
+            "eff_rank_shannon_frac_of_k": 0.44726,
+            "max_to_median_std": 7.819,
+            "min_std": 0.54948,
+            "max_std": 5.34983
+          },
+          "G0_oracle_512": {
+            "upstream_per_dim_standardised": false,
+            "provenance": "5-teacher GPA consensus of unwhitened teacher top-512 PCA states divided by ONE global scalar RMS on train.",
+            "n_points": 5638,
+            "k_dim": 512,
+            "top1_var_share": 0.10119,
+            "top10_var_share": 0.33884,
+            "eff_rank_shannon": 187.58,
+            "eff_rank_part_ratio": 48.97,
+            "eff_rank_shannon_frac_of_k": 0.36636,
+            "max_to_median_std": 10.905,
+            "min_std": 0.52427,
+            "max_std": 7.19778
+          },
+          "G0_oracle_1024": {
+            "upstream_per_dim_standardised": false,
+            "provenance": "5-teacher GPA consensus of unwhitened teacher top-1,024 PCA states divided by ONE global scalar RMS on train.",
+            "n_points": 5638,
+            "k_dim": 1024,
+            "top1_var_share": 0.09285,
+            "top10_var_share": 0.30737,
+            "eff_rank_shannon": 301.19,
+            "eff_rank_part_ratio": 59.17,
+            "eff_rank_shannon_frac_of_k": 0.29413,
+            "max_to_median_std": 15.574,
+            "min_std": 0.498,
+            "max_std": 9.75064
+          },
+          "G0_single_256": {
+            "upstream_per_dim_standardised": false,
+            "provenance": "Single train-selected teacher's unwhitened top-256 PCA coordinates divided by ONE global scalar RMS on train.",
+            "single_teacher": "gemma4_31b",
+            "n_points": 5638,
+            "k_dim": 256,
+            "top1_var_share": 0.31197,
+            "top10_var_share": 0.70305,
+            "eff_rank_shannon": 26.01,
+            "eff_rank_part_ratio": 7.61,
+            "eff_rank_shannon_frac_of_k": 0.1016,
+            "max_to_median_std": 23.441,
+            "min_std": 0.23999,
+            "max_std": 8.93675
+          },
+          "G0_single_512": {
+            "upstream_per_dim_standardised": false,
+            "provenance": "Single train-selected teacher's unwhitened top-512 PCA coordinates divided by ONE global scalar RMS on train.",
+            "single_teacher": "gemma4_31b",
+            "n_points": 5638,
+            "k_dim": 512,
+            "top1_var_share": 0.3018,
+            "top10_var_share": 0.68012,
+            "eff_rank_shannon": 32.31,
+            "eff_rank_part_ratio": 8.13,
+            "eff_rank_shannon_frac_of_k": 0.0631,
+            "max_to_median_std": 37.301,
+            "min_std": 0.19617,
+            "max_std": 12.43062
+          },
+          "G0_single_1024": {
+            "upstream_per_dim_standardised": false,
+            "provenance": "Single train-selected teacher's unwhitened top-1,024 PCA coordinates divided by ONE global scalar RMS on train.",
+            "single_teacher": "gemma4_31b",
+            "n_points": 5638,
+            "k_dim": 1024,
+            "top1_var_share": 0.29574,
+            "top10_var_share": 0.66647,
+            "eff_rank_shannon": 37.62,
+            "eff_rank_part_ratio": 8.47,
+            "eff_rank_shannon_frac_of_k": 0.03674,
+            "max_to_median_std": 63.402,
+            "min_std": 0.14214,
+            "max_std": 17.40222
+          },
+          "Control_B_256": {
+            "upstream_per_dim_standardised": false,
+            "provenance": "Passage-shuffled G0_oracle_256 (exact same marginal per-dimension variance spectrum as G0_oracle_256; one global scalar RMS).",
+            "n_points": 5638,
+            "k_dim": 256,
+            "top1_var_share": 0.1118,
+            "top10_var_share": 0.37946,
+            "eff_rank_shannon": 114.5,
+            "eff_rank_part_ratio": 39.28,
+            "eff_rank_shannon_frac_of_k": 0.44726,
+            "max_to_median_std": 7.819,
+            "min_std": 0.54948,
+            "max_std": 5.34983
+          },
+          "Control_B_512": {
+            "upstream_per_dim_standardised": false,
+            "provenance": "Passage-shuffled G0_oracle_512 (exact same marginal per-dimension variance spectrum as G0_oracle_512; one global scalar RMS).",
+            "n_points": 5638,
+            "k_dim": 512,
+            "top1_var_share": 0.10119,
+            "top10_var_share": 0.33884,
+            "eff_rank_shannon": 187.58,
+            "eff_rank_part_ratio": 48.97,
+            "eff_rank_shannon_frac_of_k": 0.36636,
+            "max_to_median_std": 10.905,
+            "min_std": 0.52427,
+            "max_std": 7.19778
+          },
+          "Control_B_1024": {
+            "upstream_per_dim_standardised": false,
+            "provenance": "Passage-shuffled G0_oracle_1024 (exact same marginal per-dimension variance spectrum as G0_oracle_1024; one global scalar RMS).",
+            "n_points": 5638,
+            "k_dim": 1024,
+            "top1_var_share": 0.09285,
+            "top10_var_share": 0.30737,
+            "eff_rank_shannon": 301.19,
+            "eff_rank_part_ratio": 59.17,
+            "eff_rank_shannon_frac_of_k": 0.29413,
+            "max_to_median_std": 15.574,
+            "min_std": 0.498,
+            "max_std": 9.75064
+          },
+          "Control_A_mlp_self": {
+            "upstream_per_dim_standardised": false,
+            "provenance": "400-step MLP trained to predict unwhitened Control_A_256 (R^2 0.97-0.99), divided by ONE global scalar RMS; inherits Control_A_256's steep PCA variance decay.",
+            "n_points": 5638,
+            "k_dim": 256,
+            "n_seeds": 5,
+            "top1_var_share": 0.18257,
+            "top1_var_share_range": [
+              0.18211,
+              0.18336
+            ],
+            "top10_var_share": 0.5581,
+            "top10_var_share_range": [
+              0.55748,
+              0.55864
+            ],
+            "eff_rank_shannon": 51.76,
+            "eff_rank_shannon_range": [
+              51.65,
+              51.93
+            ],
+            "eff_rank_part_ratio": 16.27,
+            "eff_rank_part_ratio_range": [
+              16.21,
+              16.33
+            ],
+            "eff_rank_shannon_frac_of_k": 0.20219,
+            "eff_rank_shannon_frac_of_k_range": [
+              0.20175,
+              0.20285
+            ],
+            "max_to_median_std": 14.1594,
+            "max_to_median_std_range": [
+              14.102,
+              14.239
+            ],
+            "min_std": 0.25538,
+            "min_std_range": [
+              0.25117,
+              0.26045
+            ],
+            "max_std": 6.83182,
+            "max_std_range": [
+              6.82304,
+              6.84682
+            ]
+          },
+          "G1_learned": {
+            "upstream_per_dim_standardised": false,
+            "provenance": "400-step MLP trained to predict unwhitened G0_oracle_256 (R^2 0.50-0.62), divided by ONE global scalar RMS; inherits G0_oracle_256's PCA variance decay (slightly flattened by lower R^2).",
+            "n_points": 5638,
+            "k_dim": 256,
+            "n_seeds": 5,
+            "top1_var_share": 0.15229,
+            "top1_var_share_range": [
+              0.15103,
+              0.15388
+            ],
+            "top10_var_share": 0.51025,
+            "top10_var_share_range": [
+              0.50757,
+              0.51186
+            ],
+            "eff_rank_shannon": 65.32,
+            "eff_rank_shannon_range": [
+              65.08,
+              65.87
+            ],
+            "eff_rank_part_ratio": 22.11,
+            "eff_rank_part_ratio_range": [
+              21.91,
+              22.33
+            ],
+            "eff_rank_shannon_frac_of_k": 0.25516,
+            "eff_rank_shannon_frac_of_k_range": [
+              0.25421,
+              0.25729
+            ],
+            "max_to_median_std": 12.313,
+            "max_to_median_std_range": [
+              12.266,
+              12.414
+            ],
+            "min_std": 0.32721,
+            "min_std_range": [
+              0.31377,
+              0.33671
+            ],
+            "max_std": 6.23012,
+            "max_std_range": [
+              6.20534,
+              6.26223
+            ]
+          },
+          "Control_A_rand_linear_256": {
+            "upstream_per_dim_standardised": false,
+            "provenance": "Frozen random LayerNorm(1024)->Linear(1024,512)->Identity->Linear(512,256) divided by ONE global scalar RMS; NOT explicitly per-dim standardised, but random linear mixing spreads variance roughly evenly across all 256 output coordinates.",
+            "n_points": 5638,
+            "k_dim": 256,
+            "n_seeds": 5,
+            "top1_var_share": 0.0099,
+            "top1_var_share_range": [
+              0.0088,
+              0.01146
+            ],
+            "top10_var_share": 0.08109,
+            "top10_var_share_range": [
+              0.0754,
+              0.08964
+            ],
+            "eff_rank_shannon": 243.66,
+            "eff_rank_shannon_range": [
+              242.08,
+              244.76
+            ],
+            "eff_rank_part_ratio": 230.39,
+            "eff_rank_part_ratio_range": [
+              225.78,
+              233.34
+            ],
+            "eff_rank_shannon_frac_of_k": 0.95177,
+            "eff_rank_shannon_frac_of_k_range": [
+              0.94562,
+              0.95609
+            ],
+            "max_to_median_std": 1.6584,
+            "max_to_median_std_range": [
+              1.545,
+              1.792
+            ],
+            "min_std": 0.33958,
+            "min_std_range": [
+              0.33131,
+              0.35316
+            ],
+            "max_std": 0.76086,
+            "max_std_range": [
+              0.71031,
+              0.8325
+            ]
+          },
+          "Control_A_mlp_random": {
+            "upstream_per_dim_standardised": false,
+            "provenance": "Frozen random LayerNorm(1024)->Linear(1024,512)->GELU->Linear(512,256) divided by ONE global scalar RMS; NOT explicitly per-dim standardised, but random isotropic projection yields nearly flat variance across all 256 output coordinates.",
+            "n_points": 5638,
+            "k_dim": 256,
+            "n_seeds": 5,
+            "top1_var_share": 0.01057,
+            "top1_var_share_range": [
+              0.00918,
+              0.0124
+            ],
+            "top10_var_share": 0.07933,
+            "top10_var_share_range": [
+              0.07161,
+              0.08552
+            ],
+            "eff_rank_shannon": 244.22,
+            "eff_rank_shannon_range": [
+              242.82,
+              246.26
+            ],
+            "eff_rank_part_ratio": 231.54,
+            "eff_rank_part_ratio_range": [
+              228.12,
+              236.23
+            ],
+            "eff_rank_shannon_frac_of_k": 0.95399,
+            "eff_rank_shannon_frac_of_k_range": [
+              0.94851,
+              0.96197
+            ],
+            "max_to_median_std": 1.7124,
+            "max_to_median_std_range": [
+              1.589,
+              1.861
+            ],
+            "min_std": 0.34474,
+            "min_std_range": [
+              0.32919,
+              0.37089
+            ],
+            "max_std": 0.79519,
+            "max_std_range": [
+              0.74527,
+              0.86833
+            ]
+          }
+        }
+      },
+      "d30_L8": {
+        "single_teacher": "gemma4_31b",
+        "arms": {
+          "Control_A_256": {
+            "upstream_per_dim_standardised": false,
+            "provenance": "Raw student top-256 PCA coordinates (mean-centred, unwhitened, retaining full eigenvalue decay) divided by ONE global scalar RMS on train.",
+            "n_points": 5638,
+            "k_dim": 256,
+            "top1_var_share": 0.13189,
+            "top10_var_share": 0.48841,
+            "eff_rank_shannon": 71.88,
+            "eff_rank_part_ratio": 23.51,
+            "eff_rank_shannon_frac_of_k": 0.28077,
+            "max_to_median_std": 10.399,
+            "min_std": 0.3722,
+            "max_std": 5.81077
+          },
+          "Control_A_512": {
+            "upstream_per_dim_standardised": false,
+            "provenance": "Raw student top-512 PCA coordinates (mean-centred, unwhitened) divided by ONE global scalar RMS on train.",
+            "n_points": 5638,
+            "k_dim": 512,
+            "top1_var_share": 0.12168,
+            "top10_var_share": 0.45059,
+            "eff_rank_shannon": 103.79,
+            "eff_rank_part_ratio": 27.6,
+            "eff_rank_shannon_frac_of_k": 0.20272,
+            "max_to_median_std": 15.617,
+            "min_std": 0.302,
+            "max_std": 7.89313
+          },
+          "Control_A_1024": {
+            "upstream_per_dim_standardised": false,
+            "provenance": "Raw student full 1,024-d PCA coordinates (mean-centred, unwhitened) divided by ONE global scalar RMS on train.",
+            "n_points": 5638,
+            "k_dim": 1024,
+            "top1_var_share": 0.11687,
+            "top10_var_share": 0.43276,
+            "eff_rank_shannon": 129.84,
+            "eff_rank_part_ratio": 29.92,
+            "eff_rank_shannon_frac_of_k": 0.12679,
+            "max_to_median_std": 26.16,
+            "min_std": 0.13683,
+            "max_std": 10.9395
+          },
+          "G0_oracle_256": {
+            "upstream_per_dim_standardised": false,
+            "provenance": "5-teacher GPA consensus of unwhitened teacher top-256 PCA states (each teacher PCA-projected with one global scalar RMS; GPA averaged without per-dim whitening) divided by ONE global scalar RMS on train.",
+            "n_points": 5638,
+            "k_dim": 256,
+            "top1_var_share": 0.08404,
+            "top10_var_share": 0.35785,
+            "eff_rank_shannon": 119.03,
+            "eff_rank_part_ratio": 48.87,
+            "eff_rank_shannon_frac_of_k": 0.46496,
+            "max_to_median_std": 6.985,
+            "min_std": 0.51294,
+            "max_std": 4.63833
+          },
+          "G0_oracle_512": {
+            "upstream_per_dim_standardised": false,
+            "provenance": "5-teacher GPA consensus of unwhitened teacher top-512 PCA states divided by ONE global scalar RMS on train.",
+            "n_points": 5638,
+            "k_dim": 512,
+            "top1_var_share": 0.07358,
+            "top10_var_share": 0.31079,
+            "eff_rank_shannon": 198.98,
+            "eff_rank_part_ratio": 64.47,
+            "eff_rank_shannon_frac_of_k": 0.38863,
+            "max_to_median_std": 9.556,
+            "min_std": 0.49539,
+            "max_std": 6.13778
+          },
+          "G0_oracle_1024": {
+            "upstream_per_dim_standardised": false,
+            "provenance": "5-teacher GPA consensus of unwhitened teacher top-1,024 PCA states divided by ONE global scalar RMS on train.",
+            "n_points": 5638,
+            "k_dim": 1024,
+            "top1_var_share": 0.06532,
+            "top10_var_share": 0.2739,
+            "eff_rank_shannon": 330.53,
+            "eff_rank_part_ratio": 82.78,
+            "eff_rank_shannon_frac_of_k": 0.32278,
+            "max_to_median_std": 13.353,
+            "min_std": 0.49065,
+            "max_std": 8.1783
+          },
+          "G0_single_256": {
+            "upstream_per_dim_standardised": false,
+            "provenance": "Single train-selected teacher's unwhitened top-256 PCA coordinates divided by ONE global scalar RMS on train.",
+            "single_teacher": "gemma4_31b",
+            "n_points": 5638,
+            "k_dim": 256,
+            "top1_var_share": 0.20753,
+            "top10_var_share": 0.54918,
+            "eff_rank_shannon": 54.59,
+            "eff_rank_part_ratio": 14.21,
+            "eff_rank_shannon_frac_of_k": 0.21323,
+            "max_to_median_std": 13.401,
+            "min_std": 0.37995,
+            "max_std": 7.2889
+          },
+          "G0_single_512": {
+            "upstream_per_dim_standardised": false,
+            "provenance": "Single train-selected teacher's unwhitened top-512 PCA coordinates divided by ONE global scalar RMS on train.",
+            "single_teacher": "gemma4_31b",
+            "n_points": 5638,
+            "k_dim": 512,
+            "top1_var_share": 0.1895,
+            "top10_var_share": 0.50148,
+            "eff_rank_shannon": 83.68,
+            "eff_rank_part_ratio": 17.03,
+            "eff_rank_shannon_frac_of_k": 0.16343,
+            "max_to_median_std": 19.227,
+            "min_std": 0.34317,
+            "max_std": 9.85008
+          },
+          "G0_single_1024": {
+            "upstream_per_dim_standardised": false,
+            "provenance": "Single train-selected teacher's unwhitened top-1,024 PCA coordinates divided by ONE global scalar RMS on train.",
+            "single_teacher": "gemma4_31b",
+            "n_points": 5638,
+            "k_dim": 1024,
+            "top1_var_share": 0.17655,
+            "top10_var_share": 0.46721,
+            "eff_rank_shannon": 121.21,
+            "eff_rank_part_ratio": 19.61,
+            "eff_rank_shannon_frac_of_k": 0.11837,
+            "max_to_median_std": 28.732,
+            "min_std": 0.29083,
+            "max_std": 13.44577
+          },
+          "Control_B_256": {
+            "upstream_per_dim_standardised": false,
+            "provenance": "Passage-shuffled G0_oracle_256 (exact same marginal per-dimension variance spectrum as G0_oracle_256; one global scalar RMS).",
+            "n_points": 5638,
+            "k_dim": 256,
+            "top1_var_share": 0.08404,
+            "top10_var_share": 0.35785,
+            "eff_rank_shannon": 119.03,
+            "eff_rank_part_ratio": 48.87,
+            "eff_rank_shannon_frac_of_k": 0.46496,
+            "max_to_median_std": 6.985,
+            "min_std": 0.51294,
+            "max_std": 4.63833
+          },
+          "Control_B_512": {
+            "upstream_per_dim_standardised": false,
+            "provenance": "Passage-shuffled G0_oracle_512 (exact same marginal per-dimension variance spectrum as G0_oracle_512; one global scalar RMS).",
+            "n_points": 5638,
+            "k_dim": 512,
+            "top1_var_share": 0.07358,
+            "top10_var_share": 0.31079,
+            "eff_rank_shannon": 198.98,
+            "eff_rank_part_ratio": 64.47,
+            "eff_rank_shannon_frac_of_k": 0.38863,
+            "max_to_median_std": 9.556,
+            "min_std": 0.49539,
+            "max_std": 6.13778
+          },
+          "Control_B_1024": {
+            "upstream_per_dim_standardised": false,
+            "provenance": "Passage-shuffled G0_oracle_1024 (exact same marginal per-dimension variance spectrum as G0_oracle_1024; one global scalar RMS).",
+            "n_points": 5638,
+            "k_dim": 1024,
+            "top1_var_share": 0.06532,
+            "top10_var_share": 0.2739,
+            "eff_rank_shannon": 330.53,
+            "eff_rank_part_ratio": 82.78,
+            "eff_rank_shannon_frac_of_k": 0.32278,
+            "max_to_median_std": 13.353,
+            "min_std": 0.49065,
+            "max_std": 8.1783
+          },
+          "Control_A_mlp_self": {
+            "upstream_per_dim_standardised": false,
+            "provenance": "400-step MLP trained to predict unwhitened Control_A_256 (R^2 0.97-0.99), divided by ONE global scalar RMS; inherits Control_A_256's steep PCA variance decay.",
+            "n_points": 5638,
+            "k_dim": 256,
+            "n_seeds": 5,
+            "top1_var_share": 0.13444,
+            "top1_var_share_range": [
+              0.13393,
+              0.13532
+            ],
+            "top10_var_share": 0.49569,
+            "top10_var_share_range": [
+              0.4951,
+              0.49619
+            ],
+            "eff_rank_shannon": 69.24,
+            "eff_rank_shannon_range": [
+              69.02,
+              69.49
+            ],
+            "eff_rank_part_ratio": 22.8,
+            "eff_rank_part_ratio_range": [
+              22.67,
+              22.95
+            ],
+            "eff_rank_shannon_frac_of_k": 0.27047,
+            "eff_rank_shannon_frac_of_k_range": [
+              0.26963,
+              0.27146
+            ],
+            "max_to_median_std": 10.659,
+            "max_to_median_std_range": [
+              10.616,
+              10.684
+            ],
+            "min_std": 0.33443,
+            "min_std_range": [
+              0.32884,
+              0.33853
+            ],
+            "max_std": 5.86107,
+            "max_std_range": [
+              5.8508,
+              5.88111
+            ]
+          },
+          "G1_learned": {
+            "upstream_per_dim_standardised": false,
+            "provenance": "400-step MLP trained to predict unwhitened G0_oracle_256 (R^2 0.50-0.62), divided by ONE global scalar RMS; inherits G0_oracle_256's PCA variance decay (slightly flattened by lower R^2).",
+            "n_points": 5638,
+            "k_dim": 256,
+            "n_seeds": 5,
+            "top1_var_share": 0.11339,
+            "top1_var_share_range": [
+              0.11238,
+              0.11447
+            ],
+            "top10_var_share": 0.48085,
+            "top10_var_share_range": [
+              0.47904,
+              0.48204
+            ],
+            "eff_rank_shannon": 71.69,
+            "eff_rank_shannon_range": [
+              71.31,
+              72.13
+            ],
+            "eff_rank_part_ratio": 28.33,
+            "eff_rank_part_ratio_range": [
+              28.1,
+              28.51
+            ],
+            "eff_rank_shannon_frac_of_k": 0.28004,
+            "eff_rank_shannon_frac_of_k_range": [
+              0.27856,
+              0.28175
+            ],
+            "max_to_median_std": 10.638,
+            "max_to_median_std_range": [
+              10.584,
+              10.676
+            ],
+            "min_std": 0.3077,
+            "min_std_range": [
+              0.30422,
+              0.31354
+            ],
+            "max_std": 5.37565,
+            "max_std_range": [
+              5.34924,
+              5.40228
+            ]
+          },
+          "Control_A_rand_linear_256": {
+            "upstream_per_dim_standardised": false,
+            "provenance": "Frozen random LayerNorm(1024)->Linear(1024,512)->Identity->Linear(512,256) divided by ONE global scalar RMS; NOT explicitly per-dim standardised, but random linear mixing spreads variance roughly evenly across all 256 output coordinates.",
+            "n_points": 5638,
+            "k_dim": 256,
+            "n_seeds": 5,
+            "top1_var_share": 0.00873,
+            "top1_var_share_range": [
+              0.00738,
+              0.0096
+            ],
+            "top10_var_share": 0.06679,
+            "top10_var_share_range": [
+              0.0648,
+              0.06876
+            ],
+            "eff_rank_shannon": 248.66,
+            "eff_rank_shannon_range": [
+              248.01,
+              249.19
+            ],
+            "eff_rank_part_ratio": 241.04,
+            "eff_rank_part_ratio_range": [
+              239.52,
+              241.99
+            ],
+            "eff_rank_shannon_frac_of_k": 0.97135,
+            "eff_rank_shannon_frac_of_k_range": [
+              0.9688,
+              0.97339
+            ],
+            "max_to_median_std": 1.533,
+            "max_to_median_std_range": [
+              1.417,
+              1.604
+            ],
+            "min_std": 0.39166,
+            "min_std_range": [
+              0.36292,
+              0.42737
+            ],
+            "max_std": 0.78675,
+            "max_std_range": [
+              0.71261,
+              0.85255
+            ]
+          },
+          "Control_A_mlp_random": {
+            "upstream_per_dim_standardised": false,
+            "provenance": "Frozen random LayerNorm(1024)->Linear(1024,512)->GELU->Linear(512,256) divided by ONE global scalar RMS; NOT explicitly per-dim standardised, but random isotropic projection yields nearly flat variance across all 256 output coordinates.",
+            "n_points": 5638,
+            "k_dim": 256,
+            "n_seeds": 5,
+            "top1_var_share": 0.00859,
+            "top1_var_share_range": [
+              0.00826,
+              0.00901
+            ],
+            "top10_var_share": 0.06696,
+            "top10_var_share_range": [
+              0.0661,
+              0.06802
+            ],
+            "eff_rank_shannon": 248.99,
+            "eff_rank_shannon_range": [
+              248.33,
+              249.42
+            ],
+            "eff_rank_part_ratio": 241.62,
+            "eff_rank_part_ratio_range": [
+              240.18,
+              242.34
+            ],
+            "eff_rank_shannon_frac_of_k": 0.97262,
+            "eff_rank_shannon_frac_of_k_range": [
+              0.97004,
+              0.97428
+            ],
+            "max_to_median_std": 1.5198,
+            "max_to_median_std_range": [
+              1.493,
+              1.556
+            ],
+            "min_std": 0.40311,
+            "min_std_range": [
+              0.37942,
+              0.45205
+            ],
+            "max_std": 0.77765,
+            "max_std_range": [
+              0.7239,
+              0.83521
+            ]
+          }
+        }
+      },
+      "d50_L14": {
+        "single_teacher": "llama31_8b",
+        "arms": {
+          "Control_A_256": {
+            "upstream_per_dim_standardised": false,
+            "provenance": "Raw student top-256 PCA coordinates (mean-centred, unwhitened, retaining full eigenvalue decay) divided by ONE global scalar RMS on train.",
+            "n_points": 5638,
+            "k_dim": 256,
+            "top1_var_share": 0.10941,
+            "top10_var_share": 0.42154,
+            "eff_rank_shannon": 91.39,
+            "eff_rank_part_ratio": 32.46,
+            "eff_rank_shannon_frac_of_k": 0.357,
+            "max_to_median_std": 8.75,
+            "min_std": 0.41257,
+            "max_std": 5.29237
+          },
+          "Control_A_512": {
+            "upstream_per_dim_standardised": false,
+            "provenance": "Raw student top-512 PCA coordinates (mean-centred, unwhitened) divided by ONE global scalar RMS on train.",
+            "n_points": 5638,
+            "k_dim": 512,
+            "top1_var_share": 0.09894,
+            "top10_var_share": 0.38118,
+            "eff_rank_shannon": 137.77,
+            "eff_rank_part_ratio": 39.63,
+            "eff_rank_shannon_frac_of_k": 0.26909,
+            "max_to_median_std": 12.852,
+            "min_std": 0.33996,
+            "max_std": 7.11726
+          },
+          "Control_A_1024": {
+            "upstream_per_dim_standardised": false,
+            "provenance": "Raw student full 1,024-d PCA coordinates (mean-centred, unwhitened) divided by ONE global scalar RMS on train.",
+            "n_points": 5638,
+            "k_dim": 1024,
+            "top1_var_share": 0.0941,
+            "top10_var_share": 0.36255,
+            "eff_rank_shannon": 177.06,
+            "eff_rank_part_ratio": 43.8,
+            "eff_rank_shannon_frac_of_k": 0.17291,
+            "max_to_median_std": 20.95,
+            "min_std": 0.07086,
+            "max_std": 9.81628
+          },
+          "G0_oracle_256": {
+            "upstream_per_dim_standardised": false,
+            "provenance": "5-teacher GPA consensus of unwhitened teacher top-256 PCA states (each teacher PCA-projected with one global scalar RMS; GPA averaged without per-dim whitening) divided by ONE global scalar RMS on train.",
+            "n_points": 5638,
+            "k_dim": 256,
+            "top1_var_share": 0.08225,
+            "top10_var_share": 0.35549,
+            "eff_rank_shannon": 119.95,
+            "eff_rank_part_ratio": 51.75,
+            "eff_rank_shannon_frac_of_k": 0.46857,
+            "max_to_median_std": 6.911,
+            "min_std": 0.49941,
+            "max_std": 4.58869
+          },
+          "G0_oracle_512": {
+            "upstream_per_dim_standardised": false,
+            "provenance": "5-teacher GPA consensus of unwhitened teacher top-512 PCA states divided by ONE global scalar RMS on train.",
+            "n_points": 5638,
+            "k_dim": 512,
+            "top1_var_share": 0.07078,
+            "top10_var_share": 0.30579,
+            "eff_rank_shannon": 203.58,
+            "eff_rank_part_ratio": 69.8,
+            "eff_rank_shannon_frac_of_k": 0.39761,
+            "max_to_median_std": 9.419,
+            "min_std": 0.49748,
+            "max_std": 6.01987
+          },
+          "G0_oracle_1024": {
+            "upstream_per_dim_standardised": false,
+            "provenance": "5-teacher GPA consensus of unwhitened teacher top-1,024 PCA states divided by ONE global scalar RMS on train.",
+            "n_points": 5638,
+            "k_dim": 1024,
+            "top1_var_share": 0.06141,
+            "top10_var_share": 0.26527,
+            "eff_rank_shannon": 348.86,
+            "eff_rank_part_ratio": 92.77,
+            "eff_rank_shannon_frac_of_k": 0.34068,
+            "max_to_median_std": 12.604,
+            "min_std": 0.50058,
+            "max_std": 7.92981
+          },
+          "G0_single_256": {
+            "upstream_per_dim_standardised": false,
+            "provenance": "Single train-selected teacher's unwhitened top-256 PCA coordinates divided by ONE global scalar RMS on train.",
+            "single_teacher": "llama31_8b",
+            "n_points": 5638,
+            "k_dim": 256,
+            "top1_var_share": 0.09293,
+            "top10_var_share": 0.36578,
+            "eff_rank_shannon": 111.6,
+            "eff_rank_part_ratio": 45.2,
+            "eff_rank_shannon_frac_of_k": 0.43594,
+            "max_to_median_std": 7.493,
+            "min_std": 0.45585,
+            "max_std": 4.87747
+          },
+          "G0_single_512": {
+            "upstream_per_dim_standardised": false,
+            "provenance": "Single train-selected teacher's unwhitened top-512 PCA coordinates divided by ONE global scalar RMS on train.",
+            "single_teacher": "llama31_8b",
+            "n_points": 5638,
+            "k_dim": 512,
+            "top1_var_share": 0.0813,
+            "top10_var_share": 0.32001,
+            "eff_rank_shannon": 180.03,
+            "eff_rank_part_ratio": 58.84,
+            "eff_rank_shannon_frac_of_k": 0.35161,
+            "max_to_median_std": 10.702,
+            "min_std": 0.41996,
+            "max_std": 6.45178
+          },
+          "G0_single_1024": {
+            "upstream_per_dim_standardised": false,
+            "provenance": "Single train-selected teacher's unwhitened top-1,024 PCA coordinates divided by ONE global scalar RMS on train.",
+            "single_teacher": "llama31_8b",
+            "n_points": 5638,
+            "k_dim": 1024,
+            "top1_var_share": 0.07292,
+            "top10_var_share": 0.28703,
+            "eff_rank_shannon": 278.49,
+            "eff_rank_part_ratio": 73.01,
+            "eff_rank_shannon_frac_of_k": 0.27196,
+            "max_to_median_std": 15.371,
+            "min_std": 0.36609,
+            "max_std": 8.64136
+          },
+          "Control_B_256": {
+            "upstream_per_dim_standardised": false,
+            "provenance": "Passage-shuffled G0_oracle_256 (exact same marginal per-dimension variance spectrum as G0_oracle_256; one global scalar RMS).",
+            "n_points": 5638,
+            "k_dim": 256,
+            "top1_var_share": 0.08225,
+            "top10_var_share": 0.35549,
+            "eff_rank_shannon": 119.95,
+            "eff_rank_part_ratio": 51.75,
+            "eff_rank_shannon_frac_of_k": 0.46857,
+            "max_to_median_std": 6.911,
+            "min_std": 0.49941,
+            "max_std": 4.58869
+          },
+          "Control_B_512": {
+            "upstream_per_dim_standardised": false,
+            "provenance": "Passage-shuffled G0_oracle_512 (exact same marginal per-dimension variance spectrum as G0_oracle_512; one global scalar RMS).",
+            "n_points": 5638,
+            "k_dim": 512,
+            "top1_var_share": 0.07078,
+            "top10_var_share": 0.30579,
+            "eff_rank_shannon": 203.58,
+            "eff_rank_part_ratio": 69.8,
+            "eff_rank_shannon_frac_of_k": 0.39761,
+            "max_to_median_std": 9.419,
+            "min_std": 0.49748,
+            "max_std": 6.01987
+          },
+          "Control_B_1024": {
+            "upstream_per_dim_standardised": false,
+            "provenance": "Passage-shuffled G0_oracle_1024 (exact same marginal per-dimension variance spectrum as G0_oracle_1024; one global scalar RMS).",
+            "n_points": 5638,
+            "k_dim": 1024,
+            "top1_var_share": 0.06141,
+            "top10_var_share": 0.26527,
+            "eff_rank_shannon": 348.86,
+            "eff_rank_part_ratio": 92.77,
+            "eff_rank_shannon_frac_of_k": 0.34068,
+            "max_to_median_std": 12.604,
+            "min_std": 0.50058,
+            "max_std": 7.92981
+          },
+          "Control_A_mlp_self": {
+            "upstream_per_dim_standardised": false,
+            "provenance": "400-step MLP trained to predict unwhitened Control_A_256 (R^2 0.97-0.99), divided by ONE global scalar RMS; inherits Control_A_256's steep PCA variance decay.",
+            "n_points": 5638,
+            "k_dim": 256,
+            "n_seeds": 5,
+            "top1_var_share": 0.1106,
+            "top1_var_share_range": [
+              0.10943,
+              0.11138
+            ],
+            "top10_var_share": 0.4265,
+            "top10_var_share_range": [
+              0.42556,
+              0.42749
+            ],
+            "eff_rank_shannon": 89.23,
+            "eff_rank_shannon_range": [
+              88.93,
+              89.52
+            ],
+            "eff_rank_part_ratio": 31.79,
+            "eff_rank_part_ratio_range": [
+              31.59,
+              32.03
+            ],
+            "eff_rank_shannon_frac_of_k": 0.34854,
+            "eff_rank_shannon_frac_of_k_range": [
+              0.34738,
+              0.34969
+            ],
+            "max_to_median_std": 8.8566,
+            "max_to_median_std_range": [
+              8.806,
+              8.893
+            ],
+            "min_std": 0.38396,
+            "min_std_range": [
+              0.38161,
+              0.38731
+            ],
+            "max_std": 5.31708,
+            "max_std_range": [
+              5.28924,
+              5.3361
+            ]
+          },
+          "G1_learned": {
+            "upstream_per_dim_standardised": false,
+            "provenance": "400-step MLP trained to predict unwhitened G0_oracle_256 (R^2 0.50-0.62), divided by ONE global scalar RMS; inherits G0_oracle_256's PCA variance decay (slightly flattened by lower R^2).",
+            "n_points": 5638,
+            "k_dim": 256,
+            "n_seeds": 5,
+            "top1_var_share": 0.1058,
+            "top1_var_share_range": [
+              0.10427,
+              0.10778
+            ],
+            "top10_var_share": 0.45271,
+            "top10_var_share_range": [
+              0.4509,
+              0.45393
+            ],
+            "eff_rank_shannon": 81.82,
+            "eff_rank_shannon_range": [
+              81.48,
+              82.24
+            ],
+            "eff_rank_part_ratio": 33.42,
+            "eff_rank_part_ratio_range": [
+              33.11,
+              33.72
+            ],
+            "eff_rank_shannon_frac_of_k": 0.31961,
+            "eff_rank_shannon_frac_of_k_range": [
+              0.31826,
+              0.32124
+            ],
+            "max_to_median_std": 9.6448,
+            "max_to_median_std_range": [
+              9.597,
+              9.758
+            ],
+            "min_std": 0.34009,
+            "min_std_range": [
+              0.33334,
+              0.34451
+            ],
+            "max_std": 5.19354,
+            "max_std_range": [
+              5.15582,
+              5.24343
+            ]
+          },
+          "Control_A_rand_linear_256": {
+            "upstream_per_dim_standardised": false,
+            "provenance": "Frozen random LayerNorm(1024)->Linear(1024,512)->Identity->Linear(512,256) divided by ONE global scalar RMS; NOT explicitly per-dim standardised, but random linear mixing spreads variance roughly evenly across all 256 output coordinates.",
+            "n_points": 5638,
+            "k_dim": 256,
+            "n_seeds": 5,
+            "top1_var_share": 0.00795,
+            "top1_var_share_range": [
+              0.00711,
+              0.00896
+            ],
+            "top10_var_share": 0.06491,
+            "top10_var_share_range": [
+              0.06265,
+              0.06682
+            ],
+            "eff_rank_shannon": 250.32,
+            "eff_rank_shannon_range": [
+              249.64,
+              251.26
+            ],
+            "eff_rank_part_ratio": 244.27,
+            "eff_rank_part_ratio_range": [
+              242.91,
+              246.31
+            ],
+            "eff_rank_shannon_frac_of_k": 0.9778,
+            "eff_rank_shannon_frac_of_k_range": [
+              0.97517,
+              0.98147
+            ],
+            "max_to_median_std": 1.4556,
+            "max_to_median_std_range": [
+              1.371,
+              1.54
+            ],
+            "min_std": 0.39032,
+            "min_std_range": [
+              0.3863,
+              0.39537
+            ],
+            "max_std": 0.73262,
+            "max_std_range": [
+              0.66962,
+              0.77638
+            ]
+          },
+          "Control_A_mlp_random": {
+            "upstream_per_dim_standardised": false,
+            "provenance": "Frozen random LayerNorm(1024)->Linear(1024,512)->GELU->Linear(512,256) divided by ONE global scalar RMS; NOT explicitly per-dim standardised, but random isotropic projection yields nearly flat variance across all 256 output coordinates.",
+            "n_points": 5638,
+            "k_dim": 256,
+            "n_seeds": 5,
+            "top1_var_share": 0.0077,
+            "top1_var_share_range": [
+              0.00708,
+              0.00886
+            ],
+            "top10_var_share": 0.06283,
+            "top10_var_share_range": [
+              0.0596,
+              0.06547
+            ],
+            "eff_rank_shannon": 250.68,
+            "eff_rank_shannon_range": [
+              250.06,
+              251.61
+            ],
+            "eff_rank_part_ratio": 245.13,
+            "eff_rank_part_ratio_range": [
+              243.74,
+              247.15
+            ],
+            "eff_rank_shannon_frac_of_k": 0.97922,
+            "eff_rank_shannon_frac_of_k_range": [
+              0.97681,
+              0.98283
+            ],
+            "max_to_median_std": 1.4316,
+            "max_to_median_std_range": [
+              1.371,
+              1.538
+            ],
+            "min_std": 0.40375,
+            "min_std_range": [
+              0.39015,
+              0.4119
+            ],
+            "max_std": 0.72654,
+            "max_std_range": [
+              0.66622,
+              0.78898
+            ]
+          }
+        }
+      }
+    }
+  },
+  "script_sha256": "d7d3e3d148b2583245581ed8801b3df97417831a25d3357f384e9ea6c6b85e06",
+  "elapsed_sec": 1.45
+}

@@ -1,0 +1,36 @@
+{
+  "status": "EXPLORATORY_UNREGISTERED",
+  "item": "item169_sec41_frame_and_stretch_prelaunch_compute_log",
+  "logged_at_pt": "2026-12-03T07:06:00-08:00",
+  "source_directive": "REFEREE NOTE, 2026-12-03 07:00 PT — Item 169 (CPU-only on cached Section 4.1 clause-end states; ZERO training; ZERO paper/ edits)",
+  "precommitted_script": {
+    "path": "bench/archetypes/zero_damage_qwen600m/rigorous_retest/scripts/run_exploratory_item169_sec41_frame_and_stretch_cpu.py",
+    "sha256": "b8b9c08fca538a79822a7da5652ef886e5380b6335c61b8decfb9962021e1ebf",
+    "training_performed": false,
+    "hardware": "Mac Studio CPU strictly (CUDA_VISIBLE_DEVICES='', zero GPU/MPS touched)",
+    "estimated_runtime_minutes": 3
+  },
+  "data_blocks_cached_sec41": {
+    "30_full": {"depth_pct": 30, "n_models": 7, "n_train_rows": 20339, "n_eval_rows": 3192, "n_eval_groups": 400, "models": ["gemma4_e4b", "qwen35_9b", "llama31_8b", "mistral7b", "inkling2_mini", "phi4_mini", "olmo3_7b"]},
+    "30_neut": {"depth_pct": 30, "n_models": 6, "n_train_rows": 13388, "n_eval_rows": 3192, "n_eval_groups": 400, "models": ["gemma4_e4b", "qwen35_9b", "llama31_8b", "mistral7b", "phi4_mini", "olmo3_7b"]},
+    "50_neut": {"depth_pct": 50, "n_models": 6, "n_train_rows": 13394, "n_eval_rows": 3192, "n_eval_groups": 400, "models": ["gemma4_e4b", "qwen35_9b", "llama31_8b", "mistral7b", "phi4_mini", "olmo3_7b"]},
+    "70_neut": {"depth_pct": 70, "n_models": 6, "n_train_rows": 13394, "n_eval_rows": 3192, "n_eval_groups": 400, "models": ["gemma4_e4b", "qwen35_9b", "llama31_8b", "mistral7b", "phi4_mini", "olmo3_7b"]},
+    "85_neut": {"depth_pct": 85, "n_models": 6, "n_train_rows": 13394, "n_eval_rows": 3192, "n_eval_groups": 400, "models": ["gemma4_e4b", "qwen35_9b", "llama31_8b", "mistral7b", "phi4_mini", "olmo3_7b"]}
+  },
+  "settings": {
+    "k_dim": 256,
+    "F1_gpa": "Paper's exact 10-round GPA (plato_data.generalized_procrustes_consensus)",
+    "F2_gcca": "Paper's exact whitened MAXVAR GCCA (reg=0.05)",
+    "F3_anchored_ridge": "Ridge frame anchored on largest remaining model (qwen35_9b 9B, else llama31_8b 8B; inner-CV penalty, equal weights; plus companion gemma4_e4b anchor)",
+    "readouts": ["procrustes", "whitened_procrustes (alpha=0.25, gamma=0.02)", "ridge (3-fold inner group CV)"],
+    "part_B_sample_sizes": [300, 1000, "all"],
+    "part_B_cca_threshold": "rho >= 0.50 (gamma=0.02; whiten, align, re-colour, NO shrinkage; plus shrunk CCA companion)"
+  },
+  "locked_readings_referee_0700pt": {
+    "frame_builder_gpa": "'GPA is the right frame-builder' if F1 is within 0.01 of or above F2 and F3 on R2_frob (ridge readout) for every left-out family, with CIs.",
+    "anchored_frame_worse": "'The anchored frame is worse' if F3 trails F1 by more than 0.02 with CI excluding 0 for at least half the left-out families.",
+    "stretch_vs_shrink": "'Stretched copies' if stretch-only CCA (rho >= 0.5, no shrinkage) closes >= 50% of rotation-to-ridge gap at two or more depths; 'mostly shrinkage' if < 20% at two or more depths.",
+    "paper_headline_reproduction": "Report, unlabelled, whether +10.4 to +11.3 rotation and +3.8 to +4.2 ridge (GPA over best single teacher for excluded families) reproduce exactly under F1."
+  },
+  "dreamer_point2_vram_decision": "Pillar 3 task-26216 currently uses 6.2 GiB during KD arms (jumping to 23.2 GiB on non-KD arms); google/gemma-4-E4B bf16 needs ~17.5 GiB (leaving < 0.4 GiB margin / high OOM risk). Keeping queue order per Point 2 ('otherwise keep the queue order')."
+}

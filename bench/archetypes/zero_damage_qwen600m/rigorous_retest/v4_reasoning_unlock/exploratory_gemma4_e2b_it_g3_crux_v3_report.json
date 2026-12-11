@@ -1,0 +1,242 @@
+{
+  "status": "INVALID_V3",
+  "experiment": "g3_crux_v3_cruxeval_o_prefill",
+  "authority_ref": "AUTHOR'S NOTES 2026-12-08 07:10 PT & 07:34 PT (G3-CRUX-V3 choice a prefill '<answer'; bdcfa74 & 50d826d untouched; hard stop NO V4)",
+  "model_chat": "google/gemma-4-E2B-it@4adf15748de9e1a0097b6274cee9c15836c41c37",
+  "disclaimer": "Exploratory coding benchmark check (0 paper/ diffs; safe ast.literal_eval only, model output NEVER executed; all comparisons inside V3 vs V3 untouched, NEVER vs V2 38.4%; no coding gain claimed unless reading is HELPED with matched control).",
+  "zero_text_stored": true,
+  "code_executed": false,
+  "arm_differences_read": false,
+  "q_row_only_deltas_asserted": true,
+  "provenance_note": "Mechanical prefill change was chosen from untouched-only V2 failure counts on indices 10..799 (104/790 unparseable: 95 tag omissions, 9 tag_unparseable; 670/679 = 98.7% parsed when <answer> emitted). Pre-commit fix inside V3 (not a V4; authorized 07:34 PT choice a): literal '<answer>' ([236820, 14433, 236813]) failed the untouched calib_10 (0..9) sanity check (8/10 parseable; 2 unquoted strings; acc 2/10) because Gemma-4 BPE merges '>' with the first literal character on 8/10 items (>' 47006, >{ 16770, >( 7170, >[ 36678, >[] 230549). Unsplit '<answer' ([236820, 14433]; no closing '>') passed 10/10 parseable on calib_10 (10/10 started with '>', 0/10 truncated, acc 4/10). Zero items of 10..799 and zero edited arms were touched before this choice; no edited arm has been run on any CRUX protocol except bdcfa74's invalid one.",
+  "validity_gate": {
+    "rule": "untouched unparseable rate <= 0.10 on the 790 non-calibration items (indices 10..799); hard stop, NO V4",
+    "passed": false,
+    "untouched_n_parseable_790": 689,
+    "untouched_n_unparseable_790": 101,
+    "untouched_parseable_rate_790": 0.87215,
+    "untouched_unparseable_rate_790": 0.12785,
+    "untouched_n_truncated_790": 4,
+    "untouched_truncated_rate_790": 0.00506
+  },
+  "template_and_prefill": {
+    "base_template_name": "T5_direct_0shot_repr_quotes",
+    "base_template_sha256": "7f4aa04f99737a9a03b475ae929e4b9aea2b8a620aeea1ea73c585ba95152119",
+    "assistant_prefill": "<answer",
+    "assistant_prefill_token_ids": [
+      236820,
+      14433
+    ],
+    "exact_concat_no_bpe_merge_all_800": true,
+    "stop_string": "</answer>",
+    "stop_mode": "per_row_decoded_string_match_or_eos_never_stop_batch_early",
+    "prefill_template_spec_json": "{\"assistant_prefill\": \"<answer\", \"base_template_name\": \"T5_direct_0shot_repr_quotes\", \"base_template_sha256\": \"7f4aa04f99737a9a03b475ae929e4b9aea2b8a620aeea1ea73c585ba95152119\", \"enable_thinking\": false, \"stop_string\": \"</answer>\"}",
+    "prefill_template_sha256": "718749232823c9393eed923bfe3c100014f218ab24d44af9a4c663de448e659c",
+    "extractor": "prepend '<answer' + unchanged v2_mod.extract_and_score_crux_v2 (ast.literal_eval only)",
+    "calib_subset_rule": "indices 0..9 (locked at 20cf6e4)",
+    "calib_ids_sha256": "61933d8c8051dbe8ef6831f6c65b3a51d72b45db4574d1a19104258a3a507ea6",
+    "primary_790_ids_sha256": "2cebf6ebb7771e658953c5a146d6dc0c4b39e2754aec811d92db6c3e2179a9e8"
+  },
+  "config": {
+    "decoding": "greedy (do_sample=False, chat template enable_thinking=False, add_special_tokens=False)",
+    "max_new_tokens": 512,
+    "batch_size": 64,
+    "softcap": 30.0,
+    "attn_impl": "sdpa",
+    "boot_seed": 20262731,
+    "n_boot": 10000,
+    "format_shift_threshold_abs_diff": 0.03,
+    "ctrl_trigger_seeds": {
+      "s790": 20263633,
+      "s800": 20263634
+    },
+    "prompt_ids_sha256": "343d73ca7cfe503b25c1b8b973043df8b7b45fe6f24291bf00775ecbdd05e7c0"
+  },
+  "upstream_hashes": {
+    "cruxeval_test_jsonl": "8368b81047dc5014e4caf5a2f97604eff7644e0ecd7415e3ceeb184bbc2e0c96",
+    "g3_bdcfa74_report_untouched": "b8a0edc947f7f55e2b875393bbff05790c808033e148ed0d7798c5ebf16b16ce",
+    "g3_crux_v2_script_untouched": "9be42d6977730df75b97872828635a0263c6d83c9cf33f382c83d1f2f95d50f8",
+    "g3_crux_v2_report_untouched": "38f48218b0b6902c2ee28f602f4d2a37e572a8fe162dd0d7ce260ab8ad72b865",
+    "union6_broad_report": "0ad7ba2824814cd2f7ead46f66c2fa03ebb67687527959117f06d00b95527fba",
+    "testc_kfac_report": "035559f2b4b9365f2c941984f0a90b9a97392723f1cf69355424c721b7cc8c44",
+    "shead_arm_report": "42b6c733352c3986ab0ea44b8b07f2b5de7df1dd891db0e690e70e27ea464375",
+    "deltas": {}
+  },
+  "replies_sha256": {
+    "untouched": "709bce975adc36fb9584f321888150d8bbb540f55616745cee5dd7c0a09fdcd7"
+  },
+  "ctrl_testc_triggered": {
+    "primary_790": false,
+    "companion_800": false,
+    "evaluated": false
+  },
+  "referee_scorecard_0710pt": {
+    "status": "INVALID_V3_P2_P3_P4_UNSCOREABLE",
+    "authority": "AUTHOR'S NOTE 2026-12-08 07:10 PT (replaces 07:08 draft; hard stop, NO V4)",
+    "subset": "non_calibration_790 (indices 10..799)",
+    "n_matched": 0,
+    "n_scored": 1,
+    "n_total": 4,
+    "checks": {
+      "P1_untouched_parseable_ge_0p95": {
+        "match": false,
+        "observed": 0.87215,
+        "threshold": 0.95
+      },
+      "P2_union6_broad_diff_in_p1_to_p5_pts": {
+        "match": null,
+        "status": "UNSCOREABLE_INVALID_V3",
+        "band": [
+          0.01,
+          0.05
+        ]
+      },
+      "P3_testc_kfac_diff_within_pm2_pts": {
+        "match": null,
+        "status": "UNSCOREABLE_INVALID_V3",
+        "band": [
+          -0.02,
+          0.02
+        ]
+      },
+      "P4_no_edited_arm_FORMAT_SHIFT": {
+        "match": null,
+        "status": "UNSCOREABLE_INVALID_V3",
+        "threshold_abs_diff": 0.03
+      }
+    }
+  },
+  "primary_non_calib_790": {
+    "per_checkpoint_meta": {
+      "untouched": {
+        "n": 790,
+        "acc": 0.37089,
+        "n_pass": 293,
+        "parseable_rate": 0.87215,
+        "n_parseable": 689,
+        "unparseable_rate": 0.12785,
+        "n_unparseable": 101,
+        "acc_given_parseable": 0.42525,
+        "n_truncated": 4,
+        "truncated_rate": 0.00506,
+        "tok_len_min": 3,
+        "tok_len_med": 8.0,
+        "tok_len_mean": 13.84,
+        "tok_len_max": 512,
+        "fail_classes": {
+          "ok": 293,
+          "wrong_value": 396,
+          "unparseable": 101
+        },
+        "parse_sources": {
+          "tag": 689,
+          "tag_unparseable": 12,
+          "unparseable": 89
+        },
+        "stop_reasons": {
+          "stop_str": 774,
+          "eos": 12,
+          "max_new_tokens": 4
+        },
+        "n_not_starting_with_gt": 86,
+        "frac_not_starting_with_gt": 0.10886
+      }
+    },
+    "not_starting_with_gt_by_arm": {
+      "untouched": {
+        "per_seed": {
+          "untouched": 86
+        },
+        "total_across_seeds": 86,
+        "n_items_per_seed": 790
+      }
+    },
+    "format_shift_summary": null,
+    "flagged_FORMAT_SHIFT_arms": null,
+    "comparisons_vs_untouched": null,
+    "companion_parseable_in_both": null,
+    "flagged_arms_parseable_in_both": null
+  },
+  "companion_full_800": {
+    "per_checkpoint_meta": {
+      "untouched": {
+        "n": 800,
+        "acc": 0.37125,
+        "n_pass": 297,
+        "parseable_rate": 0.87375,
+        "n_parseable": 699,
+        "unparseable_rate": 0.12625,
+        "n_unparseable": 101,
+        "acc_given_parseable": 0.42489,
+        "n_truncated": 4,
+        "truncated_rate": 0.005,
+        "tok_len_min": 3,
+        "tok_len_med": 8.0,
+        "tok_len_mean": 13.79,
+        "tok_len_max": 512,
+        "fail_classes": {
+          "wrong_value": 402,
+          "ok": 297,
+          "unparseable": 101
+        },
+        "parse_sources": {
+          "tag": 699,
+          "tag_unparseable": 12,
+          "unparseable": 89
+        },
+        "stop_reasons": {
+          "stop_str": 784,
+          "eos": 12,
+          "max_new_tokens": 4
+        },
+        "n_not_starting_with_gt": 86,
+        "frac_not_starting_with_gt": 0.1075
+      }
+    },
+    "not_starting_with_gt_by_arm": {
+      "untouched": {
+        "per_seed": {
+          "untouched": 86
+        },
+        "total_across_seeds": 86,
+        "n_items_per_seed": 800
+      }
+    },
+    "format_shift_summary": null,
+    "comparisons_vs_untouched": null,
+    "companion_parseable_in_both": null
+  },
+  "calib_10_sanity_meta": {
+    "untouched": {
+      "n": 10,
+      "acc": 0.4,
+      "n_pass": 4,
+      "parseable_rate": 1.0,
+      "n_parseable": 10,
+      "unparseable_rate": 0.0,
+      "n_unparseable": 0,
+      "acc_given_parseable": 0.4,
+      "n_truncated": 0,
+      "truncated_rate": 0.0,
+      "tok_len_min": 4,
+      "tok_len_med": 9.5,
+      "tok_len_mean": 10.3,
+      "tok_len_max": 22,
+      "fail_classes": {
+        "wrong_value": 6,
+        "ok": 4
+      },
+      "parse_sources": {
+        "tag": 10
+      },
+      "stop_reasons": {
+        "stop_str": 10
+      },
+      "n_not_starting_with_gt": 0,
+      "frac_not_starting_with_gt": 0.0
+    }
+  },
+  "post_unload_vram_mb": 12.62,
+  "elapsed_sec": 49.92,
+  "script_sha256": "0287b193c4f85212d4c38d905ac82e3a479fa868225c9c7420e17e04f132e846"
+}

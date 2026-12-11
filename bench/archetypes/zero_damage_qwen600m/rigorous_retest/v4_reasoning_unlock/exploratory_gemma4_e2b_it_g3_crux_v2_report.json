@@ -1,0 +1,184 @@
+{
+  "status": "INVALID_V2",
+  "experiment": "g3_crux_v2_cruxeval_o",
+  "authority_ref": "AUTHOR'S NOTE 2026-12-08 06:44 PT (G3-CRUX-V2 standalone addendum; bdcfa74 untouched)",
+  "model_chat": "google/gemma-4-E2B-it@4adf15748de9e1a0097b6274cee9c15836c41c37",
+  "disclaimer": "Exploratory coding benchmark check (0 paper/ diffs; safe ast.literal_eval only, model output NEVER executed; no coding gain claimed unless reading is HELPED with matched control).",
+  "zero_text_stored": true,
+  "code_executed": false,
+  "arm_differences_read": false,
+  "validity_gate": {
+    "rule": "untouched unparseable rate <= 0.10 on the 790 non-calibration items (indices 10..799)",
+    "passed": false,
+    "untouched_n_parseable_790": 686,
+    "untouched_n_unparseable_790": 104,
+    "untouched_parseable_rate_790": 0.86835,
+    "untouched_unparseable_rate_790": 0.13165,
+    "untouched_n_truncated_790": 9
+  },
+  "calibration_provenance": {
+    "rule_commit": "20cf6e4 (locked BEFORE any model ran; bdcfa74 item IDs/outcomes NOT consulted)",
+    "subset_rule": "indices 0..9 (first 10 rows of test.jsonl)",
+    "n_calib": 10,
+    "n_primary_eval": 790,
+    "calib_ids_sha256": "61933d8c8051dbe8ef6831f6c65b3a51d72b45db4574d1a19104258a3a507ea6",
+    "primary_790_ids_sha256": "2cebf6ebb7771e658953c5a146d6dc0c4b39e2754aec811d92db6c3e2179a9e8",
+    "selected_template_name": "T5_direct_0shot_repr_quotes",
+    "selected_template_sha256": "7f4aa04f99737a9a03b475ae929e4b9aea2b8a620aeea1ea73c585ba95152119",
+    "calib_10_untouched_result": "10/10 parseable (srcs={'tag':10}), 0/10 truncated (tok 6/12/24), 10/10 return-type match, 4/10 ok; zero edited arms loaded during calibration."
+  },
+  "config": {
+    "decoding": "greedy (do_sample=False, chat template enable_thinking=False, add_special_tokens=False)",
+    "max_new_tokens": 512,
+    "batch_size": 64,
+    "softcap": 30.0,
+    "attn_impl": "sdpa",
+    "boot_seed": 20262730,
+    "n_boot": 10000,
+    "ctrl_trigger_seeds": {
+      "s790": 20263631,
+      "s800": 20263632
+    },
+    "prompt_ids_sha256": "67f89d0597ad063f1bfb7bb227d7023d14a27cb8a2eb0965d16b8f9b26d85935"
+  },
+  "upstream_hashes": {
+    "cruxeval_test_jsonl": "8368b81047dc5014e4caf5a2f97604eff7644e0ecd7415e3ceeb184bbc2e0c96",
+    "g3_bdcfa74_report_untouched": "b8a0edc947f7f55e2b875393bbff05790c808033e148ed0d7798c5ebf16b16ce",
+    "union6_broad_report": "0ad7ba2824814cd2f7ead46f66c2fa03ebb67687527959117f06d00b95527fba",
+    "testc_kfac_report": "035559f2b4b9365f2c941984f0a90b9a97392723f1cf69355424c721b7cc8c44",
+    "shead_arm_report": "42b6c733352c3986ab0ea44b8b07f2b5de7df1dd891db0e690e70e27ea464375",
+    "deltas": {}
+  },
+  "replies_sha256": {
+    "untouched": "1cb6d18cadb3ecfec0a3d291c58b75337e53dac52728a6d2ac6a1f363970e655"
+  },
+  "ctrl_testc_triggered": {
+    "primary_790": false,
+    "companion_800": false,
+    "evaluated": false
+  },
+  "referee_scorecard_0644pt": {
+    "status": "INVALID_V2_P2_P3_UNSCOREABLE",
+    "authority": "AUTHOR'S NOTE 2026-12-08 06:44 PT (locked before run; 21:30 PT +2..+6 NOT carried over)",
+    "subset": "non_calibration_790 (indices 10..799)",
+    "n_matched": 0,
+    "n_scored": 1,
+    "n_total": 3,
+    "checks": {
+      "P1_untouched_parseable_ge_0p90": {
+        "match": false,
+        "observed": 0.86835,
+        "threshold": 0.9
+      },
+      "P2_union6_broad_diff_in_p1_to_p5_pts": {
+        "match": null,
+        "status": "UNSCOREABLE_INVALID_V2",
+        "band": [
+          0.01,
+          0.05
+        ]
+      },
+      "P3_testc_kfac_diff_within_pm2_pts": {
+        "match": null,
+        "status": "UNSCOREABLE_INVALID_V2",
+        "band": [
+          -0.02,
+          0.02
+        ]
+      }
+    }
+  },
+  "primary_non_calib_790": {
+    "per_checkpoint_meta": {
+      "untouched": {
+        "n": 790,
+        "acc": 0.38354,
+        "n_pass": 303,
+        "parseable_rate": 0.86835,
+        "n_parseable": 686,
+        "unparseable_rate": 0.13165,
+        "n_unparseable": 104,
+        "acc_given_parseable": 0.44169,
+        "n_truncated": 9,
+        "truncated_rate": 0.01139,
+        "tok_len_min": 2,
+        "tok_len_med": 11.0,
+        "tok_len_mean": 26.44,
+        "tok_len_max": 512,
+        "fail_classes": {
+          "ok": 303,
+          "wrong_value": 383,
+          "unparseable": 104
+        },
+        "parse_sources": {
+          "tag": 670,
+          "last_line": 16,
+          "tag_unparseable": 9,
+          "unparseable": 95
+        }
+      }
+    },
+    "comparisons_vs_untouched": null,
+    "companion_common_parseable_subset": null
+  },
+  "companion_full_800": {
+    "per_checkpoint_meta": {
+      "untouched": {
+        "n": 800,
+        "acc": 0.38375,
+        "n_pass": 307,
+        "parseable_rate": 0.87,
+        "n_parseable": 696,
+        "unparseable_rate": 0.13,
+        "n_unparseable": 104,
+        "acc_given_parseable": 0.44109,
+        "n_truncated": 9,
+        "truncated_rate": 0.01125,
+        "tok_len_min": 2,
+        "tok_len_med": 11.0,
+        "tok_len_mean": 26.26,
+        "tok_len_max": 512,
+        "fail_classes": {
+          "wrong_value": 389,
+          "ok": 307,
+          "unparseable": 104
+        },
+        "parse_sources": {
+          "tag": 680,
+          "last_line": 16,
+          "tag_unparseable": 9,
+          "unparseable": 95
+        }
+      }
+    },
+    "comparisons_vs_untouched": null
+  },
+  "calib_10_sanity_meta": {
+    "untouched": {
+      "n": 10,
+      "acc": 0.4,
+      "n_pass": 4,
+      "parseable_rate": 1.0,
+      "n_parseable": 10,
+      "unparseable_rate": 0.0,
+      "n_unparseable": 0,
+      "acc_given_parseable": 0.4,
+      "n_truncated": 0,
+      "truncated_rate": 0.0,
+      "tok_len_min": 6,
+      "tok_len_med": 11.5,
+      "tok_len_mean": 12.3,
+      "tok_len_max": 24,
+      "fail_classes": {
+        "wrong_value": 6,
+        "ok": 4
+      },
+      "parse_sources": {
+        "tag": 10
+      }
+    }
+  },
+  "post_unload_vram_mb": 12.62,
+  "elapsed_sec": 58.24,
+  "script_sha256": "9be42d6977730df75b97872828635a0263c6d83c9cf33f382c83d1f2f95d50f8"
+}

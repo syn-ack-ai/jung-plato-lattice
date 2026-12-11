@@ -1,0 +1,151 @@
+{
+  "status": "PARTIAL_STOPPED_BY_GPU_FAULT",
+  "exploratory_only": true,
+  "added_after_seeing_row3": true,
+  "no_student_training": true,
+  "zero_passage_text_stored": true,
+  "label": "added after seeing row 3; partial: stopped at row 5 k=1,024 by the GPU fault",
+  "item": "Item 165 Stage A First Pass Companion Rows 3c, 3d, 3e + Row 7 + Rows 4/5 (added after seeing row 3; partial: stopped at row 5 k=1,024 by the GPU fault)",
+  "referee_note_ref": "REFEREE NOTE, 2026-12-02 07:50 PT Point 2 (partial report from task-25551.log; 3e reading held pending Point 3 reconciliation against Row 7)",
+  "source_task_log_filename": "task-25551.log",
+  "source_task_log_sha256": "ed2e87ef87c47df3d4c1a4b66c1790dca41a1f24b54603848b395fb87c35ed9c",
+  "source_task_log_bytes": 3822,
+  "script_name": "run_exploratory_item165_stageA_companions_3cde_cuda.py",
+  "script_sha256": "b7d4e9603d0e3fa32d8eb4f0340a527e8d83f3e608704be0b844767093efbb9f",
+  "precision_comparison_note": "All Item 165 teachers ran in bfloat16 CUDA; the author's mouse project used 4-bit MLX teachers.",
+  "machine_gpu": "NVIDIA GeForce RTX 4090",
+  "machine_gpu_vram_mib": 24564,
+  "machine_power_limit_w": 500.0,
+  "pcie_link_post_bios": "Gen4 x16 (Native ASPM Disabled, PCIe Clock Gating Disabled)",
+  "gpu_fault_details": {
+    "timestamp_pt": "2026-12-02T07:30:35-08:00",
+    "fault_location": "COMP ROW 5 (row3d_ridge) k=1024",
+    "cuda_error": "CUDA error: unspecified launch failure (719 CUDA_ERROR_LAUNCH_FAILED from cuMemcpyHtoDAsync_v2)",
+    "kernel_log": "pcieport 0000:00:01.0: AER Physical Layer RxErr -> NVRM Xid 79 (GPU has fallen off the bus) -> NVRM Xid 154 (OS Reboot)",
+    "telemetry_prior_to_drop": "Zero AER errors for ~63 min across bursts up to 510.98 W / 77.7 C; dropped after 12+ s sustained 99-100% util at 427-446 W, 73.2-77.4 C, 7.55 GiB VRAM",
+    "remaining_uncompleted_rows": [
+      "COMP ROW 5 (row3d_ridge) k=1024",
+      "COMP ROW 4 (row3d_ridge) k=2560",
+      "COMP ROW 5 (row3d_ridge) k=2560"
+    ]
+  },
+  "reading_teacher": {
+    "key": "qwen3_8b_base",
+    "hf_id": "Qwen/Qwen3-8B-Base",
+    "d_model": 4096
+  },
+  "n_held_passages": 491,
+  "row1_reference_qwen3_whole": {
+    "heldout_loss": 2.33356,
+    "fit_sample_loss": 2.31605
+  },
+  "row3_registered_frob_reference": {
+    "source_audit_report": "exploratory_item165_row3_cpu_audit_report.json",
+    "source_audit_sha256": "f75e4b2f",
+    "heldout_loss": 4.20901,
+    "fit_sample_loss": 4.13302,
+    "fit_gap": 0.07599,
+    "wins_vs_row1": "59/491",
+    "reading1_holds": false
+  },
+  "companion_rows_added_after_seeing_row3": {
+    "row3c_gpa_least_squares_scale": {
+      "gpa_10_rounds_rms_pre": [
+        0.57534,
+        0.71461,
+        0.71945,
+        0.71980,
+        0.71987,
+        0.71991,
+        0.71993,
+        0.71995,
+        0.71996,
+        0.71997
+      ],
+      "heldout_loss": 3.36897,
+      "fit_sample_loss": 3.30639,
+      "fit_gap": 0.06257,
+      "vs_row1_passages": {
+        "row_wins_lower_loss": 86,
+        "n_held_passages": 491,
+        "passage_mean_diff_row_minus_row1": 0.92023,
+        "passage_diff_ci95": [0.85842, 0.98407]
+      },
+      "each_teacher_alone_through_3c_map": {
+        "qwen3_8b_base": {"heldout_loss": 2.33356, "fit_sample_loss": 2.31605, "s_opt": 1.0},
+        "llama31_8b_base": {"heldout_loss": 3.32605, "fit_sample_loss": 3.27932, "s_opt": 0.52918},
+        "mistral7b_base": {"heldout_loss": 3.53277, "fit_sample_loss": 3.47492, "s_opt": 0.22195}
+      }
+    },
+    "row3d_ridge_linear_map": {
+      "heldout_loss": 2.41599,
+      "fit_sample_loss": 2.37444,
+      "fit_gap": 0.04155,
+      "vs_row1_passages": {
+        "row_wins_lower_loss": 115,
+        "n_held_passages": 491,
+        "passage_mean_diff_row_minus_row1": 0.09564,
+        "passage_diff_ci95": [0.07949, 0.11161]
+      },
+      "each_teacher_alone_through_3d_map": {
+        "qwen3_8b_base": {"heldout_loss": 2.33356, "fit_sample_loss": 2.31605, "chosen_rel_lambda": 0.0},
+        "llama31_8b_base": {"chosen_rel_lambda": 0.001, "fit_val_loss": 2.74330, "heldout_loss": 2.79988, "fit_sample_loss": 2.72651},
+        "mistral7b_base": {"chosen_rel_lambda": 0.001, "fit_val_loss": 2.96624, "heldout_loss": 3.00949, "fit_sample_loss": 2.94339}
+      }
+    },
+    "row3e_qwen3_weighted": {
+      "selected_map_family_on_fit_val": "sopt_3c_maps",
+      "selected_simplex_weights_qwen_llama_mistral": [0.7500, 0.2300, 0.0200],
+      "heldout_loss": 2.26466,
+      "fit_sample_loss": 2.23438,
+      "fit_gap": 0.03028,
+      "vs_row1_passages": {
+        "row_wins_lower_loss": 384,
+        "n_held_passages": 491,
+        "passage_mean_diff_row_minus_row1": -0.06478,
+        "passage_diff_ci95": [-0.07696, -0.05317]
+      }
+    }
+  },
+  "row7_plain_probability_ensemble_shared_pieces": {
+    "softmax_clarification_point3b": "Full-vocabulary softmax (all 151,936 Qwen3 pieces via F.cross_entropy(lg, yf) and per-teacher full-vocab logsumexp in b7d4e960 lines 706-722); restricted shared-vocab renormalized softmax was computed separately and not on the summary print line.",
+    "full_vocab_nll_same_exact_boundary_shared_positions": {
+      "plain_ensemble_equal_3teachers": 1.44784,
+      "row1_qwen3_whole": 1.31710,
+      "row3c_sopt": 2.86700,
+      "row3d_ridge": 1.38402,
+      "row3e_qwen_weighted": 1.35704
+    }
+  },
+  "rows_4_and_5_on_lowest_fit_of_3_3c_3d_partial": {
+    "fit_sample_loss_candidates": {
+      "row3_registered": 4.13302,
+      "row3c_sopt": 3.30639,
+      "row3d_ridge": 2.37444
+    },
+    "selected_source_on_fit": "row3d_ridge",
+    "row4_squeeze_by_variance": {
+      "384": {"k": 384, "heldout_loss": 3.43662, "fit_sample_loss": 3.37319, "fit_gap": 0.06343, "variance_kept": 0.9734},
+      "1024": {"k": 1024, "heldout_loss": 2.77184, "fit_sample_loss": 2.71615, "fit_gap": 0.05569, "variance_kept": 0.9880},
+      "2560": null
+    },
+    "row5_fitted_linear_code_noise0p5": {
+      "384": {
+        "k": 384,
+        "heldout_loss": 2.78609,
+        "fit_sample_loss": 2.71094,
+        "fit_vs_heldout_gap": 0.07515,
+        "diff_vs_row4": -0.65053,
+        "saved_codec_outside_git": "codec_first_companion_row3d_ridge_k384.npz",
+        "saved_codec_sha256": "a75f8594286b616622130a8def6bd605b92bd852a94e667354c72d787344b53c"
+      },
+      "1024": "STOPPED_BY_GPU_FAULT_XID_79",
+      "2560": null
+    }
+  },
+  "reading_status_per_0750pt_point3": {
+    "row3e_reading_held_pending_reconciliation": true,
+    "reason": "Referee Note 2026-12-02 07:50 PT Point 3: reconcile Row 3e (2.26466 vs Row 1 2.33356 overall) against Row 7 shared-piece positions (Row 3e 1.35704 vs Row 1 1.31710) before issuing the 'a corrected combination beats one teacher' reading.",
+    "stageB_auto_opened": false
+  }
+}

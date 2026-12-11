@@ -57,3 +57,12 @@ All evaluated open-weight checkpoints are downloaded directly from Hugging Face 
 - `microsoft/Phi-4-mini-instruct` (MLX 4-bit)
 - `allenai/Olmo-3-7B-Instruct` (MLX 4-bit)
 - `thinkingmachines/Inkling-2-Mini` (<https://huggingface.co/thinkingmachines/Inkling-2-Mini>, `Inkling-2-Mini-IQ4_NL.gguf` served via `llama-server`; looped MoE architecture, multimodal image-text-to-text; evaluated binary SHA-256 `cbdf3fa9dc50a4124977980f37da4f1fa764b0cfe800d275cd43d26ce2a81af4`)
+
+---
+
+## 7. From-Scratch Scale-Up Code & Language-Modeling Datasets (Section 4.9) — **NOT Redistributed**
+
+Zero source code or article text from these corpora is redistributed in this repository; only aggregate numeric evaluation logs, split SHA-256 checksums, and runner scripts are committed:
+- **KodCode (`KodCode/KodCode-V1`, `scaleup_train_48000`, `fresh_code_val_500`, `fresh_code_vault_1000`):** Xu, Liu, Yin, Zhou, & Poovendran (2025), *"KodCode: A Diverse, Challenging, and Verifiable Synthetic Dataset for Coding,"* *Findings of ACL 2025* (`2025.findings-acl.365`, `arXiv:2503.02951`; <https://huggingface.co/datasets/KodCode/KodCode-V1>). Upstream license: **CC BY-NC 4.0**.
+- **Python Code Instructions (`iamtarun/python_code_instructions_18k_alpaca`, `code_eval_399`):** Tarun (`iamtarun`, 2023; <https://huggingface.co/datasets/iamtarun/python_code_instructions_18k_alpaca>), Python-filtered subset derived from `sahil2801/code_instructions_120k`. Commonly cited under **CC BY 4.0** (upstream repository metadata does not declare an explicit SPDX license header; fetched locally at run time and never redistributed here).
+- **WikiText-2 (`Salesforce/wikitext`, `wikitext-2-raw-v1`):** Merity, Xiong, Bradbury, & Socher (2017), *"Pointer Sentinel Mixture Models,"* *ICLR 2017* (`arXiv:1609.07843`). Upstream license: **CC BY-SA 3.0**.

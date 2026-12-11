@@ -1,0 +1,128 @@
+{
+  "status": "COMPLETE",
+  "item": "Item 157 Noise Floor Check (Referee Note 2026-12-01 16:15 PT Point 1) \u2014 new-vs-new (01e04cfa run1 vs run2) vs old-vs-new (50cecb64 vs 01e04cfa)",
+  "old_script_sha256": "50cecb6412ebbdf4f811bf5fcc809b884e517bb08ae6f032ce1760a54fbb982e",
+  "new_script_sha256": "01e04cfa9b927b61913d8fd0c2e015fabcddfe23ea9ae63d85208f94f1140475",
+  "noise_floor_script_sha256": "b35b0524d32af8b49061af10f381655f155637704843aebc37117451e871b77a",
+  "adapters": {
+    "old_50cecb64": "item157_3b_gemma4_e4b_base_shuffled_donor_s101.pt",
+    "new1_01e04cfa": "item157_3b_gemma4_e4b_base_shuffled_donor_s101_01e04cfa_parity.pt",
+    "new2_01e04cfa": "item157_3b_gemma4_e4b_base_shuffled_donor_s101_01e04cfa_run2.pt"
+  },
+  "run2_train_diag": {
+    "seed": 101,
+    "band_layers": [
+      14,
+      15,
+      16,
+      17,
+      18,
+      19
+    ],
+    "lora_max_layer": 19,
+    "kl_step0": 0.0,
+    "kl_final": 0.001951,
+    "jpl_final": 0.239861,
+    "fro": 0.81981,
+    "elapsed_sec": 185.3,
+    "kl_on": 0.001613,
+    "off_max_diff": 0.0
+  },
+  "old_vs_new": {
+    "pair": "old_50cecb64_vs_new1_01e04cfa",
+    "n_test_items": 596,
+    "n_test_prompts": 1192,
+    "same_order_avg_hit_count": "569/596",
+    "same_order_avg_hit_share": 0.9547,
+    "same_actual_answers_both_orders_count": "530/596",
+    "same_actual_answers_both_orders_share": 0.88926,
+    "per_prompt_agreement_count": "1122/1192",
+    "per_prompt_agreement_share": 0.94128,
+    "median_abs_diff_per_prompt_logit_margin": 0.0,
+    "mean_abs_diff_per_prompt_logit_margin": 0.053482,
+    "max_abs_diff_per_prompt_logit_margin": 0.375,
+    "max_abs_lora_weight_diff": 0.0101815,
+    "lora_norm_fro": {
+      "old_50cecb64": 0.79755,
+      "new1_01e04cfa": 0.80417,
+      "diff": 0.00662
+    },
+    "kl_on": {
+      "old_50cecb64": 0.00224,
+      "new1_01e04cfa": 0.001974,
+      "diff": -0.000265
+    },
+    "parity_gate_0p95_passed": false
+  },
+  "new_vs_new": {
+    "pair": "new1_01e04cfa_vs_new2_01e04cfa",
+    "n_test_items": 596,
+    "n_test_prompts": 1192,
+    "same_order_avg_hit_count": "549/596",
+    "same_order_avg_hit_share": 0.92114,
+    "same_actual_answers_both_orders_count": "508/596",
+    "same_actual_answers_both_orders_share": 0.85235,
+    "per_prompt_agreement_count": "1100/1192",
+    "per_prompt_agreement_share": 0.92282,
+    "median_abs_diff_per_prompt_logit_margin": 0.0,
+    "mean_abs_diff_per_prompt_logit_margin": 0.060927,
+    "max_abs_diff_per_prompt_logit_margin": 0.375,
+    "max_abs_lora_weight_diff": 0.0084902,
+    "lora_norm_fro": {
+      "new1_01e04cfa": 0.80417,
+      "new2_01e04cfa": 0.81981,
+      "diff": 0.01564
+    },
+    "kl_on": {
+      "new1_01e04cfa": 0.001974,
+      "new2_01e04cfa": 0.001613,
+      "diff": -0.000361
+    },
+    "parity_gate_0p95_passed": false
+  },
+  "old_vs_new2_descriptive": {
+    "pair": "old_50cecb64_vs_new2_01e04cfa",
+    "n_test_items": 596,
+    "n_test_prompts": 1192,
+    "same_order_avg_hit_count": "556/596",
+    "same_order_avg_hit_share": 0.93289,
+    "same_actual_answers_both_orders_count": "522/596",
+    "same_actual_answers_both_orders_share": 0.87584,
+    "per_prompt_agreement_count": "1114/1192",
+    "per_prompt_agreement_share": 0.93456,
+    "median_abs_diff_per_prompt_logit_margin": 0.0,
+    "mean_abs_diff_per_prompt_logit_margin": 0.057152,
+    "max_abs_diff_per_prompt_logit_margin": 0.25,
+    "max_abs_lora_weight_diff": 0.0081754,
+    "lora_norm_fro": {
+      "old_50cecb64": 0.79755,
+      "new2_01e04cfa": 0.81981,
+      "diff": 0.02226
+    },
+    "kl_on": {
+      "old_50cecb64": 0.00224,
+      "new2_01e04cfa": 0.001613,
+      "diff": -0.000627
+    },
+    "parity_gate_0p95_passed": false
+  },
+  "reading": {
+    "locked_reading": "within run-to-run variation",
+    "tolerance": 0.03,
+    "hit_share_old_minus_newnew": 0.03356,
+    "hit_share_within_tol": true,
+    "both_orders_share_old_minus_newnew": 0.03691,
+    "both_orders_share_within_tol": true,
+    "per_prompt_share_old_minus_newnew": 0.01846,
+    "per_prompt_share_within_tol": true,
+    "reference_floor_for_162b_162d": {
+      "order_avg_hit_floor": 0.92114,
+      "order_avg_hit_floor_minus_0p03": 0.89114,
+      "both_orders_floor": 0.85235,
+      "both_orders_floor_minus_0p03": 0.82235,
+      "per_prompt_floor": 0.92282,
+      "per_prompt_floor_minus_0p03": 0.89282
+    }
+  },
+  "elapsed_sec": 466.3
+}

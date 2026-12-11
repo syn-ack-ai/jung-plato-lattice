@@ -1,0 +1,1618 @@
+{
+  "status": "EXPLORATORY_UNREGISTERED",
+  "description": "PCA Spec 3b (CPU-only, description only, registered k = 256 unchanged, no larger k after this, no new training arm): k = 1,024 ladder extension for Code (50/70/85/90%) and World Myth (70%), equal-weight GPA_5Fam minus best single teacher under Ridge and rotation-only Procrustes, identical seed=2588 2-fold group-aware split and 10k paired group-bootstrap CIs.",
+  "registered_k": 256,
+  "used_to_reselect_k": false,
+  "no_larger_k_after_this": true,
+  "pre_stated_question": "Does the code deficit at 70/85/90% have a 95% CI that includes 0 at k = 1024?",
+  "pre_stated_answer_summary": {
+    "code_depth_70": {
+      "ridge_delta": -0.02378,
+      "ridge_ci95": [
+        -0.02642,
+        -0.02119
+      ],
+      "ridge_ci_includes_zero": false,
+      "procrustes_delta": -0.06889,
+      "procrustes_ci95": [
+        -0.07429,
+        -0.06344
+      ],
+      "procrustes_ci_includes_zero": false
+    },
+    "code_depth_85": {
+      "ridge_delta": -0.02236,
+      "ridge_ci95": [
+        -0.02493,
+        -0.01979
+      ],
+      "ridge_ci_includes_zero": false,
+      "procrustes_delta": -0.062,
+      "procrustes_ci95": [
+        -0.06729,
+        -0.05653
+      ],
+      "procrustes_ci_includes_zero": false
+    },
+    "code_depth_90": {
+      "ridge_delta": -0.02807,
+      "ridge_ci95": [
+        -0.03074,
+        -0.02543
+      ],
+      "ridge_ci_includes_zero": false,
+      "procrustes_delta": -0.08638,
+      "procrustes_ci95": [
+        -0.09242,
+        -0.08051
+      ],
+      "procrustes_ci_includes_zero": false
+    }
+  },
+  "code_5fam_k1024": {
+    "fixed_preselected_teacher": "llama31_8b",
+    "k_dim": 1024,
+    "n_train_passages": 2000,
+    "n_eval_groups": 399,
+    "n_eval_pts": 4279,
+    "fold_split_seed": 2588,
+    "by_depth": {
+      "depth_50": {
+        "var_kept_k1024": {
+          "gemma4_31b": 0.903377,
+          "qwen38_27b": 0.844855,
+          "inkling2_mini": 0.907938,
+          "llama31_8b": 0.908632,
+          "mistral7b": 0.881478,
+          "phi4_mini": 0.909852,
+          "olmo3_7b": 0.83054
+        },
+        "by_map": {
+          "ridge": {
+            "gpa5_mean_r2_frob": 0.62365,
+            "single_teacher_mean_r2_frob": {
+              "gemma4_31b": 0.4955,
+              "qwen38_27b": 0.53679,
+              "inkling2_mini": 0.45386,
+              "llama31_8b": 0.61404,
+              "mistral7b": 0.55927
+            },
+            "best_single_teacher_pooled": "llama31_8b",
+            "gpa5_minus_best_single_pooled": {
+              "bootstrap_seed": 3550,
+              "n_boot": 10000,
+              "n_groups": 399,
+              "delta_r2_frob": 0.00961,
+              "r2_boot_ci95": [
+                0.00764,
+                0.01152
+              ],
+              "r2_boot_p": 0.0001,
+              "r2_excludes_zero": true,
+              "delta_top1": 0.02723,
+              "top1_boot_ci95": [
+                0.01707,
+                0.03732
+              ],
+              "top1_boot_p": 0.0001,
+              "top1_excludes_zero": true
+            },
+            "gpa5_minus_fixed_ref_pooled": {
+              "bootstrap_seed": 4550,
+              "n_boot": 10000,
+              "n_groups": 399,
+              "delta_r2_frob": 0.00961,
+              "r2_boot_ci95": [
+                0.0077,
+                0.01153
+              ],
+              "r2_boot_p": 0.0001,
+              "r2_excludes_zero": true,
+              "delta_top1": 0.02723,
+              "top1_boot_ci95": [
+                0.01689,
+                0.03742
+              ],
+              "top1_boot_p": 0.0001,
+              "top1_excludes_zero": true
+            },
+            "ci_includes_zero": false,
+            "by_blind_target": {
+              "phi4_mini": {
+                "gpa5_r2_frob": 0.64528,
+                "best_single_teacher": "llama31_8b",
+                "best_single_r2_frob": 0.64208,
+                "gpa5_minus_best_single": {
+                  "bootstrap_seed": 5550,
+                  "n_boot": 10000,
+                  "n_groups": 399,
+                  "delta_r2_frob": 0.00319,
+                  "r2_boot_ci95": [
+                    0.00086,
+                    0.00557
+                  ],
+                  "r2_boot_p": 0.008,
+                  "r2_excludes_zero": true,
+                  "delta_top1": 0.03225,
+                  "top1_boot_ci95": [
+                    0.01968,
+                    0.04478
+                  ],
+                  "top1_boot_p": 0.0001,
+                  "top1_excludes_zero": true
+                },
+                "gpa5_minus_fixed_ref": {
+                  "bootstrap_seed": 6550,
+                  "n_boot": 10000,
+                  "n_groups": 399,
+                  "delta_r2_frob": 0.00319,
+                  "r2_boot_ci95": [
+                    0.00082,
+                    0.00555
+                  ],
+                  "r2_boot_p": 0.0094,
+                  "r2_excludes_zero": true,
+                  "delta_top1": 0.03225,
+                  "top1_boot_ci95": [
+                    0.01989,
+                    0.04459
+                  ],
+                  "top1_boot_p": 0.0001,
+                  "top1_excludes_zero": true
+                },
+                "chosen_alphas_gpa5": [
+                  1000.0,
+                  1000.0
+                ],
+                "chosen_alphas_best_single": [
+                  1000.0,
+                  1000.0
+                ]
+              },
+              "olmo3_7b": {
+                "gpa5_r2_frob": 0.60203,
+                "best_single_teacher": "llama31_8b",
+                "best_single_r2_frob": 0.586,
+                "gpa5_minus_best_single": {
+                  "bootstrap_seed": 5550,
+                  "n_boot": 10000,
+                  "n_groups": 399,
+                  "delta_r2_frob": 0.01603,
+                  "r2_boot_ci95": [
+                    0.01413,
+                    0.01784
+                  ],
+                  "r2_boot_p": 0.0001,
+                  "r2_excludes_zero": true,
+                  "delta_top1": 0.0222,
+                  "top1_boot_ci95": [
+                    0.01035,
+                    0.03378
+                  ],
+                  "top1_boot_p": 0.0001,
+                  "top1_excludes_zero": true
+                },
+                "gpa5_minus_fixed_ref": {
+                  "bootstrap_seed": 6550,
+                  "n_boot": 10000,
+                  "n_groups": 399,
+                  "delta_r2_frob": 0.01603,
+                  "r2_boot_ci95": [
+                    0.01416,
+                    0.01788
+                  ],
+                  "r2_boot_p": 0.0001,
+                  "r2_excludes_zero": true,
+                  "delta_top1": 0.0222,
+                  "top1_boot_ci95": [
+                    0.01033,
+                    0.03382
+                  ],
+                  "top1_boot_p": 0.0004,
+                  "top1_excludes_zero": true
+                },
+                "chosen_alphas_gpa5": [
+                  1000.0,
+                  1000.0
+                ],
+                "chosen_alphas_best_single": [
+                  1000.0,
+                  1000.0
+                ]
+              }
+            }
+          },
+          "procrustes": {
+            "gpa5_mean_r2_frob": 0.47916,
+            "single_teacher_mean_r2_frob": {
+              "gemma4_31b": 0.09629,
+              "qwen38_27b": 0.22776,
+              "inkling2_mini": 0.0286,
+              "llama31_8b": 0.43652,
+              "mistral7b": 0.32103
+            },
+            "best_single_teacher_pooled": "llama31_8b",
+            "gpa5_minus_best_single_pooled": {
+              "bootstrap_seed": 3550,
+              "n_boot": 10000,
+              "n_groups": 399,
+              "delta_r2_frob": 0.04265,
+              "r2_boot_ci95": [
+                0.03765,
+                0.04763
+              ],
+              "r2_boot_p": 0.0001,
+              "r2_excludes_zero": true,
+              "delta_top1": -0.00619,
+              "top1_boot_ci95": [
+                -0.01629,
+                0.00352
+              ],
+              "top1_boot_p": 0.2152,
+              "top1_excludes_zero": false
+            },
+            "gpa5_minus_fixed_ref_pooled": {
+              "bootstrap_seed": 4550,
+              "n_boot": 10000,
+              "n_groups": 399,
+              "delta_r2_frob": 0.04265,
+              "r2_boot_ci95": [
+                0.03751,
+                0.04766
+              ],
+              "r2_boot_p": 0.0001,
+              "r2_excludes_zero": true,
+              "delta_top1": -0.00619,
+              "top1_boot_ci95": [
+                -0.01622,
+                0.00382
+              ],
+              "top1_boot_p": 0.2238,
+              "top1_excludes_zero": false
+            },
+            "ci_includes_zero": false,
+            "by_blind_target": {
+              "phi4_mini": {
+                "gpa5_r2_frob": 0.48921,
+                "best_single_teacher": "llama31_8b",
+                "best_single_r2_frob": 0.46039,
+                "gpa5_minus_best_single": {
+                  "bootstrap_seed": 5550,
+                  "n_boot": 10000,
+                  "n_groups": 399,
+                  "delta_r2_frob": 0.02882,
+                  "r2_boot_ci95": [
+                    0.02356,
+                    0.034
+                  ],
+                  "r2_boot_p": 0.0001,
+                  "r2_excludes_zero": true,
+                  "delta_top1": -0.01052,
+                  "top1_boot_ci95": [
+                    -0.02284,
+                    0.00186
+                  ],
+                  "top1_boot_p": 0.0982,
+                  "top1_excludes_zero": false
+                },
+                "gpa5_minus_fixed_ref": {
+                  "bootstrap_seed": 6550,
+                  "n_boot": 10000,
+                  "n_groups": 399,
+                  "delta_r2_frob": 0.02882,
+                  "r2_boot_ci95": [
+                    0.02359,
+                    0.03397
+                  ],
+                  "r2_boot_p": 0.0001,
+                  "r2_excludes_zero": true,
+                  "delta_top1": -0.01052,
+                  "top1_boot_ci95": [
+                    -0.0229,
+                    0.00165
+                  ],
+                  "top1_boot_p": 0.0992,
+                  "top1_excludes_zero": false
+                },
+                "chosen_alphas_gpa5": null,
+                "chosen_alphas_best_single": null
+              },
+              "olmo3_7b": {
+                "gpa5_r2_frob": 0.46912,
+                "best_single_teacher": "llama31_8b",
+                "best_single_r2_frob": 0.41265,
+                "gpa5_minus_best_single": {
+                  "bootstrap_seed": 5550,
+                  "n_boot": 10000,
+                  "n_groups": 399,
+                  "delta_r2_frob": 0.05647,
+                  "r2_boot_ci95": [
+                    0.05119,
+                    0.06167
+                  ],
+                  "r2_boot_p": 0.0001,
+                  "r2_excludes_zero": true,
+                  "delta_top1": -0.00187,
+                  "top1_boot_ci95": [
+                    -0.01329,
+                    0.00914
+                  ],
+                  "top1_boot_p": 0.7512,
+                  "top1_excludes_zero": false
+                },
+                "gpa5_minus_fixed_ref": {
+                  "bootstrap_seed": 6550,
+                  "n_boot": 10000,
+                  "n_groups": 399,
+                  "delta_r2_frob": 0.05647,
+                  "r2_boot_ci95": [
+                    0.05109,
+                    0.06171
+                  ],
+                  "r2_boot_p": 0.0001,
+                  "r2_excludes_zero": true,
+                  "delta_top1": -0.00187,
+                  "top1_boot_ci95": [
+                    -0.01318,
+                    0.00925
+                  ],
+                  "top1_boot_p": 0.7526,
+                  "top1_excludes_zero": false
+                },
+                "chosen_alphas_gpa5": null,
+                "chosen_alphas_best_single": null
+              }
+            }
+          }
+        }
+      },
+      "depth_70": {
+        "var_kept_k1024": {
+          "gemma4_31b": 0.900251,
+          "qwen38_27b": 0.861616,
+          "inkling2_mini": 0.907157,
+          "llama31_8b": 0.924731,
+          "mistral7b": 0.905039,
+          "phi4_mini": 0.932794,
+          "olmo3_7b": 0.829856
+        },
+        "by_map": {
+          "ridge": {
+            "gpa5_mean_r2_frob": 0.62952,
+            "single_teacher_mean_r2_frob": {
+              "gemma4_31b": 0.49543,
+              "qwen38_27b": 0.48916,
+              "inkling2_mini": 0.39899,
+              "llama31_8b": 0.6533,
+              "mistral7b": 0.54444
+            },
+            "best_single_teacher_pooled": "llama31_8b",
+            "gpa5_minus_best_single_pooled": {
+              "bootstrap_seed": 3750,
+              "n_boot": 10000,
+              "n_groups": 399,
+              "delta_r2_frob": -0.02378,
+              "r2_boot_ci95": [
+                -0.02642,
+                -0.02119
+              ],
+              "r2_boot_p": 0.0001,
+              "r2_excludes_zero": true,
+              "delta_top1": 0.02594,
+              "top1_boot_ci95": [
+                0.01415,
+                0.03742
+              ],
+              "top1_boot_p": 0.0001,
+              "top1_excludes_zero": true
+            },
+            "gpa5_minus_fixed_ref_pooled": {
+              "bootstrap_seed": 4750,
+              "n_boot": 10000,
+              "n_groups": 399,
+              "delta_r2_frob": -0.02378,
+              "r2_boot_ci95": [
+                -0.0264,
+                -0.02119
+              ],
+              "r2_boot_p": 0.0001,
+              "r2_excludes_zero": true,
+              "delta_top1": 0.02594,
+              "top1_boot_ci95": [
+                0.01412,
+                0.03744
+              ],
+              "top1_boot_p": 0.0001,
+              "top1_excludes_zero": true
+            },
+            "ci_includes_zero": false,
+            "by_blind_target": {
+              "phi4_mini": {
+                "gpa5_r2_frob": 0.68123,
+                "best_single_teacher": "llama31_8b",
+                "best_single_r2_frob": 0.71466,
+                "gpa5_minus_best_single": {
+                  "bootstrap_seed": 5750,
+                  "n_boot": 10000,
+                  "n_groups": 399,
+                  "delta_r2_frob": -0.03343,
+                  "r2_boot_ci95": [
+                    -0.03649,
+                    -0.03035
+                  ],
+                  "r2_boot_p": 0.0001,
+                  "r2_excludes_zero": true,
+                  "delta_top1": 0.01963,
+                  "top1_boot_ci95": [
+                    0.00531,
+                    0.03411
+                  ],
+                  "top1_boot_p": 0.0074,
+                  "top1_excludes_zero": true
+                },
+                "gpa5_minus_fixed_ref": {
+                  "bootstrap_seed": 6750,
+                  "n_boot": 10000,
+                  "n_groups": 399,
+                  "delta_r2_frob": -0.03343,
+                  "r2_boot_ci95": [
+                    -0.03643,
+                    -0.03032
+                  ],
+                  "r2_boot_p": 0.0001,
+                  "r2_excludes_zero": true,
+                  "delta_top1": 0.01963,
+                  "top1_boot_ci95": [
+                    0.00511,
+                    0.0339
+                  ],
+                  "top1_boot_p": 0.011,
+                  "top1_excludes_zero": true
+                },
+                "chosen_alphas_gpa5": [
+                  1000.0,
+                  1000.0
+                ],
+                "chosen_alphas_best_single": [
+                  1000.0,
+                  1000.0
+                ]
+              },
+              "olmo3_7b": {
+                "gpa5_r2_frob": 0.5778,
+                "best_single_teacher": "llama31_8b",
+                "best_single_r2_frob": 0.59194,
+                "gpa5_minus_best_single": {
+                  "bootstrap_seed": 5750,
+                  "n_boot": 10000,
+                  "n_groups": 399,
+                  "delta_r2_frob": -0.01414,
+                  "r2_boot_ci95": [
+                    -0.01672,
+                    -0.01161
+                  ],
+                  "r2_boot_p": 0.0001,
+                  "r2_excludes_zero": true,
+                  "delta_top1": 0.03225,
+                  "top1_boot_ci95": [
+                    0.0184,
+                    0.04574
+                  ],
+                  "top1_boot_p": 0.0001,
+                  "top1_excludes_zero": true
+                },
+                "gpa5_minus_fixed_ref": {
+                  "bootstrap_seed": 6750,
+                  "n_boot": 10000,
+                  "n_groups": 399,
+                  "delta_r2_frob": -0.01414,
+                  "r2_boot_ci95": [
+                    -0.01663,
+                    -0.01164
+                  ],
+                  "r2_boot_p": 0.0001,
+                  "r2_excludes_zero": true,
+                  "delta_top1": 0.03225,
+                  "top1_boot_ci95": [
+                    0.01828,
+                    0.04602
+                  ],
+                  "top1_boot_p": 0.0001,
+                  "top1_excludes_zero": true
+                },
+                "chosen_alphas_gpa5": [
+                  1000.0,
+                  1000.0
+                ],
+                "chosen_alphas_best_single": [
+                  1000.0,
+                  1000.0
+                ]
+              }
+            }
+          },
+          "procrustes": {
+            "gpa5_mean_r2_frob": 0.42334,
+            "single_teacher_mean_r2_frob": {
+              "gemma4_31b": 0.09645,
+              "qwen38_27b": 0.09674,
+              "inkling2_mini": -0.13719,
+              "llama31_8b": 0.49223,
+              "mistral7b": 0.27083
+            },
+            "best_single_teacher_pooled": "llama31_8b",
+            "gpa5_minus_best_single_pooled": {
+              "bootstrap_seed": 3750,
+              "n_boot": 10000,
+              "n_groups": 399,
+              "delta_r2_frob": -0.06889,
+              "r2_boot_ci95": [
+                -0.07429,
+                -0.06344
+              ],
+              "r2_boot_p": 0.0001,
+              "r2_excludes_zero": true,
+              "delta_top1": -0.03377,
+              "top1_boot_ci95": [
+                -0.04797,
+                -0.01994
+              ],
+              "top1_boot_p": 0.0001,
+              "top1_excludes_zero": true
+            },
+            "gpa5_minus_fixed_ref_pooled": {
+              "bootstrap_seed": 4750,
+              "n_boot": 10000,
+              "n_groups": 399,
+              "delta_r2_frob": -0.06889,
+              "r2_boot_ci95": [
+                -0.0744,
+                -0.06359
+              ],
+              "r2_boot_p": 0.0001,
+              "r2_excludes_zero": true,
+              "delta_top1": -0.03377,
+              "top1_boot_ci95": [
+                -0.04786,
+                -0.01997
+              ],
+              "top1_boot_p": 0.0001,
+              "top1_excludes_zero": true
+            },
+            "ci_includes_zero": false,
+            "by_blind_target": {
+              "phi4_mini": {
+                "gpa5_r2_frob": 0.45441,
+                "best_single_teacher": "llama31_8b",
+                "best_single_r2_frob": 0.55097,
+                "gpa5_minus_best_single": {
+                  "bootstrap_seed": 5750,
+                  "n_boot": 10000,
+                  "n_groups": 399,
+                  "delta_r2_frob": -0.09656,
+                  "r2_boot_ci95": [
+                    -0.1023,
+                    -0.09083
+                  ],
+                  "r2_boot_p": 0.0001,
+                  "r2_excludes_zero": true,
+                  "delta_top1": -0.0444,
+                  "top1_boot_ci95": [
+                    -0.06141,
+                    -0.02812
+                  ],
+                  "top1_boot_p": 0.0001,
+                  "top1_excludes_zero": true
+                },
+                "gpa5_minus_fixed_ref": {
+                  "bootstrap_seed": 6750,
+                  "n_boot": 10000,
+                  "n_groups": 399,
+                  "delta_r2_frob": -0.09656,
+                  "r2_boot_ci95": [
+                    -0.10242,
+                    -0.09077
+                  ],
+                  "r2_boot_p": 0.0001,
+                  "r2_excludes_zero": true,
+                  "delta_top1": -0.0444,
+                  "top1_boot_ci95": [
+                    -0.06107,
+                    -0.02789
+                  ],
+                  "top1_boot_p": 0.0001,
+                  "top1_excludes_zero": true
+                },
+                "chosen_alphas_gpa5": null,
+                "chosen_alphas_best_single": null
+              },
+              "olmo3_7b": {
+                "gpa5_r2_frob": 0.39226,
+                "best_single_teacher": "llama31_8b",
+                "best_single_r2_frob": 0.43349,
+                "gpa5_minus_best_single": {
+                  "bootstrap_seed": 5750,
+                  "n_boot": 10000,
+                  "n_groups": 399,
+                  "delta_r2_frob": -0.04123,
+                  "r2_boot_ci95": [
+                    -0.04684,
+                    -0.0358
+                  ],
+                  "r2_boot_p": 0.0001,
+                  "r2_excludes_zero": true,
+                  "delta_top1": -0.02314,
+                  "top1_boot_ci95": [
+                    -0.03875,
+                    -0.00772
+                  ],
+                  "top1_boot_p": 0.0024,
+                  "top1_excludes_zero": true
+                },
+                "gpa5_minus_fixed_ref": {
+                  "bootstrap_seed": 6750,
+                  "n_boot": 10000,
+                  "n_groups": 399,
+                  "delta_r2_frob": -0.04123,
+                  "r2_boot_ci95": [
+                    -0.04686,
+                    -0.03569
+                  ],
+                  "r2_boot_p": 0.0001,
+                  "r2_excludes_zero": true,
+                  "delta_top1": -0.02314,
+                  "top1_boot_ci95": [
+                    -0.03844,
+                    -0.00791
+                  ],
+                  "top1_boot_p": 0.0036,
+                  "top1_excludes_zero": true
+                },
+                "chosen_alphas_gpa5": null,
+                "chosen_alphas_best_single": null
+              }
+            }
+          }
+        }
+      },
+      "depth_85": {
+        "var_kept_k1024": {
+          "gemma4_31b": 0.832182,
+          "qwen38_27b": 0.909934,
+          "inkling2_mini": 0.9549,
+          "llama31_8b": 0.919088,
+          "mistral7b": 0.901174,
+          "phi4_mini": 0.922775,
+          "olmo3_7b": 0.81885
+        },
+        "by_map": {
+          "ridge": {
+            "gpa5_mean_r2_frob": 0.63251,
+            "single_teacher_mean_r2_frob": {
+              "gemma4_31b": 0.46525,
+              "qwen38_27b": 0.50825,
+              "inkling2_mini": 0.4953,
+              "llama31_8b": 0.65488,
+              "mistral7b": 0.52799
+            },
+            "best_single_teacher_pooled": "llama31_8b",
+            "gpa5_minus_best_single_pooled": {
+              "bootstrap_seed": 3900,
+              "n_boot": 10000,
+              "n_groups": 399,
+              "delta_r2_frob": -0.02236,
+              "r2_boot_ci95": [
+                -0.02493,
+                -0.01979
+              ],
+              "r2_boot_p": 0.0001,
+              "r2_excludes_zero": true,
+              "delta_top1": 0.03891,
+              "top1_boot_ci95": [
+                0.02735,
+                0.05076
+              ],
+              "top1_boot_p": 0.0001,
+              "top1_excludes_zero": true
+            },
+            "gpa5_minus_fixed_ref_pooled": {
+              "bootstrap_seed": 4900,
+              "n_boot": 10000,
+              "n_groups": 399,
+              "delta_r2_frob": -0.02236,
+              "r2_boot_ci95": [
+                -0.02498,
+                -0.01977
+              ],
+              "r2_boot_p": 0.0001,
+              "r2_excludes_zero": true,
+              "delta_top1": 0.03891,
+              "top1_boot_ci95": [
+                0.027,
+                0.05055
+              ],
+              "top1_boot_p": 0.0001,
+              "top1_excludes_zero": true
+            },
+            "ci_includes_zero": false,
+            "by_blind_target": {
+              "phi4_mini": {
+                "gpa5_r2_frob": 0.68626,
+                "best_single_teacher": "llama31_8b",
+                "best_single_r2_frob": 0.71695,
+                "gpa5_minus_best_single": {
+                  "bootstrap_seed": 5900,
+                  "n_boot": 10000,
+                  "n_groups": 399,
+                  "delta_r2_frob": -0.03069,
+                  "r2_boot_ci95": [
+                    -0.03388,
+                    -0.02752
+                  ],
+                  "r2_boot_p": 0.0001,
+                  "r2_excludes_zero": true,
+                  "delta_top1": 0.02898,
+                  "top1_boot_ci95": [
+                    0.01445,
+                    0.04329
+                  ],
+                  "top1_boot_p": 0.0001,
+                  "top1_excludes_zero": true
+                },
+                "gpa5_minus_fixed_ref": {
+                  "bootstrap_seed": 6900,
+                  "n_boot": 10000,
+                  "n_groups": 399,
+                  "delta_r2_frob": -0.03069,
+                  "r2_boot_ci95": [
+                    -0.03384,
+                    -0.02749
+                  ],
+                  "r2_boot_p": 0.0001,
+                  "r2_excludes_zero": true,
+                  "delta_top1": 0.02898,
+                  "top1_boot_ci95": [
+                    0.01452,
+                    0.04365
+                  ],
+                  "top1_boot_p": 0.0002,
+                  "top1_excludes_zero": true
+                },
+                "chosen_alphas_gpa5": [
+                  1000.0,
+                  1000.0
+                ],
+                "chosen_alphas_best_single": [
+                  1000.0,
+                  1000.0
+                ]
+              },
+              "olmo3_7b": {
+                "gpa5_r2_frob": 0.57877,
+                "best_single_teacher": "llama31_8b",
+                "best_single_r2_frob": 0.59281,
+                "gpa5_minus_best_single": {
+                  "bootstrap_seed": 5900,
+                  "n_boot": 10000,
+                  "n_groups": 399,
+                  "delta_r2_frob": -0.01404,
+                  "r2_boot_ci95": [
+                    -0.01659,
+                    -0.01158
+                  ],
+                  "r2_boot_p": 0.0001,
+                  "r2_excludes_zero": true,
+                  "delta_top1": 0.04884,
+                  "top1_boot_ci95": [
+                    0.03522,
+                    0.0624
+                  ],
+                  "top1_boot_p": 0.0001,
+                  "top1_excludes_zero": true
+                },
+                "gpa5_minus_fixed_ref": {
+                  "bootstrap_seed": 6900,
+                  "n_boot": 10000,
+                  "n_groups": 399,
+                  "delta_r2_frob": -0.01404,
+                  "r2_boot_ci95": [
+                    -0.01649,
+                    -0.01152
+                  ],
+                  "r2_boot_p": 0.0001,
+                  "r2_excludes_zero": true,
+                  "delta_top1": 0.04884,
+                  "top1_boot_ci95": [
+                    0.03509,
+                    0.06276
+                  ],
+                  "top1_boot_p": 0.0001,
+                  "top1_excludes_zero": true
+                },
+                "chosen_alphas_gpa5": [
+                  1000.0,
+                  1000.0
+                ],
+                "chosen_alphas_best_single": [
+                  1000.0,
+                  1000.0
+                ]
+              }
+            }
+          },
+          "procrustes": {
+            "gpa5_mean_r2_frob": 0.43046,
+            "single_teacher_mean_r2_frob": {
+              "gemma4_31b": -0.05357,
+              "qwen38_27b": 0.08912,
+              "inkling2_mini": 0.1523,
+              "llama31_8b": 0.49246,
+              "mistral7b": 0.21909
+            },
+            "best_single_teacher_pooled": "llama31_8b",
+            "gpa5_minus_best_single_pooled": {
+              "bootstrap_seed": 3900,
+              "n_boot": 10000,
+              "n_groups": 399,
+              "delta_r2_frob": -0.062,
+              "r2_boot_ci95": [
+                -0.06729,
+                -0.05653
+              ],
+              "r2_boot_p": 0.0001,
+              "r2_excludes_zero": true,
+              "delta_top1": 0.00619,
+              "top1_boot_ci95": [
+                -0.00666,
+                0.0184
+              ],
+              "top1_boot_p": 0.3246,
+              "top1_excludes_zero": false
+            },
+            "gpa5_minus_fixed_ref_pooled": {
+              "bootstrap_seed": 4900,
+              "n_boot": 10000,
+              "n_groups": 399,
+              "delta_r2_frob": -0.062,
+              "r2_boot_ci95": [
+                -0.06737,
+                -0.05659
+              ],
+              "r2_boot_p": 0.0001,
+              "r2_excludes_zero": true,
+              "delta_top1": 0.00619,
+              "top1_boot_ci95": [
+                -0.00631,
+                0.01864
+              ],
+              "top1_boot_p": 0.3264,
+              "top1_excludes_zero": false
+            },
+            "ci_includes_zero": false,
+            "by_blind_target": {
+              "phi4_mini": {
+                "gpa5_r2_frob": 0.46973,
+                "best_single_teacher": "llama31_8b",
+                "best_single_r2_frob": 0.55121,
+                "gpa5_minus_best_single": {
+                  "bootstrap_seed": 5900,
+                  "n_boot": 10000,
+                  "n_groups": 399,
+                  "delta_r2_frob": -0.08148,
+                  "r2_boot_ci95": [
+                    -0.08756,
+                    -0.0751
+                  ],
+                  "r2_boot_p": 0.0001,
+                  "r2_excludes_zero": true,
+                  "delta_top1": -0.00911,
+                  "top1_boot_ci95": [
+                    -0.02496,
+                    0.00649
+                  ],
+                  "top1_boot_p": 0.2584,
+                  "top1_excludes_zero": false
+                },
+                "gpa5_minus_fixed_ref": {
+                  "bootstrap_seed": 6900,
+                  "n_boot": 10000,
+                  "n_groups": 399,
+                  "delta_r2_frob": -0.08148,
+                  "r2_boot_ci95": [
+                    -0.08755,
+                    -0.0749
+                  ],
+                  "r2_boot_p": 0.0001,
+                  "r2_excludes_zero": true,
+                  "delta_top1": -0.00911,
+                  "top1_boot_ci95": [
+                    -0.02457,
+                    0.00664
+                  ],
+                  "top1_boot_p": 0.2674,
+                  "top1_excludes_zero": false
+                },
+                "chosen_alphas_gpa5": null,
+                "chosen_alphas_best_single": null
+              },
+              "olmo3_7b": {
+                "gpa5_r2_frob": 0.39119,
+                "best_single_teacher": "llama31_8b",
+                "best_single_r2_frob": 0.43372,
+                "gpa5_minus_best_single": {
+                  "bootstrap_seed": 5900,
+                  "n_boot": 10000,
+                  "n_groups": 399,
+                  "delta_r2_frob": -0.04253,
+                  "r2_boot_ci95": [
+                    -0.04789,
+                    -0.0372
+                  ],
+                  "r2_boot_p": 0.0001,
+                  "r2_excludes_zero": true,
+                  "delta_top1": 0.0215,
+                  "top1_boot_ci95": [
+                    0.00643,
+                    0.03629
+                  ],
+                  "top1_boot_p": 0.0062,
+                  "top1_excludes_zero": true
+                },
+                "gpa5_minus_fixed_ref": {
+                  "bootstrap_seed": 6900,
+                  "n_boot": 10000,
+                  "n_groups": 399,
+                  "delta_r2_frob": -0.04253,
+                  "r2_boot_ci95": [
+                    -0.04783,
+                    -0.03715
+                  ],
+                  "r2_boot_p": 0.0001,
+                  "r2_excludes_zero": true,
+                  "delta_top1": 0.0215,
+                  "top1_boot_ci95": [
+                    0.00646,
+                    0.0365
+                  ],
+                  "top1_boot_p": 0.0068,
+                  "top1_excludes_zero": true
+                },
+                "chosen_alphas_gpa5": null,
+                "chosen_alphas_best_single": null
+              }
+            }
+          }
+        }
+      },
+      "depth_90": {
+        "var_kept_k1024": {
+          "gemma4_31b": 0.816321,
+          "qwen38_27b": 0.892696,
+          "inkling2_mini": 0.956143,
+          "llama31_8b": 0.913514,
+          "mistral7b": 0.897901,
+          "phi4_mini": 0.920966,
+          "olmo3_7b": 0.815782
+        },
+        "by_map": {
+          "ridge": {
+            "gpa5_mean_r2_frob": 0.62237,
+            "single_teacher_mean_r2_frob": {
+              "gemma4_31b": 0.42513,
+              "qwen38_27b": 0.50086,
+              "inkling2_mini": 0.45291,
+              "llama31_8b": 0.65044,
+              "mistral7b": 0.51851
+            },
+            "best_single_teacher_pooled": "llama31_8b",
+            "gpa5_minus_best_single_pooled": {
+              "bootstrap_seed": 3950,
+              "n_boot": 10000,
+              "n_groups": 399,
+              "delta_r2_frob": -0.02807,
+              "r2_boot_ci95": [
+                -0.03074,
+                -0.02543
+              ],
+              "r2_boot_p": 0.0001,
+              "r2_excludes_zero": true,
+              "delta_top1": 0.04908,
+              "top1_boot_ci95": [
+                0.03801,
+                0.06003
+              ],
+              "top1_boot_p": 0.0001,
+              "top1_excludes_zero": true
+            },
+            "gpa5_minus_fixed_ref_pooled": {
+              "bootstrap_seed": 4950,
+              "n_boot": 10000,
+              "n_groups": 399,
+              "delta_r2_frob": -0.02807,
+              "r2_boot_ci95": [
+                -0.03083,
+                -0.02539
+              ],
+              "r2_boot_p": 0.0001,
+              "r2_excludes_zero": true,
+              "delta_top1": 0.04908,
+              "top1_boot_ci95": [
+                0.03781,
+                0.06009
+              ],
+              "top1_boot_p": 0.0001,
+              "top1_excludes_zero": true
+            },
+            "ci_includes_zero": false,
+            "by_blind_target": {
+              "phi4_mini": {
+                "gpa5_r2_frob": 0.67481,
+                "best_single_teacher": "llama31_8b",
+                "best_single_r2_frob": 0.71163,
+                "gpa5_minus_best_single": {
+                  "bootstrap_seed": 5950,
+                  "n_boot": 10000,
+                  "n_groups": 399,
+                  "delta_r2_frob": -0.03682,
+                  "r2_boot_ci95": [
+                    -0.04005,
+                    -0.03358
+                  ],
+                  "r2_boot_p": 0.0001,
+                  "r2_excludes_zero": true,
+                  "delta_top1": 0.0437,
+                  "top1_boot_ci95": [
+                    0.02977,
+                    0.05785
+                  ],
+                  "top1_boot_p": 0.0001,
+                  "top1_excludes_zero": true
+                },
+                "gpa5_minus_fixed_ref": {
+                  "bootstrap_seed": 6950,
+                  "n_boot": 10000,
+                  "n_groups": 399,
+                  "delta_r2_frob": -0.03682,
+                  "r2_boot_ci95": [
+                    -0.04011,
+                    -0.03362
+                  ],
+                  "r2_boot_p": 0.0001,
+                  "r2_excludes_zero": true,
+                  "delta_top1": 0.0437,
+                  "top1_boot_ci95": [
+                    0.02965,
+                    0.05764
+                  ],
+                  "top1_boot_p": 0.0001,
+                  "top1_excludes_zero": true
+                },
+                "chosen_alphas_gpa5": [
+                  1000.0,
+                  1000.0
+                ],
+                "chosen_alphas_best_single": [
+                  1000.0,
+                  1000.0
+                ]
+              },
+              "olmo3_7b": {
+                "gpa5_r2_frob": 0.56993,
+                "best_single_teacher": "llama31_8b",
+                "best_single_r2_frob": 0.58926,
+                "gpa5_minus_best_single": {
+                  "bootstrap_seed": 5950,
+                  "n_boot": 10000,
+                  "n_groups": 399,
+                  "delta_r2_frob": -0.01933,
+                  "r2_boot_ci95": [
+                    -0.02187,
+                    -0.01689
+                  ],
+                  "r2_boot_p": 0.0001,
+                  "r2_excludes_zero": true,
+                  "delta_top1": 0.05445,
+                  "top1_boot_ci95": [
+                    0.04038,
+                    0.06859
+                  ],
+                  "top1_boot_p": 0.0001,
+                  "top1_excludes_zero": true
+                },
+                "gpa5_minus_fixed_ref": {
+                  "bootstrap_seed": 6950,
+                  "n_boot": 10000,
+                  "n_groups": 399,
+                  "delta_r2_frob": -0.01933,
+                  "r2_boot_ci95": [
+                    -0.02188,
+                    -0.01692
+                  ],
+                  "r2_boot_p": 0.0001,
+                  "r2_excludes_zero": true,
+                  "delta_top1": 0.05445,
+                  "top1_boot_ci95": [
+                    0.04059,
+                    0.06824
+                  ],
+                  "top1_boot_p": 0.0001,
+                  "top1_excludes_zero": true
+                },
+                "chosen_alphas_gpa5": [
+                  1000.0,
+                  1000.0
+                ],
+                "chosen_alphas_best_single": [
+                  1000.0,
+                  1000.0
+                ]
+              }
+            }
+          },
+          "procrustes": {
+            "gpa5_mean_r2_frob": 0.39563,
+            "single_teacher_mean_r2_frob": {
+              "gemma4_31b": -0.16433,
+              "qwen38_27b": 0.09531,
+              "inkling2_mini": -0.00851,
+              "llama31_8b": 0.48201,
+              "mistral7b": 0.18929
+            },
+            "best_single_teacher_pooled": "llama31_8b",
+            "gpa5_minus_best_single_pooled": {
+              "bootstrap_seed": 3950,
+              "n_boot": 10000,
+              "n_groups": 399,
+              "delta_r2_frob": -0.08638,
+              "r2_boot_ci95": [
+                -0.09242,
+                -0.08051
+              ],
+              "r2_boot_p": 0.0001,
+              "r2_excludes_zero": true,
+              "delta_top1": 0.03307,
+              "top1_boot_ci95": [
+                0.0208,
+                0.04526
+              ],
+              "top1_boot_p": 0.0001,
+              "top1_excludes_zero": true
+            },
+            "gpa5_minus_fixed_ref_pooled": {
+              "bootstrap_seed": 4950,
+              "n_boot": 10000,
+              "n_groups": 399,
+              "delta_r2_frob": -0.08638,
+              "r2_boot_ci95": [
+                -0.09249,
+                -0.08034
+              ],
+              "r2_boot_p": 0.0001,
+              "r2_excludes_zero": true,
+              "delta_top1": 0.03307,
+              "top1_boot_ci95": [
+                0.02095,
+                0.04533
+              ],
+              "top1_boot_p": 0.0001,
+              "top1_excludes_zero": true
+            },
+            "ci_includes_zero": false,
+            "by_blind_target": {
+              "phi4_mini": {
+                "gpa5_r2_frob": 0.42928,
+                "best_single_teacher": "llama31_8b",
+                "best_single_r2_frob": 0.54275,
+                "gpa5_minus_best_single": {
+                  "bootstrap_seed": 5950,
+                  "n_boot": 10000,
+                  "n_groups": 399,
+                  "delta_r2_frob": -0.11346,
+                  "r2_boot_ci95": [
+                    -0.1205,
+                    -0.10631
+                  ],
+                  "r2_boot_p": 0.0001,
+                  "r2_excludes_zero": true,
+                  "delta_top1": 0.0215,
+                  "top1_boot_ci95": [
+                    0.00628,
+                    0.03691
+                  ],
+                  "top1_boot_p": 0.0062,
+                  "top1_excludes_zero": true
+                },
+                "gpa5_minus_fixed_ref": {
+                  "bootstrap_seed": 6950,
+                  "n_boot": 10000,
+                  "n_groups": 399,
+                  "delta_r2_frob": -0.11346,
+                  "r2_boot_ci95": [
+                    -0.12062,
+                    -0.10655
+                  ],
+                  "r2_boot_p": 0.0001,
+                  "r2_excludes_zero": true,
+                  "delta_top1": 0.0215,
+                  "top1_boot_ci95": [
+                    0.00628,
+                    0.03664
+                  ],
+                  "top1_boot_p": 0.0076,
+                  "top1_excludes_zero": true
+                },
+                "chosen_alphas_gpa5": null,
+                "chosen_alphas_best_single": null
+              },
+              "olmo3_7b": {
+                "gpa5_r2_frob": 0.36198,
+                "best_single_teacher": "llama31_8b",
+                "best_single_r2_frob": 0.42127,
+                "gpa5_minus_best_single": {
+                  "bootstrap_seed": 5950,
+                  "n_boot": 10000,
+                  "n_groups": 399,
+                  "delta_r2_frob": -0.05929,
+                  "r2_boot_ci95": [
+                    -0.06509,
+                    -0.05369
+                  ],
+                  "r2_boot_p": 0.0001,
+                  "r2_excludes_zero": true,
+                  "delta_top1": 0.04464,
+                  "top1_boot_ci95": [
+                    0.03015,
+                    0.05905
+                  ],
+                  "top1_boot_p": 0.0001,
+                  "top1_excludes_zero": true
+                },
+                "gpa5_minus_fixed_ref": {
+                  "bootstrap_seed": 6950,
+                  "n_boot": 10000,
+                  "n_groups": 399,
+                  "delta_r2_frob": -0.05929,
+                  "r2_boot_ci95": [
+                    -0.06508,
+                    -0.0539
+                  ],
+                  "r2_boot_p": 0.0001,
+                  "r2_excludes_zero": true,
+                  "delta_top1": 0.04464,
+                  "top1_boot_ci95": [
+                    0.03025,
+                    0.05906
+                  ],
+                  "top1_boot_p": 0.0001,
+                  "top1_excludes_zero": true
+                },
+                "chosen_alphas_gpa5": null,
+                "chosen_alphas_best_single": null
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "world_myth_5fam_k1024": {
+    "fixed_preselected_teacher": "mistral7b",
+    "k_dim": 1024,
+    "n_train_passages": 2483,
+    "n_eval_groups": 380,
+    "n_eval_pts": 2750,
+    "fold_split_seed": 2588,
+    "by_depth": {
+      "depth_70": {
+        "var_kept_k1024": {
+          "gemma4_31b": 0.811276,
+          "qwen38_27b": 0.82839,
+          "inkling2_mini": 0.88214,
+          "llama31_8b": 0.912766,
+          "mistral7b": 0.908947,
+          "phi4_mini": 0.938843,
+          "olmo3_7b": 0.845351
+        },
+        "by_map": {
+          "ridge": {
+            "gpa5_mean_r2_frob": 0.58408,
+            "single_teacher_mean_r2_frob": {
+              "gemma4_31b": 0.38286,
+              "qwen38_27b": 0.50738,
+              "inkling2_mini": 0.39555,
+              "llama31_8b": 0.56503,
+              "mistral7b": 0.57353
+            },
+            "best_single_teacher_pooled": "mistral7b",
+            "gpa5_minus_best_single_pooled": {
+              "bootstrap_seed": 3750,
+              "n_boot": 10000,
+              "n_groups": 380,
+              "delta_r2_frob": 0.01056,
+              "r2_boot_ci95": [
+                0.0091,
+                0.01199
+              ],
+              "r2_boot_p": 0.0001,
+              "r2_excludes_zero": true,
+              "delta_top1": 0.03491,
+              "top1_boot_ci95": [
+                0.02646,
+                0.04349
+              ],
+              "top1_boot_p": 0.0001,
+              "top1_excludes_zero": true
+            },
+            "gpa5_minus_fixed_ref_pooled": {
+              "bootstrap_seed": 4750,
+              "n_boot": 10000,
+              "n_groups": 380,
+              "delta_r2_frob": 0.01056,
+              "r2_boot_ci95": [
+                0.0091,
+                0.01202
+              ],
+              "r2_boot_p": 0.0001,
+              "r2_excludes_zero": true,
+              "delta_top1": 0.03491,
+              "top1_boot_ci95": [
+                0.02641,
+                0.04369
+              ],
+              "top1_boot_p": 0.0001,
+              "top1_excludes_zero": true
+            },
+            "ci_includes_zero": false,
+            "by_blind_target": {
+              "phi4_mini": {
+                "gpa5_r2_frob": 0.63732,
+                "best_single_teacher": "mistral7b",
+                "best_single_r2_frob": 0.62819,
+                "gpa5_minus_best_single": {
+                  "bootstrap_seed": 5750,
+                  "n_boot": 10000,
+                  "n_groups": 380,
+                  "delta_r2_frob": 0.00913,
+                  "r2_boot_ci95": [
+                    0.00743,
+                    0.01085
+                  ],
+                  "r2_boot_p": 0.0001,
+                  "r2_excludes_zero": true,
+                  "delta_top1": 0.02982,
+                  "top1_boot_ci95": [
+                    0.0184,
+                    0.04126
+                  ],
+                  "top1_boot_p": 0.0001,
+                  "top1_excludes_zero": true
+                },
+                "gpa5_minus_fixed_ref": {
+                  "bootstrap_seed": 6750,
+                  "n_boot": 10000,
+                  "n_groups": 380,
+                  "delta_r2_frob": 0.00913,
+                  "r2_boot_ci95": [
+                    0.00745,
+                    0.01082
+                  ],
+                  "r2_boot_p": 0.0001,
+                  "r2_excludes_zero": true,
+                  "delta_top1": 0.02982,
+                  "top1_boot_ci95": [
+                    0.01842,
+                    0.04099
+                  ],
+                  "top1_boot_p": 0.0001,
+                  "top1_excludes_zero": true
+                },
+                "chosen_alphas_gpa5": [
+                  1000.0,
+                  1000.0
+                ],
+                "chosen_alphas_best_single": [
+                  1000.0,
+                  1000.0
+                ]
+              },
+              "olmo3_7b": {
+                "gpa5_r2_frob": 0.53085,
+                "best_single_teacher": "mistral7b",
+                "best_single_r2_frob": 0.51887,
+                "gpa5_minus_best_single": {
+                  "bootstrap_seed": 5750,
+                  "n_boot": 10000,
+                  "n_groups": 380,
+                  "delta_r2_frob": 0.01198,
+                  "r2_boot_ci95": [
+                    0.01036,
+                    0.01364
+                  ],
+                  "r2_boot_p": 0.0001,
+                  "r2_excludes_zero": true,
+                  "delta_top1": 0.04,
+                  "top1_boot_ci95": [
+                    0.02874,
+                    0.05134
+                  ],
+                  "top1_boot_p": 0.0001,
+                  "top1_excludes_zero": true
+                },
+                "gpa5_minus_fixed_ref": {
+                  "bootstrap_seed": 6750,
+                  "n_boot": 10000,
+                  "n_groups": 380,
+                  "delta_r2_frob": 0.01198,
+                  "r2_boot_ci95": [
+                    0.01034,
+                    0.01359
+                  ],
+                  "r2_boot_p": 0.0001,
+                  "r2_excludes_zero": true,
+                  "delta_top1": 0.04,
+                  "top1_boot_ci95": [
+                    0.02881,
+                    0.05148
+                  ],
+                  "top1_boot_p": 0.0001,
+                  "top1_excludes_zero": true
+                },
+                "chosen_alphas_gpa5": [
+                  1000.0,
+                  1000.0
+                ],
+                "chosen_alphas_best_single": [
+                  1000.0,
+                  1000.0
+                ]
+              }
+            }
+          },
+          "procrustes": {
+            "gpa5_mean_r2_frob": 0.36449,
+            "single_teacher_mean_r2_frob": {
+              "gemma4_31b": -0.31163,
+              "qwen38_27b": 0.13481,
+              "inkling2_mini": -0.20381,
+              "llama31_8b": 0.30163,
+              "mistral7b": 0.33742
+            },
+            "best_single_teacher_pooled": "mistral7b",
+            "gpa5_minus_best_single_pooled": {
+              "bootstrap_seed": 3750,
+              "n_boot": 10000,
+              "n_groups": 380,
+              "delta_r2_frob": 0.02707,
+              "r2_boot_ci95": [
+                0.02175,
+                0.03248
+              ],
+              "r2_boot_p": 0.0001,
+              "r2_excludes_zero": true,
+              "delta_top1": 0.03182,
+              "top1_boot_ci95": [
+                0.02496,
+                0.03905
+              ],
+              "top1_boot_p": 0.0001,
+              "top1_excludes_zero": true
+            },
+            "gpa5_minus_fixed_ref_pooled": {
+              "bootstrap_seed": 4750,
+              "n_boot": 10000,
+              "n_groups": 380,
+              "delta_r2_frob": 0.02707,
+              "r2_boot_ci95": [
+                0.02178,
+                0.03246
+              ],
+              "r2_boot_p": 0.0001,
+              "r2_excludes_zero": true,
+              "delta_top1": 0.03182,
+              "top1_boot_ci95": [
+                0.02477,
+                0.03912
+              ],
+              "top1_boot_p": 0.0001,
+              "top1_excludes_zero": true
+            },
+            "ci_includes_zero": false,
+            "by_blind_target": {
+              "phi4_mini": {
+                "gpa5_r2_frob": 0.41092,
+                "best_single_teacher": "mistral7b",
+                "best_single_r2_frob": 0.38824,
+                "gpa5_minus_best_single": {
+                  "bootstrap_seed": 5750,
+                  "n_boot": 10000,
+                  "n_groups": 380,
+                  "delta_r2_frob": 0.02268,
+                  "r2_boot_ci95": [
+                    0.01684,
+                    0.02851
+                  ],
+                  "r2_boot_p": 0.0001,
+                  "r2_excludes_zero": true,
+                  "delta_top1": 0.02291,
+                  "top1_boot_ci95": [
+                    0.0137,
+                    0.03215
+                  ],
+                  "top1_boot_p": 0.0001,
+                  "top1_excludes_zero": true
+                },
+                "gpa5_minus_fixed_ref": {
+                  "bootstrap_seed": 6750,
+                  "n_boot": 10000,
+                  "n_groups": 380,
+                  "delta_r2_frob": 0.02268,
+                  "r2_boot_ci95": [
+                    0.01682,
+                    0.02853
+                  ],
+                  "r2_boot_p": 0.0001,
+                  "r2_excludes_zero": true,
+                  "delta_top1": 0.02291,
+                  "top1_boot_ci95": [
+                    0.01402,
+                    0.03241
+                  ],
+                  "top1_boot_p": 0.0001,
+                  "top1_excludes_zero": true
+                },
+                "chosen_alphas_gpa5": null,
+                "chosen_alphas_best_single": null
+              },
+              "olmo3_7b": {
+                "gpa5_r2_frob": 0.31805,
+                "best_single_teacher": "mistral7b",
+                "best_single_r2_frob": 0.2866,
+                "gpa5_minus_best_single": {
+                  "bootstrap_seed": 5750,
+                  "n_boot": 10000,
+                  "n_groups": 380,
+                  "delta_r2_frob": 0.03145,
+                  "r2_boot_ci95": [
+                    0.02629,
+                    0.03673
+                  ],
+                  "r2_boot_p": 0.0001,
+                  "r2_excludes_zero": true,
+                  "delta_top1": 0.04073,
+                  "top1_boot_ci95": [
+                    0.03085,
+                    0.05066
+                  ],
+                  "top1_boot_p": 0.0001,
+                  "top1_excludes_zero": true
+                },
+                "gpa5_minus_fixed_ref": {
+                  "bootstrap_seed": 6750,
+                  "n_boot": 10000,
+                  "n_groups": 380,
+                  "delta_r2_frob": 0.03145,
+                  "r2_boot_ci95": [
+                    0.02603,
+                    0.03674
+                  ],
+                  "r2_boot_p": 0.0001,
+                  "r2_excludes_zero": true,
+                  "delta_top1": 0.04073,
+                  "top1_boot_ci95": [
+                    0.03102,
+                    0.05069
+                  ],
+                  "top1_boot_p": 0.0001,
+                  "top1_excludes_zero": true
+                },
+                "chosen_alphas_gpa5": null,
+                "chosen_alphas_best_single": null
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "elapsed_sec": 425.1
+}

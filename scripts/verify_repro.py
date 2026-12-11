@@ -8,7 +8,7 @@ Checks:
      across all Python modules (zero `.pyc` writes).
   3. Exact presence of all 9 publication figures (PNG + PDF in paper/figures/ and PDF in paper/arxiv/figures/),
      hero PNG, committed spoken-audio fixture, dual-audience Word review copy (`paper/The_Jung_Plato_Lattice_v6.docx`),
-     87 verified references across paper.md, references.bib, and main.bbl, third-party license files
+     94 verified references across paper.md, references.bib, and main.bbl, third-party license files
      (`THIRD_PARTY_LICENSES.md`, `LICENSES/Apache-2.0.txt`), pure-ASCII `IEEEtran.cls`, mandatory AI-use disclosure,
      and strict arXiv LaTeX hygiene (\\pdfoutput=1 header, pure ASCII main.tex, zero \\resizebox, zero mid-sentence ---,
      zero unescaped ~digits).
@@ -137,7 +137,7 @@ def check_paper_and_figures():
     bbl = bbl_path.read_text()
 
     figs = re.findall(r"!\[[^\]]*\]\((figures/[^)]+)\)", txt)
-    assert len(figs) == 9, f"Expected 9 embedded figures, found {len(figs)}"
+    assert len(figs) == 10, f"Expected 10 embedded figures, found {len(figs)}"
     for f in figs:
         png = paper.parent / f
         pdf = png.with_suffix(".pdf")
@@ -152,9 +152,9 @@ def check_paper_and_figures():
     refs_md = [l for l in txt.split("## References", 1)[1].splitlines() if l.startswith("- ")]
     refs_bib = re.findall(r"^@[a-zA-Z]+\{", bib, flags=re.M)
     refs_bbl = re.findall(r"^\\bibitem\{", bbl, flags=re.M)
-    assert len(refs_md) == 87, f"Expected 87 references in paper.md, found {len(refs_md)}"
-    assert len(refs_bib) == 87, f"Expected 87 BibTeX entries in references.bib, found {len(refs_bib)}"
-    assert len(refs_bbl) == 87, f"Expected 87 \\bibitem entries in main.bbl, found {len(refs_bbl)}"
+    assert len(refs_md) == 94, f"Expected 94 references in paper.md, found {len(refs_md)}"
+    assert len(refs_bib) == 94, f"Expected 94 BibTeX entries in references.bib, found {len(refs_bib)}"
+    assert len(refs_bbl) == 94, f"Expected 94 \\bibitem entries in main.bbl, found {len(refs_bbl)}"
 
     # Dual-audience Microsoft Word (.docx) review copy presence & archive validity
     docx_path = ROOT / "paper" / "The_Jung_Plato_Lattice_v6.docx"
@@ -218,7 +218,7 @@ def check_paper_and_figures():
     ):
         assert needle in readme_txt, f"Headline value '{needle}' missing from README.md!"
 
-    print(f"[PASS] Paper, Word .docx, licenses, v6 runners ({len(v6_runners)}), & arXiv hygiene verified: 9 figures + hero PNG, {len(refs_md)}/{len(refs_bib)}/{len(refs_bbl)} refs (md/bib/bbl), pure-ASCII LaTeX & IEEEtran.cls.")
+    print(f"[PASS] Paper, Word .docx, licenses, v6 runners ({len(v6_runners)}), & arXiv hygiene verified: 10 figures + hero PNG, {len(refs_md)}/{len(refs_bib)}/{len(refs_bbl)} refs (md/bib/bbl), pure-ASCII LaTeX & IEEEtran.cls.")
 
 
 def check_arxiv_tarball():
@@ -239,6 +239,7 @@ def check_arxiv_tarball():
         "figures/fig7_depth_and_actor_binding.pdf",
         "figures/fig8_e4b_50pct_transplant.pdf",
         "figures/fig9_historical_folklore_audit.pdf",
+        "figures/fig10_pca_eigenvalue_spectra.pdf",
     }
     with tarfile.open(tar_path, "r:gz") as tf:
         members = tf.getmembers()
@@ -1534,12 +1535,122 @@ def run_unit_tests():
         print(f"[SKIP] Optional tests skipped due to missing packages: {', '.join(skipped)}")
 
 
+def check_sec4_1_three_map_sync():
+    """Verify exact JSON-to-paper/notes parity for Section 4.1 3-map (rotation-only, per-axis-scale, ridge) figures, CIs & 3-way shares."""
+    sec41_p = ROOT / "bench" / "archetypes" / "zero_damage_qwen600m" / "rigorous_retest" / "v4_reasoning_unlock" / "paper_sec4_1_ridge_procrustes_report.json"
+    assert sec41_p.exists(), f"Missing committed Section 4.1 3-map JSON: {sec41_p}"
+    d = json.loads(sec41_p.read_text(encoding="utf-8"))
+    paper_md = (ROOT / "paper" / "paper.md").read_text(encoding="utf-8")
+    main_tex = (ROOT / "paper" / "arxiv" / "main.tex").read_text(encoding="utf-8")
+    notes_md = (ROOT / "notes" / "exp255_256_zero_damage_and_living_crystal.md").read_text(encoding="utf-8")
+
+    ct = d["depth_30_sec4_1_headline"]["paired_boot_10k_consensus_minus_single_teacher"]["C5_minus_mistral7b"]
+    for bk in ("phi4_mini", "olmo3_7b"):
+        proc_f = ct["procrustes"][bk]["r2_frob"]
+        proc_o = ct["procrustes"][bk]["r2_opt"]
+        pas_f = ct["procrustes_per_axis_scale"][bk]["r2_frob"]
+        rdg_f = ct["ridge"][bk]["r2_frob"]
+        for metric_obj in (proc_f, proc_o, pas_f, rdg_f):
+            val_s = f"+{metric_obj['diff']:.4f}"
+            ci_md = f"[+{metric_obj['ci95'][0]:.4f}, +{metric_obj['ci95'][1]:.4f}]"
+            ci_tex = f"[+{metric_obj['ci95'][0]:.4f},+{metric_obj['ci95'][1]:.4f}]"
+            assert val_s in paper_md and ci_md in paper_md, f"Sec 4.1 {bk} {val_s} {ci_md} missing from paper.md!"
+            assert val_s in main_tex and ci_tex in main_tex, f"Sec 4.1 {bk} {val_s} {ci_tex} missing from main.tex!"
+            assert val_s in notes_md and ci_md in notes_md, f"Sec 4.1 {bk} {val_s} {ci_md} missing from notes!"
+        # Verify exact 3-way breakdown shares of rotation-only advantage (per-axis scale / other linear / not linearly recoverable)
+        gp, ga, gr = proc_f["diff"], pas_f["diff"], rdg_f["diff"]
+        sh_pas = f"{(gp - ga) / gp * 100:.1f}"
+        sh_oth = f"{(ga - gr) / gp * 100:.1f}"
+        sh_nlr = f"{gr / gp * 100:.1f}"
+        for sh in (sh_pas, sh_oth, sh_nlr):
+            assert f"{sh}%" in paper_md, f"Sec 4.1 {bk} share {sh}% missing from paper.md!"
+            assert f"{sh}\\%" in main_tex, f"Sec 4.1 {bk} share {sh}\\% missing from main.tex!"
+            assert f"{sh}%" in notes_md, f"Sec 4.1 {bk} share {sh}% missing from notes!"
+
+    # Verify 50%-depth C3_50 ridge contrast (vs both best single teacher & fixed Mistral 7B) + C5 vs C3_50 line-up caveat
+    d50 = d["depth_50_consensus_repeat"]
+    c50 = d50["paired_boot_10k_consensus_minus_single_teacher"]
+    b50 = d50["best_single_teacher_by_map_and_target"]["ridge"]
+    for bk in ("phi4_mini", "olmo3_7b"):
+        bt = b50[bk]["best_r2_frob_teacher"]
+        best_pts = f"+{c50[f'C3_50_minus_{bt}']['ridge'][bk]['r2_frob']['diff'] * 100:.1f}"
+        fix_pts = f"+{c50['C3_50_minus_mistral7b']['ridge'][bk]['r2_frob']['diff'] * 100:.1f}"
+        for label, doc in [("paper.md", paper_md), ("main.tex", main_tex), ("notes", notes_md)]:
+            assert best_pts in doc, f"Sec 4.1 50% C3_50-best ({bk}) {best_pts} missing from {label}!"
+            assert fix_pts in doc, f"Sec 4.1 50% C3_50-mistral ({bk}) {fix_pts} missing from {label}!"
+    for label, doc in [("paper.md", paper_md), ("main.tex", main_tex), ("notes", notes_md)]:
+        assert "not a pure depth comparison" in doc, f"C5 vs C3_50 line-up caveat missing from {label}!"
+        assert "ahead at 30/50/70/85" in doc or "ahead at `30/50/70/85%`" in doc, f"Fixed-lineup 30/50/70/85% prose qualifier missing from {label}!"
+        assert "text type, not line-up" not in doc.lower(), f"Contradicted 'text type, not line-up' claim still in {label}!"
+
+    # Verify fixed-line-up 30/50/70/85% JSON parity (C4 & C3_rival ridge range)
+    fix_p = sec41_p.parent / "paper_sec4_1_fixed_lineup_depth_30_50_70_85_report.json"
+    assert fix_p.exists(), f"Missing fixed-line-up Section 4.1 JSON: {fix_p}"
+    fd = json.loads(fix_p.read_text(encoding="utf-8"))
+    all_best_r = [
+        fd["summary_two_selection_rules"][f"depth_{dep}"][cons]["ridge"][bk]["a_best_single_diff_r2_frob"]["diff"] * 100.0
+        for dep in (30, 50, 70, 85) for cons in ("C4", "C3_rival") for bk in ("phi4_mini", "olmo3_7b")
+    ]
+    lo_pts, hi_pts = f"+{min(all_best_r):.1f}", f"+{max(all_best_r):.1f}"
+    for label, doc in [("paper.md", paper_md), ("main.tex", main_tex), ("notes", notes_md)]:
+        assert lo_pts in doc and hi_pts in doc, f"Fixed-lineup ridge range {lo_pts}..{hi_pts} missing from {label}!"
+
+    # Verify unified ladder JSON parity for GPA_5Fam & GPA_3Fam myth/code ridge deltas (follows numbers, not phrasing)
+    uni_p = sec41_p.parent / "unified_ridge_procrustes_ladder_report.json"
+    assert uni_p.exists(), f"Missing unified ladder JSON: {uni_p}"
+    ud = json.loads(uni_p.read_text(encoding="utf-8"))
+    ladder_checks = [
+        ("exp264_world_myth_5fam_6depth", "GPA_5Fam", (70, 85, 90)),
+        ("exp264_world_myth_5fam_6depth", "GPA_3Fam", (70, 85, 90)),
+        ("exp267_code_5fam_6depth", "GPA_5Fam", (70, 85, 90)),
+        ("exp258_code_3fam", "GPA_3Fam", (30, 50, 70)),
+    ]
+    for ds_k, cons_k, deps in ladder_checks:
+        for dep in deps:
+            val = ud[ds_k]["by_depth"][f"depth_{dep}"]["consensus_minus_single_two_versions"][cons_k]["a_best_per_depth_in_sample_max_favors_single_teacher"]["ridge_contrast"]["delta_r2_frob"]
+            val_s = f"{val:+.4f}"
+            for label, doc in [("paper.md", paper_md), ("main.tex", main_tex), ("notes", notes_md)]:
+                assert val_s in doc, f"Unified ladder {ds_k} {cons_k} d={dep}% ridge {val_s} missing from {label}!"
+    print("[PASS] Section 4.1 3-map (30/50/70/85% fixed-lineup & C5/C3_50) + unified ladder GPA_5Fam/GPA_3Fam myth & code deltas verified across JSON, paper.md, main.tex, and notes.")
+
+    # Verify PCA robustness JSON parity: exact 85pct_neutral_C4 / olmo3_7b k=256 minimum (57.2%), neutral C4 range (57.2%--85.8%), & 90/90 positive Item 3 cells!
+    pca_p = sec41_p.parent / "pca_robustness_and_gcca_spectrum_report.json"
+    assert pca_p.exists(), f"Missing PCA robustness JSON: {pca_p}"
+    pd = json.loads(pca_p.read_text(encoding="utf-8"))
+    nc4_keys = ("30pct_neutral_C4", "50pct_neutral_C4", "70pct_neutral_C4", "85pct_neutral_C4")
+    nc4_vals = [
+        v["var_kept"]["256"] * 100.0
+        for nk in nc4_keys
+        for v in pd["item1_variance_table"]["sec4_1"][nk].values()
+    ]
+    olmo85_v = pd["item1_variance_table"]["sec4_1"]["85pct_neutral_C4"]["olmo3_7b"]["var_kept"]["256"] * 100.0
+    assert abs(olmo85_v - min(nc4_vals)) < 1e-9, f"Expected 85pct_neutral_C4/olmo3_7b to be neutral C4 k=256 min, got {olmo85_v:.4f} vs {min(nc4_vals):.4f}"
+    nc4_lo, nc4_hi = f"{min(nc4_vals):.1f}", f"{max(nc4_vals):.1f}"
+    assert nc4_lo == "57.2" and nc4_hi == "85.8", f"Unexpected neutral C4 k=256 range: {nc4_lo}%..{nc4_hi}%"
+    assert f"{nc4_lo}%–{nc4_hi}%" in paper_md and "57.7%–85.8%" not in paper_md, f"Neutral C4 k=256 range {nc4_lo}%–{nc4_hi}% mismatch in paper.md!"
+    assert f"{nc4_lo}\\%--{nc4_hi}\\%" in main_tex and "57.7\\%--85.8\\%" not in main_tex, f"Neutral C4 k=256 range {nc4_lo}\\%--{nc4_hi}\\% mismatch in main.tex!"
+    assert f"{nc4_lo}%–{nc4_hi}%" in notes_md, f"Neutral C4 k=256 range {nc4_lo}%–{nc4_hi}% missing in notes!"
+    n_pos_cells, min_ci_lo = 0, float("inf")
+    for lu_obj in pd["item3_sec41_k_sensitivity"]["by_lineup"].values():
+        for k_obj in lu_obj["compact_summary_by_k"].values():
+            for map_obj in k_obj.values():
+                for tgt_obj in map_obj.values():
+                    cell = tgt_obj["minus_best_single_r2_frob"]
+                    lo = cell["ci95"][0]
+                    assert cell["diff"] > 0.0 and lo > 0.0, f"Item 3 non-positive cell: {cell}"
+                    n_pos_cells += 1
+                    min_ci_lo = min(min_ci_lo, lo)
+    assert n_pos_cells == 90 and abs(min_ci_lo - 0.0089) < 1e-4, f"Expected 90/90 Item 3 cells with min CI lo 0.0089, got {n_pos_cells} / {min_ci_lo:.4f}"
+    print(f"[PASS] PCA robustness JSON parity verified: 85pct_neutral_C4/olmo3_7b k=256 = {olmo85_v:.2f}% ({nc4_lo}%–{nc4_hi}% synced across paper.md, main.tex, notes), {n_pos_cells}/90 Item 3 cells positive (min lower CI +{min_ci_lo:.4f}).")
+
+
 if __name__ == "__main__":
     check_privacy()
     check_py_compile()
     check_paper_and_figures()
     check_arxiv_tarball()
     check_headline_numbers_and_paper_sync()
+    check_sec4_1_three_map_sync()
     check_verifier_corruption_regression()
     run_unit_tests()
     print("\nALL_REPRO_CHECKS_PASSED_OK")

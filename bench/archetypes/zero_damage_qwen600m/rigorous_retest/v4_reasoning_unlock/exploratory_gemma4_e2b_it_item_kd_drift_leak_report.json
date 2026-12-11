@@ -1,0 +1,4238 @@
+{
+  "status": "OK",
+  "schema_version": "gemma4_e2b_it_item_kd_drift_leak_v1_0655pt",
+  "experiment": "item_kd_w2_drift_leak_attribution",
+  "authority_ref": "AUTHOR'S NOTE 2026-12-09 06:55 PT Item KD",
+  "model_chat": "google/gemma-4-E2B-it@4adf15748de9e1a0097b6274cee9c15836c41c37",
+  "open_book_disclaimer": "Exploratory forward-only chat-model curvature diagnostic (0 training, 0 paper/ diffs, zero raw text stored). No rung reads chat50 items; chat50 reference KL values are loaded strictly from committed reports 0ad7ba28, 6b63e9d1, and dadfd689.",
+  "zero_text_stored": true,
+  "q_row_only_deltas_asserted": true,
+  "allow_tf32": false,
+  "scale_convention": "Stored K-FAC penalty `final_fisher_pen_all` (`tb_mod.fisher_quad_penalty`) equals `sum_{h in UNION6} 0.5 * Tr(dW_h^T G_h dW_h A_l)`, which already includes the 0.5 factor on the KL quadratic scale `0.5 * Delta^T F Delta`. Every rung R0..R5 is evaluated on this exact 0.5 * Delta^T F Delta / KL scale so that `rung / true_chat50_KL ~ 1.0` when exact. R2a, R2b, R3, and R4 run in IEEE fp32 (`allow_tf32=False`) on post-softcap (`30.0`) logits using exact forward-mode AD JVP (`torch.autograd.forward_ad`).",
+  "heads": [
+    "L24H7",
+    "L24H3",
+    "L15H1",
+    "L29H1",
+    "L27H7",
+    "L29H5"
+  ],
+  "n_params": 3932160,
+  "builds_scored": [
+    "U6B@500",
+    "W@500",
+    "W2@500",
+    "W2@1000"
+  ],
+  "seeds": {
+    "eval_seeds": [
+      101,
+      102,
+      103
+    ],
+    "r0_r1_r5_kfac_mc_seed_reused": 20262641,
+    "r0_r1_r5_mc_samples": 2,
+    "r1_m8_variance_check_seed": 20262900,
+    "r1_m8_mc_samples": 8,
+    "vjp_parity_probe_seed": 20262901
+  },
+  "r0_mixture_spec": {
+    "pos_counts": {
+      "wt2": 1024,
+      "chat": 1024,
+      "xstruct": 1120
+    },
+    "total_pos": 3168,
+    "weights": {
+      "wt2": 0.323232,
+      "chat": 0.323232,
+      "xstruct": 0.353535
+    },
+    "pool_hashes": {
+      "wt2_fisher_sha256": "15d6303f6eb5744d8099368f89a1b7a5439c3dded75c8002a9833f139b1de024",
+      "wt2_holdback_sha256": "a2f0851637975dfe6868d132907904f795c68d28b96d807854a4f6ae429d1d3a",
+      "chat_fisher_prompts_sha256": "1912eb84f48a2641dc2fc6bfafe4c0d320cd56782b50ee7af93a0e253200ec60",
+      "chat_holdback_prompts_sha256": "6ad91d7a50c1316388afa972ff3c039e0aee89c9dc5f8cdc60dc75d550534a25"
+    }
+  },
+  "fresh_chat_pool_audit_R3_R4": {
+    "source_file": "bench/archetypes/fluent/mid/chat_held_prompts.jsonl",
+    "source_file_sha256": "a69ca201b5b5dfedd9356843911f186dcf0324dfa777b00ceded2aa712b1b96e",
+    "n_prompts": 100,
+    "prompt_ids_sha256": "a131916fd178499db08142e55a4b8e446b4e983f7dcd91c62e13d0bdeb48f56d",
+    "prompt_tok_len_min": 15,
+    "prompt_tok_len_median": 27,
+    "prompt_tok_len_max": 146,
+    "token_id_overlap_with_r0": 0,
+    "exact_overlap_counts": {
+      "chat50": 0,
+      "r0_chat_pool": 0,
+      "r0_wt2_pool": 0,
+      "xstruct_14cell": 0,
+      "eval_synthetic": 0,
+      "item_v": 0,
+      "broad_9600": 0,
+      "varied_w_9600": 0
+    },
+    "ngram12_overlap_counts": {
+      "chat50": 0,
+      "r0_chat_pool": 0,
+      "r0_wt2_pool": 0,
+      "xstruct_14cell": 0,
+      "eval_synthetic": 0,
+      "item_v": 0,
+      "broad_9600": 0,
+      "varied_w_9600": 0
+    },
+    "full_seqs_sha256": "3f9ae2f83a3b554808f63b8b52bdeafa4b03dbff47c448f27562eff6b2317b05",
+    "n_hit_max_new_48": 94,
+    "reply_len_min": 17,
+    "reply_len_mean": 46.92,
+    "reply_len_max": 48,
+    "n_positions": 3169
+  },
+  "upstream_hashes": {
+    "ext_kfac_93e324f1": "93e324f126fcb9cb4b2b5a56b63c81f55176dd09aca75e54422af774d3910fab",
+    "u6b_report": "0ad7ba2824814cd2f7ead46f66c2fa03ebb67687527959117f06d00b95527fba",
+    "w_report": "6b63e9d16bae59236e7346b9801d6d9a184a64408bdeba0aaa813e718d48430a",
+    "w2_report": "dadfd689dc323cfe52b45eae8f12e51dd8a4fb959904e3a2ee6d93bd58426680",
+    "chat_held_prompts_jsonl": "a69ca201b5b5dfedd9356843911f186dcf0324dfa777b00ceded2aa712b1b96e",
+    "deltas_12": {
+      "U6B@500": {
+        "s101": "ed64a240656e27cbe6263c73d8105cad037a202b476a9323f29c586f461084dd",
+        "s102": "5f18ca2da55b63255b03e5d78ebb117b21e2cfbe0be290ac887bc48fa63d3d3a",
+        "s103": "9ff79b161f6ac43277146bdc9bb41447ce85193cc30678c164496cd4a1776edc"
+      },
+      "W@500": {
+        "s101": "ae74e3f6f823f10b0bb69cacbcde086119e089241b5081057e81dc265e577272",
+        "s102": "0ad066021c0027686c14d5873ead2f6dcda29ac7cff36ad8c28afe43f7e14a12",
+        "s103": "1800d1fbb01865fed5c6bafd81af8f50aaf34cb7da0e4896b91c4529d3bb84b9"
+      },
+      "W2@500": {
+        "s101": "fd51cf6e51c8b30aab4e521d20f7af7c3b78d52b7c8ae6ea9a1c1299ef08e2c0",
+        "s102": "22d0ca1bdc1299284ab400804c1b3e7903eb441bbdff58bd797672a46052089c",
+        "s103": "ece014551b48c4bf71cb2dde2e61968026f012bbea80278f593a31a008b4b732"
+      },
+      "W2@1000": {
+        "s101": "226a97dcc7295d35ac7a69edc481eaf7345b888c7fc0d52e0a5f9c7e54908b04",
+        "s102": "28200d1208d61649281c757decf1c452ff0ca913e7ca82ad9cd49abe7a212572",
+        "s103": "3905134196db162fd2e3bb1064d1585b800f07c9fe677761e093086aa79263b0"
+      }
+    }
+  },
+  "delta_l2_norms": {
+    "U6B@500": {
+      "mean": 4.23044,
+      "seeds": [
+        4.21538,
+        4.30753,
+        4.16842
+      ]
+    },
+    "W@500": {
+      "mean": 4.55187,
+      "seeds": [
+        4.43144,
+        4.65525,
+        4.56891
+      ]
+    },
+    "W2@500": {
+      "mean": 4.948,
+      "seeds": [
+        4.87568,
+        4.90625,
+        5.06205
+      ]
+    },
+    "W2@1000": {
+      "mean": 6.1761,
+      "seeds": [
+        6.16608,
+        6.18445,
+        6.17778
+      ]
+    }
+  },
+  "committed_true_chat50_kl": {
+    "U6B@500": {
+      "mean": 4.39320212e-05,
+      "seeds": [
+        4.77864382e-05,
+        4.24705746e-05,
+        4.15390507e-05
+      ]
+    },
+    "W@500": {
+      "mean": 3.87931712e-05,
+      "seeds": [
+        3.94442617e-05,
+        3.70371364e-05,
+        3.98981155e-05
+      ]
+    },
+    "W2@500": {
+      "mean": 4.55182481e-05,
+      "seeds": [
+        4.99924325e-05,
+        4.19106518e-05,
+        4.465166e-05
+      ]
+    },
+    "W2@1000": {
+      "mean": 7.7639473e-05,
+      "seeds": [
+        8.19215239e-05,
+        7.7294618e-05,
+        7.37022772e-05
+      ]
+    }
+  },
+  "kfac_psd_audit_union6_93e324f1": {
+    "A": {
+      "L15": {
+        "min_eig": 0.0017033,
+        "max_eig": 13055.0,
+        "trace": 18112.320239
+      },
+      "L24": {
+        "min_eig": 0.0082348,
+        "max_eig": 7017.3,
+        "trace": 11743.17742
+      },
+      "L27": {
+        "min_eig": 4.2938e-08,
+        "max_eig": 8207.9,
+        "trace": 36145.853741
+      },
+      "L29": {
+        "min_eig": 1.3864e-06,
+        "max_eig": 3498.0,
+        "trace": 13301.752054
+      }
+    },
+    "G": {
+      "L24H7": {
+        "min_eig": 1.1693e-10,
+        "max_eig": 0.0019672,
+        "trace": 0.009481
+      },
+      "L24H3": {
+        "min_eig": 1.0614e-10,
+        "max_eig": 0.0011329,
+        "trace": 0.006731
+      },
+      "L15H1": {
+        "min_eig": 5.6781e-09,
+        "max_eig": 0.0020841,
+        "trace": 0.006084
+      },
+      "L29H1": {
+        "min_eig": 8.2905e-11,
+        "max_eig": 0.0002578,
+        "trace": 0.000899
+      },
+      "L27H7": {
+        "min_eig": 3.7714e-10,
+        "max_eig": 6.7741e-05,
+        "trace": 0.000231
+      },
+      "L29H5": {
+        "min_eig": 1.8034e-11,
+        "max_eig": 0.00022335,
+        "trace": 0.000815
+      }
+    }
+  },
+  "parity_and_controls": {
+    "r0_stored_max_rel_diff_vs_12_committed_fpens": 3.282e-05,
+    "r0_rebuilt_max_rel_diff_vs_93e324f1": 2.688e-08,
+    "r0_rebuilt_rel_diff_A": {
+      "L15": 2.259e-08,
+      "L24": 2.688e-08,
+      "L27": 2.56e-08,
+      "L29": 2.557e-08
+    },
+    "r0_rebuilt_rel_diff_G": {
+      "L24H7": 2.554e-08,
+      "L24H3": 2.662e-08,
+      "L15H1": 2.615e-08,
+      "L29H1": 2.55e-08,
+      "L27H7": 2.382e-08,
+      "L29H5": 2.611e-08
+    },
+    "sliced_q_vs_full_seq_fp32_max_rel_l2": 2.325e-06,
+    "sliced_q_vs_full_seq_fp32_max_abs_diff": 0.0003967,
+    "sliced_q_vs_full_seq_fp32_max_kl_err": 1.868e-11,
+    "jvp_vs_reverse_vjp_rel_err": 9.696e-07,
+    "jvp_vs_reverse_vjp_xstruct_rel_err": 1.102e-06,
+    "zero_controls_r2_r3_r4": {
+      "R2": 0.0,
+      "R3": 0.0,
+      "R4": 0.0
+    },
+    "centered_fd_crosscheck_s101": {
+      "W@500_s101": {
+        "jvp": 0.000366948918,
+        "fd_1e-3": 0.000370371215,
+        "fd_5e-4": 0.000378532963,
+        "rel_diff_1e3_vs_5e4": 0.02156,
+        "fd_pair_within_1e3": false,
+        "rel_diff_fd1e3_vs_jvp": 0.009326,
+        "rel_diff_fd5e4_vs_jvp": 0.03157
+      },
+      "W2@1000_s101": {
+        "jvp": 0.000287622881,
+        "fd_1e-3": 0.000290420462,
+        "fd_5e-4": 0.000300991961,
+        "rel_diff_1e3_vs_5e4": 0.03512,
+        "fd_pair_within_1e3": false,
+        "rel_diff_fd1e3_vs_jvp": 0.009727,
+        "rel_diff_fd5e4_vs_jvp": 0.04648
+      }
+    },
+    "all_12_saved_deltas_untouched_post_run": true
+  },
+  "labels_0655pt": {
+    "KD_STEP0_FIX_EXISTS": false,
+    "bar": 1.5,
+    "step0_rungs_full_r0_mixture": {
+      "R1_ekfac_ratio": 1.055525,
+      "R1_ekfac_ratio_unrounded": 1.0555245475505168,
+      "R1_ekfac_ge_1p50": false,
+      "R2a_single_head_exact_ratio": 0.844415,
+      "R2a_single_head_exact_ratio_unrounded": 0.8444152297689401,
+      "R2a_single_head_exact_ge_1p50": false,
+      "R2b_joint_exact_ratio": 0.800326,
+      "R2b_joint_exact_ratio_unrounded": 0.8003262735399895,
+      "R2b_joint_exact_ge_1p50": false
+    },
+    "passing_step0_rungs": [],
+    "ratio_of_means_vs_mean_of_seed_ratios_agree": true
+  },
+  "referee_scorecard_0655pt": {
+    "status": "BLIND_BEFORE_PREREG_AND_RUN",
+    "authority": "AUTHOR'S NOTE 2026-12-09 06:55 PT Item KD",
+    "hits": 1,
+    "scored": 2,
+    "score_str": "1/2",
+    "checks": {
+      "KD-P1": {
+        "verbatim": "KD-P1 (low confidence): KD_STEP0_FIX_EXISTS, via R2 (exact Fisher, same mixture).",
+        "confidence": "low",
+        "match": false,
+        "status": "MISS"
+      },
+      "KD-P2": {
+        "verbatim": "KD-P2 (low confidence): R1 (EK-FAC) alone stays below 1.50x.",
+        "confidence": "low",
+        "match": true,
+        "status": "HIT"
+      }
+    }
+  },
+  "attribution_0655pt": {
+    "true_chat50_ratio_w2_1000_over_w_500": 2.00137,
+    "rung_ratios_summary": {
+      "R0_stored": 0.997049,
+      "R0_parts_weighted_sum": 1.011303,
+      "R1_ekfac_mix": 1.055525,
+      "R2a_exact_single_head_mix": 0.844415,
+      "R2b_exact_joint_mix": 0.800326,
+      "R2b_exact_chat_part": 1.216076,
+      "R3_exact_joint_fresh_chat": 2.271859,
+      "R4_true_fp32_kl_fresh_chat": 2.209246,
+      "R5_oracle_midpoint": 0.862699,
+      "R5_oracle_path_avg": 0.88405
+    },
+    "descriptive_gaps": {
+      "kronecker_error_within_heads_R0_to_R1": {
+        "delta_ratio": 0.058475,
+        "mult": 1.058648
+      },
+      "kronecker_error_within_heads_R1_to_R2a": {
+        "delta_ratio": -0.211109,
+        "mult": 0.799996
+      },
+      "kronecker_error_within_heads_total_R0_to_R2a": {
+        "delta_ratio": -0.152634,
+        "mult": 0.846914
+      },
+      "cross_head_terms_R2a_to_R2b": {
+        "delta_ratio": -0.044089,
+        "mult": 0.947788
+      },
+      "mixture_dilution_R2b_mix_to_R2b_chat": {
+        "delta_ratio": 0.41575,
+        "mult": 1.519475
+      },
+      "chat_pool_mismatch_R2b_chat_to_R3": {
+        "delta_ratio": 1.055783,
+        "mult": 1.868188
+      },
+      "beyond_quadratic_R3_to_R4": {
+        "delta_ratio": -0.062613,
+        "mult": 0.97244
+      },
+      "pool_to_chat50_R4_to_chat50": {
+        "delta_ratio": -0.207876,
+        "mult": 0.905906
+      },
+      "oracle_midpoint_R0_to_R5_mid": {
+        "delta_ratio": -0.13435,
+        "mult": 0.865252
+      }
+    }
+  },
+  "rungs": {
+    "R0_stored_93e324f1": {
+      "ratio_w2_1000_over_w_500": 0.997049,
+      "ratio_w2_1000_over_w_500_unrounded": 0.9970494109256757,
+      "ratio_w2_1000_over_w_500_seeds": [
+        1.063166,
+        1.019918,
+        0.914415
+      ],
+      "mean_of_seed_ratios": 0.999167,
+      "mean_of_seed_ratios_unrounded": 0.9991665668809455,
+      "true_chat50_ratio_w2_1000_over_w_500": 2.00137,
+      "fraction_of_true_ratio": 0.498184,
+      "builds": {
+        "U6B@500": {
+          "seeds": [
+            3.33463703e-05,
+            4.01933476e-05,
+            3.54591654e-05
+          ],
+          "seeds_unrounded": [
+            3.334637030395034e-05,
+            4.019334756706288e-05,
+            3.545916543744629e-05
+          ],
+          "mean": 3.63329611e-05,
+          "mean_unrounded": 3.633296110281984e-05,
+          "ratio_to_true_chat50_kl": 0.827027,
+          "ratio_to_true_chat50_kl_unrounded": 0.8270268505285024,
+          "ratio_to_true_chat50_kl_seeds": [
+            0.697821,
+            0.946381,
+            0.853634
+          ]
+        },
+        "W@500": {
+          "seeds": [
+            4.17969056e-05,
+            4.51351305e-05,
+            4.59333699e-05
+          ],
+          "seeds_unrounded": [
+            4.1796905641703934e-05,
+            4.513513045232732e-05,
+            4.593336991001e-05
+          ],
+          "mean": 4.42884687e-05,
+          "mean_unrounded": 4.4288468668013754e-05,
+          "ratio_to_true_chat50_kl": 1.141656,
+          "ratio_to_true_chat50_kl_unrounded": 1.1416563095520726,
+          "ratio_to_true_chat50_kl_seeds": [
+            1.059645,
+            1.218645,
+            1.151267
+          ]
+        },
+        "W2@500": {
+          "seeds": [
+            7.94336004e-05,
+            0.000116719684,
+            0.000113953739
+          ],
+          "seeds_unrounded": [
+            7.943360035359722e-05,
+            0.0001167196839521139,
+            0.00011395373932865755
+          ],
+          "mean": 0.000103369008,
+          "mean_unrounded": 0.00010336900787812288,
+          "ratio_to_true_chat50_kl": 2.270936,
+          "ratio_to_true_chat50_kl_unrounded": 2.270935552067587,
+          "ratio_to_true_chat50_kl_seeds": [
+            1.588912,
+            2.784965,
+            2.552061
+          ]
+        },
+        "W2@1000": {
+          "seeds": [
+            4.44370567e-05,
+            4.60341343e-05,
+            4.20021838e-05
+          ],
+          "seeds_unrounded": [
+            4.443705670056607e-05,
+            4.6034134289571725e-05,
+            4.200218379859229e-05
+          ],
+          "mean": 4.41577916e-05,
+          "mean_unrounded": 4.415779159624336e-05,
+          "ratio_to_true_chat50_kl": 0.568754,
+          "ratio_to_true_chat50_kl_unrounded": 0.5687543960697012,
+          "ratio_to_true_chat50_kl_seeds": [
+            0.542434,
+            0.595567,
+            0.56989
+          ]
+        }
+      },
+      "per_head_seeds": {
+        "U6B@500": {
+          "L24H7": [
+            7.416911363055149e-06,
+            9.317464886412727e-06,
+            8.338771387378627e-06
+          ],
+          "L24H3": [
+            6.579443927353349e-06,
+            9.28501843028398e-06,
+            8.332256644221973e-06
+          ],
+          "L15H1": [
+            9.231975341572057e-06,
+            7.191013575713096e-06,
+            7.762311087244287e-06
+          ],
+          "L29H1": [
+            4.049597347953003e-06,
+            6.532482751363597e-06,
+            3.969551428889257e-06
+          ],
+          "L27H7": [
+            4.542965471997355e-06,
+            6.134139715561503e-06,
+            5.391002464742055e-06
+          ],
+          "L29H5": [
+            1.5254768520194237e-06,
+            1.733228207727983e-06,
+            1.6652724249700834e-06
+          ]
+        },
+        "W@500": {
+          "L24H7": [
+            1.0925160171236283e-05,
+            1.1488968643344834e-05,
+            1.1015443951907226e-05
+          ],
+          "L24H3": [
+            1.0932630575672386e-05,
+            1.2660591241863022e-05,
+            1.2645515880470908e-05
+          ],
+          "L15H1": [
+            6.070335390419046e-06,
+            6.380997877197159e-06,
+            7.879562678473444e-06
+          ],
+          "L29H1": [
+            6.20184526083833e-06,
+            6.814236645288471e-06,
+            7.2936654623223464e-06
+          ],
+          "L27H7": [
+            5.160087631332095e-06,
+            4.61058519850962e-06,
+            4.412716338771715e-06
+          ],
+          "L29H5": [
+            2.5068466122057955e-06,
+            3.17975084612421e-06,
+            2.6864655980643626e-06
+          ]
+        },
+        "W2@500": {
+          "L24H7": [
+            1.2301429084957587e-05,
+            7.844683215407639e-05,
+            6.309024842767835e-05
+          ],
+          "L24H3": [
+            1.4188871908882737e-05,
+            1.6566414721738756e-05,
+            2.2558609444520074e-05
+          ],
+          "L15H1": [
+            3.428645442660565e-05,
+            6.197561367399365e-06,
+            8.968349006427134e-06
+          ],
+          "L29H1": [
+            8.929328370809194e-06,
+            7.408897899136986e-06,
+            8.388551042712225e-06
+          ],
+          "L27H7": [
+            6.6373954704829105e-06,
+            4.422319570007567e-06,
+            8.12918584929238e-06
+          ],
+          "L29H5": [
+            3.090121091859141e-06,
+            3.6776582397548616e-06,
+            2.8187955580273856e-06
+          ]
+        },
+        "W2@1000": {
+          "L24H7": [
+            1.1710783378089409e-05,
+            1.0134717298531444e-05,
+            9.681748898042075e-06
+          ],
+          "L24H3": [
+            1.1085136728566235e-05,
+            1.3448707472261976e-05,
+            9.549316515962558e-06
+          ],
+          "L15H1": [
+            1.0552964766161965e-05,
+            9.461061601056295e-06,
+            8.076415724111896e-06
+          ],
+          "L29H1": [
+            4.656573372189502e-06,
+            5.8692607379830606e-06,
+            7.688255079995891e-06
+          ],
+          "L27H7": [
+            4.340281888926615e-06,
+            4.789460543335458e-06,
+            5.127018507619132e-06
+          ],
+          "L29H5": [
+            2.0913165666323515e-06,
+            2.3309266364034948e-06,
+            1.8794290728607351e-06
+          ]
+        }
+      }
+    },
+    "R0_parts_weighted_sum": {
+      "ratio_w2_1000_over_w_500": 1.011303,
+      "ratio_w2_1000_over_w_500_unrounded": 1.0113026697625622,
+      "ratio_w2_1000_over_w_500_seeds": [
+        1.139253,
+        1.013989,
+        0.894436
+      ],
+      "mean_of_seed_ratios": 1.015892,
+      "mean_of_seed_ratios_unrounded": 1.015892443543615,
+      "true_chat50_ratio_w2_1000_over_w_500": 2.00137,
+      "fraction_of_true_ratio": 0.505305,
+      "builds": {
+        "U6B@500": {
+          "seeds": [
+            3.29377067e-05,
+            4.20887386e-05,
+            3.66240762e-05
+          ],
+          "seeds_unrounded": [
+            3.293770665346019e-05,
+            4.208873860574783e-05,
+            3.6624076207880115e-05
+          ],
+          "mean": 3.72168405e-05,
+          "mean_unrounded": 3.721684048902938e-05,
+          "ratio_to_true_chat50_kl": 0.847146,
+          "ratio_to_true_chat50_kl_unrounded": 0.847146102107125,
+          "ratio_to_true_chat50_kl_seeds": [
+            0.689269,
+            0.991009,
+            0.881678
+          ]
+        },
+        "W@500": {
+          "seeds": [
+            4.43388304e-05,
+            4.78179016e-05,
+            4.96428247e-05
+          ],
+          "seeds_unrounded": [
+            4.433883039210207e-05,
+            4.781790160090135e-05,
+            4.9642824686912235e-05
+          ],
+          "mean": 4.72665189e-05,
+          "mean_unrounded": 4.726651889330522e-05,
+          "ratio_to_true_chat50_kl": 1.218424,
+          "ratio_to_true_chat50_kl_unrounded": 1.218423692397316,
+          "ratio_to_true_chat50_kl_seeds": [
+            1.124088,
+            1.29108,
+            1.24424
+          ]
+        },
+        "W2@500": {
+          "seeds": [
+            0.000102401245,
+            0.000190996089,
+            0.000189916616
+          ],
+          "seeds_unrounded": [
+            0.00010240124528115438,
+            0.00019099608859770738,
+            0.00018991661639785695
+          ],
+          "mean": 0.00016110465,
+          "mean_unrounded": 0.00016110465009223958,
+          "ratio_to_true_chat50_kl": 3.539342,
+          "ratio_to_true_chat50_kl_unrounded": 3.5393420620737728,
+          "ratio_to_true_chat50_kl_seeds": [
+            2.048335,
+            4.557221,
+            4.253294
+          ]
+        },
+        "W2@1000": {
+          "seeds": [
+            5.0513135e-05,
+            4.84868027e-05,
+            4.44023326e-05
+          ],
+          "seeds_unrounded": [
+            5.0513134971887395e-05,
+            4.8486802699391205e-05,
+            4.440233257026789e-05
+          ],
+          "mean": 4.78007567e-05,
+          "mean_unrounded": 4.780075674718216e-05,
+          "ratio_to_true_chat50_kl": 0.615676,
+          "ratio_to_true_chat50_kl_unrounded": 0.6156759555369422,
+          "ratio_to_true_chat50_kl_seeds": [
+            0.616604,
+            0.627299,
+            0.602455
+          ]
+        }
+      },
+      "note": "sum_p w_p * R0_p (exposes cross-part Kronecker mixing vs R0_stored)"
+    },
+    "R0_part_wt2": {
+      "ratio_w2_1000_over_w_500": 1.027429,
+      "ratio_w2_1000_over_w_500_unrounded": 1.0274294101279908,
+      "ratio_w2_1000_over_w_500_seeds": [
+        1.116496,
+        0.981841,
+        0.991009
+      ],
+      "mean_of_seed_ratios": 1.029782,
+      "mean_of_seed_ratios_unrounded": 1.029781965312692,
+      "true_chat50_ratio_w2_1000_over_w_500": 2.00137,
+      "fraction_of_true_ratio": 0.513363,
+      "builds": {
+        "U6B@500": {
+          "seeds": [
+            3.2377175e-05,
+            3.29407169e-05,
+            3.23477324e-05
+          ],
+          "seeds_unrounded": [
+            3.237717500558795e-05,
+            3.2940716880071825e-05,
+            3.234773241302628e-05
+          ],
+          "mean": 3.25552081e-05,
+          "mean_unrounded": 3.255520809956202e-05,
+          "ratio_to_true_chat50_kl": 0.741036,
+          "ratio_to_true_chat50_kl_unrounded": 0.7410359741031723,
+          "ratio_to_true_chat50_kl_seeds": [
+            0.677539,
+            0.775613,
+            0.778731
+          ]
+        },
+        "W@500": {
+          "seeds": [
+            4.11971733e-05,
+            4.60208976e-05,
+            4.31424843e-05
+          ],
+          "seeds_unrounded": [
+            4.1197173283978765e-05,
+            4.60208976329377e-05,
+            4.3142484259522234e-05
+          ],
+          "mean": 4.34535184e-05,
+          "mean_unrounded": 4.345351839214623e-05,
+          "ratio_to_true_chat50_kl": 1.120133,
+          "ratio_to_true_chat50_kl_unrounded": 1.1201331844751643,
+          "ratio_to_true_chat50_kl_seeds": [
+            1.04444,
+            1.242561,
+            1.081316
+          ]
+        },
+        "W2@500": {
+          "seeds": [
+            4.92555248e-05,
+            5.01735782e-05,
+            5.1743214e-05
+          ],
+          "seeds_unrounded": [
+            4.9255524820930734e-05,
+            5.017357818132222e-05,
+            5.1743214038045604e-05
+          ],
+          "mean": 5.03907723e-05,
+          "mean_unrounded": 5.039077234676619e-05,
+          "ratio_to_true_chat50_kl": 1.107046,
+          "ratio_to_true_chat50_kl_unrounded": 1.1070455136160258,
+          "ratio_to_true_chat50_kl_seeds": [
+            0.98526,
+            1.197156,
+            1.158819
+          ]
+        },
+        "W2@1000": {
+          "seeds": [
+            4.59964881e-05,
+            4.51851994e-05,
+            4.27545809e-05
+          ],
+          "seeds_unrounded": [
+            4.599648809130801e-05,
+            4.5185199353022136e-05,
+            4.275458086455565e-05
+          ],
+          "mean": 4.46454228e-05,
+          "mean_unrounded": 4.46454227696286e-05,
+          "ratio_to_true_chat50_kl": 0.575035,
+          "ratio_to_true_chat50_kl_unrounded": 0.5750351081138941,
+          "ratio_to_true_chat50_kl_seeds": [
+            0.56147,
+            0.584584,
+            0.580099
+          ]
+        }
+      }
+    },
+    "R0_part_chat": {
+      "ratio_w2_1000_over_w_500": 1.23587,
+      "ratio_w2_1000_over_w_500_unrounded": 1.235870430291745,
+      "ratio_w2_1000_over_w_500_seeds": [
+        1.316468,
+        1.213418,
+        1.180808
+      ],
+      "mean_of_seed_ratios": 1.236898,
+      "mean_of_seed_ratios_unrounded": 1.236898042312286,
+      "true_chat50_ratio_w2_1000_over_w_500": 2.00137,
+      "fraction_of_true_ratio": 0.617512,
+      "builds": {
+        "U6B@500": {
+          "seeds": [
+            1.25844857e-05,
+            1.21010222e-05,
+            1.18609527e-05
+          ],
+          "seeds_unrounded": [
+            1.2584485660174513e-05,
+            1.210102223060687e-05,
+            1.1860952662507583e-05
+          ],
+          "mean": 1.21821535e-05,
+          "mean_unrounded": 1.2182153517762988e-05,
+          "ratio_to_true_chat50_kl": 0.277296,
+          "ratio_to_true_chat50_kl_unrounded": 0.2772955396599457,
+          "ratio_to_true_chat50_kl_seeds": [
+            0.263348,
+            0.284927,
+            0.285537
+          ]
+        },
+        "W@500": {
+          "seeds": [
+            1.20044965e-05,
+            1.30289152e-05,
+            1.22588895e-05
+          ],
+          "seeds_unrounded": [
+            1.2004496518649858e-05,
+            1.3028915238434995e-05,
+            1.2258889512584828e-05
+          ],
+          "mean": 1.24307671e-05,
+          "mean_unrounded": 1.2430767089889894e-05,
+          "ratio_to_true_chat50_kl": 0.320437,
+          "ratio_to_true_chat50_kl_unrounded": 0.32043699201084885,
+          "ratio_to_true_chat50_kl_seeds": [
+            0.304341,
+            0.35178,
+            0.307255
+          ]
+        },
+        "W2@500": {
+          "seeds": [
+            1.51574771e-05,
+            1.40797198e-05,
+            1.49674037e-05
+          ],
+          "seeds_unrounded": [
+            1.5157477127080965e-05,
+            1.4079719822275962e-05,
+            1.4967403667819976e-05
+          ],
+          "mean": 1.47348669e-05,
+          "mean_unrounded": 1.4734866872392301e-05,
+          "ratio_to_true_chat50_kl": 0.323713,
+          "ratio_to_true_chat50_kl_unrounded": 0.32371340039319974,
+          "ratio_to_true_chat50_kl_seeds": [
+            0.303195,
+            0.335946,
+            0.335204
+          ]
+        },
+        "W2@1000": {
+          "seeds": [
+            1.58035298e-05,
+            1.58095226e-05,
+            1.44754e-05
+          ],
+          "seeds_unrounded": [
+            1.5803529821777655e-05,
+            1.5809522614464658e-05,
+            1.4475399980473738e-05
+          ],
+          "mean": 1.53628175e-05,
+          "mean_unrounded": 1.5362817472238684e-05,
+          "ratio_to_true_chat50_kl": 0.197874,
+          "ratio_to_true_chat50_kl_unrounded": 0.1978737988811811,
+          "ratio_to_true_chat50_kl_seeds": [
+            0.192911,
+            0.204536,
+            0.196404
+          ]
+        }
+      }
+    },
+    "R0_part_xstruct": {
+      "ratio_w2_1000_over_w_500": 0.972648,
+      "ratio_w2_1000_over_w_500_unrounded": 0.9726480140512039,
+      "ratio_w2_1000_over_w_500_seeds": [
+        1.125083,
+        1.001401,
+        0.816244
+      ],
+      "mean_of_seed_ratios": 0.980909,
+      "mean_of_seed_ratios_unrounded": 0.9809091522450611,
+      "true_chat50_ratio_w2_1000_over_w_500": 2.00137,
+      "fraction_of_true_ratio": 0.485991,
+      "builds": {
+        "U6B@500": {
+          "seeds": [
+            5.20588519e-05,
+            7.78699849e-05,
+            6.31744463e-05
+          ],
+          "seeds_unrounded": [
+            5.2058851925376e-05,
+            7.786998486935191e-05,
+            6.317444634751564e-05
+          ],
+          "mean": 6.4367761e-05,
+          "mean_unrounded": 6.436776104741452e-05,
+          "ratio_to_true_chat50_kl": 1.465167,
+          "ratio_to_true_chat50_kl_unrounded": 1.4651673048053029,
+          "ratio_to_true_chat50_kl_seeds": [
+            1.089406,
+            1.833504,
+            1.520845
+          ]
+        },
+        "W@500": {
+          "seeds": [
+            7.67740221e-05,
+            8.12679499e-05,
+            8.9765591e-05
+          ],
+          "seeds_unrounded": [
+            7.677402214668541e-05,
+            8.126794990300877e-05,
+            8.976559095133956e-05
+          ],
+          "mean": 8.2602521e-05,
+          "mean_unrounded": 8.260252100034458e-05,
+          "ratio_to_true_chat50_kl": 2.129306,
+          "ratio_to_true_chat50_kl_unrounded": 2.1293057114223384,
+          "ratio_to_true_chat50_kl_seeds": [
+            1.946393,
+            2.194229,
+            2.24987
+          ]
+        },
+        "W2@500": {
+          "seeds": [
+            0.000230757349,
+            0.000481500207,
+            0.00047620015
+          ],
+          "seeds_unrounded": [
+            0.00023075734915708313,
+            0.00048150020671593966,
+            0.0004762001501942897
+          ],
+          "mean": 0.000396152569,
+          "mean_unrounded": 0.00039615256868910415,
+          "ratio_to_true_chat50_kl": 8.703159,
+          "ratio_to_true_chat50_kl_unrounded": 8.703159397057378,
+          "ratio_to_true_chat50_kl_seeds": [
+            4.615846,
+            11.488731,
+            10.66478
+          ]
+        },
+        "W2@1000": {
+          "seeds": [
+            8.63771368e-05,
+            8.13817818e-05,
+            7.32706154e-05
+          ],
+          "seeds_unrounded": [
+            8.637713682851745e-05,
+            8.138178183657576e-05,
+            7.327061535473086e-05
+          ],
+          "mean": 8.0343178e-05,
+          "mean_unrounded": 8.034317800660803e-05,
+          "ratio_to_true_chat50_kl": 1.034824,
+          "ratio_to_true_chat50_kl_unrounded": 1.034823844980425,
+          "ratio_to_true_chat50_kl_seeds": [
+            1.054389,
+            1.052878,
+            0.994143
+          ]
+        }
+      }
+    },
+    "R1_ekfac_mix": {
+      "ratio_w2_1000_over_w_500": 1.055525,
+      "ratio_w2_1000_over_w_500_unrounded": 1.0555245475505168,
+      "ratio_w2_1000_over_w_500_seeds": [
+        1.149628,
+        1.078874,
+        0.947344
+      ],
+      "mean_of_seed_ratios": 1.058615,
+      "mean_of_seed_ratios_unrounded": 1.0586153056725482,
+      "true_chat50_ratio_w2_1000_over_w_500": 2.00137,
+      "fraction_of_true_ratio": 0.527401,
+      "builds": {
+        "U6B@500": {
+          "seeds": [
+            3.30609294e-05,
+            3.85657897e-05,
+            3.63112654e-05
+          ],
+          "seeds_unrounded": [
+            3.3060929438565864e-05,
+            3.8565789657792464e-05,
+            3.631126541357162e-05
+          ],
+          "mean": 3.59793282e-05,
+          "mean_unrounded": 3.597932816997665e-05,
+          "ratio_to_true_chat50_kl": 0.818977,
+          "ratio_to_true_chat50_kl_unrounded": 0.8189773020795112,
+          "ratio_to_true_chat50_kl_seeds": [
+            0.691848,
+            0.908059,
+            0.874148
+          ]
+        },
+        "W@500": {
+          "seeds": [
+            3.98030906e-05,
+            4.30582238e-05,
+            4.39172368e-05
+          ],
+          "seeds_unrounded": [
+            3.9803090647964956e-05,
+            4.3058223836638576e-05,
+            4.391723675461401e-05
+          ],
+          "mean": 4.22595171e-05,
+          "mean_unrounded": 4.2259517079739184e-05,
+          "ratio_to_true_chat50_kl": 1.089355,
+          "ratio_to_true_chat50_kl_unrounded": 1.089354537732125,
+          "ratio_to_true_chat50_kl_seeds": [
+            1.009097,
+            1.162569,
+            1.100735
+          ]
+        },
+        "W2@500": {
+          "seeds": [
+            7.75138157e-05,
+            0.000128027191,
+            0.000127524237
+          ],
+          "seeds_unrounded": [
+            7.751381568609837e-05,
+            0.00012802719053343483,
+            0.00012752423700437336
+          ],
+          "mean": 0.000111021748,
+          "mean_unrounded": 0.00011102174774130218,
+          "ratio_to_true_chat50_kl": 2.43906,
+          "ratio_to_true_chat50_kl_unrounded": 2.4390602093779217,
+          "ratio_to_true_chat50_kl_seeds": [
+            1.550511,
+            3.054765,
+            2.85598
+          ]
+        },
+        "W2@1000": {
+          "seeds": [
+            4.57587428e-05,
+            4.64544144e-05,
+            4.16047158e-05
+          ],
+          "seeds_unrounded": [
+            4.575874276846901e-05,
+            4.645441439311528e-05,
+            4.1604715774300816e-05
+          ],
+          "mean": 4.46059576e-05,
+          "mean_unrounded": 4.460595764529504e-05,
+          "ratio_to_true_chat50_kl": 0.574527,
+          "ratio_to_true_chat50_kl_unrounded": 0.5745267954889923,
+          "ratio_to_true_chat50_kl_seeds": [
+            0.558568,
+            0.601005,
+            0.564497
+          ]
+        }
+      },
+      "mc_samples": 2,
+      "seed": 20262641,
+      "per_head_seeds": {
+        "U6B@500": {
+          "L24H7": [
+            7.06002166146147e-06,
+            9.07268864528221e-06,
+            7.96170228099114e-06
+          ],
+          "L24H3": [
+            6.390016955185328e-06,
+            8.725383261284138e-06,
+            8.122784321019655e-06
+          ],
+          "L15H1": [
+            1.1352639748806308e-05,
+            8.931571456753672e-06,
+            9.592921910568779e-06
+          ],
+          "L29H1": [
+            3.0726910970600653e-06,
+            4.986096336075335e-06,
+            3.139933268201277e-06
+          ],
+          "L27H7": [
+            3.7691093961499628e-06,
+            5.241343411026158e-06,
+            5.895834472131811e-06
+          ],
+          "L29H5": [
+            1.4164505799027316e-06,
+            1.6087065473709497e-06,
+            1.598089160658958e-06
+          ]
+        },
+        "W@500": {
+          "L24H7": [
+            1.0024154035200496e-05,
+            1.0563314636421816e-05,
+            1.033549087487292e-05
+          ],
+          "L24H3": [
+            1.0566351357934252e-05,
+            1.2075304832007805e-05,
+            1.212958156820307e-05
+          ],
+          "L15H1": [
+            7.415342062451618e-06,
+            7.863920789403562e-06,
+            9.172144310193789e-06
+          ],
+          "L29H1": [
+            4.99409256402983e-06,
+            5.543901369640839e-06,
+            5.893934501887405e-06
+          ],
+          "L27H7": [
+            4.511843069270264e-06,
+            4.023799194913892e-06,
+            3.870508140686824e-06
+          ],
+          "L29H5": [
+            2.2913075590784924e-06,
+            2.987983014250662e-06,
+            2.515577358770004e-06
+          ]
+        },
+        "W2@500": {
+          "L24H7": [
+            1.1708511438833882e-05,
+            9.033531239399335e-05,
+            7.432620540289145e-05
+          ],
+          "L24H3": [
+            1.3671043304760868e-05,
+            1.6621811779507007e-05,
+            2.4320226221684232e-05
+          ],
+          "L15H1": [
+            3.613676099016544e-05,
+            7.700872943395426e-06,
+            1.049968737998818e-05
+          ],
+          "L29H1": [
+            7.4383782753061345e-06,
+            6.096072695240057e-06,
+            6.801644481567866e-06
+          ],
+          "L27H7": [
+            5.7428149988300125e-06,
+            3.7579849069529328e-06,
+            8.93531490350279e-06
+          ],
+          "L29H5": [
+            2.8163066782020346e-06,
+            3.5151358143460665e-06,
+            2.6411586147388285e-06
+          ]
+        },
+        "W2@1000": {
+          "L24H7": [
+            1.1821440606178127e-05,
+            9.90424574582677e-06,
+            9.362845291645691e-06
+          ],
+          "L24H3": [
+            1.0906137321600563e-05,
+            1.2981375240893615e-05,
+            9.417232446817726e-06
+          ],
+          "L15H1": [
+            1.312114693083717e-05,
+            1.1810435620852155e-05,
+            9.98949107956187e-06
+          ],
+          "L29H1": [
+            3.892989143017571e-06,
+            4.942406753682799e-06,
+            6.193961890179201e-06
+          ],
+          "L27H7": [
+            3.96618489496285e-06,
+            4.541541222335106e-06,
+            4.844636735336765e-06
+          ],
+          "L29H5": [
+            2.050843871872731e-06,
+            2.274409809524837e-06,
+            1.7965483307595544e-06
+          ]
+        }
+      }
+    },
+    "R1_ekfac_part_wt2": {
+      "ratio_w2_1000_over_w_500": 1.058811,
+      "ratio_w2_1000_over_w_500_unrounded": 1.0588106124977748,
+      "ratio_w2_1000_over_w_500_seeds": [
+        1.148455,
+        1.067023,
+        0.968917
+      ],
+      "mean_of_seed_ratios": 1.061465,
+      "mean_of_seed_ratios_unrounded": 1.061465227327745,
+      "true_chat50_ratio_w2_1000_over_w_500": 2.00137,
+      "fraction_of_true_ratio": 0.529043,
+      "builds": {
+        "U6B@500": {
+          "seeds": [
+            6.40586096e-05,
+            6.77194415e-05,
+            6.29099262e-05
+          ],
+          "seeds_unrounded": [
+            6.405860957412661e-05,
+            6.771944152710034e-05,
+            6.290992621867874e-05
+          ],
+          "mean": 6.48959924e-05,
+          "mean_unrounded": 6.489599243996857e-05,
+          "ratio_to_true_chat50_kl": 1.477191,
+          "ratio_to_true_chat50_kl_unrounded": 1.4771911402339093,
+          "ratio_to_true_chat50_kl_seeds": [
+            1.340519,
+            1.594503,
+            1.514477
+          ]
+        },
+        "W@500": {
+          "seeds": [
+            6.9679127e-05,
+            7.49475576e-05,
+            7.63334615e-05
+          ],
+          "seeds_unrounded": [
+            6.967912702673365e-05,
+            7.494755764428573e-05,
+            7.633346153930856e-05
+          ],
+          "mean": 7.36533821e-05,
+          "mean_unrounded": 7.365338207010931e-05,
+          "ratio_to_true_chat50_kl": 1.898617,
+          "ratio_to_true_chat50_kl_unrounded": 1.8986171996711962,
+          "ratio_to_true_chat50_kl_seeds": [
+            1.766521,
+            2.023579,
+            1.91321
+          ]
+        },
+        "W2@500": {
+          "seeds": [
+            0.000125555946,
+            0.000102569432,
+            0.000106095538
+          ],
+          "seeds_unrounded": [
+            0.000125555946339237,
+            0.00010256943178035874,
+            0.00010609553799360994
+          ],
+          "mean": 0.000111406972,
+          "mean_unrounded": 0.00011140697203773523,
+          "ratio_to_true_chat50_kl": 2.447523,
+          "ratio_to_true_chat50_kl_unrounded": 2.4475232832551663,
+          "ratio_to_true_chat50_kl_seeds": [
+            2.511499,
+            2.447336,
+            2.376072
+          ]
+        },
+        "W2@1000": {
+          "seeds": [
+            8.00233614e-05,
+            7.99708017e-05,
+            7.39607846e-05
+          ],
+          "seeds_unrounded": [
+            8.002336139646747e-05,
+            7.997080170714371e-05,
+            7.396078464294395e-05
+          ],
+          "mean": 7.79849826e-05,
+          "mean_unrounded": 7.798498258218505e-05,
+          "ratio_to_true_chat50_kl": 1.00445,
+          "ratio_to_true_chat50_kl_unrounded": 1.0044501789534737,
+          "ratio_to_true_chat50_kl_seeds": [
+            0.97683,
+            1.034623,
+            1.003507
+          ]
+        }
+      }
+    },
+    "R1_ekfac_part_chat": {
+      "ratio_w2_1000_over_w_500": 1.07084,
+      "ratio_w2_1000_over_w_500_unrounded": 1.0708397568621884,
+      "ratio_w2_1000_over_w_500_seeds": [
+        1.144398,
+        1.070329,
+        1.002834
+      ],
+      "mean_of_seed_ratios": 1.072521,
+      "mean_of_seed_ratios_unrounded": 1.0725205509786946,
+      "true_chat50_ratio_w2_1000_over_w_500": 2.00137,
+      "fraction_of_true_ratio": 0.535053,
+      "builds": {
+        "U6B@500": {
+          "seeds": [
+            2.25796237e-05,
+            2.41697402e-05,
+            2.24014871e-05
+          ],
+          "seeds_unrounded": [
+            2.2579623719703878e-05,
+            2.4169740160466624e-05,
+            2.2401487050943756e-05
+          ],
+          "mean": 2.30502836e-05,
+          "mean_unrounded": 2.305028364370475e-05,
+          "ratio_to_true_chat50_kl": 0.524681,
+          "ratio_to_true_chat50_kl_unrounded": 0.5246807005818823,
+          "ratio_to_true_chat50_kl_seeds": [
+            0.472511,
+            0.569094,
+            0.539287
+          ]
+        },
+        "W@500": {
+          "seeds": [
+            2.57326369e-05,
+            2.77254278e-05,
+            2.76256609e-05
+          ],
+          "seeds_unrounded": [
+            2.573263691200674e-05,
+            2.7725427818919074e-05,
+            2.7625660890612033e-05
+          ],
+          "mean": 2.70279085e-05,
+          "mean_unrounded": 2.7027908540512613e-05,
+          "ratio_to_true_chat50_kl": 0.696718,
+          "ratio_to_true_chat50_kl_unrounded": 0.6967182033448354,
+          "ratio_to_true_chat50_kl_seeds": [
+            0.65238,
+            0.748585,
+            0.692405
+          ]
+        },
+        "W2@500": {
+          "seeds": [
+            3.98777516e-05,
+            3.77531125e-05,
+            3.79818794e-05
+          ],
+          "seeds_unrounded": [
+            3.987775159196773e-05,
+            3.775311250065936e-05,
+            3.7981879362351675e-05
+          ],
+          "mean": 3.85375812e-05,
+          "mean_unrounded": 3.853758115165959e-05,
+          "ratio_to_true_chat50_kl": 0.84664,
+          "ratio_to_true_chat50_kl_unrounded": 0.8466402544095187,
+          "ratio_to_true_chat50_kl_seeds": [
+            0.797676,
+            0.9008,
+            0.850626
+          ]
+        },
+        "W2@1000": {
+          "seeds": [
+            2.94483879e-05,
+            2.96753419e-05,
+            2.77039471e-05
+          ],
+          "seeds_unrounded": [
+            2.9448387938590736e-05,
+            2.9675341949010973e-05,
+            2.770394714244626e-05
+          ],
+          "mean": 2.8942559e-05,
+          "mean_unrounded": 2.894255901001599e-05,
+          "ratio_to_true_chat50_kl": 0.372781,
+          "ratio_to_true_chat50_kl_unrounded": 0.37278149733950333,
+          "ratio_to_true_chat50_kl_seeds": [
+            0.359471,
+            0.383925,
+            0.37589
+          ]
+        }
+      }
+    },
+    "R1_ekfac_part_xstruct": {
+      "ratio_w2_1000_over_w_500": 1.033702,
+      "ratio_w2_1000_over_w_500_unrounded": 1.0337019352931556,
+      "ratio_w2_1000_over_w_500_seeds": [
+        1.157427,
+        1.115717,
+        0.847697
+      ],
+      "mean_of_seed_ratios": 1.04028,
+      "mean_of_seed_ratios_unrounded": 1.0402803403471355,
+      "true_chat50_ratio_w2_1000_over_w_500": 2.00137,
+      "fraction_of_true_ratio": 0.516497,
+      "builds": {
+        "U6B@500": {
+          "seeds": [
+            1.43031014e-05,
+            2.50731246e-05,
+            2.47100015e-05
+          ],
+          "seeds_unrounded": [
+            1.4303101400441288e-05,
+            2.5073124631980316e-05,
+            2.4710001466162e-05
+          ],
+          "mean": 2.13620758e-05,
+          "mean_unrounded": 2.1362075832861203e-05,
+          "ratio_to_true_chat50_kl": 0.486253,
+          "ratio_to_true_chat50_kl_unrounded": 0.4862529714218939,
+          "ratio_to_true_chat50_kl_seeds": [
+            0.299313,
+            0.590365,
+            0.594862
+          ]
+        },
+        "W@500": {
+          "seeds": [
+            2.53522722e-05,
+            2.79208179e-05,
+            2.91747006e-05
+          ],
+          "seeds_unrounded": [
+            2.5352272231681083e-05,
+            2.7920817857276176e-05,
+            2.9174700598552228e-05
+          ],
+          "mean": 2.74825969e-05,
+          "mean_unrounded": 2.7482596895836498e-05,
+          "ratio_to_true_chat50_kl": 0.708439,
+          "ratio_to_true_chat50_kl_unrounded": 0.7084390382562098,
+          "ratio_to_true_chat50_kl_seeds": [
+            0.642737,
+            0.75386,
+            0.73123
+          ]
+        },
+        "W2@500": {
+          "seeds": [
+            6.79996977e-05,
+            0.000233839156,
+            0.000228983489
+          ],
+          "seeds_unrounded": [
+            6.799969768929108e-05,
+            0.00023383915559478484,
+            0.00022898348880120544
+          ],
+          "mean": 0.000176940781,
+          "mean_unrounded": 0.00017694078069509377,
+          "ratio_to_true_chat50_kl": 3.887249,
+          "ratio_to_true_chat50_kl_unrounded": 3.887249357804124,
+          "ratio_to_true_chat50_kl_seeds": [
+            1.3602,
+            5.579468,
+            5.128219
+          ]
+        },
+        "W2@1000": {
+          "seeds": [
+            2.93434159e-05,
+            3.11517265e-05,
+            2.47312984e-05
+          ],
+          "seeds_unrounded": [
+            2.9343415867330562e-05,
+            3.1151726512041784e-05,
+            2.4731298414951225e-05
+          ],
+          "mean": 2.84088136e-05,
+          "mean_unrounded": 2.8408813598107857e-05,
+          "ratio_to_true_chat50_kl": 0.365907,
+          "ratio_to_true_chat50_kl_unrounded": 0.36590683177242794,
+          "ratio_to_true_chat50_kl_seeds": [
+            0.358189,
+            0.403026,
+            0.335557
+          ]
+        }
+      }
+    },
+    "R1_ekfac_M8_variance_check": {
+      "ratio_w2_1000_over_w_500": 1.005737,
+      "ratio_w2_1000_over_w_500_unrounded": 1.0057367888370046,
+      "ratio_w2_1000_over_w_500_seeds": [
+        1.067968,
+        1.033113,
+        0.921453
+      ],
+      "mean_of_seed_ratios": 1.007512,
+      "mean_of_seed_ratios_unrounded": 1.00751150472113,
+      "true_chat50_ratio_w2_1000_over_w_500": 2.00137,
+      "fraction_of_true_ratio": 0.502524,
+      "builds": {
+        "U6B@500": {
+          "seeds": [
+            4.89306573e-05,
+            5.74264686e-05,
+            5.26594609e-05
+          ],
+          "seeds_unrounded": [
+            4.893065733665192e-05,
+            5.7426468633940446e-05,
+            5.26594608798149e-05
+          ],
+          "mean": 5.3005529e-05,
+          "mean_unrounded": 5.300552895013576e-05,
+          "ratio_to_true_chat50_kl": 1.206535,
+          "ratio_to_true_chat50_kl_unrounded": 1.2065351773606448,
+          "ratio_to_true_chat50_kl_seeds": [
+            1.023944,
+            1.352147,
+            1.26771
+          ]
+        },
+        "W@500": {
+          "seeds": [
+            6.25874235e-05,
+            6.73808081e-05,
+            6.80979806e-05
+          ],
+          "seeds_unrounded": [
+            6.258742354047083e-05,
+            6.738080813621722e-05,
+            6.809798060076444e-05
+          ],
+          "mean": 6.60220708e-05,
+          "mean_unrounded": 6.602207075915083e-05,
+          "ratio_to_true_chat50_kl": 1.701899,
+          "ratio_to_true_chat50_kl_unrounded": 1.7018992961098995,
+          "ratio_to_true_chat50_kl_seeds": [
+            1.586731,
+            1.819277,
+            1.706797
+          ]
+        },
+        "W2@500": {
+          "seeds": [
+            0.000101825549,
+            0.000153909913,
+            0.000153747538
+          ],
+          "seeds_unrounded": [
+            0.00010182554859614298,
+            0.0001539099130615175,
+            0.0001537475380477232
+          ],
+          "mean": 0.000136494333,
+          "mean_unrounded": 0.00013649433323512788,
+          "ratio_to_true_chat50_kl": 2.998673,
+          "ratio_to_true_chat50_kl_unrounded": 2.9986728165649215,
+          "ratio_to_true_chat50_kl_seeds": [
+            2.036819,
+            3.672334,
+            3.443266
+          ]
+        },
+        "W2@1000": {
+          "seeds": [
+            6.68413814e-05,
+            6.96120081e-05,
+            6.27490868e-05
+          ],
+          "seeds_unrounded": [
+            6.684138136670077e-05,
+            6.961200814551029e-05,
+            6.274908680082246e-05
+          ],
+          "mean": 6.64008254e-05,
+          "mean_unrounded": 6.640082543767785e-05,
+          "ratio_to_true_chat50_kl": 0.855246,
+          "ratio_to_true_chat50_kl_unrounded": 0.8552456996864166,
+          "ratio_to_true_chat50_kl_seeds": [
+            0.81592,
+            0.900606,
+            0.851386
+          ]
+        }
+      },
+      "mc_samples": 8,
+      "seed": 20262900
+    },
+    "R2a_exact_single_head_sum_mix": {
+      "ratio_w2_1000_over_w_500": 0.844415,
+      "ratio_w2_1000_over_w_500_unrounded": 0.8444152297689401,
+      "ratio_w2_1000_over_w_500_seeds": [
+        0.798287,
+        0.995378,
+        0.770733
+      ],
+      "mean_of_seed_ratios": 0.854799,
+      "mean_of_seed_ratios_unrounded": 0.8547992872593805,
+      "true_chat50_ratio_w2_1000_over_w_500": 2.00137,
+      "fraction_of_true_ratio": 0.421919,
+      "builds": {
+        "U6B@500": {
+          "seeds": [
+            0.000139221156,
+            0.000196132618,
+            0.000151032074
+          ],
+          "seeds_unrounded": [
+            0.0001392211558130301,
+            0.00019613261808703003,
+            0.00015103207425896497
+          ],
+          "mean": 0.000162128616,
+          "mean_unrounded": 0.00016212861605300837,
+          "ratio_to_true_chat50_kl": 3.690443,
+          "ratio_to_true_chat50_kl_unrounded": 3.6904429103758867,
+          "ratio_to_true_chat50_kl_seeds": [
+            2.913403,
+            4.618083,
+            3.635906
+          ]
+        },
+        "W@500": {
+          "seeds": [
+            0.00017039707,
+            0.000151373644,
+            0.000203463499
+          ],
+          "seeds_unrounded": [
+            0.00017039707044194343,
+            0.0001513736444077714,
+            0.0002034634986018592
+          ],
+          "mean": 0.000175078071,
+          "mean_unrounded": 0.00017507807115052466,
+          "ratio_to_true_chat50_kl": 4.513116,
+          "ratio_to_true_chat50_kl_unrounded": 4.513115729773714,
+          "ratio_to_true_chat50_kl_seeds": [
+            4.319946,
+            4.087077,
+            5.099577
+          ]
+        },
+        "W2@500": {
+          "seeds": [
+            0.000237657606,
+            0.000278677497,
+            0.000335838019
+          ],
+          "seeds_unrounded": [
+            0.00023765760552053002,
+            0.00027867749714608934,
+            0.000335838018673828
+          ],
+          "mean": 0.000284057707,
+          "mean_unrounded": 0.00028405770711348245,
+          "ratio_to_true_chat50_kl": 6.240524,
+          "ratio_to_true_chat50_kl_unrounded": 6.2405237233522275,
+          "ratio_to_true_chat50_kl_seeds": [
+            4.753872,
+            6.649324,
+            7.521289
+          ]
+        },
+        "W2@1000": {
+          "seeds": [
+            0.000136025835,
+            0.000150673948,
+            0.000156815986
+          ],
+          "seeds_unrounded": [
+            0.00013602583480061407,
+            0.0001506739483111795,
+            0.00015681598592242574
+          ],
+          "mean": 0.00014783859,
+          "mean_unrounded": 0.00014783858967807312,
+          "ratio_to_true_chat50_kl": 1.904168,
+          "ratio_to_true_chat50_kl_unrounded": 1.9041678659333618,
+          "ratio_to_true_chat50_kl_seeds": [
+            1.660441,
+            1.949346,
+            2.127695
+          ]
+        }
+      },
+      "method": "exact_fp32_forward_ad_jvp",
+      "per_head_seeds": {
+        "U6B@500": {
+          "L24H7": [
+            2.9620705338661275e-05,
+            4.087266325199642e-05,
+            3.294010038049844e-05
+          ],
+          "L24H3": [
+            6.048297110512956e-05,
+            7.89071971219081e-05,
+            6.193962387436153e-05
+          ],
+          "L15H1": [
+            8.953286080319324e-06,
+            7.109652810472675e-06,
+            7.604247885988431e-06
+          ],
+          "L29H1": [
+            2.1974848666736865e-05,
+            4.3159617254363404e-05,
+            2.6954033917564012e-05
+          ],
+          "L27H7": [
+            1.2515661013330936e-05,
+            1.8626781524366663e-05,
+            1.6101836114253026e-05
+          ],
+          "L29H5": [
+            5.673683608852109e-06,
+            7.456706123922796e-06,
+            5.492232086299502e-06
+          ]
+        },
+        "W@500": {
+          "L24H7": [
+            4.771949261294528e-05,
+            4.356666876212578e-05,
+            4.379210835496617e-05
+          ],
+          "L24H3": [
+            5.79030457643931e-05,
+            4.724710727390931e-05,
+            8.570883527060355e-05
+          ],
+          "L15H1": [
+            7.41931312537642e-06,
+            7.585430536155663e-06,
+            1.0245963427916663e-05
+          ],
+          "L29H1": [
+            3.442837340887464e-05,
+            3.120759513520563e-05,
+            4.1908069610726735e-05
+          ],
+          "L27H7": [
+            1.4646732722869765e-05,
+            1.1583665257737028e-05,
+            1.2772408929200202e-05
+          ],
+          "L29H5": [
+            8.280112807484196e-06,
+            1.018317744263803e-05,
+            9.036113008445935e-06
+          ]
+        },
+        "W2@500": {
+          "L24H7": [
+            4.9922959171471463e-05,
+            0.00015860473217836336,
+            0.00014293566242647434
+          ],
+          "L24H3": [
+            7.482887572393377e-05,
+            5.686414401668868e-05,
+            0.00011923239719964888
+          ],
+          "L15H1": [
+            4.477253160395043e-05,
+            7.797156600636589e-06,
+            1.1913716267361065e-05
+          ],
+          "L29H1": [
+            4.263564975964132e-05,
+            3.3984264561835776e-05,
+            3.520287004451522e-05
+          ],
+          "L27H7": [
+            1.7250223231300977e-05,
+            1.0804674410353508e-05,
+            1.8164557290783688e-05
+          ],
+          "L29H5": [
+            8.247366030232085e-06,
+            1.0622525378211409e-05,
+            8.38881544504482e-06
+          ]
+        },
+        "W2@1000": {
+          "L24H7": [
+            3.8372438898618185e-05,
+            3.5425866961887026e-05,
+            3.4272618662983276e-05
+          ],
+          "L24H3": [
+            4.3389147983558087e-05,
+            5.666875232101188e-05,
+            5.288995447031841e-05
+          ],
+          "L15H1": [
+            1.3246205248332094e-05,
+            1.1407342581007552e-05,
+            1.0149602836709915e-05
+          ],
+          "L29H1": [
+            2.1263848886148918e-05,
+            2.8050170255399884e-05,
+            3.8857182558559074e-05
+          ],
+          "L27H7": [
+            1.3570050721723893e-05,
+            1.2359037703364839e-05,
+            1.4685883012371636e-05
+          ],
+          "L29H5": [
+            6.184143062232882e-06,
+            6.762778488508315e-06,
+            5.960744381483427e-06
+          ]
+        }
+      }
+    },
+    "R2a_exact_part_wt2": {
+      "ratio_w2_1000_over_w_500": 1.029891,
+      "ratio_w2_1000_over_w_500_unrounded": 1.0298907033047775,
+      "ratio_w2_1000_over_w_500_seeds": [
+        1.075024,
+        1.035631,
+        0.98177
+      ],
+      "mean_of_seed_ratios": 1.030808,
+      "mean_of_seed_ratios_unrounded": 1.03080814823957,
+      "true_chat50_ratio_w2_1000_over_w_500": 2.00137,
+      "fraction_of_true_ratio": 0.514593,
+      "builds": {
+        "U6B@500": {
+          "seeds": [
+            4.46095219e-05,
+            4.75946076e-05,
+            4.62624671e-05
+          ],
+          "seeds_unrounded": [
+            4.460952193925235e-05,
+            4.759460763161572e-05,
+            4.626246714907782e-05
+          ],
+          "mean": 4.61555322e-05,
+          "mean_unrounded": 4.615553223998196e-05,
+          "ratio_to_true_chat50_kl": 1.050613,
+          "ratio_to_true_chat50_kl_unrounded": 1.0506125376039466,
+          "ratio_to_true_chat50_kl_seeds": [
+            0.933518,
+            1.120649,
+            1.11371
+          ]
+        },
+        "W@500": {
+          "seeds": [
+            6.93744065e-05,
+            7.2992688e-05,
+            7.37739782e-05
+          ],
+          "seeds_unrounded": [
+            6.937440649925375e-05,
+            7.29926879743468e-05,
+            7.377397815591136e-05
+          ],
+          "mean": 7.20470242e-05,
+          "mean_unrounded": 7.204702420983731e-05,
+          "ratio_to_true_chat50_kl": 1.857209,
+          "ratio_to_true_chat50_kl_unrounded": 1.8572089360365904,
+          "ratio_to_true_chat50_kl_seeds": [
+            1.758796,
+            1.970797,
+            1.849059
+          ]
+        },
+        "W2@500": {
+          "seeds": [
+            7.75878409e-05,
+            7.87442416e-05,
+            8.44305592e-05
+          ],
+          "seeds_unrounded": [
+            7.758784092637937e-05,
+            7.874424164989687e-05,
+            8.44305592013334e-05
+          ],
+          "mean": 8.02542139e-05,
+          "mean_unrounded": 8.025421392586988e-05,
+          "ratio_to_true_chat50_kl": 1.763122,
+          "ratio_to_true_chat50_kl_unrounded": 1.7631217649141002,
+          "ratio_to_true_chat50_kl_seeds": [
+            1.551992,
+            1.87886,
+            1.890872
+          ]
+        },
+        "W2@1000": {
+          "seeds": [
+            7.45791321e-05,
+            7.55934846e-05,
+            7.24290646e-05
+          ],
+          "seeds_unrounded": [
+            7.457913209462175e-05,
+            7.559348464576108e-05,
+            7.242906456307416e-05
+          ],
+          "mean": 7.42005604e-05,
+          "mean_unrounded": 7.420056043448567e-05,
+          "ratio_to_true_chat50_kl": 0.955707,
+          "ratio_to_true_chat50_kl_unrounded": 0.955706646831938,
+          "ratio_to_true_chat50_kl_seeds": [
+            0.910373,
+            0.977992,
+            0.982725
+          ]
+        }
+      }
+    },
+    "R2a_exact_part_chat": {
+      "ratio_w2_1000_over_w_500": 1.294751,
+      "ratio_w2_1000_over_w_500_unrounded": 1.2947513818368133,
+      "ratio_w2_1000_over_w_500_seeds": [
+        1.364436,
+        1.240513,
+        1.28342
+      ],
+      "mean_of_seed_ratios": 1.296123,
+      "mean_of_seed_ratios_unrounded": 1.2961228771112732,
+      "true_chat50_ratio_w2_1000_over_w_500": 2.00137,
+      "fraction_of_true_ratio": 0.646933,
+      "builds": {
+        "U6B@500": {
+          "seeds": [
+            1.51243658e-05,
+            1.45277402e-05,
+            1.45018632e-05
+          ],
+          "seeds_unrounded": [
+            1.512436579296185e-05,
+            1.4527740238837132e-05,
+            1.4501863185429142e-05
+          ],
+          "mean": 1.47179897e-05,
+          "mean_unrounded": 1.4717989739076042e-05,
+          "ratio_to_true_chat50_kl": 0.335017,
+          "ratio_to_true_chat50_kl_unrounded": 0.33501735973493724,
+          "ratio_to_true_chat50_kl_seeds": [
+            0.316499,
+            0.342066,
+            0.349114
+          ]
+        },
+        "W@500": {
+          "seeds": [
+            1.57666463e-05,
+            1.70406762e-05,
+            1.53933694e-05
+          ],
+          "seeds_unrounded": [
+            1.576664625538166e-05,
+            1.7040676180557882e-05,
+            1.5393369397040984e-05
+          ],
+          "mean": 1.60668973e-05,
+          "mean_unrounded": 1.6066897277660174e-05,
+          "ratio_to_true_chat50_kl": 0.414168,
+          "ratio_to_true_chat50_kl_unrounded": 0.4141681842617747,
+          "ratio_to_true_chat50_kl_seeds": [
+            0.39972,
+            0.460097,
+            0.385817
+          ]
+        },
+        "W2@500": {
+          "seeds": [
+            1.92499294e-05,
+            1.84069267e-05,
+            1.93105913e-05
+          ],
+          "seeds_unrounded": [
+            1.9249929432067874e-05,
+            1.840692671370599e-05,
+            1.9310591271643185e-05
+          ],
+          "mean": 1.89891491e-05,
+          "mean_unrounded": 1.8989149139139017e-05,
+          "ratio_to_true_chat50_kl": 0.417177,
+          "ratio_to_true_chat50_kl_unrounded": 0.4171766254584613,
+          "ratio_to_true_chat50_kl_seeds": [
+            0.385057,
+            0.439194,
+            0.432472
+          ]
+        },
+        "W2@1000": {
+          "seeds": [
+            2.15125734e-05,
+            2.11391798e-05,
+            1.97561591e-05
+          ],
+          "seeds_unrounded": [
+            2.1512573428910933e-05,
+            2.113917979782965e-05,
+            1.975615912950135e-05
+          ],
+          "mean": 2.08026375e-05,
+          "mean_unrounded": 2.0802637452080645e-05,
+          "ratio_to_true_chat50_kl": 0.267939,
+          "ratio_to_true_chat50_kl_unrounded": 0.2679389315683447,
+          "ratio_to_true_chat50_kl_seeds": [
+            0.2626,
+            0.273488,
+            0.268054
+          ]
+        }
+      }
+    },
+    "R2a_exact_part_xstruct": {
+      "ratio_w2_1000_over_w_500": 0.798998,
+      "ratio_w2_1000_over_w_500_unrounded": 0.7989975390670037,
+      "ratio_w2_1000_over_w_500_seeds": [
+        0.73466,
+        0.976568,
+        0.72731
+      ],
+      "mean_of_seed_ratios": 0.812846,
+      "mean_of_seed_ratios_unrounded": 0.8128461539371571,
+      "true_chat50_ratio_w2_1000_over_w_500": 2.00137,
+      "fraction_of_true_ratio": 0.399225,
+      "builds": {
+        "U6B@500": {
+          "seeds": [
+            0.000339183143,
+            0.000497977545,
+            0.000371649051
+          ],
+          "seeds_unrounded": [
+            0.0003391831433731178,
+            0.0004979775445360424,
+            0.0003716490508838088
+          ],
+          "mean": 0.00040293658,
+          "mean_unrounded": 0.00040293657959765633,
+          "ratio_to_true_chat50_kl": 9.17182,
+          "ratio_to_true_chat50_kl_unrounded": 9.171819754639099,
+          "ratio_to_true_chat50_kl_seeds": [
+            7.097895,
+            11.725237,
+            8.94698
+          ]
+        },
+        "W@500": {
+          "seeds": [
+            0.000404137037,
+            0.000345854947,
+            0.000493986607
+          ],
+          "seeds_unrounded": [
+            0.0004041370367315447,
+            0.00034585494695464056,
+            0.0004939866068539883
+          ],
+          "mean": 0.00041465953,
+          "mean_unrounded": 0.0004146595301800578,
+          "ratio_to_true_chat50_kl": 10.688983,
+          "ratio_to_true_chat50_kl_unrounded": 10.688982554230002,
+          "ratio_to_true_chat50_kl_seeds": [
+            10.245775,
+            9.338059,
+            12.381201
+          ]
+        },
+        "W2@500": {
+          "seeds": [
+            0.000583694123,
+            0.000699435281,
+            0.000855092772
+          ],
+          "seeds_unrounded": [
+            0.0005836941227160616,
+            0.0006994352808522157,
+            0.0008550927723878206
+          ],
+          "mean": 0.000712740725,
+          "mean_unrounded": 0.0007127407253186994,
+          "ratio_to_true_chat50_kl": 15.658351,
+          "ratio_to_true_chat50_kl_unrounded": 15.658351431998533,
+          "ratio_to_true_chat50_kl_seeds": [
+            11.67565,
+            16.688724,
+            19.150302
+          ]
+        },
+        "W2@1000": {
+          "seeds": [
+            0.000296903516,
+            0.000337750732,
+            0.000359281584
+          ],
+          "seeds_unrounded": [
+            0.00029690351624307845,
+            0.0003377507320174819,
+            0.00035928158423307807
+          ],
+          "mean": 0.000331311944,
+          "mean_unrounded": 0.0003313119441645461,
+          "ratio_to_true_chat50_kl": 4.267313,
+          "ratio_to_true_chat50_kl_unrounded": 4.267313149102678,
+          "ratio_to_true_chat50_kl_seeds": [
+            3.624243,
+            4.369654,
+            4.874769
+          ]
+        }
+      }
+    },
+    "R2b_exact_joint_mix": {
+      "ratio_w2_1000_over_w_500": 0.800326,
+      "ratio_w2_1000_over_w_500_unrounded": 0.8003262735399895,
+      "ratio_w2_1000_over_w_500_seeds": [
+        0.783823,
+        0.930199,
+        0.725717
+      ],
+      "mean_of_seed_ratios": 0.813246,
+      "mean_of_seed_ratios_unrounded": 0.8132463655587889,
+      "true_chat50_ratio_w2_1000_over_w_500": 2.00137,
+      "fraction_of_true_ratio": 0.399889,
+      "builds": {
+        "U6B@500": {
+          "seeds": [
+            0.000292880941,
+            0.000456011849,
+            0.000336294364
+          ],
+          "seeds_unrounded": [
+            0.00029288094133332214,
+            0.0004560118486916673,
+            0.0003362943642479805
+          ],
+          "mean": 0.000361729051,
+          "mean_unrounded": 0.0003617290514243233,
+          "ratio_to_true_chat50_kl": 8.233836,
+          "ratio_to_true_chat50_kl_unrounded": 8.233835863185472,
+          "ratio_to_true_chat50_kl_seeds": [
+            6.128955,
+            10.737125,
+            8.095861
+          ]
+        },
+        "W@500": {
+          "seeds": [
+            0.000366948918,
+            0.000315342068,
+            0.000467750165
+          ],
+          "seeds_unrounded": [
+            0.00036694891830672756,
+            0.0003153420683050993,
+            0.0004677501648803383
+          ],
+          "mean": 0.00038334705,
+          "mean_unrounded": 0.0003833470504973884,
+          "ratio_to_true_chat50_kl": 9.881818,
+          "ratio_to_true_chat50_kl_unrounded": 9.881817821003207,
+          "ratio_to_true_chat50_kl_seeds": [
+            9.302973,
+            8.514213,
+            11.723615
+          ]
+        },
+        "W2@500": {
+          "seeds": [
+            0.000512521707,
+            0.000469017919,
+            0.000451617057
+          ],
+          "seeds_unrounded": [
+            0.0005125217067368099,
+            0.00046901791869625976,
+            0.0004516170571997809
+          ],
+          "mean": 0.000477718894,
+          "mean_unrounded": 0.00047771889421095016,
+          "ratio_to_true_chat50_kl": 10.495107,
+          "ratio_to_true_chat50_kl_unrounded": 10.49510721856956,
+          "ratio_to_true_chat50_kl_seeds": [
+            10.251986,
+            11.1909,
+            10.114228
+          ]
+        },
+        "W2@1000": {
+          "seeds": [
+            0.000287622881,
+            0.000293330989,
+            0.000339454279
+          ],
+          "seeds_unrounded": [
+            0.0002876228811640228,
+            0.0002933309887734712,
+            0.00033945427925386926
+          ],
+          "mean": 0.000306802716,
+          "mean_unrounded": 0.00030680271639712105,
+          "ratio_to_true_chat50_kl": 3.951633,
+          "ratio_to_true_chat50_kl_unrounded": 3.951633163009748,
+          "ratio_to_true_chat50_kl_seeds": [
+            3.510956,
+            3.794973,
+            4.60575
+          ]
+        }
+      },
+      "method": "exact_fp32_forward_ad_jvp"
+    },
+    "R2b_exact_part_wt2": {
+      "ratio_w2_1000_over_w_500": 0.985588,
+      "ratio_w2_1000_over_w_500_unrounded": 0.9855880630184962,
+      "ratio_w2_1000_over_w_500_seeds": [
+        0.996605,
+        0.96962,
+        0.99018
+      ],
+      "mean_of_seed_ratios": 0.985469,
+      "mean_of_seed_ratios_unrounded": 0.9854685017466615,
+      "true_chat50_ratio_w2_1000_over_w_500": 2.00137,
+      "fraction_of_true_ratio": 0.492457,
+      "builds": {
+        "U6B@500": {
+          "seeds": [
+            5.00833938e-05,
+            5.39863894e-05,
+            5.02851384e-05
+          ],
+          "seeds_unrounded": [
+            5.0083393789135125e-05,
+            5.398638940275474e-05,
+            5.028513841813856e-05
+          ],
+          "mean": 5.14516405e-05,
+          "mean_unrounded": 5.1451640536676135e-05,
+          "ratio_to_true_chat50_kl": 1.171165,
+          "ratio_to_true_chat50_kl_unrounded": 1.1711648854370253,
+          "ratio_to_true_chat50_kl_seeds": [
+            1.048067,
+            1.271148,
+            1.210551
+          ]
+        },
+        "W@500": {
+          "seeds": [
+            7.9907863e-05,
+            7.71421636e-05,
+            7.65324023e-05
+          ],
+          "seeds_unrounded": [
+            7.990786301855655e-05,
+            7.714216359115786e-05,
+            7.653240228416185e-05
+          ],
+          "mean": 7.78608096e-05,
+          "mean_unrounded": 7.78608096312921e-05,
+          "ratio_to_true_chat50_kl": 2.007075,
+          "ratio_to_true_chat50_kl_unrounded": 2.007075142938871,
+          "ratio_to_true_chat50_kl_seeds": [
+            2.025843,
+            2.082833,
+            1.918196
+          ]
+        },
+        "W2@500": {
+          "seeds": [
+            8.58250033e-05,
+            8.31712949e-05,
+            8.77318189e-05
+          ],
+          "seeds_unrounded": [
+            8.582500334746111e-05,
+            8.317129486753506e-05,
+            8.773181894712517e-05
+          ],
+          "mean": 8.55760391e-05,
+          "mean_unrounded": 8.557603905404046e-05,
+          "ratio_to_true_chat50_kl": 1.880038,
+          "ratio_to_true_chat50_kl_unrounded": 1.8800380644271866,
+          "ratio_to_true_chat50_kl_seeds": [
+            1.71676,
+            1.984491,
+            1.964805
+          ]
+        },
+        "W2@1000": {
+          "seeds": [
+            7.96365829e-05,
+            7.47985979e-05,
+            7.57808728e-05
+          ],
+          "seeds_unrounded": [
+            7.963658287644601e-05,
+            7.479859793461103e-05,
+            7.578087283761413e-05
+          ],
+          "mean": 7.67386845e-05,
+          "mean_unrounded": 7.673868454955705e-05,
+          "ratio_to_true_chat50_kl": 0.988398,
+          "ratio_to_true_chat50_kl_unrounded": 0.9883978027080433,
+          "ratio_to_true_chat50_kl_seeds": [
+            0.972108,
+            0.967708,
+            1.028203
+          ]
+        }
+      }
+    },
+    "R2b_exact_part_chat": {
+      "ratio_w2_1000_over_w_500": 1.216076,
+      "ratio_w2_1000_over_w_500_unrounded": 1.2160760748887527,
+      "ratio_w2_1000_over_w_500_seeds": [
+        1.313204,
+        1.132113,
+        1.208953
+      ],
+      "mean_of_seed_ratios": 1.21809,
+      "mean_of_seed_ratios_unrounded": 1.2180899924892639,
+      "true_chat50_ratio_w2_1000_over_w_500": 2.00137,
+      "fraction_of_true_ratio": 0.607622,
+      "builds": {
+        "U6B@500": {
+          "seeds": [
+            1.80247447e-05,
+            1.66941421e-05,
+            1.76775988e-05
+          ],
+          "seeds_unrounded": [
+            1.8024744746497943e-05,
+            1.669414209089538e-05,
+            1.767759875555402e-05
+          ],
+          "mean": 1.74654952e-05,
+          "mean_unrounded": 1.7465495197649115e-05,
+          "ratio_to_true_chat50_kl": 0.397557,
+          "ratio_to_true_chat50_kl_unrounded": 0.39755728814273233,
+          "ratio_to_true_chat50_kl_seeds": [
+            0.377194,
+            0.393075,
+            0.425566
+          ]
+        },
+        "W@500": {
+          "seeds": [
+            1.96672569e-05,
+            2.12108364e-05,
+            1.81541215e-05
+          ],
+          "seeds_unrounded": [
+            1.9667256894846202e-05,
+            2.1210836363535633e-05,
+            1.8154121545872697e-05
+          ],
+          "mean": 1.96774049e-05,
+          "mean_unrounded": 1.967740493475151e-05,
+          "ratio_to_true_chat50_kl": 0.507239,
+          "ratio_to_true_chat50_kl_unrounded": 0.5072388857642942,
+          "ratio_to_true_chat50_kl_seeds": [
+            0.498609,
+            0.572691,
+            0.455012
+          ]
+        },
+        "W2@500": {
+          "seeds": [
+            2.32015666e-05,
+            2.29959295e-05,
+            2.18879636e-05
+          ],
+          "seeds_unrounded": [
+            2.320156663273224e-05,
+            2.2995929468252756e-05,
+            2.1887963619489387e-05
+          ],
+          "mean": 2.26951532e-05,
+          "mean_unrounded": 2.2695153240158127e-05,
+          "ratio_to_true_chat50_kl": 0.498595,
+          "ratio_to_true_chat50_kl_unrounded": 0.4985946117763291,
+          "ratio_to_true_chat50_kl_seeds": [
+            0.464102,
+            0.548689,
+            0.490194
+          ]
+        },
+        "W2@1000": {
+          "seeds": [
+            2.58271207e-05,
+            2.40130687e-05,
+            2.19474746e-05
+          ],
+          "seeds_unrounded": [
+            2.582712072619246e-05,
+            2.4013068724912194e-05,
+            2.1947474620042912e-05
+          ],
+          "mean": 2.39292214e-05,
+          "mean_unrounded": 2.392922135704919e-05,
+          "ratio_to_true_chat50_kl": 0.308209,
+          "ratio_to_true_chat50_kl_unrounded": 0.3082094767281012,
+          "ratio_to_true_chat50_kl_seeds": [
+            0.315267,
+            0.310669,
+            0.297786
+          ]
+        }
+      }
+    },
+    "R2b_exact_part_xstruct": {
+      "ratio_w2_1000_over_w_500": 0.779558,
+      "ratio_w2_1000_over_w_500_unrounded": 0.7795575822638241,
+      "ratio_w2_1000_over_w_500_seeds": [
+        0.757352,
+        0.921851,
+        0.704265
+      ],
+      "mean_of_seed_ratios": 0.794489,
+      "mean_of_seed_ratios_unrounded": 0.7944892336899305,
+      "true_chat50_ratio_w2_1000_over_w_500": 2.00137,
+      "fraction_of_true_ratio": 0.389512,
+      "builds": {
+        "U6B@500": {
+          "seeds": [
+            0.000766164365,
+            0.00122523989,
+            0.000889095271
+          ],
+          "seeds_unrounded": [
+            0.000766164364538818,
+            0.0012252398860765218,
+            0.0008890952705997687
+          ],
+          "mean": 0.000960166507,
+          "mean_unrounded": 0.0009601665070717028,
+          "ratio_to_true_chat50_kl": 21.855733,
+          "ratio_to_true_chat50_kl_unrounded": 21.85573259716599,
+          "ratio_to_true_chat50_kl_seeds": [
+            16.033092,
+            28.849148,
+            21.403842
+          ]
+        },
+        "W@500": {
+          "seeds": [
+            0.000946901116,
+            0.000802044822,
+            0.00123649422
+          ],
+          "seeds_unrounded": [
+            0.0009469011164324898,
+            0.0008020448218187039,
+            0.0012364942160169254
+          ],
+          "mean": 0.000995146718,
+          "mean_unrounded": 0.000995146718089373,
+          "ratio_to_true_chat50_kl": 25.652626,
+          "ratio_to_true_chat50_kl_unrounded": 25.652626153166178,
+          "ratio_to_true_chat50_kl_seeds": [
+            24.006055,
+            21.655152,
+            30.991294
+          ]
+        },
+        "W2@500": {
+          "seeds": [
+            0.00135002282,
+            0.00122958351,
+            0.0011772073
+          ],
+          "seeds_unrounded": [
+            0.0013500228207879426,
+            0.0012295835077767,
+            0.001177207303447047
+          ],
+          "mean": 0.00125227121,
+          "mean_unrounded": 0.0012522712106705631,
+          "ratio_to_true_chat50_kl": 27.511411,
+          "ratio_to_true_chat50_kl_unrounded": 27.511410542853543,
+          "ratio_to_true_chat50_kl_seeds": [
+            27.004544,
+            29.33821,
+            26.364245
+          ]
+        },
+        "W2@1000": {
+          "seeds": [
+            0.000717137906,
+            0.000739365559,
+            0.000870819044
+          ],
+          "seeds_unrounded": [
+            0.000717137906284395,
+            0.000739365558727683,
+            0.0008708190436425153
+          ],
+          "mean": 0.00077577417,
+          "mean_unrounded": 0.000775774169551531,
+          "ratio_to_true_chat50_kl": 9.992007,
+          "ratio_to_true_chat50_kl_unrounded": 9.992007148457384,
+          "ratio_to_true_chat50_kl_seeds": [
+            8.753962,
+            9.56555,
+            11.815361
+          ]
+        }
+      }
+    },
+    "R3_exact_joint_fresh_chat": {
+      "ratio_w2_1000_over_w_500": 2.271859,
+      "ratio_w2_1000_over_w_500_unrounded": 2.271859122293757,
+      "ratio_w2_1000_over_w_500_seeds": [
+        2.438758,
+        2.409379,
+        1.985924
+      ],
+      "mean_of_seed_ratios": 2.27802,
+      "mean_of_seed_ratios_unrounded": 2.27802038912292,
+      "true_chat50_ratio_w2_1000_over_w_500": 2.00137,
+      "fraction_of_true_ratio": 1.135152,
+      "builds": {
+        "U6B@500": {
+          "seeds": [
+            9.31612832e-05,
+            7.86991871e-05,
+            7.89144581e-05
+          ],
+          "seeds_unrounded": [
+            9.316128315189512e-05,
+            7.86991870915525e-05,
+            7.8914458101057e-05
+          ],
+          "mean": 8.35916428e-05,
+          "mean_unrounded": 8.359164278150153e-05,
+          "ratio_to_true_chat50_kl": 1.90275,
+          "ratio_to_true_chat50_kl_unrounded": 1.902749761145215,
+          "ratio_to_true_chat50_kl_seeds": [
+            1.949534,
+            1.853029,
+            1.899766
+          ]
+        },
+        "W@500": {
+          "seeds": [
+            5.60835327e-05,
+            5.64744693e-05,
+            5.98969749e-05
+          ],
+          "seeds_unrounded": [
+            5.6083532654057124e-05,
+            5.6474469284243906e-05,
+            5.9896974896147693e-05
+          ],
+          "mean": 5.74849923e-05,
+          "mean_unrounded": 5.7484992278149575e-05,
+          "ratio_to_true_chat50_kl": 1.481833,
+          "ratio_to_true_chat50_kl_unrounded": 1.4818327684989456,
+          "ratio_to_true_chat50_kl_seeds": [
+            1.421843,
+            1.524807,
+            1.501248
+          ]
+        },
+        "W2@500": {
+          "seeds": [
+            6.8997801e-05,
+            6.06443675e-05,
+            7.26579573e-05
+          ],
+          "seeds_unrounded": [
+            6.899780095651776e-05,
+            6.064436747891547e-05,
+            7.265795730398004e-05
+          ],
+          "mean": 6.74333752e-05,
+          "mean_unrounded": 6.743337524647109e-05,
+          "ratio_to_true_chat50_kl": 1.481458,
+          "ratio_to_true_chat50_kl_unrounded": 1.4814580538847912,
+          "ratio_to_true_chat50_kl_seeds": [
+            1.380165,
+            1.446992,
+            1.627217
+          ]
+        },
+        "W2@1000": {
+          "seeds": [
+            0.000136774168,
+            0.000136068428,
+            0.000118950816
+          ],
+          "seeds_unrounded": [
+            0.0001367741677831968,
+            0.00013606842818430568,
+            0.00011895081633879834
+          ],
+          "mean": 0.000130597804,
+          "mean_unrounded": 0.0001305978041021003,
+          "ratio_to_true_chat50_kl": 1.682106,
+          "ratio_to_true_chat50_kl_unrounded": 1.6821057511045971,
+          "ratio_to_true_chat50_kl_seeds": [
+            1.669575,
+            1.760387,
+            1.613937
+          ]
+        }
+      },
+      "method": "exact_fp32_forward_ad_jvp",
+      "n_positions": 3169
+    },
+    "R4_true_fp32_kl_fresh_chat": {
+      "ratio_w2_1000_over_w_500": 2.209246,
+      "ratio_w2_1000_over_w_500_unrounded": 2.2092457212229015,
+      "ratio_w2_1000_over_w_500_seeds": [
+        2.354487,
+        2.343553,
+        1.947355
+      ],
+      "mean_of_seed_ratios": 2.215132,
+      "mean_of_seed_ratios_unrounded": 2.2151315355789696,
+      "true_chat50_ratio_w2_1000_over_w_500": 2.00137,
+      "fraction_of_true_ratio": 1.103867,
+      "builds": {
+        "U6B@500": {
+          "seeds": [
+            9.13209879e-05,
+            7.7553255e-05,
+            7.77046742e-05
+          ],
+          "seeds_unrounded": [
+            9.132098793981904e-05,
+            7.7553255006196e-05,
+            7.770467422881147e-05
+          ],
+          "mean": 8.21929724e-05,
+          "mean_unrounded": 8.219297239160883e-05,
+          "ratio_to_true_chat50_kl": 1.870913,
+          "ratio_to_true_chat50_kl_unrounded": 1.8709126101844955,
+          "ratio_to_true_chat50_kl_seeds": [
+            1.911023,
+            1.826047,
+            1.870642
+          ]
+        },
+        "W@500": {
+          "seeds": [
+            5.58238755e-05,
+            5.53771425e-05,
+            5.93585798e-05
+          ],
+          "seeds_unrounded": [
+            5.582387552011424e-05,
+            5.537714251297878e-05,
+            5.935857975996935e-05
+          ],
+          "mean": 5.68531993e-05,
+          "mean_unrounded": 5.685319926435412e-05,
+          "ratio_to_true_chat50_kl": 1.465547,
+          "ratio_to_true_chat50_kl_unrounded": 1.4655465770314264,
+          "ratio_to_true_chat50_kl_seeds": [
+            1.41526,
+            1.495179,
+            1.487754
+          ]
+        },
+        "W2@500": {
+          "seeds": [
+            6.79192349e-05,
+            6.00154421e-05,
+            7.20626883e-05
+          ],
+          "seeds_unrounded": [
+            6.791923489593194e-05,
+            6.0015442100153206e-05,
+            7.20626882878829e-05
+          ],
+          "mean": 6.66657884e-05,
+          "mean_unrounded": 6.666578842798934e-05,
+          "ratio_to_true_chat50_kl": 1.464595,
+          "ratio_to_true_chat50_kl_unrounded": 1.4645947770557837,
+          "ratio_to_true_chat50_kl_seeds": [
+            1.35859,
+            1.431985,
+            1.613886
+          ]
+        },
+        "W2@1000": {
+          "seeds": [
+            0.000131436574,
+            0.000129779279,
+            0.000115592209
+          ],
+          "seeds_unrounded": [
+            0.00013143657398493057,
+            0.0001297792787612411,
+            0.00011559220889165037
+          ],
+          "mean": 0.000125602687,
+          "mean_unrounded": 0.00012560268721260734,
+          "ratio_to_true_chat50_kl": 1.617768,
+          "ratio_to_true_chat50_kl_unrounded": 1.6177684147686284,
+          "ratio_to_true_chat50_kl_seeds": [
+            1.604421,
+            1.679021,
+            1.568367
+          ]
+        }
+      },
+      "n_positions": 3169,
+      "tok_argmax_match_rate": {
+        "U6B@500": [
+          0.99716,
+          0.997476,
+          0.997476
+        ],
+        "W@500": [
+          0.996844,
+          0.997791,
+          0.998422
+        ],
+        "W2@500": [
+          0.997476,
+          0.997476,
+          0.998107
+        ],
+        "W2@1000": [
+          0.995898,
+          0.996213,
+          0.995898
+        ]
+      }
+    },
+    "R5_oracle_midpoint_kfac_W500": {
+      "ratio_w2_1000_over_w_500": 0.862699,
+      "ratio_w2_1000_over_w_500_unrounded": 0.8626991494443558,
+      "ratio_w2_1000_over_w_500_seeds": [
+        0.878997,
+        0.922149,
+        0.78343
+      ],
+      "mean_of_seed_ratios": 0.861525,
+      "mean_of_seed_ratios_unrounded": 0.8615254256359836,
+      "true_chat50_ratio_w2_1000_over_w_500": 2.00137,
+      "fraction_of_true_ratio": 0.431054,
+      "builds": {
+        "U6B@500": {
+          "seeds": [
+            0.000122509633,
+            0.000175048179,
+            0.000108483632
+          ],
+          "seeds_unrounded": [
+            0.00012250963348334835,
+            0.00017504817872366477,
+            0.0001084836318811605
+          ],
+          "mean": 0.000135347148,
+          "mean_unrounded": 0.0001353471480293912,
+          "ratio_to_true_chat50_kl": 3.080831,
+          "ratio_to_true_chat50_kl_unrounded": 3.080831348867818,
+          "ratio_to_true_chat50_kl_seeds": [
+            2.56369,
+            4.121634,
+            2.611606
+          ]
+        },
+        "W@500": {
+          "seeds": [
+            0.000227651909,
+            0.000244998194,
+            0.000230548784
+          ],
+          "seeds_unrounded": [
+            0.00022765190946740418,
+            0.00024499819361689315,
+            0.00023054878358172372
+          ],
+          "mean": 0.000234399629,
+          "mean_unrounded": 0.00023439962888867368,
+          "ratio_to_true_chat50_kl": 6.042291,
+          "ratio_to_true_chat50_kl_unrounded": 6.042290991891729,
+          "ratio_to_true_chat50_kl_seeds": [
+            5.771484,
+            6.614933,
+            5.778438
+          ]
+        },
+        "W2@500": {
+          "seeds": [
+            0.000272867937,
+            0.00025213178,
+            0.00024446203
+          ],
+          "seeds_unrounded": [
+            0.0002728679370086317,
+            0.000252131779947824,
+            0.0002444620301105933
+          ],
+          "mean": 0.000256487249,
+          "mean_unrounded": 0.0002564872490223497,
+          "ratio_to_true_chat50_kl": 5.634823,
+          "ratio_to_true_chat50_kl_unrounded": 5.634822510279118,
+          "ratio_to_true_chat50_kl_seeds": [
+            5.458185,
+            6.015936,
+            5.47487
+          ]
+        },
+        "W2@1000": {
+          "seeds": [
+            0.000200105383,
+            0.000225924836,
+            0.000180618862
+          ],
+          "seeds_unrounded": [
+            0.0002001053832817463,
+            0.00022592483626540096,
+            0.00018061886186984707
+          ],
+          "mean": 0.00020221636,
+          "mean_unrounded": 0.00020221636047233144,
+          "ratio_to_true_chat50_kl": 2.604556,
+          "ratio_to_true_chat50_kl_unrounded": 2.6045560662874787,
+          "ratio_to_true_chat50_kl_seeds": [
+            2.442647,
+            2.922905,
+            2.450655
+          ]
+        }
+      },
+      "report_only_ceiling": true
+    },
+    "R5_oracle_path_avg_0p5F0_0p5FW500": {
+      "ratio_w2_1000_over_w_500": 0.88405,
+      "ratio_w2_1000_over_w_500_unrounded": 0.8840497826372377,
+      "ratio_w2_1000_over_w_500_seeds": [
+        0.907565,
+        0.937359,
+        0.805191
+      ],
+      "mean_of_seed_ratios": 0.883372,
+      "mean_of_seed_ratios_unrounded": 0.8833718194339527,
+      "true_chat50_ratio_w2_1000_over_w_500": 2.00137,
+      "fraction_of_true_ratio": 0.441722,
+      "builds": {
+        "U6B@500": {
+          "seeds": [
+            7.79280019e-05,
+            0.000107620763,
+            7.19713987e-05
+          ],
+          "seeds_unrounded": [
+            7.792800189364934e-05,
+            0.00010762076314536383,
+            7.19713986593034e-05
+          ],
+          "mean": 8.58400546e-05,
+          "mean_unrounded": 8.58400545661055e-05,
+          "ratio_to_true_chat50_kl": 1.953929,
+          "ratio_to_true_chat50_kl_unrounded": 1.95392909969816,
+          "ratio_to_true_chat50_kl_seeds": [
+            1.630756,
+            2.534008,
+            1.73262
+          ]
+        },
+        "W@500": {
+          "seeds": [
+            0.000134724408,
+            0.000145066662,
+            0.000138241077
+          ],
+          "seeds_unrounded": [
+            0.00013472440755455406,
+            0.00014506666203461025,
+            0.00013824107674586687
+          ],
+          "mean": 0.000139344049,
+          "mean_unrounded": 0.00013934404877834374,
+          "ratio_to_true_chat50_kl": 3.591974,
+          "ratio_to_true_chat50_kl_unrounded": 3.5919736507219016,
+          "ratio_to_true_chat50_kl_seeds": [
+            3.415564,
+            3.916789,
+            3.464852
+          ]
+        },
+        "W2@500": {
+          "seeds": [
+            0.000176150769,
+            0.000184425732,
+            0.000179207885
+          ],
+          "seeds_unrounded": [
+            0.00017615076868111445,
+            0.00018442573194996895,
+            0.00017920788471962543
+          ],
+          "mean": 0.000179928128,
+          "mean_unrounded": 0.00017992812845023625,
+          "ratio_to_true_chat50_kl": 3.952879,
+          "ratio_to_true_chat50_kl_unrounded": 3.9528790311733517,
+          "ratio_to_true_chat50_kl_seeds": [
+            3.523549,
+            4.40045,
+            4.013465
+          ]
+        },
+        "W2@1000": {
+          "seeds": [
+            0.00012227122,
+            0.000135979485,
+            0.000111310523
+          ],
+          "seeds_unrounded": [
+            0.00012227121999115617,
+            0.00013597948527748635,
+            0.00011131052283421967
+          ],
+          "mean": 0.000123187076,
+          "mean_unrounded": 0.00012318707603428743,
+          "ratio_to_true_chat50_kl": 1.586655,
+          "ratio_to_true_chat50_kl_unrounded": 1.5866552311785902,
+          "ratio_to_true_chat50_kl_seeds": [
+            1.492541,
+            1.759236,
+            1.510273
+          ]
+        }
+      },
+      "report_only_ceiling": true
+    },
+    "R5_oracle_midpoint_part_wt2": {
+      "ratio_w2_1000_over_w_500": 1.02377,
+      "ratio_w2_1000_over_w_500_unrounded": 1.023770274813156,
+      "ratio_w2_1000_over_w_500_seeds": [
+        1.104523,
+        0.968643,
+        1.004788
+      ],
+      "mean_of_seed_ratios": 1.025985,
+      "mean_of_seed_ratios_unrounded": 1.025984755763732,
+      "true_chat50_ratio_w2_1000_over_w_500": 2.00137,
+      "fraction_of_true_ratio": 0.511535,
+      "builds": {
+        "U6B@500": {
+          "seeds": [
+            3.41783569e-05,
+            3.40105879e-05,
+            3.35271011e-05
+          ],
+          "seeds_unrounded": [
+            3.417835687438069e-05,
+            3.401058789630821e-05,
+            3.352710108908556e-05
+          ],
+          "mean": 3.39053486e-05,
+          "mean_unrounded": 3.390534861992482e-05,
+          "ratio_to_true_chat50_kl": 0.771768,
+          "ratio_to_true_chat50_kl_unrounded": 0.7717684668159642,
+          "ratio_to_true_chat50_kl_seeds": [
+            0.715231,
+            0.800804,
+            0.807122
+          ]
+        },
+        "W@500": {
+          "seeds": [
+            4.50021176e-05,
+            4.97199767e-05,
+            4.70507608e-05
+          ],
+          "seeds_unrounded": [
+            4.500211761900772e-05,
+            4.9719976702239515e-05,
+            4.7050760825278225e-05
+          ],
+          "mean": 4.72576184e-05,
+          "mean_unrounded": 4.725761838217515e-05,
+          "ratio_to_true_chat50_kl": 1.218194,
+          "ratio_to_true_chat50_kl_unrounded": 1.218194257400002,
+          "ratio_to_true_chat50_kl_seeds": [
+            1.140904,
+            1.342436,
+            1.179273
+          ]
+        },
+        "W2@500": {
+          "seeds": [
+            5.38048363e-05,
+            5.47242079e-05,
+            5.67935724e-05
+          ],
+          "seeds_unrounded": [
+            5.38048363440861e-05,
+            5.4724207859027035e-05,
+            5.679357236596067e-05
+          ],
+          "mean": 5.51075389e-05,
+          "mean_unrounded": 5.510753885635793e-05,
+          "ratio_to_true_chat50_kl": 1.210669,
+          "ratio_to_true_chat50_kl_unrounded": 1.2106691526284363,
+          "ratio_to_true_chat50_kl_seeds": [
+            1.07626,
+            1.305735,
+            1.271925
+          ]
+        },
+        "W2@1000": {
+          "seeds": [
+            4.97058601e-05,
+            4.81609157e-05,
+            4.7276059e-05
+          ],
+          "seeds_unrounded": [
+            4.970586011159528e-05,
+            4.816091573737857e-05,
+            4.727605902543027e-05
+          ],
+          "mean": 4.8380945e-05,
+          "mean_unrounded": 4.8380944958134705e-05,
+          "ratio_to_true_chat50_kl": 0.623149,
+          "ratio_to_true_chat50_kl_unrounded": 0.6231488065015984,
+          "ratio_to_true_chat50_kl_seeds": [
+            0.60675,
+            0.623082,
+            0.641446
+          ]
+        }
+      }
+    },
+    "R5_oracle_midpoint_part_chat": {
+      "ratio_w2_1000_over_w_500": 1.235882,
+      "ratio_w2_1000_over_w_500_unrounded": 1.2358820507271349,
+      "ratio_w2_1000_over_w_500_seeds": [
+        1.311393,
+        1.217893,
+        1.181078
+      ],
+      "mean_of_seed_ratios": 1.236788,
+      "mean_of_seed_ratios_unrounded": 1.2367878112112736,
+      "true_chat50_ratio_w2_1000_over_w_500": 2.00137,
+      "fraction_of_true_ratio": 0.617518,
+      "builds": {
+        "U6B@500": {
+          "seeds": [
+            1.31061422e-05,
+            1.2276655e-05,
+            1.2562745e-05
+          ],
+          "seeds_unrounded": [
+            1.3106142246644849e-05,
+            1.2276654971646562e-05,
+            1.256274501895155e-05
+          ],
+          "mean": 1.26485141e-05,
+          "mean_unrounded": 1.2648514079080986e-05,
+          "ratio_to_true_chat50_kl": 0.287911,
+          "ratio_to_true_chat50_kl_unrounded": 0.2879110439989959,
+          "ratio_to_true_chat50_kl_seeds": [
+            0.274265,
+            0.289063,
+            0.302432
+          ]
+        },
+        "W@500": {
+          "seeds": [
+            1.27486711e-05,
+            1.33914061e-05,
+            1.31697919e-05
+          ],
+          "seeds_unrounded": [
+            1.2748671063400727e-05,
+            1.3391406136134181e-05,
+            1.3169791893082626e-05
+          ],
+          "mean": 1.31032897e-05,
+          "mean_unrounded": 1.3103289697539178e-05,
+          "ratio_to_true_chat50_kl": 0.337773,
+          "ratio_to_true_chat50_kl_unrounded": 0.33777310006404365,
+          "ratio_to_true_chat50_kl_seeds": [
+            0.323207,
+            0.361567,
+            0.330086
+          ]
+        },
+        "W2@500": {
+          "seeds": [
+            1.60024462e-05,
+            1.43712063e-05,
+            1.59089992e-05
+          ],
+          "seeds_unrounded": [
+            1.6002446216205475e-05,
+            1.4371206259898628e-05,
+            1.5908999233080875e-05
+          ],
+          "mean": 1.54275506e-05,
+          "mean_unrounded": 1.5427550569728327e-05,
+          "ratio_to_true_chat50_kl": 0.338931,
+          "ratio_to_true_chat50_kl_unrounded": 0.33893111474403004,
+          "ratio_to_true_chat50_kl_seeds": [
+            0.320097,
+            0.342901,
+            0.356291
+          ]
+        },
+        "W2@1000": {
+          "seeds": [
+            1.67185207e-05,
+            1.63092951e-05,
+            1.55545458e-05
+          ],
+          "seeds_unrounded": [
+            1.6718520716282537e-05,
+            1.630929509335351e-05,
+            1.555454581836332e-05
+          ],
+          "mean": 1.61941205e-05,
+          "mean_unrounded": 1.6194120542666456e-05,
+          "ratio_to_true_chat50_kl": 0.208581,
+          "ratio_to_true_chat50_kl_unrounded": 0.2085810208386365,
+          "ratio_to_true_chat50_kl_seeds": [
+            0.20408,
+            0.211002,
+            0.211046
+          ]
+        }
+      }
+    },
+    "R5_oracle_midpoint_part_xstruct": {
+      "ratio_w2_1000_over_w_500": 0.826447,
+      "ratio_w2_1000_over_w_500_unrounded": 0.8264465530005579,
+      "ratio_w2_1000_over_w_500_seeds": [
+        0.839034,
+        0.892978,
+        0.742066
+      ],
+      "mean_of_seed_ratios": 0.824693,
+      "mean_of_seed_ratios_unrounded": 0.8246928661197566,
+      "true_chat50_ratio_w2_1000_over_w_500": 2.00137,
+      "fraction_of_true_ratio": 0.41294,
+      "builds": {
+        "U6B@500": {
+          "seeds": [
+            0.000683956143,
+            0.001074221,
+            0.000581312706
+          ],
+          "seeds_unrounded": [
+            0.0006839561425260355,
+            0.0010742209970154325,
+            0.0005813127055276653
+          ],
+          "mean": 0.000779829948,
+          "mean_unrounded": 0.0007798299483563778,
+          "ratio_to_true_chat50_kl": 17.750832,
+          "ratio_to_true_chat50_kl_unrounded": 17.75083248271018,
+          "ratio_to_true_chat50_kl_seeds": [
+            14.312767,
+            25.2933,
+            13.994367
+          ]
+        },
+        "W@500": {
+          "seeds": [
+            0.00142250044,
+            0.0015594495,
+            0.00144178843
+          ],
+          "seeds_unrounded": [
+            0.0014225004426488383,
+            0.0015594494955479478,
+            0.0014417884286197996
+          ],
+          "mean": 0.00147457946,
+          "mean_unrounded": 0.0014745794556055285,
+          "ratio_to_true_chat50_kl": 38.011315,
+          "ratio_to_true_chat50_kl_unrounded": 38.01131513593631,
+          "ratio_to_true_chat50_kl_seeds": [
+            36.063559,
+            42.105023,
+            36.136755
+          ]
+        },
+        "W2@500": {
+          "seeds": [
+            0.00164535519,
+            0.00144118117,
+            0.00139157843
+          ],
+          "seeds_unrounded": [
+            0.0016453551885808968,
+            0.0014411811658215712,
+            0.0013915784274423626
+          ],
+          "mean": 0.00149270493,
+          "mean_unrounded": 0.0014927049272816103,
+          "ratio_to_true_chat50_kl": 32.79355,
+          "ratio_to_true_chat50_kl_unrounded": 32.793549611185725,
+          "ratio_to_true_chat50_kl_seeds": [
+            32.912085,
+            34.38699,
+            31.165211
+          ]
+        },
+        "W2@1000": {
+          "seeds": [
+            0.00119352676,
+            0.00139255368,
+            0.00106990289
+          ],
+          "seeds_unrounded": [
+            0.0011935267552555765,
+            0.0013925536788436286,
+            0.0010699028905326795
+          ],
+          "mean": 0.00121866111,
+          "mean_unrounded": 0.0012186611082106282,
+          "ratio_to_true_chat50_kl": 15.696411,
+          "ratio_to_true_chat50_kl_unrounded": 15.696411381970798,
+          "ratio_to_true_chat50_kl_seeds": [
+            14.569147,
+            18.016179,
+            14.516551
+          ]
+        }
+      }
+    }
+  },
+  "report_only_extras": {
+    "temperature_cushion_proxies": {
+      "R2b_mix_by_temp": {
+        "T1.0": {
+          "ratio_w2_1000_over_w_500": 0.800326,
+          "ratio_w2_1000_over_w_500_unrounded": 0.8003262735399895,
+          "ratio_w2_1000_over_w_500_seeds": [
+            0.783823,
+            0.930199,
+            0.725717
+          ],
+          "mean_of_seed_ratios": 0.813246,
+          "mean_of_seed_ratios_unrounded": 0.8132463655587889,
+          "true_chat50_ratio_w2_1000_over_w_500": 2.00137,
+          "fraction_of_true_ratio": 0.399889,
+          "builds": {
+            "U6B@500": {
+              "seeds": [
+                0.000292880941,
+                0.000456011849,
+                0.000336294364
+              ],
+              "seeds_unrounded": [
+                0.00029288094133332214,
+                0.0004560118486916673,
+                0.0003362943642479805
+              ],
+              "mean": 0.000361729051,
+              "mean_unrounded": 0.0003617290514243233,
+              "ratio_to_true_chat50_kl": 8.233836,
+              "ratio_to_true_chat50_kl_unrounded": 8.233835863185472,
+              "ratio_to_true_chat50_kl_seeds": [
+                6.128955,
+                10.737125,
+                8.095861
+              ]
+            },
+            "W@500": {
+              "seeds": [
+                0.000366948918,
+                0.000315342068,
+                0.000467750165
+              ],
+              "seeds_unrounded": [
+                0.00036694891830672756,
+                0.0003153420683050993,
+                0.0004677501648803383
+              ],
+              "mean": 0.00038334705,
+              "mean_unrounded": 0.0003833470504973884,
+              "ratio_to_true_chat50_kl": 9.881818,
+              "ratio_to_true_chat50_kl_unrounded": 9.881817821003207,
+              "ratio_to_true_chat50_kl_seeds": [
+                9.302973,
+                8.514213,
+                11.723615
+              ]
+            },
+            "W2@500": {
+              "seeds": [
+                0.000512521707,
+                0.000469017919,
+                0.000451617057
+              ],
+              "seeds_unrounded": [
+                0.0005125217067368099,
+                0.00046901791869625976,
+                0.0004516170571997809
+              ],
+              "mean": 0.000477718894,
+              "mean_unrounded": 0.00047771889421095016,
+              "ratio_to_true_chat50_kl": 10.495107,
+              "ratio_to_true_chat50_kl_unrounded": 10.49510721856956,
+              "ratio_to_true_chat50_kl_seeds": [
+                10.251986,
+                11.1909,
+                10.114228
+              ]
+            },
+            "W2@1000": {
+              "seeds": [
+                0.000287622881,
+                0.000293330989,
+                0.000339454279
+              ],
+              "seeds_unrounded": [
+                0.0002876228811640228,
+                0.0002933309887734712,
+                0.00033945427925386926
+              ],
+              "mean": 0.000306802716,
+              "mean_unrounded": 0.00030680271639712105,
+              "ratio_to_true_chat50_kl": 3.951633,
+              "ratio_to_true_chat50_kl_unrounded": 3.951633163009748,
+              "ratio_to_true_chat50_kl_seeds": [
+                3.510956,
+                3.794973,
+                4.60575
+              ]
+            }
+          }
+        },
+        "T1.5": {
+          "ratio_w2_1000_over_w_500": 0.826637,
+          "ratio_w2_1000_over_w_500_unrounded": 0.8266374977798018,
+          "ratio_w2_1000_over_w_500_seeds": [
+            0.789186,
+            0.964732,
+            0.761332
+          ],
+          "mean_of_seed_ratios": 0.838417,
+          "mean_of_seed_ratios_unrounded": 0.8384169115944915,
+          "true_chat50_ratio_w2_1000_over_w_500": 2.00137,
+          "fraction_of_true_ratio": 0.413036,
+          "builds": {
+            "U6B@500": {
+              "seeds": [
+                0.000330628906,
+                0.000494253751,
+                0.000352974924
+              ],
+              "seeds_unrounded": [
+                0.00033062890552434937,
+                0.0004942537514456685,
+                0.00035297492371366137
+              ],
+              "mean": 0.000392619194,
+              "mean_unrounded": 0.00039261919356122643,
+              "ratio_to_true_chat50_kl": 8.936971,
+              "ratio_to_true_chat50_kl_unrounded": 8.936970873061616,
+              "ratio_to_true_chat50_kl_seeds": [
+                6.918886,
+                11.637557,
+                8.497424
+              ]
+            },
+            "W@500": {
+              "seeds": [
+                0.000343157822,
+                0.000298307936,
+                0.00043400932
+              ],
+              "seeds_unrounded": [
+                0.0003431578219718675,
+                0.0002983079355691592,
+                0.0004340093200625409
+              ],
+              "mean": 0.000358491693,
+              "mean_unrounded": 0.00035849169253452247,
+              "ratio_to_true_chat50_kl": 9.241103,
+              "ratio_to_true_chat50_kl_unrounded": 9.241103045850565,
+              "ratio_to_true_chat50_kl_seeds": [
+                8.699816,
+                8.054293,
+                10.87794
+              ]
+            },
+            "W2@500": {
+              "seeds": [
+                0.000434112299,
+                0.000384307887,
+                0.000422252565
+              ],
+              "seeds_unrounded": [
+                0.000434112299271577,
+                0.00038430788654524923,
+                0.0004222525647348234
+              ],
+              "mean": 0.000413557584,
+              "mean_unrounded": 0.0004135575835172165,
+              "ratio_to_true_chat50_kl": 9.085534,
+              "ratio_to_true_chat50_kl_unrounded": 9.08553384147525,
+              "ratio_to_true_chat50_kl_seeds": [
+                8.68356,
+                9.169695,
+                9.456593
+              ]
+            },
+            "W2@1000": {
+              "seeds": [
+                0.000270815376,
+                0.000287787274,
+                0.000330425377
+              ],
+              "seeds_unrounded": [
+                0.000270815375658862,
+                0.0002877872741487549,
+                0.00033042537726713433
+              ],
+              "mean": 0.000296342676,
+              "mean_unrounded": 0.0002963426756915837,
+              "ratio_to_true_chat50_kl": 3.816907,
+              "ratio_to_true_chat50_kl_unrounded": 3.8169073554164057,
+              "ratio_to_true_chat50_kl_seeds": [
+                3.30579,
+                3.723251,
+                4.483245
+              ]
+            }
+          }
+        },
+        "T2.0": {
+          "ratio_w2_1000_over_w_500": 0.920973,
+          "ratio_w2_1000_over_w_500_unrounded": 0.9209725697862869,
+          "ratio_w2_1000_over_w_500_seeds": [
+            0.924214,
+            0.976188,
+            0.870625
+          ],
+          "mean_of_seed_ratios": 0.923676,
+          "mean_of_seed_ratios_unrounded": 0.9236755066851665,
+          "true_chat50_ratio_w2_1000_over_w_500": 2.00137,
+          "fraction_of_true_ratio": 0.460171,
+          "builds": {
+            "U6B@500": {
+              "seeds": [
+                0.000506457661,
+                0.000658259347,
+                0.000557165281
+              ],
+              "seeds_unrounded": [
+                0.0005064576605755082,
+                0.0006582593473457935,
+                0.0005571652812849519
+              ],
+              "mean": 0.000573960763,
+              "mean_unrounded": 0.0005739607630687512,
+              "ratio_to_true_chat50_kl": 13.064747,
+              "ratio_to_true_chat50_kl_unrounded": 13.064747485468363,
+              "ratio_to_true_chat50_kl_seeds": [
+                10.598356,
+                15.499186,
+                13.413048
+              ]
+            },
+            "W@500": {
+              "seeds": [
+                0.000471714408,
+                0.000479042834,
+                0.000555724524
+              ],
+              "seeds_unrounded": [
+                0.0004717144079962292,
+                0.00047904283375699676,
+                0.0005557245241934542
+              ],
+              "mean": 0.000502160589,
+              "mean_unrounded": 0.0005021605886488934,
+              "ratio_to_true_chat50_kl": 12.944561,
+              "ratio_to_true_chat50_kl_unrounded": 12.944561455416498,
+              "ratio_to_true_chat50_kl_seeds": [
+                11.959012,
+                12.934122,
+                13.928591
+              ]
+            },
+            "W2@500": {
+              "seeds": [
+                0.000590548828,
+                0.000503643085,
+                0.000573412065
+              ],
+              "seeds_unrounded": [
+                0.0005905488281029168,
+                0.0005036430852156953,
+                0.0005734120650230265
+              ],
+              "mean": 0.000555867993,
+              "mean_unrounded": 0.0005558679927805463,
+              "ratio_to_true_chat50_kl": 12.211981,
+              "ratio_to_true_chat50_kl_unrounded": 12.21198125989709,
+              "ratio_to_true_chat50_kl_seeds": [
+                11.812764,
+                12.017066,
+                12.841898
+              ]
+            },
+            "W2@1000": {
+              "seeds": [
+                0.000435964872,
+                0.000467635697,
+                0.000483827814
+              ],
+              "seeds_unrounded": [
+                0.0004359648719639392,
+                0.0004676356969751342,
+                0.0004838278143810242
+              ],
+              "mean": 0.000462476128,
+              "mean_unrounded": 0.0004624761277733659,
+              "ratio_to_true_chat50_kl": 5.956714,
+              "ratio_to_true_chat50_kl_unrounded": 5.956713894423379,
+              "ratio_to_true_chat50_kl_seeds": [
+                5.321738,
+                6.050042,
+                6.564625
+              ]
+            }
+          }
+        }
+      },
+      "R3_fresh_chat_by_temp": {
+        "T1.0": {
+          "ratio_w2_1000_over_w_500": 2.271859,
+          "ratio_w2_1000_over_w_500_unrounded": 2.271859122293757,
+          "ratio_w2_1000_over_w_500_seeds": [
+            2.438758,
+            2.409379,
+            1.985924
+          ],
+          "mean_of_seed_ratios": 2.27802,
+          "mean_of_seed_ratios_unrounded": 2.27802038912292,
+          "true_chat50_ratio_w2_1000_over_w_500": 2.00137,
+          "fraction_of_true_ratio": 1.135152,
+          "builds": {
+            "U6B@500": {
+              "seeds": [
+                9.31612832e-05,
+                7.86991871e-05,
+                7.89144581e-05
+              ],
+              "seeds_unrounded": [
+                9.316128315189512e-05,
+                7.86991870915525e-05,
+                7.8914458101057e-05
+              ],
+              "mean": 8.35916428e-05,
+              "mean_unrounded": 8.359164278150153e-05,
+              "ratio_to_true_chat50_kl": 1.90275,
+              "ratio_to_true_chat50_kl_unrounded": 1.902749761145215,
+              "ratio_to_true_chat50_kl_seeds": [
+                1.949534,
+                1.853029,
+                1.899766
+              ]
+            },
+            "W@500": {
+              "seeds": [
+                5.60835327e-05,
+                5.64744693e-05,
+                5.98969749e-05
+              ],
+              "seeds_unrounded": [
+                5.6083532654057124e-05,
+                5.6474469284243906e-05,
+                5.9896974896147693e-05
+              ],
+              "mean": 5.74849923e-05,
+              "mean_unrounded": 5.7484992278149575e-05,
+              "ratio_to_true_chat50_kl": 1.481833,
+              "ratio_to_true_chat50_kl_unrounded": 1.4818327684989456,
+              "ratio_to_true_chat50_kl_seeds": [
+                1.421843,
+                1.524807,
+                1.501248
+              ]
+            },
+            "W2@500": {
+              "seeds": [
+                6.8997801e-05,
+                6.06443675e-05,
+                7.26579573e-05
+              ],
+              "seeds_unrounded": [
+                6.899780095651776e-05,
+                6.064436747891547e-05,
+                7.265795730398004e-05
+              ],
+              "mean": 6.74333752e-05,
+              "mean_unrounded": 6.743337524647109e-05,
+              "ratio_to_true_chat50_kl": 1.481458,
+              "ratio_to_true_chat50_kl_unrounded": 1.4814580538847912,
+              "ratio_to_true_chat50_kl_seeds": [
+                1.380165,
+                1.446992,
+                1.627217
+              ]
+            },
+            "W2@1000": {
+              "seeds": [
+                0.000136774168,
+                0.000136068428,
+                0.000118950816
+              ],
+              "seeds_unrounded": [
+                0.0001367741677831968,
+                0.00013606842818430568,
+                0.00011895081633879834
+              ],
+              "mean": 0.000130597804,
+              "mean_unrounded": 0.0001305978041021003,
+              "ratio_to_true_chat50_kl": 1.682106,
+              "ratio_to_true_chat50_kl_unrounded": 1.6821057511045971,
+              "ratio_to_true_chat50_kl_seeds": [
+                1.669575,
+                1.760387,
+                1.613937
+              ]
+            }
+          }
+        },
+        "T1.5": {
+          "ratio_w2_1000_over_w_500": 2.21841,
+          "ratio_w2_1000_over_w_500_unrounded": 2.218410153916499,
+          "ratio_w2_1000_over_w_500_seeds": [
+            2.416149,
+            2.264508,
+            1.986071
+          ],
+          "mean_of_seed_ratios": 2.222243,
+          "mean_of_seed_ratios_unrounded": 2.2222428866374764,
+          "true_chat50_ratio_w2_1000_over_w_500": 2.00137,
+          "fraction_of_true_ratio": 1.108446,
+          "builds": {
+            "U6B@500": {
+              "seeds": [
+                5.8902687e-05,
+                4.90751384e-05,
+                4.98552423e-05
+              ],
+              "seeds_unrounded": [
+                5.8902686964698905e-05,
+                4.907513844474518e-05,
+                4.9855242250464205e-05
+              ],
+              "mean": 5.26110226e-05,
+              "mean_unrounded": 5.261102255330277e-05,
+              "ratio_to_true_chat50_kl": 1.197555,
+              "ratio_to_true_chat50_kl_unrounded": 1.197555249136165,
+              "ratio_to_true_chat50_kl_seeds": [
+                1.232624,
+                1.155509,
+                1.200202
+              ]
+            },
+            "W@500": {
+              "seeds": [
+                3.53098563e-05,
+                3.74527391e-05,
+                3.74824685e-05
+              ],
+              "seeds_unrounded": [
+                3.5309856288794845e-05,
+                3.745273905872885e-05,
+                3.748246853877088e-05
+              ],
+              "mean": 3.67483546e-05,
+              "mean_unrounded": 3.674835462876486e-05,
+              "ratio_to_true_chat50_kl": 0.947289,
+              "ratio_to_true_chat50_kl_unrounded": 0.9472892648890961,
+              "ratio_to_true_chat50_kl_seeds": [
+                0.895184,
+                1.011221,
+                0.939455
+              ]
+            },
+            "W2@500": {
+              "seeds": [
+                4.44074081e-05,
+                3.8966515e-05,
+                4.56527803e-05
+              ],
+              "seeds_unrounded": [
+                4.4407408100900814e-05,
+                3.896651497281878e-05,
+                4.565278026119703e-05
+              ],
+              "mean": 4.30089011e-05,
+              "mean_unrounded": 4.300890111163888e-05,
+              "ratio_to_true_chat50_kl": 0.944872,
+              "ratio_to_true_chat50_kl_unrounded": 0.9448716263673356,
+              "ratio_to_true_chat50_kl_seeds": [
+                0.888283,
+                0.929752,
+                1.022421
+              ]
+            },
+            "W2@1000": {
+              "seeds": [
+                8.53138828e-05,
+                8.48120336e-05,
+                7.44428528e-05
+              ],
+              "seeds_unrounded": [
+                8.53138827636403e-05,
+                8.481203359198519e-05,
+                7.44428527889035e-05
+              ],
+              "mean": 8.1522923e-05,
+              "mean_unrounded": 8.152292304817634e-05,
+              "ratio_to_true_chat50_kl": 1.050019,
+              "ratio_to_true_chat50_kl_unrounded": 1.0500190156259266,
+              "ratio_to_true_chat50_kl_seeds": [
+                1.04141,
+                1.097257,
+                1.010048
+              ]
+            }
+          }
+        },
+        "T2.0": {
+          "ratio_w2_1000_over_w_500": 2.168261,
+          "ratio_w2_1000_over_w_500_unrounded": 2.168260578106445,
+          "ratio_w2_1000_over_w_500_seeds": [
+            2.37613,
+            2.175283,
+            1.964126
+          ],
+          "mean_of_seed_ratios": 2.171846,
+          "mean_of_seed_ratios_unrounded": 2.1718464993011874,
+          "true_chat50_ratio_w2_1000_over_w_500": 2.00137,
+          "fraction_of_true_ratio": 1.083388,
+          "builds": {
+            "U6B@500": {
+              "seeds": [
+                4.2616393e-05,
+                3.55206869e-05,
+                3.64080458e-05
+              ],
+              "seeds_unrounded": [
+                4.2616393048502545e-05,
+                3.552068688840967e-05,
+                3.640804584957251e-05
+              ],
+              "mean": 3.81817086e-05,
+              "mean_unrounded": 3.8181708595494915e-05,
+              "ratio_to_true_chat50_kl": 0.869109,
+              "ratio_to_true_chat50_kl_unrounded": 0.8691088545788377,
+              "ratio_to_true_chat50_kl_seeds": [
+                0.891809,
+                0.83636,
+                0.876478
+              ]
+            },
+            "W@500": {
+              "seeds": [
+                2.62503361e-05,
+                2.84807014e-05,
+                2.7710443e-05
+              ],
+              "seeds_unrounded": [
+                2.6250336141619925e-05,
+                2.848070135149298e-05,
+                2.771044302831291e-05
+              ],
+              "mean": 2.74804935e-05,
+              "mean_unrounded": 2.7480493507141936e-05,
+              "ratio_to_true_chat50_kl": 0.708385,
+              "ratio_to_true_chat50_kl_unrounded": 0.7083848176645567,
+              "ratio_to_true_chat50_kl_seeds": [
+                0.665505,
+                0.768977,
+                0.69453
+              ]
+            },
+            "W2@500": {
+              "seeds": [
+                3.32398224e-05,
+                2.94139066e-05,
+                3.35193198e-05
+              ],
+              "seeds_unrounded": [
+                3.323982236566611e-05,
+                2.941390659962914e-05,
+                3.351931983479946e-05
+              ],
+              "mean": 3.20576829e-05,
+              "mean_unrounded": 3.2057682933364904e-05,
+              "ratio_to_true_chat50_kl": 0.704282,
+              "ratio_to_true_chat50_kl_unrounded": 0.7042820027461669,
+              "ratio_to_true_chat50_kl_seeds": [
+                0.664897,
+                0.701824,
+                0.750685
+              ]
+            },
+            "W2@1000": {
+              "seeds": [
+                6.23742123e-05,
+                6.19535915e-05,
+                5.44268084e-05
+              ],
+              "seeds_unrounded": [
+                6.23742123433536e-05,
+                6.195359151645968e-05,
+                5.442680835552469e-05
+              ],
+              "mean": 5.95848707e-05,
+              "mean_unrounded": 5.9584870738445984e-05,
+              "ratio_to_true_chat50_kl": 0.767456,
+              "ratio_to_true_chat50_kl_unrounded": 0.7674558882292274,
+              "ratio_to_true_chat50_kl_seeds": [
+                0.76139,
+                0.801525,
+                0.738468
+              ]
+            }
+          }
+        }
+      },
+      "R4_true_kl_fresh_chat_by_temp": {
+        "T1.0": {
+          "ratio_w2_1000_over_w_500": 2.209246,
+          "ratio_w2_1000_over_w_500_unrounded": 2.2092457212229015,
+          "ratio_w2_1000_over_w_500_seeds": [
+            2.354487,
+            2.343553,
+            1.947355
+          ],
+          "mean_of_seed_ratios": 2.215132,
+          "mean_of_seed_ratios_unrounded": 2.2151315355789696,
+          "true_chat50_ratio_w2_1000_over_w_500": 2.00137,
+          "fraction_of_true_ratio": 1.103867,
+          "builds": {
+            "U6B@500": {
+              "seeds": [
+                9.13209879e-05,
+                7.7553255e-05,
+                7.77046742e-05
+              ],
+              "seeds_unrounded": [
+                9.132098793981904e-05,
+                7.7553255006196e-05,
+                7.770467422881147e-05
+              ],
+              "mean": 8.21929724e-05,
+              "mean_unrounded": 8.219297239160883e-05,
+              "ratio_to_true_chat50_kl": 1.870913,
+              "ratio_to_true_chat50_kl_unrounded": 1.8709126101844955,
+              "ratio_to_true_chat50_kl_seeds": [
+                1.911023,
+                1.826047,
+                1.870642
+              ]
+            },
+            "W@500": {
+              "seeds": [
+                5.58238755e-05,
+                5.53771425e-05,
+                5.93585798e-05
+              ],
+              "seeds_unrounded": [
+                5.582387552011424e-05,
+                5.537714251297878e-05,
+                5.935857975996935e-05
+              ],
+              "mean": 5.68531993e-05,
+              "mean_unrounded": 5.685319926435412e-05,
+              "ratio_to_true_chat50_kl": 1.465547,
+              "ratio_to_true_chat50_kl_unrounded": 1.4655465770314264,
+              "ratio_to_true_chat50_kl_seeds": [
+                1.41526,
+                1.495179,
+                1.487754
+              ]
+            },
+            "W2@500": {
+              "seeds": [
+                6.79192349e-05,
+                6.00154421e-05,
+                7.20626883e-05
+              ],
+              "seeds_unrounded": [
+                6.791923489593194e-05,
+                6.0015442100153206e-05,
+                7.20626882878829e-05
+              ],
+              "mean": 6.66657884e-05,
+              "mean_unrounded": 6.666578842798934e-05,
+              "ratio_to_true_chat50_kl": 1.464595,
+              "ratio_to_true_chat50_kl_unrounded": 1.4645947770557837,
+              "ratio_to_true_chat50_kl_seeds": [
+                1.35859,
+                1.431985,
+                1.613886
+              ]
+            },
+            "W2@1000": {
+              "seeds": [
+                0.000131436574,
+                0.000129779279,
+                0.000115592209
+              ],
+              "seeds_unrounded": [
+                0.00013143657398493057,
+                0.0001297792787612411,
+                0.00011559220889165037
+              ],
+              "mean": 0.000125602687,
+              "mean_unrounded": 0.00012560268721260734,
+              "ratio_to_true_chat50_kl": 1.617768,
+              "ratio_to_true_chat50_kl_unrounded": 1.6177684147686284,
+              "ratio_to_true_chat50_kl_seeds": [
+                1.604421,
+                1.679021,
+                1.568367
+              ]
+            }
+          }
+        },
+        "T1.5": {
+          "ratio_w2_1000_over_w_500": 2.158342,
+          "ratio_w2_1000_over_w_500_unrounded": 2.158342344537978,
+          "ratio_w2_1000_over_w_500_seeds": [
+            2.336069,
+            2.196453,
+            1.952894
+          ],
+          "mean_of_seed_ratios": 2.161805,
+          "mean_of_seed_ratios_unrounded": 2.1618054233412165,
+          "true_chat50_ratio_w2_1000_over_w_500": 2.00137,
+          "fraction_of_true_ratio": 1.078433,
+          "builds": {
+            "U6B@500": {
+              "seeds": [
+                5.76294526e-05,
+                4.8329796e-05,
+                4.90677832e-05
+              ],
+              "seeds_unrounded": [
+                5.762945264523381e-05,
+                4.8329795951742095e-05,
+                4.9067783204154535e-05
+              ],
+              "mean": 5.16756773e-05,
+              "mean_unrounded": 5.1675677267043475e-05,
+              "ratio_to_true_chat50_kl": 1.176265,
+              "ratio_to_true_chat50_kl_unrounded": 1.1762645080907932,
+              "ratio_to_true_chat50_kl_seeds": [
+                1.205979,
+                1.13796,
+                1.181245
+              ]
+            },
+            "W@500": {
+              "seeds": [
+                3.51303214e-05,
+                3.69950134e-05,
+                3.7252717e-05
+              ],
+              "seeds_unrounded": [
+                3.5130321360510215e-05,
+                3.699501340482319e-05,
+                3.7252716968018404e-05
+              ],
+              "mean": 3.64593506e-05,
+              "mean_unrounded": 3.645935057778394e-05,
+              "ratio_to_true_chat50_kl": 0.939839,
+              "ratio_to_true_chat50_kl_unrounded": 0.9398393956971461,
+              "ratio_to_true_chat50_kl_seeds": [
+                0.890632,
+                0.998863,
+                0.933696
+              ]
+            },
+            "W2@500": {
+              "seeds": [
+                4.38595628e-05,
+                3.86710728e-05,
+                4.56317175e-05
+              ],
+              "seeds_unrounded": [
+                4.385956284967398e-05,
+                3.86710728323745e-05,
+                4.563171746269592e-05
+              ],
+              "mean": 4.27207844e-05,
+              "mean_unrounded": 4.272078438158147e-05,
+              "ratio_to_true_chat50_kl": 0.938542,
+              "ratio_to_true_chat50_kl_unrounded": 0.9385419291121943,
+              "ratio_to_true_chat50_kl_seeds": [
+                0.877324,
+                0.922703,
+                1.021949
+              ]
+            },
+            "W2@1000": {
+              "seeds": [
+                8.20668509e-05,
+                8.12578062e-05,
+                7.27506234e-05
+              ],
+              "seeds_unrounded": [
+                8.206685092200043e-05,
+                8.125780624724533e-05,
+                7.275062344991297e-05
+              ],
+              "mean": 7.86917602e-05,
+              "mean_unrounded": 7.869176020638625e-05,
+              "ratio_to_true_chat50_kl": 1.013554,
+              "ratio_to_true_chat50_kl_unrounded": 1.0135535074098343,
+              "ratio_to_true_chat50_kl_seeds": [
+                1.001774,
+                1.051274,
+                0.987088
+              ]
+            }
+          }
+        },
+        "T2.0": {
+          "ratio_w2_1000_over_w_500": 2.103135,
+          "ratio_w2_1000_over_w_500_unrounded": 2.1031354344199404,
+          "ratio_w2_1000_over_w_500_seeds": [
+            2.292796,
+            2.096035,
+            1.930767
+          ],
+          "mean_of_seed_ratios": 2.106533,
+          "mean_of_seed_ratios_unrounded": 2.1065326025358675,
+          "true_chat50_ratio_w2_1000_over_w_500": 2.00137,
+          "fraction_of_true_ratio": 1.050848,
+          "builds": {
+            "U6B@500": {
+              "seeds": [
+                4.15546386e-05,
+                3.49235376e-05,
+                3.57582866e-05
+              ],
+              "seeds_unrounded": [
+                4.155463856067714e-05,
+                3.492353758005947e-05,
+                3.575828656849825e-05
+              ],
+              "mean": 3.74121542e-05,
+              "mean_unrounded": 3.741215423641163e-05,
+              "ratio_to_true_chat50_kl": 0.851592,
+              "ratio_to_true_chat50_kl_unrounded": 0.8515919195813832,
+              "ratio_to_true_chat50_kl_seeds": [
+                0.869591,
+                0.8223,
+                0.860835
+              ]
+            },
+            "W@500": {
+              "seeds": [
+                2.61277226e-05,
+                2.83423189e-05,
+                2.75813319e-05
+              ],
+              "seeds_unrounded": [
+                2.6127722649752107e-05,
+                2.8342318882083307e-05,
+                2.7581331874816347e-05
+              ],
+              "mean": 2.73504578e-05,
+              "mean_unrounded": 2.735045780221725e-05,
+              "ratio_to_true_chat50_kl": 0.705033,
+              "ratio_to_true_chat50_kl_unrounded": 0.7050327920141071,
+              "ratio_to_true_chat50_kl_seeds": [
+                0.662396,
+                0.765241,
+                0.691294
+              ]
+            },
+            "W2@500": {
+              "seeds": [
+                3.29138908e-05,
+                2.92540951e-05,
+                3.36730843e-05
+              ],
+              "seeds_unrounded": [
+                3.291389082758307e-05,
+                2.925409513380577e-05,
+                3.367308430151855e-05
+              ],
+              "mean": 3.19470234e-05,
+              "mean_unrounded": 3.194702342096913e-05,
+              "ratio_to_true_chat50_kl": 0.701851,
+              "ratio_to_true_chat50_kl_unrounded": 0.7018509005615515,
+              "ratio_to_true_chat50_kl_seeds": [
+                0.658377,
+                0.698011,
+                0.754128
+              ]
+            },
+            "W2@1000": {
+              "seeds": [
+                5.99055335e-05,
+                5.94064987e-05,
+                5.32531186e-05
+              ],
+              "seeds_unrounded": [
+                5.990553346782246e-05,
+                5.940649873861504e-05,
+                5.32531186479138e-05
+              ],
+              "mean": 5.7521717e-05,
+              "mean_unrounded": 5.752171695145043e-05,
+              "ratio_to_true_chat50_kl": 0.740882,
+              "ratio_to_true_chat50_kl_unrounded": 0.7408823721247354,
+              "ratio_to_true_chat50_kl_seeds": [
+                0.731255,
+                0.768572,
+                0.722544
+              ]
+            }
+          }
+        }
+      }
+    },
+    "lookahead_secant_proxy": {
+      "note": "Delta_secant = Delta(W2@1000) - Delta(W2@500), scored under R0, R1, R2b, and R5_midpoint (no label).",
+      "secant_delta_l2": {
+        "s101": 2.60034,
+        "s102": 2.63579,
+        "s103": 2.57311
+      },
+      "cos_W500_vs_W2_1000": {
+        "s101": 0.878933,
+        "s102": 0.882289,
+        "s103": 0.878509
+      },
+      "cos_W2_500_vs_W2_1000": {
+        "s101": 0.915237,
+        "s102": 0.91244,
+        "s103": 0.914044
+      },
+      "R0_on_secant_seeds": [
+        5.94980203e-05,
+        9.4439758e-05,
+        9.49359455e-05
+      ],
+      "R0_on_secant_mean": 8.29579079e-05,
+      "R1_on_secant_seeds": [
+        5.93228502e-05,
+        0.000105303785,
+        0.000110703708
+      ],
+      "R1_on_secant_mean": 9.17767808e-05,
+      "R2b_on_secant_seeds": [
+        0.000186059759,
+        0.000262723192,
+        0.000174310936
+      ],
+      "R2b_on_secant_mean": 0.000207697962,
+      "R5_mid_on_secant_seeds": [
+        7.25692588e-05,
+        0.000101765459,
+        0.000101754974
+      ],
+      "R5_mid_on_secant_mean": 9.20298975e-05,
+      "R5_mid_over_R0_on_secant": 1.109357
+    }
+  },
+  "env": {
+    "python": "3.12.13"
+  },
+  "post_unload_vram_mb": 16.25,
+  "elapsed_sec": 372.24,
+  "script_sha256": "2e0a5b6da90f41a011478b60eea898ad96190021c8f0f5c5420fe50177c105d1"
+}
