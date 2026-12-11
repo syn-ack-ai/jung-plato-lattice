@@ -143,6 +143,14 @@ MU_GRID_FULL: tuple[float, ...] = (10.0, 30.0, 100.0, 300.0, 1000.0)
 MU_GRID_DIRECT_R16: tuple[float, ...] = (300.0, 1000.0, 3000.0, 10000.0)
 LAMBDA_FROB_SCHEDULE_DIRECT_R16: tuple[float, ...] = (1e-3, 1e-2)
 
+MU_GRID_DIRECT_R16_REPLAY: tuple[float, ...] = (100.0, 300.0)
+LAMBDA_ANC_GRID_DIRECT_R16_REPLAY: tuple[float, ...] = (0.0, 10.0, 30.0, 100.0)
+DEFAULT_LAMBDA_FROB_REPLAY: float = 1e-4
+DEFAULT_LR_REPLAY: float = 1.5e-3
+DEFAULT_WARMUP_REPLAY: int = 25
+ANCHOR_REPLAY_PER_POOL: int = 4
+ANCHOR_REPLAY_MAX_LEN: int = 256
+
 
 # ============================================================================
 # 1. Verified SEED=307 Loaders & 4th-Pool K-FAC Builder
@@ -461,11 +469,14 @@ class DirectLowRankQRowAdapter(nn.Module):
         *,
         rank: int = 16,
         init_rms: float = 1e-2,
+        init_row_norm: float | None = None,
         seed: int = SEED_PILOT,
     ) -> None:
         super().__init__()
         if int(rank) < 1:
             raise ValueError(f"rank must be >= 1, got {rank}")
+        if init_row_norm is not None and float(init_row_norm) <= 0.0:
+            raise ValueError(f"init_row_norm must be > 0, got {init_row_norm}")
         if len(set(target_heads)) != len(target_heads):
             raise ValueError("Duplicate head names in target_heads!")
         parsed_pairs = [parse_head(h) for h in target_heads]
@@ -475,6 +486,7 @@ class DirectLowRankQRowAdapter(nn.Module):
         self.target_heads = tuple(target_heads)
         self.rank = int(rank)
         self.init_rms = float(init_rms)
+        self.init_row_norm = None if init_row_norm is None else float(init_row_norm)
         self.head_specs: dict[str, tuple[int, int, int, int]] = {}
         self.by_layer: dict[int, list[tuple[str, int, int]]] = defaultdict(list)
         params_a: dict[str, nn.Parameter] = {}
@@ -488,11 +500,18 @@ class DirectLowRankQRowAdapter(nn.Module):
                 raise ValueError(f"rank={self.rank} exceeds min(d_h={dh}, d_in={d_in}) for {hname}")
             self.head_specs[hname] = (li, hi, dh, d_in)
             self.by_layer[li].append((hname, hi, dh))
-            # Deterministic CPU QR for exact semi-orthogonal rows with elementwise RMS = init_rms
+            # Deterministic CPU QR for exact semi-orthogonal rows:
+            #   init_row_norm=1.0 -> exact orthonormal rows (||A_row||_2 = 1.0, A @ A.T = I_r)
+            #   init_row_norm=None -> legacy elementwise RMS = init_rms (||A_row||_2 = init_rms * sqrt(d_in))
             gen = torch.Generator(device="cpu").manual_seed(int(seed) + 1009 * (idx + 1))
             z = torch.randn((d_in, self.rank), generator=gen, dtype=torch.float64)
             q_mat, _ = torch.linalg.qr(z, mode="reduced")  # (d_in, r), orthonormal columns
-            a_init = (q_mat.T * (self.init_rms * math.sqrt(float(d_in)))).to(dtype=torch.float32, device=device)
+            row_scale = (
+                self.init_row_norm
+                if self.init_row_norm is not None
+                else (self.init_rms * math.sqrt(float(d_in)))
+            )
+            a_init = (q_mat.T * row_scale).to(dtype=torch.float32, device=device)
             b_init = torch.zeros((dh, self.rank), dtype=torch.float32, device=device)
             params_a[hname] = nn.Parameter(a_init)
             params_b[hname] = nn.Parameter(b_init)
@@ -776,6 +795,51 @@ def build_stage1_eval_bundle(
 
 
 @torch.no_grad()
+def build_live_anchor_replay_bank(
+    model: Any,
+    tokenizer: Any,
+    pools3: dict[str, dict[str, Any]],
+    replay_pool: dict[str, Any],
+    holdout_texts: Sequence[str],
+    device: str | torch.device,
+    *,
+    max_length: int = ANCHOR_REPLAY_MAX_LEN,
+) -> dict[str, dict[str, Any]]:
+    """Precompute frozen Base (768-d & mrl256) embeddings on the 4 strictly disjoint fit pools.
+
+    ZERO contact with the 640 holdout anchor texts or any sealed test split (enforced by assertion).
+    Uses the exact same max_length as the live training anchor forward pass so step-0 loss == 0.0.
+    """
+    fit_by_pool = {
+        "cal_dolly_1024": list(pools3["cal_dolly_1024"]["fit_texts"]),
+        "cal_scifact_train_512": list(pools3["cal_scifact_train_512"]["fit_texts"]),
+        "cal_stsb_train_1024": list(pools3["cal_stsb_train_1024"]["fit_texts"]),
+        "cal_mouse_replay_2048": list(replay_pool["fit_texts"]),
+    }
+    holdout_norm = {_norm_text(t) for t in holdout_texts}
+    bank: dict[str, dict[str, Any]] = {}
+    for pname in sorted(fit_by_pool.keys()):
+        texts_p = fit_by_pool[pname]
+        fit_norm = {_norm_text(t) for t in texts_p}
+        overlap = fit_norm.intersection(holdout_norm)
+        if overlap:
+            raise AssertionError(
+                f"Live anchor replay bank {pname} overlaps holdout anchors ({len(overlap)} hits)!"
+            )
+        e7 = encode_texts_fp32(
+            model, tokenizer, texts_p, device=device, max_length=max_length, embed_dim=EG2_OUT_DIM
+        )
+        e2 = truncate_mrl_l2(e7, MRL_DIM)
+        bank[pname] = {
+            "texts": texts_p,
+            "base_e768": torch.from_numpy(e7.copy()).to(dtype=torch.float32),  # CPU fp32
+            "base_e256": torch.from_numpy(e2.copy()).to(dtype=torch.float32),  # CPU fp32
+            "n": len(texts_p),
+        }
+    return bank
+
+
+@torch.no_grad()
 def evaluate_model_on_stage1_bundle(
     model: Any,
     tokenizer: Any,
@@ -888,13 +952,18 @@ def train_single_lens1_run(
     target_heads: Sequence[str],
     *,
     mu_kfac: float,
-    param_mode: str = "direct_r16",
+    param_mode: str = "direct_r16_replay",
     rank: int = 16,
-    lambda_frob: float = 1e-3,
+    lambda_frob: float = DEFAULT_LAMBDA_FROB_REPLAY,
+    lambda_anc: float = 0.0,
+    anchor_bank: dict[str, dict[str, Any]] | None = None,
+    anchor_per_pool: int = ANCHOR_REPLAY_PER_POOL,
+    anchor_max_length: int = ANCHOR_REPLAY_MAX_LEN,
     init_rms: float = 1e-2,
+    init_row_norm: float | None = None,
     steps: int = 400,
-    lr: float = 3e-4,
-    warmup_steps: int = 30,
+    lr: float = DEFAULT_LR_REPLAY,
+    warmup_steps: int = DEFAULT_WARMUP_REPLAY,
     batch_quads_each: int = 8,
     tau: float = 0.05,
     max_length: int = 192,
@@ -905,13 +974,28 @@ def train_single_lens1_run(
     t0 = time.time()
     torch.manual_seed(seed)
     rng = np.random.default_rng(seed)
+    # Dedicated RNG for live anchor replay so Track 1 minibatches are bit-identical across lambda_anc!
+    anc_rng = np.random.default_rng(seed + 7919)
+
+    if lambda_anc > 0.0:
+        if anchor_bank is None or len(anchor_bank) == 0:
+            raise ValueError("lambda_anc > 0 requires a non-empty anchor_bank!")
+        for pname, pinfo in anchor_bank.items():
+            if int(pinfo["n"]) < int(anchor_per_pool):
+                raise ValueError(f"Anchor bank pool {pname} has n={pinfo['n']} < anchor_per_pool={anchor_per_pool}")
 
     model.requires_grad_(False)
     model.eval()
     adapter: PureQRowDeltaAdapter | DirectLowRankQRowAdapter
-    if param_mode == "direct_r16":
+    if param_mode in ("direct_r16", "direct_r16_replay"):
         adapter = DirectLowRankQRowAdapter(
-            model, target_heads, device=device, rank=rank, init_rms=init_rms, seed=seed
+            model,
+            target_heads,
+            device=device,
+            rank=rank,
+            init_rms=init_rms,
+            init_row_norm=init_row_norm,
+            seed=seed,
         )
     elif param_mode == "full":
         adapter = PureQRowDeltaAdapter(model, target_heads, device=device)
@@ -927,6 +1011,10 @@ def train_single_lens1_run(
     neg_ptr = 0
     ord_ptr = 0
 
+    anc_pool_names = sorted(anchor_bank.keys()) if (anchor_bank is not None and lambda_anc > 0.0) else []
+    anc_orders = {pn: anc_rng.permutation(int(anchor_bank[pn]["n"])) for pn in anc_pool_names} if anchor_bank else {}
+    anc_ptrs = {pn: 0 for pn in anc_pool_names}
+
     def _lr_at(step_i: int) -> float:
         if step_i < warmup_steps:
             return lr * float(step_i + 1) / float(max(1, warmup_steps))
@@ -934,6 +1022,8 @@ def train_single_lens1_run(
         return lr * (0.1 + 0.9 * 0.5 * (1.0 + math.cos(math.pi * min(1.0, prog))))
 
     trace_log: list[dict[str, float]] = []
+    step0_loss_anc: float = 0.0
+    last_loss_anc: float = 0.0
     try:
         for step_i in range(steps):
             cur_lr = _lr_at(step_i)
@@ -1008,6 +1098,44 @@ def train_single_lens1_run(
             loss_total = loss_task + mu_kfac * pen_kfac
             if lambda_frob > 0.0:
                 loss_total = loss_total + lambda_frob * pen_frob
+
+            # Exact live multi-head dual-dim anchor cosine-drift replay on strictly disjoint fit pools
+            loss_anc_val = 0.0
+            if lambda_anc > 0.0 and anchor_bank is not None:
+                anc_texts_b: list[str] = []
+                anc_b7_list: list[torch.Tensor] = []
+                anc_b2_list: list[torch.Tensor] = []
+                for pn in anc_pool_names:
+                    pinfo = anchor_bank[pn]
+                    if anc_ptrs[pn] + anchor_per_pool > int(pinfo["n"]):
+                        anc_orders[pn] = anc_rng.permutation(int(pinfo["n"]))
+                        anc_ptrs[pn] = 0
+                    idx_p = anc_orders[pn][anc_ptrs[pn] : anc_ptrs[pn] + anchor_per_pool]
+                    anc_ptrs[pn] += anchor_per_pool
+                    for ii in idx_p:
+                        anc_texts_b.append(pinfo["texts"][int(ii)])
+                    idx_t = torch.as_tensor(idx_p, dtype=torch.long)
+                    anc_b7_list.append(pinfo["base_e768"][idx_t])
+                    anc_b2_list.append(pinfo["base_e256"][idx_t])
+                anc_inp = tokenizer(
+                    anc_texts_b,
+                    padding=True,
+                    truncation=True,
+                    max_length=anchor_max_length,
+                    return_tensors="pt",
+                ).to(device)
+                b_e7 = torch.cat(anc_b7_list, dim=0).to(device=device, dtype=torch.float32)
+                b_e2 = torch.cat(anc_b2_list, dim=0).to(device=device, dtype=torch.float32)
+                e7_anc, e2_anc = forward_pool_dualdim(model, anc_inp["input_ids"], anc_inp["attention_mask"])
+                d7_anc = 0.5 * ((e7_anc - b_e7) ** 2).sum(dim=-1).mean()
+                d2_anc = 0.5 * ((e2_anc - b_e2) ** 2).sum(dim=-1).mean()
+                loss_anc = 0.5 * (d7_anc + d2_anc)
+                loss_total = loss_total + lambda_anc * loss_anc
+                loss_anc_val = float(loss_anc.detach().item())
+                if step_i == 0:
+                    step0_loss_anc = loss_anc_val
+                last_loss_anc = loss_anc_val
+
             loss_total.backward()
             gnorm = float(torch.nn.utils.clip_grad_norm_(adapter.parameters(), 1.0).item())
             opt.step()
@@ -1026,6 +1154,8 @@ def train_single_lens1_run(
                         "mu_x_pen": float((mu_kfac * pen_kfac).detach().item()),
                         "pen_frob": float(pen_frob.detach().item()),
                         "lam_x_frob": float((lambda_frob * pen_frob).detach().item()),
+                        "loss_anc": loss_anc_val,
+                        "lam_anc_x_loss": float(lambda_anc * loss_anc_val),
                         "gnorm_raw": gnorm,
                     }
                 )
@@ -1041,7 +1171,7 @@ def train_single_lens1_run(
     max_head_frob_full = float(max(head_frobs_full))
     max_svd_recon_err = float(max(float(v["svd_recon_max_err"]) for v in head_stats.values()))
     final_pen_frob = float(sum(x * x for x in head_frobs_r16))
-    if param_mode == "direct_r16" and max_svd_recon_err >= 1e-4:
+    if param_mode in ("direct_r16", "direct_r16_replay") and max_svd_recon_err >= 1e-4:
         raise AssertionError(
             f"Direct low-rank r={rank} SVD reconstruction error too large: {max_svd_recon_err:.3e}"
         )
@@ -1058,7 +1188,11 @@ def train_single_lens1_run(
         "param_mode": str(param_mode),
         "rank": int(rank),
         "lambda_frob": float(lambda_frob),
+        "lambda_anc": float(lambda_anc),
         "mu_kfac": float(mu_kfac),
+        "lr": float(lr),
+        "warmup_steps": int(warmup_steps),
+        "init_row_norm": init_row_norm,
         "steps": int(steps),
         "seed": int(seed),
         "target_heads": list(target_heads),
@@ -1066,6 +1200,8 @@ def train_single_lens1_run(
         "final_pen_kfac_full": final_pen_full,
         "final_pen_kfac_r16": final_pen_r16,
         "final_pen_frob": final_pen_frob,
+        "step0_loss_anc": step0_loss_anc,
+        "final_loss_anc": last_loss_anc,
         "max_head_frob": max_head_frob,
         "mean_head_frob": mean_head_frob,
         "total_frob": total_frob,
@@ -1102,8 +1238,10 @@ def save_r16_adapter_checkpoint(
     payload = {
         "schema_version": "bet2_eg2_lens1_r16_adapter_v1",
         "tag": tag,
-        "param_mode": str(run_res.get("param_mode", "direct_r16")),
+        "param_mode": str(run_res.get("param_mode", "direct_r16_replay")),
         "lambda_frob": float(run_res.get("lambda_frob", 0.0)),
+        "lambda_anc": float(run_res.get("lambda_anc", 0.0)),
+        "lr": float(run_res.get("lr", 0.0)),
         "model_id": "google/embeddinggemma-2",
         "model_revision": EG2_REVISION,
         "weights_sha256": EG2_WT_SHA256,
@@ -1155,7 +1293,7 @@ def copy_checkpoint_nonclobber(src_path: Path, dst_path: Path) -> str:
 
 
 # ============================================================================
-# 6. Self-Test (Direct r=16 & Full Parity, Frozen Stay-Out, K-FAC Grad, Mini Train)
+# 6. Self-Test (Unit-Row-Norm Direct r=16 + Live Replay + Stage 2 Round-Trip)
 # ============================================================================
 def run_self_test(
     model_dir: Path,
@@ -1181,16 +1319,17 @@ def run_self_test(
     ]
     e_base = encode_texts_fp32(model, tokenizer, probe_texts, device=device, max_length=128)
 
-    # 1. Verify DirectLowRankQRowAdapter: semi-ortho init, step-0 exact zero diff, hook-vs-folded parity, exact SVD r=16!
-    lr_adapter = DirectLowRankQRowAdapter(model, LENS1_CORE_10, device=device, rank=16, init_rms=1e-2, seed=SEED_PILOT)
+    # 1. Verify DirectLowRankQRowAdapter with unit-norm orthonormal rows (||A_row||_2 = 1.0, A @ A.T = I_16)!
+    lr_adapter = DirectLowRankQRowAdapter(
+        model, LENS1_CORE_10, device=device, rank=16, init_row_norm=1.0, seed=SEED_PILOT
+    )
     ortho_init_err = 0.0
     for h in LENS1_CORE_10:
         A64 = lr_adapter.factors_A[h].detach().to(torch.float64).cpu()
-        d_in_h = float(A64.shape[1])
-        target_gram = (1e-2 ** 2 * d_in_h) * torch.eye(A64.shape[0], dtype=torch.float64)
+        target_gram = torch.eye(A64.shape[0], dtype=torch.float64)
         ortho_init_err = max(ortho_init_err, float((A64 @ A64.T - target_gram).abs().max().item()))
     if ortho_init_err >= 1e-5:
-        raise AssertionError(f"DirectLowRank semi-orthogonal init error too high: {ortho_init_err:.3e}")
+        raise AssertionError(f"DirectLowRank unit-row-norm ortho init error too high: {ortho_init_err:.3e}")
 
     lr_adapter.attach(model)
     try:
@@ -1205,7 +1344,7 @@ def run_self_test(
     gen.manual_seed(777)
     with torch.no_grad():
         for h in LENS1_CORE_10:
-            lr_adapter.factors_B[h].copy_(torch.randn(lr_adapter.factors_B[h].shape, generator=gen, device=device) * 0.05)
+            lr_adapter.factors_B[h].copy_(torch.randn(lr_adapter.factors_B[h].shape, generator=gen, device=device) * 0.01)
     lr_adapter.attach(model)
     try:
         e_lr_hook = encode_texts_fp32(model, tokenizer, probe_texts, device=device, max_length=128)
@@ -1253,12 +1392,12 @@ def run_self_test(
 
     reused_4pool = kfac_4pool_out.exists()
     if reused_4pool:
-        cache4_test, _rep_pool_test, sha4_test = build_or_load_4pool_kfac(
+        cache4_test, rep_pool_test, sha4_test = build_or_load_4pool_kfac(
             model, tokenizer, kfac_3pool_path, kfac_4pool_out, rep_rows, device,
             n_fit_replay=2048, n_holdout_replay=256, save_cache=False, reuse_existing_4pool=True,
         )
     else:
-        cache4_test, _rep_pool_test, sha4_test = build_or_load_4pool_kfac(
+        cache4_test, rep_pool_test, sha4_test = build_or_load_4pool_kfac(
             model, tokenizer, kfac_3pool_path, kfac_4pool_out, rep_rows, device,
             n_fit_replay=32, n_holdout_replay=16, save_cache=False, reuse_existing_4pool=False,
         )
@@ -1275,47 +1414,69 @@ def run_self_test(
     if kfac_gpu_vs_cpu_rel >= 1e-4:
         raise AssertionError(f"GPU vs CPU Dual-KFAC mismatch: gpu={gpu_val:.6e}, cpu={cpu_val:.6e}, rel={kfac_gpu_vs_cpu_rel:.3e}")
 
-    # 4. Run 3-step direct_r16 mini training smoke with Frobenius ridge -> check BOTH B & A train and base stays frozen!
+    # 4. Build mini strictly-disjoint live anchor replay bank & run 3-step direct_r16_replay mini train!
+    mini_fit_texts = list(rep_pool_test["fit_texts"][:32])
+    mini_e7 = encode_texts_fp32(
+        model, tokenizer, mini_fit_texts, device=device, max_length=ANCHOR_REPLAY_MAX_LEN, embed_dim=EG2_OUT_DIM
+    )
+    mini_e2 = truncate_mrl_l2(mini_e7, MRL_DIM)
+    mini_bank = {
+        "mini_pool_a": {
+            "texts": mini_fit_texts[:16],
+            "base_e768": torch.from_numpy(mini_e7[:16].copy()).to(dtype=torch.float32),
+            "base_e256": torch.from_numpy(mini_e2[:16].copy()).to(dtype=torch.float32),
+            "n": 16,
+        },
+        "mini_pool_b": {
+            "texts": mini_fit_texts[16:32],
+            "base_e768": torch.from_numpy(mini_e7[16:32].copy()).to(dtype=torch.float32),
+            "base_e256": torch.from_numpy(mini_e2[16:32].copy()).to(dtype=torch.float32),
+            "n": 16,
+        },
+    }
     emb_proj_before = model.language_model.embedding_projection.weight.detach().clone()
     l23_dh = int(model.language_model.layers[23].self_attn.head_dim)
     l23h0_before = model.language_model.layers[23].self_attn.q_proj.weight[:l23_dh].detach().clone()
     mini_run = train_single_lens1_run(
         model, tokenizer, neg_rows[:32], ord_rows[:32], kfac_pen, LENS1_CORE_10,
-        mu_kfac=1000.0, param_mode="direct_r16", rank=16, lambda_frob=1e-3,
-        steps=3, warmup_steps=1, batch_quads_each=4, max_length=128, seed=SEED_PILOT, device=device,
+        mu_kfac=100.0, param_mode="direct_r16_replay", rank=16,
+        lambda_frob=DEFAULT_LAMBDA_FROB_REPLAY, lambda_anc=30.0,
+        anchor_bank=mini_bank, anchor_per_pool=4, anchor_max_length=ANCHOR_REPLAY_MAX_LEN,
+        init_row_norm=1.0, steps=3, lr=DEFAULT_LR_REPLAY, warmup_steps=1,
+        batch_quads_each=4, max_length=128, seed=SEED_PILOT, device=device,
     )
     emb_proj_diff = float((model.language_model.embedding_projection.weight - emb_proj_before).abs().max().item())
     l23h0_diff = float((model.language_model.layers[23].self_attn.q_proj.weight[:l23_dh] - l23h0_before).abs().max().item())
     if emb_proj_diff != 0.0 or l23h0_diff != 0.0:
         raise AssertionError(f"Frozen weights mutated! emb_proj={emb_proj_diff}, l23h0={l23h0_diff}")
-    # Verify EVERY head in LENS1_CORE_10 (including shared-layer heads on L12 & L23) updated cleanly!
+    # Step-0 live anchor drift MUST be ~0 (exact match between precomputed base_e and step-0 B=0 forward!)
+    if mini_run["step0_loss_anc"] >= 1e-10:
+        raise AssertionError(f"Step-0 live anchor drift not zero: {mini_run['step0_loss_anc']:.3e}")
+    if not math.isfinite(mini_run["final_loss_anc"]) or mini_run["final_loss_anc"] <= 1e-10:
+        raise AssertionError(f"Final live anchor drift invalid/inactive: {mini_run['final_loss_anc']:.3e}")
     if mini_run["max_svd_recon_err"] >= 1e-5:
         raise AssertionError(f"Direct r=16 mini train SVD recon err too high: {mini_run['max_svd_recon_err']:.3e}")
+    # Verify EVERY head in LENS1_CORE_10 (including shared-layer heads on L12 & L23) updated cleanly!
+    a_init_norm_unit = math.sqrt(16.0) * 1.0
     min_a_shift = float("inf")
     min_b_norm = float("inf")
     for h in LENS1_CORE_10:
-        li_h, _ = parse_head(h)
-        d_in_h = float(model.language_model.layers[li_h].self_attn.q_proj.in_features)
-        a_init_norm_h = math.sqrt(16.0) * 1e-2 * math.sqrt(d_in_h)
         st_h = mini_run["head_stats"][h]
-        shift_a_h = abs(st_h["frob_A"] - a_init_norm_h)
+        shift_a_h = abs(st_h["frob_A"] - a_init_norm_unit)
         min_a_shift = min(min_a_shift, shift_a_h)
         min_b_norm = min(min_b_norm, float(st_h["frob_B"]))
-        if st_h["frob_r16"] <= 1e-7 or st_h["frob_B"] <= 1e-7 or shift_a_h <= 1e-6:
-            raise AssertionError(f"Direct r=16 mini train check failed on {h}: {st_h}, a_shift={shift_a_h:.3e}")
+        if st_h["frob_r16"] <= 1e-6 or st_h["frob_B"] <= 1e-6 or shift_a_h <= 1e-5:
+            raise AssertionError(f"Direct r=16 replay mini train check failed on {h}: {st_h}, a_shift={shift_a_h:.3e}")
     l23h2_st = mini_run["head_stats"]["L23H2"]
-    a_norm_shift = abs(
-        l23h2_st["frob_A"] - math.sqrt(16.0) * 1e-2 * math.sqrt(float(model.language_model.layers[23].self_attn.q_proj.in_features))
-    )
 
     # 5. Verify checkpoint save + non-clobber archival copy (bit-identical SHA) + Stage 2 load_r16_adapter_dense round-trip!
     from phase1a_sealed_mteb_grid_cuda import load_r16_adapter_dense
     with tempfile.TemporaryDirectory() as td:
         td_path = Path(td)
-        arch_t = td_path / "eg2_lens1_direct_r16_winner_r16_s101.pt"
+        arch_t = td_path / "eg2_lens1_direct_r16_replay_winner_r16_s101.pt"
         win_t = td_path / "eg2_lens1_winner_r16_s101.pt"
         sha_arch_t = save_r16_adapter_checkpoint(
-            arch_t, mini_run, {}, {}, sha4_test, tag="lens1_core10_direct_r16"
+            arch_t, mini_run, {}, {}, sha4_test, tag="lens1_core10_direct_r16_replay"
         )
         sha_win_t = copy_checkpoint_nonclobber(arch_t, win_t)
         if sha_arch_t != sha_win_t:
@@ -1334,7 +1495,7 @@ def run_self_test(
         "reused_saved_4pool_kfac": reused_4pool,
         "kfac_4pool_sha_prefix": sha4_test[:12],
         "parity": {
-            "direct_ortho_init_err": ortho_init_err,
+            "direct_unit_ortho_init_err": ortho_init_err,
             "direct_step0_zero_diff": direct_step0_diff,
             "direct_nonvacuous_shift": lr_nonvacuous_shift,
             "direct_hook_vs_folded_max_diff": lr_hook_vs_folded,
@@ -1344,10 +1505,11 @@ def run_self_test(
             "kfac_gpu_vs_cpu_rel_err": kfac_gpu_vs_cpu_rel,
             "emb_proj_frozen_diff": emb_proj_diff,
             "l23h0_frozen_diff": l23h0_diff,
+            "mini_train_step0_loss_anc": mini_run["step0_loss_anc"],
+            "mini_train_final_loss_anc": mini_run["final_loss_anc"],
             "mini_train_l23h2_frob_r16": l23h2_st["frob_r16"],
             "mini_train_min_head_frob_B": min_b_norm,
             "mini_train_min_head_frob_A_shift": min_a_shift,
-            "mini_train_l23h2_frob_A_shift": a_norm_shift,
             "mini_train_max_svd_recon_err": mini_run["max_svd_recon_err"],
             "stage2_ckpt_roundtrip_err": ckpt_roundtrip_err,
         },
@@ -1355,7 +1517,7 @@ def run_self_test(
     }
     payload["leak_check"] = assert_no_raw_text_or_path_leaks(payload)
 
-    del lr_adapter, full_adapter, kfac_pen, cache4_test, emb_proj_before, l23h0_before, saved_lr, lr_full_map, lr_svd_map, mini_run, model, tokenizer
+    del lr_adapter, full_adapter, kfac_pen, cache4_test, mini_bank, emb_proj_before, l23h0_before, saved_lr, lr_full_map, lr_svd_map, mini_run, model, tokenizer
     post_mb = clear_cuda_cache_and_assert_vram(32.0)
     payload["post_vram_mb"] = post_mb
     payload["self_test_passed"] = True
@@ -1363,7 +1525,7 @@ def run_self_test(
 
 
 # ============================================================================
-# 7. Gate Diagnostics & Full Stage 1 Execution (Direct r=16 + Automatic lam_frob)
+# 7. Gate Diagnostics & Full Stage 1 Execution (Direct r=16 + Live Replay)
 # ============================================================================
 def _evaluate_gate_metrics(
     run_res: dict[str, Any],
@@ -1405,7 +1567,21 @@ def _evaluate_gate_metrics(
     actual_over_pen_avg = 0.5 * (dr7_r16 + dr2_r16) / max(pen_r16, 1e-12)
     max_hf = float(run_res["max_head_frob"])
 
-    if param_mode == "direct_r16":
+    if param_mode == "direct_r16_replay":
+        passes_gate = bool(
+            m7_r16 >= 0.85
+            and m2_r16 >= 0.85
+            and dr7_r16 <= 0.005
+            and dr2_r16 <= 0.005
+            and mr7_r16 <= 0.005
+            and mr2_r16 <= 0.005
+            and sf_drop_768 >= -0.010
+            and sf_drop_256 >= -0.010
+            and max_hf <= 2.0
+            and abs(r16_drop_768) <= 1e-3
+            and abs(r16_drop_256) <= 1e-3
+        )
+    elif param_mode == "direct_r16":
         passes_gate = bool(
             m7_r16 >= 0.85
             and m2_r16 >= 0.85
@@ -1467,7 +1643,7 @@ def run_stage1_pilot_and_select(
     out_json: Path,
     device: str,
     *,
-    param_mode: str = "direct_r16",
+    param_mode: str = "direct_r16_replay",
     reuse_4pool_kfac: bool = False,
     steps: int = 400,
     rank: int = 16,
@@ -1523,6 +1699,20 @@ def run_stage1_pilot_and_select(
         flush=True,
     )
 
+    anchor_bank: dict[str, dict[str, Any]] | None = None
+    if param_mode == "direct_r16_replay":
+        t_bank = time.time()
+        anchor_bank = build_live_anchor_replay_bank(
+            model, tokenizer, pools3, replay_pool, bundle["anchor_texts"], device,
+            max_length=ANCHOR_REPLAY_MAX_LEN,
+        )
+        tot_fit_anc = sum(int(v["n"]) for v in anchor_bank.values())
+        print(
+            f"[Phase1a-Stage1:{param_mode}] Precomputed strictly disjoint live anchor replay bank "
+            f"({tot_fit_anc} fit texts across 4 pools, 0/640 holdout overlap, {time.time() - t_bank:.1f}s)",
+            flush=True,
+        )
+
     def _eval_run_full_and_r16(run_res: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
         saved_f = apply_deltas_temporarily(model, run_res["full_map"])
         try:
@@ -1537,45 +1727,53 @@ def run_stage1_pilot_and_select(
             revert_deltas(model, saved_r)
         return ev_full, ev_r16
 
-    # Step 2: 1-Seed mu_kfac (+ automatic lambda_frob escalation in direct_r16) Pilot on LENS1_CORE_10
+    # Step 2: 1-Seed Calibration Pilot on LENS1_CORE_10
     kfac_pen_10 = PreloadedDualKFACPenalty(cache4, LENS1_CORE_10, device=device)
     pilot_entries: list[dict[str, Any]] = []
-    pilot_runs_by_key: dict[tuple[float, float], tuple[dict[str, Any], dict[str, Any], dict[str, Any]]] = {}
+    pilot_runs_by_key: dict[tuple[float, float, float], tuple[dict[str, Any], dict[str, Any], dict[str, Any]]] = {}
 
-    if param_mode == "direct_r16":
-        lam_schedule = LAMBDA_FROB_SCHEDULE_DIRECT_R16
-        mu_grid = MU_GRID_DIRECT_R16
-    else:
-        lam_schedule = (0.0,)
-        mu_grid = MU_GRID_FULL
-
-    passing_selected_lam: list[dict[str, Any]] = []
-    for lam_frob in lam_schedule:
-        lam_entries: list[dict[str, Any]] = []
-        for mu in mu_grid:
+    passing_selected: list[dict[str, Any]] = []
+    if param_mode == "direct_r16_replay":
+        run_lr = DEFAULT_LR_REPLAY
+        run_warmup = DEFAULT_WARMUP_REPLAY
+        run_init_row_norm: float | None = 1.0
+        sweep_grid = [
+            (DEFAULT_LAMBDA_FROB_REPLAY, mu, lam_anc)
+            for mu in MU_GRID_DIRECT_R16_REPLAY
+            for lam_anc in LAMBDA_ANC_GRID_DIRECT_R16_REPLAY
+        ]
+        for lam_frob, mu, lam_anc in sweep_grid:
             print(
-                f"[Phase1a-Stage1:{param_mode}] Pilot LENS1_CORE_10 lam_frob={lam_frob:.1e} mu_kfac={mu:.1f} "
-                f"({steps} steps, s{SEED_PILOT})...",
+                f"[Phase1a-Stage1:{param_mode}] Pilot LENS1_CORE_10 mu={mu:.1f} lam_anc={lam_anc:.1f} "
+                f"lam_frob={lam_frob:.1e} lr={run_lr:.1e} ({steps} steps, s{SEED_PILOT})...",
                 flush=True,
             )
             run_res = train_single_lens1_run(
                 model, tokenizer, neg_rows, ord_rows, kfac_pen_10, LENS1_CORE_10,
-                mu_kfac=mu, param_mode=param_mode, rank=rank, lambda_frob=lam_frob,
-                steps=steps, lr=3e-4, warmup_steps=30, batch_quads_each=8,
-                tau=0.05, max_length=192, seed=SEED_PILOT, device=device,
+                mu_kfac=mu, param_mode=param_mode, rank=rank,
+                lambda_frob=lam_frob, lambda_anc=lam_anc,
+                anchor_bank=anchor_bank, anchor_per_pool=ANCHOR_REPLAY_PER_POOL,
+                anchor_max_length=ANCHOR_REPLAY_MAX_LEN,
+                init_row_norm=run_init_row_norm, steps=steps, lr=run_lr, warmup_steps=run_warmup,
+                batch_quads_each=8, tau=0.05, max_length=192, seed=SEED_PILOT, device=device,
             )
             ev_full, ev_r16 = _eval_run_full_and_r16(run_res)
-            pilot_runs_by_key[(lam_frob, mu)] = (run_res, ev_full, ev_r16)
+            pilot_runs_by_key[(lam_frob, mu, lam_anc)] = (run_res, ev_full, ev_r16)
 
             gm = _evaluate_gate_metrics(run_res, ev_full, ev_r16, base_eval, param_mode)
             entry = {
                 "param_mode": param_mode,
                 "lambda_frob": float(lam_frob),
+                "lambda_anc": float(lam_anc),
                 "mu_kfac": float(mu),
+                "lr": float(run_lr),
+                "warmup_steps": int(run_warmup),
                 "elapsed_sec": run_res["elapsed_sec"],
                 "final_pen_kfac_full": run_res["final_pen_kfac_full"],
                 "final_pen_kfac_r16": run_res["final_pen_kfac_r16"],
                 "final_pen_frob": run_res["final_pen_frob"],
+                "step0_loss_anc": run_res["step0_loss_anc"],
+                "final_loss_anc": run_res["final_loss_anc"],
                 "eval_full": ev_full,
                 "eval_r16": ev_r16,
                 **gm,
@@ -1583,9 +1781,8 @@ def run_stage1_pilot_and_select(
                 "trace": run_res["trace"],
             }
             pilot_entries.append(entry)
-            lam_entries.append(entry)
             print(
-                f"  [lf={lam_frob:.0e} mu={mu:7.1f}] r16_768={ev_r16['d768']['t1_dev_macro']:.4f} "
+                f"  [mu={mu:5.1f} anc={lam_anc:5.1f}] r16_768={ev_r16['d768']['t1_dev_macro']:.4f} "
                 f"r16_256={ev_r16['mrl256']['t1_dev_macro']:.4f} (drop={gm['r16_tail_drop_768']:+.4f}) | "
                 f"dr7={ev_r16['d768']['anchor_drift_macro_4pool']:.5f} dr2={ev_r16['mrl256']['anchor_drift_macro_4pool']:.5f} | "
                 f"mr7={gm['mouse_replay_drift_768']:.5f} mr2={gm['mouse_replay_drift_256']:.5f} | "
@@ -1593,32 +1790,100 @@ def run_stage1_pilot_and_select(
                 f"sf7={gm['scifact_train_dev_delta_768']:+.3f} | gate={gm['passes_pilot_gate']}",
                 flush=True,
             )
+        passing_selected = [e for e in pilot_entries if e["passes_pilot_gate"]]
+    else:
+        run_lr = 3e-4
+        run_warmup = 30
+        run_init_row_norm = None
+        lam_schedule = LAMBDA_FROB_SCHEDULE_DIRECT_R16 if param_mode == "direct_r16" else (0.0,)
+        mu_grid = MU_GRID_DIRECT_R16 if param_mode == "direct_r16" else MU_GRID_FULL
+        for lam_frob in lam_schedule:
+            lam_entries: list[dict[str, Any]] = []
+            for mu in mu_grid:
+                print(
+                    f"[Phase1a-Stage1:{param_mode}] Pilot LENS1_CORE_10 lam_frob={lam_frob:.1e} mu_kfac={mu:.1f} "
+                    f"({steps} steps, s{SEED_PILOT})...",
+                    flush=True,
+                )
+                run_res = train_single_lens1_run(
+                    model, tokenizer, neg_rows, ord_rows, kfac_pen_10, LENS1_CORE_10,
+                    mu_kfac=mu, param_mode=param_mode, rank=rank, lambda_frob=lam_frob,
+                    lambda_anc=0.0, init_row_norm=None,
+                    steps=steps, lr=run_lr, warmup_steps=run_warmup, batch_quads_each=8,
+                    tau=0.05, max_length=192, seed=SEED_PILOT, device=device,
+                )
+                ev_full, ev_r16 = _eval_run_full_and_r16(run_res)
+                pilot_runs_by_key[(lam_frob, mu, 0.0)] = (run_res, ev_full, ev_r16)
 
-        passing_this_lam = [e for e in lam_entries if e["passes_pilot_gate"]]
-        if passing_this_lam:
-            passing_selected_lam = passing_this_lam
-            break
-        elif lam_frob != lam_schedule[-1]:
-            print(
-                f"[Phase1a-Stage1:{param_mode}] No mu_kfac cleared all strict bars at lam_frob={lam_frob:.1e} -> "
-                f"escalating to next lam_frob in schedule!",
-                flush=True,
-            )
+                gm = _evaluate_gate_metrics(run_res, ev_full, ev_r16, base_eval, param_mode)
+                entry = {
+                    "param_mode": param_mode,
+                    "lambda_frob": float(lam_frob),
+                    "lambda_anc": 0.0,
+                    "mu_kfac": float(mu),
+                    "lr": float(run_lr),
+                    "warmup_steps": int(run_warmup),
+                    "elapsed_sec": run_res["elapsed_sec"],
+                    "final_pen_kfac_full": run_res["final_pen_kfac_full"],
+                    "final_pen_kfac_r16": run_res["final_pen_kfac_r16"],
+                    "final_pen_frob": run_res["final_pen_frob"],
+                    "eval_full": ev_full,
+                    "eval_r16": ev_r16,
+                    **gm,
+                    "head_stats": run_res["head_stats"],
+                    "trace": run_res["trace"],
+                }
+                pilot_entries.append(entry)
+                lam_entries.append(entry)
+                print(
+                    f"  [lf={lam_frob:.0e} mu={mu:7.1f}] r16_768={ev_r16['d768']['t1_dev_macro']:.4f} "
+                    f"r16_256={ev_r16['mrl256']['t1_dev_macro']:.4f} (drop={gm['r16_tail_drop_768']:+.4f}) | "
+                    f"dr7={ev_r16['d768']['anchor_drift_macro_4pool']:.5f} dr2={ev_r16['mrl256']['anchor_drift_macro_4pool']:.5f} | "
+                    f"mr7={gm['mouse_replay_drift_768']:.5f} mr2={gm['mouse_replay_drift_256']:.5f} | "
+                    f"maxF={gm['max_head_frob']:.3f} a/p={gm['actual_over_pen_768']:.2f}x/{gm['actual_over_pen_256']:.2f}x | "
+                    f"sf7={gm['scifact_train_dev_delta_768']:+.3f} | gate={gm['passes_pilot_gate']}",
+                    flush=True,
+                )
+            passing_this_lam = [e for e in lam_entries if e["passes_pilot_gate"]]
+            if passing_this_lam:
+                passing_selected = passing_this_lam
+                break
+            elif lam_frob != lam_schedule[-1]:
+                print(
+                    f"[Phase1a-Stage1:{param_mode}] No mu_kfac cleared all strict bars at lam_frob={lam_frob:.1e} -> "
+                    f"escalating to next lam_frob in schedule!",
+                    flush=True,
+                )
 
     del kfac_pen_10
 
     # Step 3: Pilot Gate decision & Conditional 10-head vs 12-head comparison
-    pilot_gate_passed = len(passing_selected_lam) > 0
+    pilot_gate_passed = len(passing_selected) > 0
     locked_mu: float | None = None
     locked_lam_frob: float | None = None
+    locked_lam_anc: float | None = None
     comparison_10_vs_12: dict[str, Any] | None = None
     winner_info: dict[str, Any] | None = None
 
     if pilot_gate_passed:
-        if param_mode == "direct_r16":
-            # Author Guardrail #2: prefer the TIGHTEST (HIGHEST mu_kfac, smallest perturbation!) passing point!
+        if param_mode == "direct_r16_replay":
+            # Prefer TIGHTEST (smallest combined 768+256 4-pool holdout drift!) clean operating point clearing >= 0.85!
+            best_e = min(
+                passing_selected,
+                key=lambda e: (
+                    0.5 * (
+                        float(e["eval_r16"]["d768"]["anchor_drift_macro_4pool"])
+                        + float(e["eval_r16"]["mrl256"]["anchor_drift_macro_4pool"])
+                    ),
+                    -0.5 * (
+                        float(e["eval_r16"]["d768"]["t1_dev_macro"])
+                        + float(e["eval_r16"]["mrl256"]["t1_dev_macro"])
+                    ),
+                ),
+            )
+        elif param_mode == "direct_r16":
             best_e = max(
-                passing_selected_lam,
+                passing_selected,
                 key=lambda e: (
                     float(e["mu_kfac"]),
                     -float(e["eval_r16"]["d768"]["anchor_drift_macro_4pool"]),
@@ -1626,7 +1891,7 @@ def run_stage1_pilot_and_select(
             )
         else:
             best_e = max(
-                passing_selected_lam,
+                passing_selected,
                 key=lambda e: (
                     0.5 * (e["eval_r16"]["d768"]["t1_dev_macro"] + e["eval_r16"]["mrl256"]["t1_dev_macro"]),
                     -e["eval_r16"]["d768"]["anchor_drift_macro_4pool"],
@@ -1634,31 +1899,42 @@ def run_stage1_pilot_and_select(
             )
         locked_mu = float(best_e["mu_kfac"])
         locked_lam_frob = float(best_e["lambda_frob"])
+        locked_lam_anc = float(best_e["lambda_anc"])
         lam_tag = f"{locked_lam_frob:.0e}".replace("-", "m").replace("+", "p")
         print(
-            f"[Phase1a-Stage1:{param_mode}] PILOT GATE PASSED! Locked lam_frob={locked_lam_frob:.1e}, "
-            f"mu_kfac={locked_mu:.1f} (tightest passing point). Launching 12-head comparison...",
+            f"[Phase1a-Stage1:{param_mode}] PILOT GATE PASSED! Locked mu_kfac={locked_mu:.1f}, "
+            f"lam_anc={locked_lam_anc:.1f}, lam_frob={locked_lam_frob:.1e} (tightest passing point). "
+            f"Launching 12-head comparison...",
             flush=True,
         )
 
-        run10, ev10_full, ev10_r16 = pilot_runs_by_key[(locked_lam_frob, locked_mu)]
-        core10_fname = f"eg2_lens1_core10_{param_mode}_mu{int(locked_mu)}_lf{lam_tag}_r{rank}_s{SEED_PILOT}.pt"
+        run10, ev10_full, ev10_r16 = pilot_runs_by_key[(locked_lam_frob, locked_mu, locked_lam_anc)]
+        core10_fname = (
+            f"eg2_lens1_core10_{param_mode}_mu{int(locked_mu)}_anc{int(locked_lam_anc)}"
+            f"_lf{lam_tag}_r{rank}_s{SEED_PILOT}.pt"
+        )
         sha10 = save_r16_adapter_checkpoint(
             adapter_dir / core10_fname,
             run10, ev10_r16, ev10_full, kfac_4pool_sha, tag=f"lens1_core10_{param_mode}",
         )
 
-        # Train LENS1_12 (+L15H1, L17H0) at exact locked (lambda_frob, mu_kfac)
+        # Train LENS1_12 (+L15H1, L17H0) at exact locked (lambda_frob, mu_kfac, lambda_anc)
         kfac_pen_12 = PreloadedDualKFACPenalty(cache4, LENS1_12, device=device)
         run12 = train_single_lens1_run(
             model, tokenizer, neg_rows, ord_rows, kfac_pen_12, LENS1_12,
-            mu_kfac=locked_mu, param_mode=param_mode, rank=rank, lambda_frob=locked_lam_frob,
-            steps=steps, lr=3e-4, warmup_steps=30, batch_quads_each=8,
-            tau=0.05, max_length=192, seed=SEED_PILOT, device=device,
+            mu_kfac=locked_mu, param_mode=param_mode, rank=rank,
+            lambda_frob=locked_lam_frob, lambda_anc=locked_lam_anc,
+            anchor_bank=anchor_bank, anchor_per_pool=ANCHOR_REPLAY_PER_POOL,
+            anchor_max_length=ANCHOR_REPLAY_MAX_LEN,
+            init_row_norm=run_init_row_norm, steps=steps, lr=run_lr, warmup_steps=run_warmup,
+            batch_quads_each=8, tau=0.05, max_length=192, seed=SEED_PILOT, device=device,
         )
         del kfac_pen_12
         ev12_full, ev12_r16 = _eval_run_full_and_r16(run12)
-        head12_fname = f"eg2_lens1_12head_{param_mode}_mu{int(locked_mu)}_lf{lam_tag}_r{rank}_s{SEED_PILOT}.pt"
+        head12_fname = (
+            f"eg2_lens1_12head_{param_mode}_mu{int(locked_mu)}_anc{int(locked_lam_anc)}"
+            f"_lf{lam_tag}_r{rank}_s{SEED_PILOT}.pt"
+        )
         sha12 = save_r16_adapter_checkpoint(
             adapter_dir / head12_fname,
             run12, ev12_r16, ev12_full, kfac_4pool_sha, tag=f"lens1_12head_{param_mode}",
@@ -1675,7 +1951,7 @@ def run_stage1_pilot_and_select(
         dr12_2 = float(ev12_r16["mrl256"]["anchor_drift_macro_4pool"])
 
         print(
-            f"  [12-head lf={locked_lam_frob:.0e} mu={locked_mu:7.1f}] r16_768={ev12_r16['d768']['t1_dev_macro']:.4f} "
+            f"  [12-head mu={locked_mu:5.1f} anc={locked_lam_anc:5.1f}] r16_768={ev12_r16['d768']['t1_dev_macro']:.4f} "
             f"r16_256={ev12_r16['mrl256']['t1_dev_macro']:.4f} | dr7={dr12_7:.5f} dr2={dr12_2:.5f} | "
             f"mr7={gm12['mouse_replay_drift_768']:.5f} mr2={gm12['mouse_replay_drift_256']:.5f} | "
             f"maxF={gm12['max_head_frob']:.3f} a/p={gm12['actual_over_pen_768']:.2f}x/{gm12['actual_over_pen_256']:.2f}x | "
@@ -1684,7 +1960,7 @@ def run_stage1_pilot_and_select(
         )
 
         # Require 12-head to pass ALL bars AND give meaningful lift (> +0.005) without > 1.15x drift inflation
-        if param_mode == "direct_r16":
+        if param_mode in ("direct_r16", "direct_r16_replay"):
             pick_12 = bool(
                 passes_12
                 and (score12 > score10 + 0.005)
@@ -1715,6 +1991,7 @@ def run_stage1_pilot_and_select(
 
         comparison_10_vs_12 = {
             "locked_lambda_frob": locked_lam_frob,
+            "locked_lambda_anc": locked_lam_anc,
             "locked_mu_kfac": locked_mu,
             "core10": {
                 "adapter_filename": core10_fname,
@@ -1741,6 +2018,7 @@ def run_stage1_pilot_and_select(
             "winner_tag": win_tag,
             "param_mode": param_mode,
             "locked_lambda_frob": locked_lam_frob,
+            "locked_lambda_anc": locked_lam_anc,
             "locked_mu_kfac": locked_mu,
             "target_heads": list(win_run["target_heads"]),
             "winner_adapter_filename": win_path.name,
@@ -1769,13 +2047,17 @@ def run_stage1_pilot_and_select(
     replay_kfac_summary = cache4["pool_summaries"]["cal_mouse_replay_2048"]
     replay_kfac_cal = cache4["calibration_vs_true_cosine_drift"]["cal_mouse_replay_2048"]
 
-    del model, tokenizer, cache4, pilot_runs_by_key
+    del model, tokenizer, cache4, pilot_runs_by_key, anchor_bank
     post_mb = clear_cuda_cache_and_assert_vram(32.0)
 
     exp_name = (
-        "bet2_eg2_phase1a_direct_r16_pilot_and_select"
-        if param_mode == "direct_r16"
-        else "bet2_eg2_phase1a_pilot_and_select"
+        "bet2_eg2_phase1a_direct_r16_replay_pilot_and_select"
+        if param_mode == "direct_r16_replay"
+        else (
+            "bet2_eg2_phase1a_direct_r16_pilot_and_select"
+            if param_mode == "direct_r16"
+            else "bet2_eg2_phase1a_pilot_and_select"
+        )
     )
     report = {
         "experiment": exp_name,
@@ -1820,9 +2102,9 @@ def run_stage1_pilot_and_select(
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Bet 2 Phase 1a Stage 1: 4-Pool K-FAC + mu_kfac Pilot + 10-vs-12 Select")
+    parser = argparse.ArgumentParser(description="Bet 2 Phase 1a Stage 1: 4-Pool K-FAC + Live Anchor Replay + 10-vs-12 Select")
     parser.add_argument("--mode", choices=("self_test", "run"), required=True)
-    parser.add_argument("--param_mode", choices=("direct_r16", "full"), default="direct_r16")
+    parser.add_argument("--param_mode", choices=("direct_r16_replay", "direct_r16", "full"), default="direct_r16_replay")
     parser.add_argument("--reuse_4pool_kfac", action="store_true")
     parser.add_argument("--rank", type=int, default=16)
     parser.add_argument("--model_dir", type=Path, default=EG2_DEFAULT_LOCAL_DIR)
@@ -1836,7 +2118,7 @@ def main() -> None:
     parser.add_argument(
         "--out_json",
         type=Path,
-        default=Path("reports/bet2_eg2_phase1a_direct_r16_pilot_and_select.json"),
+        default=Path("reports/bet2_eg2_phase1a_direct_r16_replay_pilot_and_select.json"),
     )
     parser.add_argument("--device", type=str, default="cuda")
     args = parser.parse_args()
