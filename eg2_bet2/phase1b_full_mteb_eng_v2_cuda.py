@@ -121,10 +121,57 @@ DEFAULT_OFFICIAL_RESULTS_DIR = Path(
 )
 DEFAULT_PROGRESS_JSON = Path("reports/bet2_eg2_mteb_eng_v2_progress.json")
 DEFAULT_OUT_JSON = Path("reports/bet2_eg2_phase1b_full_mteb_eng_v2.json")
+DEFAULT_MIND_SMALL_MIRROR_DIR = Path(
+    os.environ.get(
+        "EG2_MIND_SMALL_TEST_DIR",
+        str(Path.home() / "systemone" / "saved_livesync_ckpts" / "eg2_pinned" / "mteb_mind_small_test_only"),
+    )
+)
 
 BENCHMARK_NAME = "MTEB(eng, v2)"
 EVAL_SPECTRAL_MODES: tuple[str, ...] = ("raw", "band_1")
 EVAL_DIMS: tuple[tuple[str, int], ...] = (("d768", EG2_OUT_DIM), ("mrl256", MRL_DIM))
+
+# Pinned official MindSmallReranking test-only Parquet mirror constants.
+# Upstream mteb/MindSmallReranking packs ~28.3 GB (Arrow) of unused train split alongside the
+# ~13.1 GB official test split; HF datasets unpacks all splits by default. Mirroring ONLY the
+# exact pinned test split parquets preserves 100.000% official test rows while saving ~30 GB disk.
+MIND_SMALL_TASK_NAME = "MindSmallReranking"
+MIND_SMALL_REPO_ID = "mteb/MindSmallReranking"
+MIND_SMALL_REVISION = "227478e3235572039f4f7661840e059f31ef6eb1"
+MIND_SMALL_TEST_ALLOW_PATTERNS: tuple[str, ...] = (
+    "corpus/test-*.parquet",
+    "data/test-*.parquet",
+    "queries/test-*.parquet",
+    "top_ranked/test-*.parquet",
+)
+MIND_SMALL_EXPECTED_COUNTS: dict[str, int] = {
+    "corpus": 1,
+    "data": 16,
+    "queries": 1,
+    "top_ranked": 11,
+}
+MIND_SMALL_EXPECTED_TOTAL_PARQUETS = sum(MIND_SMALL_EXPECTED_COUNTS.values())
+MIND_SMALL_TEST_ONLY_README = """---
+configs:
+- config_name: corpus
+  data_files:
+  - split: test
+    path: corpus/test-*
+- config_name: default
+  data_files:
+  - split: test
+    path: data/test-*
+- config_name: queries
+  data_files:
+  - split: test
+    path: queries/test-*
+- config_name: top_ranked
+  data_files:
+  - split: test
+    path: top_ranked/test-*
+---
+"""
 
 # Google DeepMind official published EmbeddingGemma-2 MTEB(eng, v2) Mean(Task) anchors
 GOOGLE_OFFICIAL_MTEB_ENG_V2: dict[str, float] = {
@@ -147,6 +194,156 @@ def _backup_if_exists(path: Path) -> Path | None:
     if not bak.exists():
         shutil.copy2(path, bak)
     return bak
+
+
+def _verify_mind_small_mirror(mirror_dir: Path) -> dict[str, Any]:
+    """Verify exact pinned 29-parquet test-only MindSmallReranking mirror & README offline."""
+    manifest_path = mirror_dir / "mirror_manifest.json"
+    readme_path = mirror_dir / "README.md"
+    if not manifest_path.exists() or not readme_path.exists():
+        raise FileNotFoundError(
+            f"MindSmallReranking test-only mirror incomplete in {mirror_dir.name}; run --mode prefetch first."
+        )
+    if readme_path.read_text(encoding="utf-8") != MIND_SMALL_TEST_ONLY_README:
+        raise AssertionError("MindSmallReranking test-only mirror README.md mismatch!")
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    if manifest.get("repo_id") != MIND_SMALL_REPO_ID or manifest.get("revision") != MIND_SMALL_REVISION:
+        raise AssertionError(f"MindSmallReranking mirror provenance mismatch: {manifest.get('repo_id')}@{manifest.get('revision')}")
+    files_sha = manifest.get("files_sha256")
+    if not isinstance(files_sha, dict) or len(files_sha) != MIND_SMALL_EXPECTED_TOTAL_PARQUETS:
+        raise AssertionError(
+            f"Expected {MIND_SMALL_EXPECTED_TOTAL_PARQUETS} parquet files in mirror manifest, got {len(files_sha) if isinstance(files_sha, dict) else 'invalid'}"
+        )
+    on_disk = sorted(
+        p.relative_to(mirror_dir).as_posix()
+        for p in mirror_dir.rglob("*.parquet")
+        if ".cache" not in p.relative_to(mirror_dir).parts
+    )
+    if on_disk != sorted(files_sha.keys()):
+        raise AssertionError(
+            f"MindSmallReranking mirror on-disk parquet set ({len(on_disk)}) != manifest ({len(files_sha)})"
+        )
+    dir_counts: dict[str, int] = defaultdict(int)
+    for rel, exp_sha in sorted(files_sha.items()):
+        if not Path(rel).name.startswith("test-"):
+            raise AssertionError(f"Unexpected non-test parquet in MindSmallReranking mirror: {rel}")
+        p = mirror_dir / rel
+        if not p.exists():
+            raise FileNotFoundError(f"Missing MindSmallReranking mirror parquet: {rel}")
+        got_sha = sha256_file(p)
+        if got_sha != exp_sha:
+            raise AssertionError(f"MindSmallReranking mirror SHA mismatch on {rel}: {got_sha} != {exp_sha}")
+        top = Path(rel).parts[0]
+        dir_counts[top] += 1
+    if dict(dir_counts) != MIND_SMALL_EXPECTED_COUNTS:
+        raise AssertionError(f"MindSmallReranking mirror subdir counts {dict(dir_counts)} != {MIND_SMALL_EXPECTED_COUNTS}")
+    return {
+        "repo_id": MIND_SMALL_REPO_ID,
+        "revision": MIND_SMALL_REVISION,
+        "n_parquet_files": len(files_sha),
+        "total_bytes": int(manifest.get("total_bytes", 0)),
+        "manifest_sha256": sha256_file(manifest_path),
+    }
+
+
+def _prepare_mind_small_test_only_mirror(mirror_dir: Path, *, allow_download: bool) -> dict[str, Any]:
+    """Ensure the pinned test-only MindSmallReranking Parquet mirror exists and passes SHA verification."""
+    if mirror_dir.exists() and (mirror_dir / "mirror_manifest.json").exists():
+        try:
+            return _verify_mind_small_mirror(mirror_dir)
+        except Exception:
+            if not allow_download:
+                raise
+    if not allow_download:
+        return _verify_mind_small_mirror(mirror_dir)
+
+    from huggingface_hub import snapshot_download
+
+    mirror_dir.mkdir(parents=True, exist_ok=True)
+    snapshot_download(
+        repo_id=MIND_SMALL_REPO_ID,
+        repo_type="dataset",
+        revision=MIND_SMALL_REVISION,
+        allow_patterns=list(MIND_SMALL_TEST_ALLOW_PATTERNS),
+        local_dir=str(mirror_dir),
+    )
+    readme_tmp = mirror_dir / "README.md.tmp"
+    readme_tmp.write_text(MIND_SMALL_TEST_ONLY_README, encoding="utf-8")
+    os.replace(readme_tmp, mirror_dir / "README.md")
+
+    parquets = sorted(
+        p for p in mirror_dir.rglob("*.parquet")
+        if ".cache" not in p.relative_to(mirror_dir).parts
+    )
+    files_sha: dict[str, str] = {}
+    dir_counts: dict[str, int] = defaultdict(int)
+    total_bytes = 0
+    for p in parquets:
+        rel = p.relative_to(mirror_dir).as_posix()
+        files_sha[rel] = sha256_file(p)
+        dir_counts[Path(rel).parts[0]] += 1
+        total_bytes += p.stat().st_size
+    if dict(dir_counts) != MIND_SMALL_EXPECTED_COUNTS:
+        raise AssertionError(
+            f"Downloaded MindSmallReranking test-only counts {dict(dir_counts)} != {MIND_SMALL_EXPECTED_COUNTS}"
+        )
+    save_json_atomic(
+        mirror_dir / "mirror_manifest.json",
+        {
+            "repo_id": MIND_SMALL_REPO_ID,
+            "revision": MIND_SMALL_REVISION,
+            "n_parquet_files": len(files_sha),
+            "total_bytes": total_bytes,
+            "files_sha256": files_sha,
+        },
+    )
+    return _verify_mind_small_mirror(mirror_dir)
+
+
+def _load_task_data_safe(
+    task: Any,
+    mind_small_mirror_dir: Path,
+    *,
+    allow_download: bool = False,
+) -> None:
+    """Load an MTEB task; for MindSmallReranking load its exact pinned 100%-official test split
+    from our test-only mirror (skipping ~28 GB unused train Arrow) and restore official metadata."""
+    if task.metadata.name != MIND_SMALL_TASK_NAME:
+        task.load_data()
+        return
+    ds_meta = task.metadata.dataset
+    if ds_meta.get("path") != MIND_SMALL_REPO_ID or ds_meta.get("revision") != MIND_SMALL_REVISION:
+        raise AssertionError(
+            f"Unexpected MindSmallReranking metadata: {ds_meta} != ({MIND_SMALL_REPO_ID}, {MIND_SMALL_REVISION})"
+        )
+    if list(task.eval_splits) != ["test"]:
+        raise AssertionError(f"Expected MindSmallReranking eval_splits=['test'], got {task.eval_splits}")
+    _prepare_mind_small_test_only_mirror(mind_small_mirror_dir, allow_download=allow_download)
+    orig_meta = task.metadata
+    task.metadata = orig_meta.model_copy(
+        update={"dataset": {"path": str(mind_small_mirror_dir), "revision": None}},
+        deep=True,
+    )
+    try:
+        task.load_data()
+    finally:
+        task.metadata = orig_meta
+    if not task.data_loaded or task.metadata.dataset.get("path") != MIND_SMALL_REPO_ID:
+        raise AssertionError("MindSmallReranking load_data / metadata restoration failed!")
+    ds_test = task.dataset["default"]["test"]
+    if (
+        len(ds_test["corpus"]) != 5277
+        or len(ds_test["queries"]) != 2362514
+        or ds_test["top_ranked"] is None
+        or len(ds_test["top_ranked"]) != 2362514
+        or len(ds_test["relevant_docs"]) != 2362514
+    ):
+        raise AssertionError(
+            f"MindSmallReranking test split count mismatch: "
+            f"corpus={len(ds_test['corpus'])}, queries={len(ds_test['queries'])}, "
+            f"top_ranked={len(ds_test['top_ranked']) if ds_test['top_ranked'] is not None else None}, "
+            f"relevant_docs={len(ds_test['relevant_docs'])}"
+        )
 
 
 def _dedup_strings(texts: Sequence[str]) -> tuple[list[str], np.ndarray]:
@@ -378,6 +575,7 @@ def run_prefetch_and_audit(
     parquet_dir: Path,
     dolly_parquet: Path,
     seed307_dir: Path,
+    mind_small_mirror_dir: Path,
     out_audit_json: Path,
 ) -> dict[str, Any]:
     """Download/load all 41 MTEB(eng, v2) tasks (CPU-only) and audit 41-task overlap vs exact Phase 1b train sets."""
@@ -457,11 +655,20 @@ def run_prefetch_and_audit(
     total_unique_exact_hits = 0
     total_unique_8gram_hits = 0
 
+    mind_small_mirror_info = _prepare_mind_small_test_only_mirror(mind_small_mirror_dir, allow_download=True)
+    print(
+        f"[Prefetch] MindSmallReranking test-only mirror verified: "
+        f"{mind_small_mirror_info['n_parquet_files']} parquets, "
+        f"{mind_small_mirror_info['total_bytes']/1e6:.1f} MB, "
+        f"manifest_sha={mind_small_mirror_info['manifest_sha256'][:12]}",
+        flush=True,
+    )
+
     for idx, task in enumerate(tasks, 1):
         ts = time.time()
         tname = task.metadata.name
         ttype = task.metadata.type
-        task.load_data()
+        _load_task_data_safe(task, mind_small_mirror_dir, allow_download=True)
         try:
             strings = _extract_task_strings_read_only(task)
             if len(strings) == 0:
@@ -511,6 +718,7 @@ def run_prefetch_and_audit(
         "exact_phase1b_train_sha_parity": True,
         "elapsed_sec": round(time.time() - t0, 2),
         "disk_free_gb_after_prefetch": round(st_vfs.free / (1024.0 ** 3), 2),
+        "mind_small_test_only_mirror": mind_small_mirror_info,
         "phase1b_train_audit_sizes": {
             "nevir_train_clean": nat_audit["nevir_train_clean"],
             "nevir_train_clean_sha256": nat_audit["nevir_train_clean_sha256"],
@@ -726,6 +934,7 @@ def run_self_test(
     model_dir: Path,
     seed307_dir: Path,
     adapter_path: Path,
+    mind_small_mirror_dir: Path,
     device: str,
     max_length: int = 4096,
 ) -> dict[str, Any]:
@@ -750,6 +959,17 @@ def run_self_test(
     assert len(bench.tasks) == 41, f"Expected 41 tasks, got {len(bench.tasks)}"
     tiny_tasks = [t for t in bench.tasks if t.metadata.name in ("BIOSSES", "SummEvalSummarization.v2")]
     assert len(tiny_tasks) == 2
+
+    # 1b. Verify offline MindSmallReranking test-only mirror SHA manifest & corpus/test offline loading
+    mind_mirror_info = _verify_mind_small_mirror(mind_small_mirror_dir)
+    from datasets import get_dataset_config_names, get_dataset_split_names, load_dataset
+    ms_cfgs = set(get_dataset_config_names(str(mind_small_mirror_dir), None))
+    assert ms_cfgs == {"corpus", "default", "queries", "top_ranked"}, f"Unexpected mirror configs: {ms_cfgs}"
+    for cfg in sorted(ms_cfgs):
+        assert get_dataset_split_names(str(mind_small_mirror_dir), revision=None, config_name=cfg) == ["test"]
+    ms_corpus = load_dataset(str(mind_small_mirror_dir), "corpus", split="test", revision=None)
+    assert len(ms_corpus) == 5277, f"Expected 5277 MindSmallReranking corpus rows, got {len(ms_corpus)}"
+    del ms_corpus
 
     # 2. Verify Retrieval document vs query prompt formatting matches Google EmbeddingGemma2Wrapper
     ret_task = next(t for t in bench.tasks if t.metadata.name == "ArguAna")
@@ -826,6 +1046,8 @@ def run_self_test(
         "gpu_info": gpu_info,
         "adapter_sha256": adapter_sha,
         "oos_axes_sha256": axes_sha,
+        "mind_small_mirror_manifest_sha256": mind_mirror_info["manifest_sha256"],
+        "mind_small_offline_corpus_ok": True,
         "max_length": max_length,
         "protected_and_emb_proj_max_diff": 0.0,
         "dedup_exact_zero_diff": True,
@@ -846,6 +1068,7 @@ def run_full_mteb_eng_v2(
     model_dir: Path,
     seed307_dir: Path,
     adapter_path: Path,
+    mind_small_mirror_dir: Path,
     progress_json: Path,
     out_json: Path,
     official_results_dir: Path,
@@ -859,6 +1082,7 @@ def run_full_mteb_eng_v2(
 
     axes, axes_sha = load_verified_oos_axes(seed307_dir)
     ckpt, dense_map, adapter_sha = load_r16_adapter_dense(adapter_path)
+    mind_small_mirror_info = _verify_mind_small_mirror(mind_small_mirror_dir)
     ck_wo = torch.load(adapter_path, map_location="cpu", weights_only=True)
     assert ck_wo["schema_version"] == "bet2_eg2_lens1_r16_adapter_v1"
     del ck_wo
@@ -907,7 +1131,7 @@ def run_full_mteb_eng_v2(
             continue
 
         # Preload task ONCE for both Base and Lens 1b-Nat (avoids 8x redundant disk/Polars reloads!)
-        task.load_data()
+        _load_task_data_safe(task, mind_small_mirror_dir, allow_download=False)
         try:
             b_rec = _evaluate_single_task_4cell(
                 model,
@@ -991,6 +1215,7 @@ def run_full_mteb_eng_v2(
             "protected_stayout_10": list(PROTECTED_STAYOUT_10),
             "protected_and_emb_proj_max_diff": max_prot_diff,
             "oos_axes_sha256": axes_sha,
+            "mind_small_test_only_mirror": mind_small_mirror_info,
             "spectral_domain_routing": {
                 "V_doc": ["Retrieval", "Any2AnyRetrieval", "Reranking"],
                 "V_sts": ["STS", "PairClassification", "Classification", "Clustering", "Summarization"],
@@ -1032,6 +1257,7 @@ def main() -> None:
     parser.add_argument("--dolly_parquet", type=Path, default=DEFAULT_DOLLY_PARQUET)
     parser.add_argument("--seed307_dir", type=Path, default=DEFAULT_SEED307_DIR)
     parser.add_argument("--adapter_path", type=Path, default=DEFAULT_FLAGSHIP_ADAPTER)
+    parser.add_argument("--mind_small_mirror_dir", type=Path, default=DEFAULT_MIND_SMALL_MIRROR_DIR)
     parser.add_argument("--progress_json", type=Path, default=DEFAULT_PROGRESS_JSON)
     parser.add_argument("--out_json", type=Path, default=DEFAULT_OUT_JSON)
     parser.add_argument("--audit_json", type=Path, default=Path("reports/bet2_eg2_mteb_eng_v2_prefetch_audit.json"))
@@ -1042,10 +1268,23 @@ def main() -> None:
 
     enforce_tf32_off()
     if args.mode == "prefetch":
-        run_prefetch_and_audit(args.parquet_dir, args.dolly_parquet, args.seed307_dir, args.audit_json)
+        run_prefetch_and_audit(
+            args.parquet_dir,
+            args.dolly_parquet,
+            args.seed307_dir,
+            args.mind_small_mirror_dir,
+            args.audit_json,
+        )
         return
     if args.mode == "self_test":
-        res = run_self_test(args.model_dir, args.seed307_dir, args.adapter_path, args.device, max_length=args.max_length)
+        res = run_self_test(
+            args.model_dir,
+            args.seed307_dir,
+            args.adapter_path,
+            args.mind_small_mirror_dir,
+            args.device,
+            max_length=args.max_length,
+        )
         print("SELF_TEST_PASSED:", res["self_test_passed"])
         print("PARITY:", {k: v for k, v in res.items() if k not in ("gpu_info", "leak_check")})
         return
@@ -1053,6 +1292,7 @@ def main() -> None:
         args.model_dir,
         args.seed307_dir,
         args.adapter_path,
+        args.mind_small_mirror_dir,
         args.progress_json,
         args.out_json,
         args.official_results_dir,
