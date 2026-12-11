@@ -34,6 +34,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import json
 import math
 import re
 import shutil
@@ -375,6 +376,86 @@ def extract_disjoint_background_sentences(
     return sents
 
 
+def load_and_firewall_seed315_jsonl(
+    neg_path: Path,
+    ord_path: Path,
+    norm_fw: set[str],
+    alnum_fw: set[str],
+    ng8_fw: set[tuple[str, ...]],
+) -> tuple[list[dict[str, str]], list[dict[str, str]], dict[str, Any]]:
+    """Load Mouse SEED=315 100%-OOD JSONLs (negation quads + order 3/4-tuples) & double-check against our 621k firewall."""
+    if not neg_path.exists() or not ord_path.exists():
+        raise FileNotFoundError(f"Missing SEED=315 JSONL(s): {neg_path.name}, {ord_path.name}")
+    neg_file_sha = sha256_file(neg_path)
+    ord_file_sha = sha256_file(ord_path)
+
+    neg_clean: list[dict[str, str]] = []
+    neg_raw_n = 0
+    neg_dropped = 0
+    with neg_path.open("r", encoding="utf-8") as f:
+        for line in f:
+            line = line.strip()
+            if not line:
+                continue
+            neg_raw_n += 1
+            r = json.loads(line)
+            for k in ("q_a", "q_b", "d_a", "d_b"):
+                if not isinstance(r.get(k), str) or not r[k].strip():
+                    raise ValueError(f"SEED=315 neg row missing non-empty {k!r}")
+            vals = (r["q_a"], r["q_b"], r["d_a"], r["d_b"])
+            if all(_text_is_clean(t, norm_fw, alnum_fw, ng8_fw) for t in vals):
+                neg_clean.append({"q_a": vals[0], "q_b": vals[1], "d_a": vals[2], "d_b": vals[3]})
+            else:
+                neg_dropped += 1
+
+    ord_clean: list[dict[str, str]] = []
+    ord_raw_n = 0
+    ord_dropped = 0
+    n_with_sp = 0
+    with ord_path.open("r", encoding="utf-8") as f:
+        for line in f:
+            line = line.strip()
+            if not line:
+                continue
+            ord_raw_n += 1
+            r = json.loads(line)
+            anc = r.get("anchor")
+            p_pos = r.get("paraphrase_pos")
+            para = p_pos if (isinstance(p_pos, str) and p_pos.strip()) else r.get("paraphrase")
+            h_neg = r.get("hard_swap_neg")
+            swap = h_neg if (isinstance(h_neg, str) and h_neg.strip()) else r.get("hard_swap")
+            sp = r.get("swapped_paraphrase")
+            if not all(isinstance(v, str) and v.strip() for v in (anc, para, swap)):
+                raise ValueError("SEED=315 ord row missing anchor / paraphrase_pos(or paraphrase) / hard_swap_neg(or hard_swap)")
+            check_vals = [anc, para, swap] + ([sp] if isinstance(sp, str) and sp.strip() else [])
+            if all(_text_is_clean(t, norm_fw, alnum_fw, ng8_fw) for t in check_vals):
+                row_norm: dict[str, str] = {"anchor": anc, "paraphrase_pos": para, "hard_swap_neg": swap}
+                if isinstance(sp, str) and sp.strip():
+                    row_norm["swapped_paraphrase"] = sp
+                    n_with_sp += 1
+                ord_clean.append(row_norm)
+            else:
+                ord_dropped += 1
+
+    if len(neg_clean) < 100 or len(ord_clean) < 100:
+        raise AssertionError(f"Too few clean SEED=315 rows after firewall: neg={len(neg_clean)}, ord={len(ord_clean)}")
+
+    audit = {
+        "seed315_neg_filename": neg_path.name,
+        "seed315_neg_file_sha256": neg_file_sha,
+        "seed315_neg_raw": neg_raw_n,
+        "seed315_neg_clean": len(neg_clean),
+        "seed315_neg_dropped": neg_dropped,
+        "seed315_ord_filename": ord_path.name,
+        "seed315_ord_file_sha256": ord_file_sha,
+        "seed315_ord_raw": ord_raw_n,
+        "seed315_ord_clean": len(ord_clean),
+        "seed315_ord_dropped": ord_dropped,
+        "seed315_ord_with_swapped_paraphrase": n_with_sp,
+    }
+    return neg_clean, ord_clean, audit
+
+
 def paws_pairwise_auroc_loss(
     e_pos1: torch.Tensor,
     e_pos2: torch.Tensor,
@@ -488,8 +569,11 @@ def train_phase1b_variant(
     anc_rng = np.random.default_rng(seed + 7919)
 
     use_nat = variant.startswith("nat_")
+    use_s315 = variant == "zs_seed315"
     if use_nat and (not nv_clean or not pw_pos_clean or not pw_neg_clean):
         raise ValueError(f"Variant {variant} requires clean natural train splits!")
+    if use_s315 and (len(neg_rows) < 8 or len(ord_rows) < 8):
+        raise ValueError(f"Variant {variant} requires >=8 SEED=315 neg & ord rows!")
 
     model.requires_grad_(False)
     model.eval()
@@ -552,7 +636,65 @@ def train_phase1b_variant(
 
             opt.zero_grad(set_to_none=True)
 
-            if not use_nat:
+            if use_s315:
+                # 100%-OOD Mouse SEED=315 Naturalistic Multi-Sentence Negation + Syntax/Order Swap!
+                bn = 8
+                b_neg = [neg_rows[int(i)] for i in _take(s_neg, bn)]
+                b_ord = [ord_rows[int(i)] for i in _take(s_ord, bn)]
+                neg_qa, neg_qb, neg_da, neg_db = [], [], [], []
+                for j, r in enumerate(b_neg):
+                    mod4 = (step_i * bn + j) % 4
+                    if mod4 == 0:
+                        qp, dp = PROMPT_SEARCH_QUERY, PROMPT_DOCUMENT_NONE
+                    elif mod4 == 1:
+                        qp, dp = PROMPT_FACT_QUERY, PROMPT_DOCUMENT_NONE
+                    else:
+                        qp, dp = PROMPT_STS, PROMPT_STS
+                    neg_qa.append(f"{qp}{r['q_a']}")
+                    neg_qb.append(f"{qp}{r['q_b']}")
+                    neg_da.append(f"{dp}{r['d_a']}")
+                    neg_db.append(f"{dp}{r['d_b']}")
+
+                # Pass 1: 32 multi-sentence negation texts (max_length=384)
+                inp_n = tokenizer(
+                    neg_qa + neg_qb + neg_da + neg_db,
+                    padding=True, truncation=True, max_length=384, return_tensors="pt",
+                ).to(device)
+                en7, en2 = forward_pool_dualdim(model, inp_n["input_ids"], inp_n["attention_mask"])
+                l_neg7 = symmetric_2x2_quad_loss(en7[0:bn], en7[bn:2*bn], en7[2*bn:3*bn], en7[3*bn:4*bn], tau=tau_neg)
+                l_neg2 = symmetric_2x2_quad_loss(en2[0:bn], en2[bn:2*bn], en2[2*bn:3*bn], en2[3*bn:4*bn], tau=tau_neg)
+
+                # Pass 2: 8 order 3-tuples or 4-tuples (100% PROMPT_STS so pairwise AUROC compares identical prompt scale!)
+                has_sp = all("swapped_paraphrase" in r for r in b_ord)
+                o_a, o_p, o_s, o_sp = [], [], [], []
+                for r in b_ord:
+                    o_a.append(f"{PROMPT_STS}{r['anchor']}")
+                    o_p.append(f"{PROMPT_STS}{r['paraphrase_pos']}")
+                    o_s.append(f"{PROMPT_STS}{r['hard_swap_neg']}")
+                    if has_sp:
+                        o_sp.append(f"{PROMPT_STS}{r['swapped_paraphrase']}")
+                ord_batch = o_a + o_p + o_s + (o_sp if has_sp else [])
+                inp_o = tokenizer(
+                    ord_batch, padding=True, truncation=True, max_length=160, return_tensors="pt",
+                ).to(device)
+                eo7, eo2 = forward_pool_dualdim(model, inp_o["input_ids"], inp_o["attention_mask"])
+                ea7, ep7, es7 = eo7[0:bn], eo7[bn:2*bn], eo7[2*bn:3*bn]
+                ea2, ep2, es2 = eo2[0:bn], eo2[bn:2*bn], eo2[2*bn:3*bn]
+                l_tri7 = F.softplus(((ea7 * es7).sum(dim=-1) - (ea7 * ep7).sum(dim=-1)) / tau).mean()
+                l_tri2 = F.softplus(((ea2 * es2).sum(dim=-1) - (ea2 * ep2).sum(dim=-1)) / tau).mean()
+                l_auc7 = paws_pairwise_auroc_loss(ea7, ep7, ea7, es7, tau=tau)
+                l_auc2 = paws_pairwise_auroc_loss(ea2, ep2, ea2, es2, tau=tau)
+                if has_sp:
+                    esp7, esp2 = eo7[3*bn:4*bn], eo2[3*bn:4*bn]
+                    l_q7 = symmetric_order_4tuple_loss(ea7, ep7, es7, esp7, tau=tau)
+                    l_q2 = symmetric_order_4tuple_loss(ea2, ep2, es2, esp2, tau=tau)
+                    l_ord7 = (l_tri7 + l_auc7 + l_q7) / 3.0
+                    l_ord2 = (l_tri2 + l_auc2 + l_q2) / 3.0
+                else:
+                    l_ord7 = 0.5 * (l_tri7 + l_auc7)
+                    l_ord2 = 0.5 * (l_tri2 + l_auc2)
+                loss_task = 0.5 * (neg_weight * (l_neg7 + l_neg2) + (1.0 - neg_weight) * (l_ord7 + l_ord2))
+            elif not use_nat:
                 # Pure Zero-Shot Paragraph-Wrapped + 50/50 Ret/STS Negation Prompts!
                 bn = 8
                 b_neg = [neg_rows[int(i)] for i in _take(s_neg, bn)]
@@ -785,7 +927,7 @@ def _select_heads_for_variant(variant: str) -> tuple[str, ...]:
         return LENS1_CORE_10
     if variant == "nat_head12":
         return LENS1_12
-    if variant == "nat_head14":
+    if variant in ("nat_head14", "zs_seed315"):
         return LENS1_SUPERSET_14
     raise ValueError(f"Unknown Phase 1b variant: {variant!r}")
 
@@ -929,8 +1071,36 @@ def run_self_test(
         revert_deltas(model, saved)
         del saved
 
-    if mini_zs["step0_loss_anc"] >= 1e-8 or mini_nat14["step0_loss_anc"] >= 1e-8:
-        raise AssertionError(f"Step-0 anchor drift non-zero: zs={mini_zs['step0_loss_anc']}, nat14={mini_nat14['step0_loss_anc']}")
+    # Also test load_and_firewall_seed315_jsonl (alias keys + canary drop + leak check) AND zs_seed315 3-tuple path!
+    with tempfile.TemporaryDirectory() as td_s315:
+        p_s315_neg = Path(td_s315) / "s315_neg.jsonl"
+        p_s315_ord = Path(td_s315) / "s315_ord.jsonl"
+        with p_s315_neg.open("w", encoding="utf-8") as f:
+            for r in neg_rows[:150]:
+                f.write(json.dumps({"q_a": r["q_a"], "q_b": r["q_b"], "d_a": r["d_a"], "d_b": r["d_b"]}) + "\n")
+            f.write(json.dumps({"q_a": canary_mteb, "q_b": "other q", "d_a": "doc a", "d_b": "doc b"}) + "\n")
+        with p_s315_ord.open("w", encoding="utf-8") as f:
+            for r in ord_rows[:150]:
+                f.write(json.dumps({"anchor": r["anchor"], "paraphrase": r["paraphrase_pos"], "hard_swap": r["hard_swap_neg"]}) + "\n")
+            f.write(json.dumps({"anchor": canary_mteb, "paraphrase": "para", "hard_swap": "swap"}) + "\n")
+        s315_neg_c, s315_ord_c, s315_aud = load_and_firewall_seed315_jsonl(
+            p_s315_neg, p_s315_ord, norm_fw, alnum_fw, ng8_fw
+        )
+        assert s315_aud["seed315_neg_dropped"] >= 1 and s315_aud["seed315_ord_dropped"] >= 1
+        assert len(s315_neg_c) >= 100 and len(s315_ord_c) >= 100
+        assert_no_raw_text_or_path_leaks(s315_aud)
+    mini_s315 = train_phase1b_variant(
+        model, tokenizer, variant="zs_seed315", target_heads=LENS1_SUPERSET_14,
+        neg_rows=s315_neg_c[:32], ord_rows=s315_ord_c[:32], bg_sents=bg_sents[:64],
+        nv_clean=None, pw_pos_clean=None, pw_neg_clean=None,
+        kfac_pen=kfac_pen14, anchor_bank=mini_bank, mu_kfac=100.0, lambda_anc=40.0,
+        tau_neg=0.010, neg_weight=0.60, steps=2, warmup_steps=1, seed=SEED_PILOT, device=device,
+    )
+    prot_diff_s315 = assert_protected_weights_untouched(model, prot_snaps)
+    if mini_zs["step0_loss_anc"] >= 1e-8 or mini_nat14["step0_loss_anc"] >= 1e-8 or mini_s315["step0_loss_anc"] >= 1e-8:
+        raise AssertionError(
+            f"Step-0 anchor drift non-zero: zs={mini_zs['step0_loss_anc']}, nat14={mini_nat14['step0_loss_anc']}, s315={mini_s315['step0_loss_anc']}"
+        )
 
     # 5. Checkpoint round-trip with BOTH load_r16_adapter_dense AND Mouse weights_only=True
     realistic_eval = {"d768": {"anchor_drift_macro_4pool": 0.001}, "mrl256": {"anchor_drift_macro_4pool": 0.001}}
@@ -951,9 +1121,10 @@ def run_self_test(
         "n_bg_sents": len(bg_sents),
         "parity": {
             "paws_loss_good_lt_bad": l_good < l_bad,
-            "protected_and_emb_proj_max_diff": max(prot_diff_zs, prot_diff_nat14, prot_diff_folded),
+            "protected_and_emb_proj_max_diff": max(prot_diff_zs, prot_diff_nat14, prot_diff_folded, prot_diff_s315),
             "zs_step0_loss_anc": mini_zs["step0_loss_anc"],
             "nat14_step0_loss_anc": mini_nat14["step0_loss_anc"],
+            "s315_step0_loss_anc": mini_s315["step0_loss_anc"],
             "nat14_max_rel_head_frob": mini_nat14["max_rel_head_frob"],
             "stage2_roundtrip_err": rt_err,
             "weights_only_true_ok": True,
@@ -961,7 +1132,7 @@ def run_self_test(
         "elapsed_sec": round(time.time() - t0, 2),
     }
     payload["leak_check"] = assert_no_raw_text_or_path_leaks(payload)
-    del mini_zs, mini_nat14, r16_dense14, mini_bank, kfac_pen10, kfac_pen14, cache4, prot_snaps, model, tokenizer
+    del mini_zs, mini_nat14, mini_s315, r16_dense14, mini_bank, kfac_pen10, kfac_pen14, cache4, prot_snaps, model, tokenizer
     post_mb = clear_cuda_cache_and_assert_vram(32.0)
     payload["post_vram_mb"] = post_mb
     payload["self_test_passed"] = True
@@ -1051,9 +1222,25 @@ def run_phase1b_command(args: argparse.Namespace) -> dict[str, Any]:
     }
     norm_fw, alnum_fw, ng8_fw, fw_counts = build_eval_exclusion_firewall(args.parquet_dir, extra_eval_texts=extra_eval)
     bg_sents = extract_disjoint_background_sentences(pools3["cal_dolly_1024"]["fit_texts"], norm_fw, alnum_fw, ng8_fw)
+    train_neg_rows = neg_rows
+    train_ord_rows = ord_rows
     nv_clean = pw_pos_clean = pw_neg_clean = None
     nat_audit: dict[str, Any] = {"firewall_counts": fw_counts, "n_bg_sents_clean": len(bg_sents)}
-    if args.variant.startswith("nat_"):
+    if args.variant == "zs_seed315":
+        if args.seed315_neg_jsonl is None or args.seed315_ord_jsonl is None:
+            raise ValueError("--variant zs_seed315 requires --seed315_neg_jsonl and --seed315_ord_jsonl!")
+        train_neg_rows, train_ord_rows, s315_audit = load_and_firewall_seed315_jsonl(
+            args.seed315_neg_jsonl, args.seed315_ord_jsonl, norm_fw, alnum_fw, ng8_fw
+        )
+        nat_audit.update(s315_audit)
+        print(
+            f"[Phase1b:zs_seed315] Firewall clean SEED=315: neg={s315_audit['seed315_neg_clean']}/{s315_audit['seed315_neg_raw']} "
+            f"(dropped {s315_audit['seed315_neg_dropped']}), ord={s315_audit['seed315_ord_clean']}/{s315_audit['seed315_ord_raw']} "
+            f"(dropped {s315_audit['seed315_ord_dropped']}, with_sp={s315_audit['seed315_ord_with_swapped_paraphrase']}), "
+            f"mteb_indexed={fw_counts['mteb_total_strings']}",
+            flush=True,
+        )
+    elif args.variant.startswith("nat_"):
         nv_clean, pw_pos_clean, pw_neg_clean, split_audit = filter_natural_train_splits(
             args.parquet_dir, norm_fw, alnum_fw, ng8_fw
         )
@@ -1075,7 +1262,7 @@ def run_phase1b_command(args: argparse.Namespace) -> dict[str, Any]:
     run_res = train_phase1b_variant(
         model, tokenizer,
         variant=args.variant, target_heads=target_heads,
-        neg_rows=neg_rows, ord_rows=ord_rows, bg_sents=bg_sents,
+        neg_rows=train_neg_rows, ord_rows=train_ord_rows, bg_sents=bg_sents,
         nv_clean=nv_clean, pw_pos_clean=pw_pos_clean, pw_neg_clean=pw_neg_clean,
         kfac_pen=kfac_pen, anchor_bank=anchor_bank,
         mu_kfac=args.mu_kfac, lambda_anc=args.lambda_anc, lambda_frob=args.lambda_frob,
@@ -1234,7 +1421,9 @@ def run_phase1b_command(args: argparse.Namespace) -> dict[str, Any]:
 def main() -> None:
     parser = argparse.ArgumentParser(description="Bet 2 Phase 1b: Always-On Lens 1 Scale-Up Autoresearch")
     parser.add_argument("--mode", choices=("self_test", "eval_baseline", "run_exp"), required=True)
-    parser.add_argument("--variant", choices=("zs_para_5050", "nat_core10", "nat_head12", "nat_head14"), default="zs_para_5050")
+    parser.add_argument("--variant", choices=("zs_para_5050", "zs_seed315", "nat_core10", "nat_head12", "nat_head14"), default="zs_para_5050")
+    parser.add_argument("--seed315_neg_jsonl", type=Path, default=None)
+    parser.add_argument("--seed315_ord_jsonl", type=Path, default=None)
     parser.add_argument("--mu_kfac", type=float, default=100.0)
     parser.add_argument("--lambda_anc", type=float, default=30.0)
     parser.add_argument("--lambda_frob", type=float, default=DEFAULT_LAMBDA_FROB_REPLAY)
